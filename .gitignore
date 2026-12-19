@@ -32,3 +32,16 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Frontend (web/)
+web/node_modules/
+web/dist/
+
+# Container persistent data and backups — real content lives on the host
+# (/castrarium/appdata, /castrarium/appbackup), never in git.
+appdata/**
+!appdata/**/
+!appdata/**/.gitkeep
+appbackup/**
+!appbackup/**/
+!appbackup/**/.gitkeep
