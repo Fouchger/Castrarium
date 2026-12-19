@@ -1,8 +1,12 @@
 # Readarr
 
-- **Upstream:** https://github.com/Readarr/Readarr (**archived/unmaintained** upstream — confirm
-  before relying on it for anything beyond reference; community forks Chaptarr and Bindery exist
-  but have not been evaluated for this project)
+- **Upstream:** https://github.com/Readarr/Readarr — **officially retired** by its own
+  maintainers (2026). Their README is a retirement notice: the metadata service became unusable,
+  no one is maintaining the project, and the planned move to Open Library stalled. Treat this as
+  a **UX/feature reference only** — there is no maintained engine left to port, and its metadata
+  dependency is dead. See [`../rreading-glasses/NOTICE.md`](../rreading-glasses/NOTICE.md) for
+  the project Castrarium actually uses for books metadata. Community forks Chaptarr and Bindery
+  exist but have not been evaluated for this project.
 - **License:** GPL-3.0 (verified 2026-12-19, `LICENSE.md` at repo root — standard FSF text, no
   filled-in copyright holder, no section 7 additional permissions/restrictions)
 - **Copyright:** held collectively by the project's contributors

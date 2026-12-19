@@ -17,7 +17,8 @@ after.
 | [Radarr](radarr/NOTICE.md) | GPL-3.0 | Verified |
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Verified |
 | [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Verified |
-| [Readarr](readarr/NOTICE.md) | GPL-3.0 | Verified; upstream is archived/unmaintained |
+| [Readarr](readarr/NOTICE.md) | GPL-3.0 | Verified; **officially retired upstream** — UX/feature reference only, see rreading-glasses for metadata |
 | [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Verified; vendored libs under `libs/` need separate checks |
 | [autobrr](autobrr/NOTICE.md) | GPL-2.0-or-later | Verified; upgrades into GPL-3.0 via its own "or later" clause |
 | [Byparr](byparr/NOTICE.md) | GPL-3.0 | Verified |
+| [rreading-glasses](rreading-glasses/NOTICE.md) | GPL-3.0 | Verified; Castrarium's actual books-metadata reference (Readarr's own metadata service is dead) |

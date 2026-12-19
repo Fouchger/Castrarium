@@ -4,18 +4,45 @@ Castrarium is a single unified application rewriting the functionality of severa
 *arr-ecosystem projects into one Go backend with a React frontend:
 
 - **Seerr** — request/discovery UI (MIT)
-- **Sonarr**, **Radarr**, **Prowlarr**, **Lidarr**, **Readarr** — TV, movie, indexer
-  management, music, and book automation (GPL-3.0; Readarr is archived upstream)
+- **Sonarr**, **Radarr**, **Prowlarr**, **Lidarr** — TV, movie, indexer management, and music
+  automation (GPL-3.0)
+- **Readarr** — book automation feature/UX reference only; **officially retired upstream**, no
+  maintained engine left to port (GPL-3.0)
+- **rreading-glasses** — Castrarium's actual books-metadata reference, since Readarr's own
+  metadata service is dead (GPL-3.0, Go)
 - **Bazarr** — subtitle management (GPL-3.0)
 - **autobrr** — release/announce automation (GPL-2.0-or-later)
 - **Byparr** — anti-bot/Cloudflare bypass for indexers (GPL-3.0)
+- **qBittorrent**, **Gluetun** — download client + VPN sidecar; Castrarium only runs their
+  official Docker images and integrates via their published APIs, never ports their source
+
+## Phase roadmap
+
+| Phase | Covers |
+|---|---|
+| 1 | General project work (scope, stack, scaffold, governance) |
+| 2 | Basis & Users (Seerr) |
+| 3 | Search & Request (Seerr) |
+| 4 | Indexers (Prowlarr + Byparr) |
+| 5 | Downloaders (qBittorrent + Gluetun) |
+| 6 | Movies (Radarr) |
+| 7 | Series (Sonarr) |
+| 8 | Music (Lidarr) |
+| 9 | Books (rreading-glasses for metadata; Readarr as UX reference only) |
+| 10 | Subtitles (Bazarr) |
+| 11 | autobrr (release automation) |
+
+Each phase gets a GitHub Milestone and parent tracking issue per the pattern in
+[`CONTRIBUTING.md`](CONTRIBUTING.md), created when that phase actually starts, not speculatively.
 
 ## License and porting policy
 
-Castrarium is licensed **GPL-3.0** (see `LICENSE`). All nine source projects above are license-
-compatible for porting into this codebase:
+Castrarium is licensed **GPL-3.0** (see `LICENSE`). All source projects above (except
+qBittorrent/Gluetun, which are never ported from) are license-compatible for porting into this
+codebase:
 
-- GPL-3.0 projects (Sonarr, Radarr, Prowlarr, Lidarr, Readarr, Bazarr, Byparr) port directly.
+- GPL-3.0 projects (Sonarr, Radarr, Prowlarr, Lidarr, Readarr, Bazarr, Byparr, rreading-glasses)
+  port directly.
 - autobrr is "GPL-2.0, or at your option, any later version" — compatible upward into GPL-3.0.
 - Seerr is MIT, which is permissive and folds into a GPL-3.0 work without issue.
 
