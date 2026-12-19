@@ -21,7 +21,7 @@ Castrarium is a single unified application rewriting the functionality of severa
 | Phase | Covers |
 |---|---|
 | 1 | General project work (scope, stack, scaffold, governance) |
-| 2 | Basis & Users (Seerr) — app shell, Dashboard, Settings section, auth/users |
+| 2 | Basis & Users (Seerr) — app shell, Dashboard, unified Settings + System, auth/users |
 | 3 | Search & Request (Seerr) |
 | 4 | Indexers (Prowlarr + Byparr) |
 | 5 | Downloaders (qBittorrent + Gluetun) |
@@ -34,6 +34,13 @@ Castrarium is a single unified application rewriting the functionality of severa
 
 Each phase gets a GitHub Milestone and parent tracking issue per the pattern in
 [`CONTRIBUTING.md`](CONTRIBUTING.md), created when that phase actually starts, not speculatively.
+
+**Settings, System, and the download Activity/Queue are unified app-wide**, not repeated per
+domain the way the source *arr apps each have their own — scaffolded in Phase 2 (Settings,
+System) and Phase 5 (Activity/Queue), with Phases 6-9 (Movies/Series/Music/Books) each
+contributing their own subsections into those shared pages rather than building separate ones.
+See the wiki's [Pages and Sub-Pages](https://github.com/Fouchger/Castrarium/wiki/Pages-and-Subpages)
+page for the full site map.
 
 ## License and porting policy
 
