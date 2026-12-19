@@ -1,0 +1,81 @@
+services:
+  postgres:
+    container_name: castrarium-postgres
+    image: postgres:latest
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: castrarium
+      POSTGRES_PASSWORD: castrarium
+      POSTGRES_DB: castrarium
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./appdata/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U castrarium"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    container_name: castrarium-redis
+    image: redis:latest
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./appdata/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    container_name: castrarium-api
+    build: .
+    restart: unless-stopped
+    command: ["-role=api"]
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
+      REDIS_ADDR: redis:6379
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["-role=worker"]
+    environment:
+      DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
+      REDIS_ADDR: redis:6379
+      WORKER_CONCURRENCY: "10"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+
+  web:
+    container_name: castrarium-web
+    build:
+      context: ./web
+      target: dev
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8080
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+    depends_on:
+      - api
