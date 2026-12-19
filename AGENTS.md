@@ -21,7 +21,7 @@ Castrarium is a single unified application rewriting the functionality of severa
 | Phase | Covers |
 |---|---|
 | 1 | General project work (scope, stack, scaffold, governance) |
-| 2 | Basis & Users (Seerr) |
+| 2 | Basis & Users (Seerr) — app shell, Dashboard, Settings section, auth/users |
 | 3 | Search & Request (Seerr) |
 | 4 | Indexers (Prowlarr + Byparr) |
 | 5 | Downloaders (qBittorrent + Gluetun) |
