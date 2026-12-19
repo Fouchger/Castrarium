@@ -45,6 +45,17 @@ Every issue's `Status` field should reflect its actual state:
 Move an issue to **In Progress** when its worktree/branch is created, to **In Review** when its
 PR opens, and to **Done** only once that PR is merged and the issue is closed.
 
+### Phase and ID
+
+Every issue gets a `Phase` (single-select) and an `ID` (text, format `P<phase>.<sequence>`):
+
+- **Phase 1** is general project work — everything being done right now, before the project has
+  formal phases of its own. New phases get added to the `Phase` field as they're actually
+  defined, not speculatively.
+- **ID** is `P<phase number>.<sequence within that phase>`, e.g. `P1.1`, `P1.2`, `P2.1`. The
+  sequence number is assigned in the order issues are created within a phase, and is never
+  reused or renumbered, even if an earlier issue in that phase is closed or deleted.
+
 ## Wiki
 
 Update the [wiki](https://github.com/Fouchger/Castrarium/wiki) when architecture, deployment, or
