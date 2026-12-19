@@ -55,6 +55,10 @@ Every issue gets a `Phase` (single-select) and an `ID` (text, format `P<phase>.<
 - **ID** is `P<phase number>.<sequence within that phase>`, e.g. `P1.1`, `P1.2`, `P2.1`. The
   sequence number is assigned in the order issues are created within a phase, and is never
   reused or renumbered, even if an earlier issue in that phase is closed or deleted.
+- Each phase gets a **GitHub Milestone** (`P<phase>.0 - Phase <phase>`) and a **parent tracking
+  issue** (ID `P<phase>.0`) that every `P<phase>.N` issue in that phase is attached to — as its
+  milestone, and as a native GitHub sub-issue. The parent tracking issue stays open for the life
+  of the phase; it isn't closed by any single PR's `Closes #N`.
 
 ## Wiki
 
