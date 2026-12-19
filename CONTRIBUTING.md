@@ -30,6 +30,21 @@ stack, and working agreements.
   the commit message). One commit may close multiple issues. Never close an issue with no linked
   commit.
 
+### Status column
+
+Every issue's `Status` field should reflect its actual state:
+
+| Column | Meaning |
+|---|---|
+| **Backlog** | Not yet scoped. |
+| **Ready** | Scoped and free to pick up. |
+| **In Progress** | A worktree/branch exists for it; it's actively being worked. |
+| **In Review** | A PR into `dev` is open for it. |
+| **Done** | Merged; the issue is closed with a linked commit. |
+
+Move an issue to **In Progress** when its worktree/branch is created, to **In Review** when its
+PR opens, and to **Done** only once that PR is merged and the issue is closed.
+
 ## Wiki
 
 Update the [wiki](https://github.com/Fouchger/Castrarium/wiki) when architecture, deployment, or
