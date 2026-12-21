@@ -1,0 +1,267 @@
+// Trimmed from upstream: the watchlist heart button and the
+// hide/blocklist eye button are left out for now (they depend on
+// Permission.MANAGE_BLOCKLIST and /api/v1/watchlist, which aren't part of
+// this rewrite's scope yet). The Request flow and status badge — the two
+// pieces that make Discover's cards functional, not just decorative — are
+// fully wired to our own backend.
+import Spinner from '@app/assets/spinner.svg';
+import Button from '@app/components/Common/Button';
+import CachedImage from '@app/components/Common/CachedImage';
+import StatusBadgeMini from '@app/components/Common/StatusBadgeMini';
+import RequestModal from '@app/components/RequestModal';
+import ErrorCard from '@app/components/TitleCard/ErrorCard';
+import Placeholder from '@app/components/TitleCard/Placeholder';
+import { useIsTouch } from '@app/hooks/useIsTouch';
+import { Permission, useUser } from '@app/hooks/useUser';
+import globalMessages from '@app/i18n/globalMessages';
+import { withProperties } from '@app/utils/typeHelpers';
+import { Transition } from '@headlessui/react';
+import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { MediaStatus } from '@server/constants/media';
+import type { MediaType } from '@server/models/Search';
+import Link from 'next/link';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useIntl } from 'react-intl';
+
+interface TitleCardProps {
+  id: number;
+  image?: string;
+  summary?: string;
+  year?: string;
+  title: string;
+  mediaType: MediaType;
+  status?: MediaStatus;
+  canExpand?: boolean;
+  inProgress?: boolean;
+}
+
+const TitleCard = ({
+  id,
+  image,
+  summary,
+  year,
+  title,
+  status,
+  mediaType,
+  inProgress = false,
+  canExpand = false,
+}: TitleCardProps) => {
+  const isTouch = useIsTouch();
+  const intl = useIntl();
+  const { hasPermission } = useUser();
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [currentStatus, setCurrentStatus] = useState(status);
+  const [showDetail, setShowDetail] = useState(false);
+  const [showRequestModal, setShowRequestModal] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  if (year) {
+    year = year.slice(0, 4);
+  }
+
+  useEffect(() => {
+    setCurrentStatus(status);
+  }, [status]);
+
+  const requestComplete = useCallback((newStatus: MediaStatus) => {
+    setCurrentStatus(newStatus);
+    setShowRequestModal(false);
+  }, []);
+
+  const requestUpdating = useCallback((updating: boolean) => setIsUpdating(updating), []);
+  const closeModal = useCallback(() => setShowRequestModal(false), []);
+
+  const showRequestButton = hasPermission(
+    [
+      Permission.REQUEST,
+      mediaType === 'movie' || mediaType === 'collection'
+        ? Permission.REQUEST_MOVIE
+        : Permission.REQUEST_TV,
+    ],
+    { type: 'or' }
+  );
+
+  return (
+    <div
+      className={canExpand ? 'w-full' : 'w-36 sm:w-36 md:w-44'}
+      data-testid="title-card"
+      ref={cardRef}
+    >
+      <RequestModal
+        tmdbId={id}
+        show={showRequestModal}
+        type={
+          mediaType === 'movie' ? 'movie' : mediaType === 'collection' ? 'collection' : 'tv'
+        }
+        onComplete={requestComplete}
+        onUpdating={requestUpdating}
+        onCancel={closeModal}
+      />
+      <div
+        className={`relative transform-gpu cursor-default overflow-hidden rounded-xl bg-gray-800 bg-cover outline-none ring-1 transition duration-300 ${
+          showDetail ? 'scale-105 shadow-lg ring-gray-500' : 'scale-100 shadow ring-gray-700'
+        }`}
+        style={{ paddingBottom: '150%' }}
+        onMouseEnter={() => {
+          if (!isTouch) setShowDetail(true);
+        }}
+        onMouseLeave={() => setShowDetail(false)}
+        onClick={() => setShowDetail(true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') setShowDetail(true);
+        }}
+        role="link"
+        tabIndex={0}
+      >
+        <div className="absolute inset-0 h-full w-full overflow-hidden">
+          <CachedImage
+            type="tmdb"
+            className="absolute inset-0 h-full w-full"
+            alt=""
+            src={
+              image
+                ? `https://image.tmdb.org/t/p/w300_and_h450_face${image}`
+                : `/images/castrarium_poster_not_found_logo_top.png`
+            }
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            fill
+          />
+          <div className="absolute left-0 right-0 flex items-center justify-between p-2">
+            <div
+              className={`pointer-events-none z-40 self-start rounded-full border shadow-md ${
+                mediaType === 'movie' || mediaType === 'collection'
+                  ? 'border-blue-500 bg-blue-600/80'
+                  : 'border-purple-600 bg-purple-600/80'
+              }`}
+            >
+              <div className="flex h-4 items-center px-2 py-2 text-center text-xs font-medium uppercase tracking-wider text-white sm:h-5">
+                {mediaType === 'movie'
+                  ? intl.formatMessage(globalMessages.movie)
+                  : mediaType === 'collection'
+                    ? intl.formatMessage(globalMessages.collection)
+                    : intl.formatMessage(globalMessages.tvshow)}
+              </div>
+            </div>
+            {currentStatus && currentStatus !== MediaStatus.UNKNOWN && (
+              <div className="flex flex-col items-center gap-1">
+                <div className="pointer-events-none z-40 flex">
+                  <StatusBadgeMini status={currentStatus} inProgress={inProgress} shrink />
+                </div>
+              </div>
+            )}
+          </div>
+          <Transition
+            as={Fragment}
+            show={isUpdating}
+            enter="transition-opacity ease-in-out duration-300"
+            enterFrom="opacity-0"
+            enterTo="opacity-100"
+            leave="transition-opacity ease-in-out duration-300"
+            leaveFrom="opacity-100"
+            leaveTo="opacity-0"
+          >
+            <div className="absolute inset-0 z-40 flex items-center justify-center rounded-xl bg-gray-800/75 text-white">
+              <Spinner className="h-10 w-10" />
+            </div>
+          </Transition>
+
+          <Transition
+            as={Fragment}
+            show={!image || showDetail || showRequestModal}
+            enter="transition-opacity"
+            enterFrom="opacity-0"
+            enterTo="opacity-100"
+            leave="transition-opacity"
+            leaveFrom="opacity-100"
+            leaveTo="opacity-0"
+          >
+            <div className="absolute inset-0 overflow-hidden rounded-xl">
+              <Link
+                href={
+                  mediaType === 'movie'
+                    ? `/movie/${id}`
+                    : mediaType === 'collection'
+                      ? `/collection/${id}`
+                      : `/tv/${id}`
+                }
+                className="absolute inset-0 h-full w-full cursor-pointer overflow-hidden text-left"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(45, 55, 72, 0.4) 0%, rgba(45, 55, 72, 0.9) 100%)',
+                }}
+              >
+                <div className="flex h-full w-full items-end">
+                  <div
+                    className={`px-2 text-white ${
+                      !showRequestButton ||
+                      (currentStatus &&
+                        currentStatus !== MediaStatus.UNKNOWN &&
+                        currentStatus !== MediaStatus.DELETED)
+                        ? 'pb-2'
+                        : 'pb-11'
+                    }`}
+                  >
+                    {year && <div className="text-sm font-medium">{year}</div>}
+                    <h1
+                      className="whitespace-normal text-xl font-bold leading-tight"
+                      style={{
+                        WebkitLineClamp: 3,
+                        display: '-webkit-box',
+                        overflow: 'hidden',
+                        WebkitBoxOrient: 'vertical',
+                        wordBreak: 'break-word',
+                      }}
+                      data-testid="title-card-title"
+                    >
+                      {title}
+                    </h1>
+                    <div
+                      className="whitespace-normal text-xs"
+                      style={{
+                        WebkitLineClamp:
+                          !showRequestButton ||
+                          (currentStatus &&
+                            currentStatus !== MediaStatus.UNKNOWN &&
+                            currentStatus !== MediaStatus.DELETED)
+                            ? 5
+                            : 3,
+                        display: '-webkit-box',
+                        overflow: 'hidden',
+                        WebkitBoxOrient: 'vertical',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {summary}
+                    </div>
+                  </div>
+                </div>
+              </Link>
+
+              <div className="absolute bottom-0 left-0 right-0 flex justify-between px-2 py-2">
+                {showRequestButton &&
+                  (!currentStatus ||
+                    currentStatus === MediaStatus.UNKNOWN ||
+                    currentStatus === MediaStatus.DELETED) && (
+                    <Button
+                      buttonType="primary"
+                      buttonSize="sm"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setShowRequestModal(true);
+                      }}
+                      className="h-7 w-full"
+                    >
+                      <ArrowDownTrayIcon />
+                      <span>{intl.formatMessage(globalMessages.request)}</span>
+                    </Button>
+                  )}
+              </div>
+            </div>
+          </Transition>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default withProperties(TitleCard, { Placeholder, ErrorCard });
