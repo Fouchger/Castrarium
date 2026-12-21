@@ -17,7 +17,9 @@ Flow: `feature/*` → PR into `dev` → PR from `dev` → `main`.
 
 ## Issues and the project board
 
-- Every new issue is automatically added to the [project board](https://github.com/users/Fouchger/projects/11).
+- Issues must be created with the **Task** issue form — blank issues are disabled. The form requires Phase, Priority, Compliance-sensitive, Roadmap Status, and Castrarium ID.
+- New issues are added to the [project board](https://github.com/users/Fouchger/projects/11) by the board's built-in "Auto-add to project" workflow; a repo workflow then copies the form's answers into the matching board fields, so every item has all fields filled in from the moment it's created.
+- A task must be assigned to a developer before its Status is moved to "In Progress". A scheduled check flags (comments + `needs-assignee` label) any item that's In Progress with no assignee — it's advisory, not a hard block.
 - Keep issue fields (Status, Phase, Priority, Compliance-sensitive, Roadmap Status, Castrarium ID) up to date as work progresses.
 
 ## Wiki

@@ -1,0 +1,121 @@
+name: Populate project fields from issue form
+
+on:
+  issues:
+    types: [opened]
+
+env:
+  PROJECT_ID: PVT_kwHODw1CHM4BwaFx
+  FIELD_STATUS: PVTSSF_lAHODw1CHM4BwaFxzhuWhsQ
+  FIELD_PHASE: PVTSSF_lAHODw1CHM4BwaFxzhuWo5Y
+  FIELD_PRIORITY: PVTSSF_lAHODw1CHM4BwaFxzhuhVfg
+  FIELD_COMPLIANCE: PVTSSF_lAHODw1CHM4BwaFxzhuhVfo
+  FIELD_ROADMAP: PVTSSF_lAHODw1CHM4BwaFxzhuhViY
+  FIELD_CASTRARIUM_ID: PVTF_lAHODw1CHM4BwaFxzhuWo8E
+  STATUS_BACKLOG_OPTION: "881ca697"
+
+jobs:
+  populate:
+    name: populate-project-fields
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set project fields from issue form answers
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.ADD_TO_PROJECT_PAT }}
+          script: |
+            const phaseOptions = {
+              "Phase 0": "f132990f", "Phase 1": "9635254a", "Phase 2": "255a6913",
+              "Phase 3": "cbca0b9c", "Phase 4": "b9b6a6a1", "Phase 5": "93f30ba6",
+              "Phase 6": "1bde792c", "Phase 7": "ffe698c7", "Phase 8": "93451727",
+              "Phase 9": "7c315dfc", "Phase 10": "d69162aa",
+            };
+            const priorityOptions = { "P0": "ab749add", "P1": "e6c0c0b7", "P2": "41259419", "P3": "07bbad02" };
+            const complianceOptions = { "Yes": "08679a71", "No": "142bab1b" };
+            const roadmapOptions = {
+              "Proposed": "a5f5dc2c", "Planned": "ace34327", "Ready": "5ef95a9a",
+              "Needs Owner": "cd567226", "In Progress": "83592fef", "Blocked": "200d6c27",
+              "In Review": "4f0e83f7", "Done": "79acf60a",
+            };
+
+            function parseForm(body) {
+              const out = {};
+              const parts = (body || "").split(/\r?\n### /).slice(1);
+              for (const part of parts) {
+                const [label, ...rest] = part.split(/\r?\n/);
+                out[label.trim()] = rest.join("\n").trim();
+              }
+              return out;
+            }
+
+            const fields = parseForm(context.payload.issue.body);
+            const issueNodeId = context.payload.issue.node_id;
+            const projectId = process.env.PROJECT_ID;
+
+            let itemId = null;
+            for (let i = 0; i < 12 && !itemId; i++) {
+              const result = await github.graphql(
+                `query($id: ID!) {
+                  node(id: $id) {
+                    ... on Issue {
+                      projectItems(first: 20) {
+                        nodes { id project { id } }
+                      }
+                    }
+                  }
+                }`,
+                { id: issueNodeId }
+              );
+              const match = result.node.projectItems.nodes.find((n) => n.project.id === projectId);
+              if (match) { itemId = match.id; break; }
+              await new Promise((r) => setTimeout(r, 5000));
+            }
+
+            if (!itemId) {
+              core.setFailed(
+                'This issue was not added to the project board in time. Check that "Auto-add to project" is enabled on the board.'
+              );
+              return;
+            }
+
+            async function setSelect(fieldId, optionId) {
+              if (!optionId) return;
+              await github.graphql(
+                `mutation($project: ID!, $item: ID!, $field: ID!, $value: ID!) {
+                  updateProjectV2ItemFieldValue(input: {
+                    projectId: $project, itemId: $item, fieldId: $field,
+                    value: { singleSelectOptionId: $value }
+                  }) { clientMutationId }
+                }`,
+                { project: projectId, item: itemId, field: fieldId, value: optionId }
+              );
+            }
+
+            async function setText(fieldId, text) {
+              if (!text) return;
+              await github.graphql(
+                `mutation($project: ID!, $item: ID!, $field: ID!, $value: String!) {
+                  updateProjectV2ItemFieldValue(input: {
+                    projectId: $project, itemId: $item, fieldId: $field,
+                    value: { text: $value }
+                  }) { clientMutationId }
+                }`,
+                { project: projectId, item: itemId, field: fieldId, value: text }
+              );
+            }
+
+            const missing = [];
+            for (const required of ["Phase", "Priority", "Compliance-sensitive", "Roadmap Status", "Castrarium ID"]) {
+              if (!fields[required]) missing.push(required);
+            }
+            if (missing.length) {
+              core.setFailed(`Issue form is missing required field(s): ${missing.join(", ")}`);
+              return;
+            }
+
+            await setSelect(process.env.FIELD_STATUS, process.env.STATUS_BACKLOG_OPTION);
+            await setSelect(process.env.FIELD_PHASE, phaseOptions[fields["Phase"]]);
+            await setSelect(process.env.FIELD_PRIORITY, priorityOptions[fields["Priority"]]);
+            await setSelect(process.env.FIELD_COMPLIANCE, complianceOptions[fields["Compliance-sensitive"]]);
+            await setSelect(process.env.FIELD_ROADMAP, roadmapOptions[fields["Roadmap Status"]]);
+            await setText(process.env.FIELD_CASTRARIUM_ID, fields["Castrarium ID"]);
