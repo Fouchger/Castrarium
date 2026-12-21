@@ -108,6 +108,59 @@ func (s *Server) handleDiscoverTv(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.attachMediaInfo(r, "tv", page))
 }
 
+// handleDiscoverMoviesByStudio implements GET /api/v1/discover/movies/studio/{studioId},
+// a discover/movies page filtered to one studio, with the studio's name and
+// logo attached for the page header.
+func (s *Server) handleDiscoverMoviesByStudio(w http.ResponseWriter, r *http.Request) {
+	studioID := chi.URLParam(r, "studioId")
+	id, err := strconv.Atoi(studioID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid studio ID.")
+		return
+	}
+	studio, err := tmdb.GetCompanyDetails(id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "Studio not found.")
+		return
+	}
+	page, err := tmdb.GetDiscoverMovies(tmdb.DiscoverOptions{Page: pageParam(r), Studio: studioID})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve movies.")
+		return
+	}
+	resp := s.attachMediaInfo(r, "movie", page)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"page": resp.Page, "results": resp.Results, "totalPages": resp.TotalPages, "totalResults": resp.TotalResults,
+		"studio": map[string]any{"id": studio.ID, "name": studio.Name, "logoPath": studio.LogoPath},
+	})
+}
+
+// handleDiscoverTvByNetwork implements GET /api/v1/discover/tv/network/{networkId},
+// the network equivalent of handleDiscoverMoviesByStudio.
+func (s *Server) handleDiscoverTvByNetwork(w http.ResponseWriter, r *http.Request) {
+	networkID := chi.URLParam(r, "networkId")
+	id, err := strconv.Atoi(networkID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid network ID.")
+		return
+	}
+	network, err := tmdb.GetNetworkDetails(id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "Network not found.")
+		return
+	}
+	page, err := tmdb.GetDiscoverTv(tmdb.DiscoverOptions{Page: pageParam(r), Network: networkID})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve TV shows.")
+		return
+	}
+	resp := s.attachMediaInfo(r, "tv", page)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"page": resp.Page, "results": resp.Results, "totalPages": resp.TotalPages, "totalResults": resp.TotalResults,
+		"network": map[string]any{"id": network.ID, "name": network.Name, "logoPath": network.LogoPath},
+	})
+}
+
 func (s *Server) handleDiscoverTrending(w http.ResponseWriter, r *http.Request) {
 	page, err := tmdb.GetTrending(pageParam(r))
 	if err != nil {
@@ -134,12 +187,41 @@ func (s *Server) handleMovieDetails(w http.ResponseWriter, r *http.Request) {
 		"id": details.ID, "title": details.Title, "overview": details.Overview,
 		"posterPath": details.PosterPath, "backdropPath": details.BackdropPath,
 		"releaseDate": details.ReleaseDate, "runtime": details.Runtime, "voteAverage": details.VoteAverage,
-		"mediaType": "movie",
+		"mediaType": "movie", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
+		"credits": map[string]any{"cast": details.Cast},
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "movie", id); err == nil {
 		resp["mediaInfo"] = m
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleMovieRecommendations(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid movie ID.")
+		return
+	}
+	page, err := tmdb.GetMovieRecommendations(id, pageParam(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve recommendations.")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.attachMediaInfo(r, "movie", page))
+}
+
+func (s *Server) handleMovieSimilar(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid movie ID.")
+		return
+	}
+	page, err := tmdb.GetMovieSimilar(id, pageParam(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve similar movies.")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.attachMediaInfo(r, "movie", page))
 }
 
 // handleTvDetails implements a trimmed GET /api/v1/tv/{id}.
@@ -158,12 +240,41 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 		"id": details.ID, "name": details.Name, "overview": details.Overview,
 		"posterPath": details.PosterPath, "backdropPath": details.BackdropPath,
 		"firstAirDate": details.FirstAirDate, "voteAverage": details.VoteAverage, "seasons": details.Seasons,
-		"mediaType": "tv",
+		"mediaType": "tv", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
+		"credits": map[string]any{"cast": details.Cast},
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "tv", id); err == nil {
 		resp["mediaInfo"] = m
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleTvRecommendations(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid TV show ID.")
+		return
+	}
+	page, err := tmdb.GetTvRecommendations(id, pageParam(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve recommendations.")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.attachMediaInfo(r, "tv", page))
+}
+
+func (s *Server) handleTvSimilar(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid TV show ID.")
+		return
+	}
+	page, err := tmdb.GetTvSimilar(id, pageParam(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve similar TV shows.")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.attachMediaInfo(r, "tv", page))
 }
 
 func (s *Server) handleGenreSlider(mediaType string) http.HandlerFunc {

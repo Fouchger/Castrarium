@@ -52,7 +52,11 @@ func New(pool *pgxpool.Pool, apiKey string, nextURL *url.URL) http.Handler {
 		})
 
 		r.Get("/movie/{id}", s.handleMovieDetails)
+		r.Get("/movie/{id}/recommendations", s.handleMovieRecommendations)
+		r.Get("/movie/{id}/similar", s.handleMovieSimilar)
 		r.Get("/tv/{id}", s.handleTvDetails)
+		r.Get("/tv/{id}/recommendations", s.handleTvRecommendations)
+		r.Get("/tv/{id}/similar", s.handleTvSimilar)
 
 		r.Route("/discover", func(r chi.Router) {
 			r.Get("/movies", s.handleDiscoverMovies)
@@ -60,7 +64,11 @@ func New(pool *pgxpool.Pool, apiKey string, nextURL *url.URL) http.Handler {
 			r.Get("/trending", s.handleDiscoverTrending)
 			r.Get("/genreslider/movie", s.handleGenreSlider("movie"))
 			r.Get("/genreslider/tv", s.handleGenreSlider("tv"))
+			r.Get("/movies/studio/{studioId}", s.handleDiscoverMoviesByStudio)
+			r.Get("/tv/network/{networkId}", s.handleDiscoverTvByNetwork)
 		})
+
+		r.With(auth.RequirePermission(0)).Get("/media", s.handleListMedia)
 
 		r.Route("/request", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Get("/count", s.handleRequestCount)
