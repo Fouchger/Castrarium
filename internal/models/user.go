@@ -22,8 +22,14 @@ const (
 // Permission bits, mirrored from Seerr's own permission bitmask so the
 // semantics (e.g. ADMIN=2) line up with the reference app.
 const (
-	PermissionNone  = 0
-	PermissionAdmin = 2
+	PermissionNone           = 0
+	PermissionAdmin          = 2
+	PermissionManageSettings = 4
+	PermissionManageUsers    = 8
+	PermissionManageRequests = 16
+	PermissionRequest        = 32
+	PermissionRequestMovie   = 262144
+	PermissionRequestTv      = 524288
 )
 
 type User struct {
@@ -53,22 +59,35 @@ type PublicUser struct {
 	ID           int       `json:"id"`
 	Email        string    `json:"email"`
 	Username     string    `json:"username,omitempty"`
+	DisplayName  string    `json:"displayName"`
 	UserType     UserType  `json:"userType"`
 	PlexUsername string    `json:"plexUsername,omitempty"`
 	Permissions  int       `json:"permissions"`
 	Avatar       string    `json:"avatar"`
+	Warnings     []string  `json:"warnings"`
 	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 func (u User) Public() PublicUser {
+	displayName := u.Username
+	if displayName == "" {
+		displayName = u.PlexUsername
+	}
+	if displayName == "" {
+		displayName = u.Email
+	}
 	return PublicUser{
 		ID:           u.ID,
 		Email:        u.Email,
 		Username:     u.Username,
+		DisplayName:  displayName,
 		UserType:     u.UserType,
 		PlexUsername: u.PlexUsername,
 		Permissions:  u.Permissions,
 		Avatar:       u.Avatar,
+		Warnings:     []string{},
 		CreatedAt:    u.CreatedAt,
+		UpdatedAt:    u.CreatedAt,
 	}
 }

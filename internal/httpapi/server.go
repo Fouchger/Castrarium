@@ -8,6 +8,7 @@ import (
 	"net/url"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -37,6 +38,25 @@ func New(pool *pgxpool.Pool, apiKey string, nextURL *url.URL) http.Handler {
 			r.Post("/plex", s.handlePlexLogin)
 			r.Post("/logout", s.handleLogout)
 			r.With(auth.RequirePermission(0)).Get("/me", s.handleMe)
+		})
+
+		r.Get("/movie/{id}", s.handleMovieDetails)
+		r.Get("/tv/{id}", s.handleTvDetails)
+
+		r.Route("/discover", func(r chi.Router) {
+			r.Get("/movies", s.handleDiscoverMovies)
+			r.Get("/tv", s.handleDiscoverTv)
+			r.Get("/trending", s.handleDiscoverTrending)
+			r.Get("/genreslider/movie", s.handleGenreSlider("movie"))
+			r.Get("/genreslider/tv", s.handleGenreSlider("tv"))
+		})
+
+		r.Route("/request", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Get("/count", s.handleRequestCount)
+			r.With(auth.RequirePermission(0)).Get("/", s.handleListRequests)
+			r.With(auth.RequirePermission(0)).Post("/", s.handleCreateRequest)
+			r.With(auth.RequirePermission(0)).Post("/{requestId}/approve", s.handleUpdateRequestStatus(models.RequestStatusApproved))
+			r.With(auth.RequirePermission(0)).Post("/{requestId}/decline", s.handleUpdateRequestStatus(models.RequestStatusDeclined))
 		})
 	})
 

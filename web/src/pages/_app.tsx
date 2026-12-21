@@ -1,3 +1,4 @@
+import Layout from '@app/components/Layout';
 import { LanguageContext } from '@app/context/LanguageContext';
 import { UserContext } from '@app/context/UserContext';
 import { SettingsProvider } from '@app/context/SettingsContext';
@@ -12,6 +13,7 @@ import axios from 'axios';
 import type { AppInitialProps, AppProps } from 'next/app';
 import App from 'next/app';
 import Head from 'next/head';
+import { useRouter } from 'next/router';
 import { useState } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { IntlProvider } from 'react-intl';
@@ -66,6 +68,8 @@ const CoreApp: Omit<NextAppComponentType, 'origGetInitialProps'> = ({
   currentSettings,
 }: ExtendedAppProps) => {
   const [locale, setLocale] = useState<AvailableLocale>('en');
+  const router = useRouter();
+  const noLayout = /^\/(login|setup|resetpassword)/.test(router.pathname);
 
   return (
     <SWRConfig
@@ -88,7 +92,13 @@ const CoreApp: Omit<NextAppComponentType, 'origGetInitialProps'> = ({
           </Head>
           {user ? (
             <UserContext initialUser={user}>
-              <Component {...pageProps} />
+              {noLayout ? (
+                <Component {...pageProps} />
+              ) : (
+                <Layout>
+                  <Component {...pageProps} />
+                </Layout>
+              )}
             </UserContext>
           ) : (
             <Component {...pageProps} />
