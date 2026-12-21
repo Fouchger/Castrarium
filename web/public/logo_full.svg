@@ -11,8 +11,8 @@
 <circle cx="52" cy="48" r="32" fill="#131928"/>
 <circle cx="86" cy="48" r="27" fill="url(#paint0_linear_311_158)"/>
 </g>
-<rect x="79" y="31" width="5" height="34" fill="#131928"/>
-<rect x="86" y="31" width="5" height="34" fill="#131928"/>
-<path d="M93 31L93 65L99 48Z" fill="#131928"/>
+<rect x="78" y="28" width="6" height="40" fill="#131928"/>
+<rect x="86" y="28" width="6" height="40" fill="#131928"/>
+<path d="M94 26L94 70L100 48Z" fill="#131928"/>
 <text x="110" y="61" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="34" letter-spacing="0.5" fill="#fff">CASTRARIUM</text>
 </svg>
