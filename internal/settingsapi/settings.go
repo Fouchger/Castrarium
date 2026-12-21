@@ -5,7 +5,9 @@ package settingsapi
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -123,7 +125,33 @@ func Get(ctx context.Context, pool *pgxpool.Pool) (Main, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return Main{}, err
 	}
+
+	// Mirrors Seerr's own defensive check (server/lib/settings/index.ts):
+	// the Plex OAuth flow needs a stable client identifier to tag PIN
+	// requests with, generated lazily on first use if the seeded row has
+	// none, since the migration's default settings.json leaves it blank.
+	if m.PlexClientIdentifier == "" {
+		id, err := randomUUID()
+		if err != nil {
+			return Main{}, err
+		}
+		m.PlexClientIdentifier = id
+		if err := Save(ctx, pool, m); err != nil {
+			return Main{}, err
+		}
+	}
+
 	return m, nil
+}
+
+func randomUUID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
 func Save(ctx context.Context, pool *pgxpool.Pool, m Main) error {
