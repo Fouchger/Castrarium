@@ -4,7 +4,7 @@ import { useRouter } from 'next/dist/client/router';
 import { useEffect, useRef } from 'react';
 
 interface UserContextProps {
-  initialUser: User;
+  initialUser?: User;
   children?: React.ReactNode;
 }
 

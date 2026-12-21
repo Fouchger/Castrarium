@@ -1,3 +1,4 @@
+import MobileMenu from '@app/components/Layout/MobileMenu';
 import SearchInput from '@app/components/Layout/SearchInput';
 import Sidebar from '@app/components/Layout/Sidebar';
 import UserDropdown from '@app/components/Layout/UserDropdown';
@@ -12,9 +13,9 @@ type LayoutProps = {
   children: React.ReactNode;
 };
 
-// Trimmed from upstream: no mobile bottom-tab bar, pull-to-refresh, issue
-// tracker, or quota/version widgets — those subsystems aren't part of this
-// rewrite's scope yet. The sidebar, header search bar and user menu are
+// Trimmed from upstream: no pull-to-refresh, issue tracker, or quota/version
+// widgets — those subsystems aren't part of this rewrite's scope yet. The
+// sidebar, header search bar, mobile bottom-tab bar and user menu are
 // otherwise visually identical to Seerr's own Layout.
 const Layout = ({ children }: LayoutProps) => {
   const [isSidebarOpen, setSidebarOpen] = useState(false);
@@ -44,6 +45,9 @@ const Layout = ({ children }: LayoutProps) => {
         setClosed={() => setSidebarOpen(false)}
         pendingRequestsCount={requestResponse?.pending ?? 0}
       />
+      <div className="sm:hidden">
+        <MobileMenu pendingRequestsCount={requestResponse?.pending ?? 0} />
+      </div>
 
       <div className="relative mb-16 flex w-0 min-w-0 flex-1 flex-col lg:ml-64">
         <div
