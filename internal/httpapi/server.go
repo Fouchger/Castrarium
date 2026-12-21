@@ -33,6 +33,14 @@ func New(pool *pgxpool.Pool, apiKey string, nextURL *url.URL) http.Handler {
 		r.Get("/settings/public", s.handlePublicSettings)
 		r.Get("/backdrops", s.handleBackdrops)
 
+		r.Route("/settings", func(r chi.Router) {
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/devices", s.handleGetPlexDevices)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex", s.handleGetPlexSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex", s.handleSelectPlexServer)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/libraries", s.handleUpdatePlexLibraries)
+		})
+
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/local", s.handleLocalLogin)
 			r.Post("/plex", s.handlePlexLogin)

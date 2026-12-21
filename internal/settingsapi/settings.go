@@ -11,12 +11,22 @@ import (
 )
 
 type PlexSettings struct {
-	Name      string `json:"name"`
-	MachineID string `json:"machineId,omitempty"`
-	IP        string `json:"ip"`
-	Port      int    `json:"port"`
-	UseSSL    bool   `json:"useSsl"`
-	WebAppURL string `json:"webAppUrl,omitempty"`
+	Name      string    `json:"name"`
+	MachineID string    `json:"machineId,omitempty"`
+	IP        string    `json:"ip"`
+	Port      int       `json:"port"`
+	UseSSL    bool      `json:"useSsl"`
+	WebAppURL string    `json:"webAppUrl,omitempty"`
+	Libraries []Library `json:"libraries"`
+}
+
+// Library mirrors upstream's Library interface (server/lib/settings/index.ts).
+type Library struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Enabled  bool   `json:"enabled"`
+	Type     string `json:"type"`
+	LastScan *int64 `json:"lastScan,omitempty"`
 }
 
 // Main holds every setting, public and admin-only, in one struct — the
