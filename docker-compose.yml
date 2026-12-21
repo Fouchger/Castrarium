@@ -1,0 +1,25 @@
+# Runs the whole app as the single production image this project builds:
+# one container (Go API + Next.js frontend) plus Postgres.
+services:
+  app:
+    build: .
+    ports:
+      - '5056:5055'
+    environment:
+      DB_HOST: postgres
+      DB_PORT: '5432'
+      DB_USER: castrarium
+      DB_PASS: castrarium
+      DB_NAME: castrarium
+    depends_on:
+      - postgres
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: castrarium
+      POSTGRES_PASSWORD: castrarium
+      POSTGRES_DB: castrarium
+    volumes:
+      - castrarium-postgres:/var/lib/postgresql
+volumes:
+  castrarium-postgres:

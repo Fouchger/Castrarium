@@ -1,0 +1,16 @@
+# Local dev stack for the Go+Next rewrite (branch rewrite/go-seerr).
+# Runs Postgres + the Go API; run `pnpm dev` in web/ separately and set
+# NEXT_DEV_URL=http://localhost:3000 so the Go server proxies to it.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: castrarium
+      POSTGRES_PASSWORD: castrarium
+      POSTGRES_DB: castrarium
+    ports:
+      - '5432:5432'
+    volumes:
+      - castrarium-postgres:/var/lib/postgresql
+volumes:
+  castrarium-postgres:
