@@ -2,14 +2,16 @@
 // Rotten Tomatoes/IMDb ratings (those come from unofficial scraping in
 // upstream — kept only TMDB's own official user score), Radarr/Sonarr
 // management, issue reporting, blocklist, or watchlist — those depend on
-// subsystems this rewrite doesn't have yet. "View Full Crew" and keyword
-// links are left as plain, non-clickable text since the pages/filters they'd
-// point to (cast/crew sub-page, keyword-filtered discover) aren't built yet
-// (tracked in issue #35). What's kept: poster/backdrop, tagline, overview,
-// genres, certification, crew, keywords, collection banner, the full facts
-// panel (status/release date/revenue/budget/language/country/studios/
-// streaming providers), cast, trailer button, request button and status,
-// and the Recommendations/Similar sliders.
+// subsystems this rewrite doesn't have yet. Genres and studios link to the
+// discover/studio pages this rewrite does have; crew names, keywords,
+// "View Full Crew" and the collection banner stay plain, non-clickable text
+// since the pages/filters they'd point to (person detail, keyword-filtered
+// discover, collection detail) aren't built yet (tracked in issue #35).
+// What's kept: poster/backdrop, tagline, overview, genres, certification,
+// crew, keywords, collection banner, the full facts panel (status/release
+// date/revenue/budget/language/country/studios/streaming providers), cast,
+// trailer button, request button and status, and the Recommendations/
+// Similar sliders.
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ErrorPage from '@app/components/Common/ErrorPage';
@@ -26,6 +28,7 @@ import defineMessages from '@app/utils/defineMessages';
 import { ArrowDownTrayIcon, FilmIcon } from '@heroicons/react/24/outline';
 import { MediaStatus } from '@server/constants/media';
 import type Media from '@server/entity/Media';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -226,9 +229,13 @@ const MovieDetails = () => {
               </span>
             )}
             {movie.genres.map((g) => (
-              <span key={g.id} className="rounded-full bg-gray-700 px-3 py-1">
+              <Link
+                href={`/discover/movies?genre=${g.id}`}
+                key={g.id}
+                className="rounded-full bg-gray-700 px-3 py-1 hover:bg-gray-600"
+              >
                 {g.name}
-              </span>
+              </Link>
             ))}
             {!!movie.runtime && (
               <span>
@@ -390,9 +397,13 @@ const MovieDetails = () => {
                 <span>{intl.formatMessage(messages.studio)}</span>
                 <span className="media-fact-value">
                   {movie.productionCompanies.map((s) => (
-                    <span className="block" key={`studio-${s.id}`}>
+                    <Link
+                      href={`/discover/movies/studio/${s.id}`}
+                      className="block hover:underline"
+                      key={`studio-${s.id}`}
+                    >
                       {s.name}
-                    </span>
+                    </Link>
                   ))}
                 </span>
               </div>

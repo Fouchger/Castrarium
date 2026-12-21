@@ -1,6 +1,7 @@
 // Trimmed the same way as MovieDetails — see its header comment. TV has no
-// budget/revenue/collection, and crew/keyword/studio links are likewise left
-// as plain text (tracked in issue #35).
+// budget/revenue/collection. Genres and networks link to the discover/network
+// pages this rewrite does have; crew names and keywords stay plain text
+// (tracked in issue #35).
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ErrorPage from '@app/components/Common/ErrorPage';
@@ -17,6 +18,7 @@ import defineMessages from '@app/utils/defineMessages';
 import { ArrowDownTrayIcon, FilmIcon } from '@heroicons/react/24/outline';
 import { MediaStatus } from '@server/constants/media';
 import type Media from '@server/entity/Media';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -208,9 +210,13 @@ const TvDetails = () => {
               </span>
             )}
             {tv.genres.map((g) => (
-              <span key={g.id} className="rounded-full bg-gray-700 px-3 py-1">
+              <Link
+                href={`/discover/tv?genre=${g.id}`}
+                key={g.id}
+                className="rounded-full bg-gray-700 px-3 py-1 hover:bg-gray-600"
+              >
                 {g.name}
-              </span>
+              </Link>
             ))}
             {seasonCount > 0 && (
               <span>
@@ -325,9 +331,13 @@ const TvDetails = () => {
                 <span>{intl.formatMessage(messages.studio)}</span>
                 <span className="media-fact-value">
                   {tv.networks.map((s) => (
-                    <span className="block" key={`network-${s.id}`}>
+                    <Link
+                      href={`/discover/tv/network/${s.id}`}
+                      className="block hover:underline"
+                      key={`network-${s.id}`}
+                    >
                       {s.name}
-                    </span>
+                    </Link>
                   ))}
                 </span>
               </div>
