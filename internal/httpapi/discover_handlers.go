@@ -185,10 +185,18 @@ func (s *Server) handleMovieDetails(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{
 		"id": details.ID, "title": details.Title, "overview": details.Overview,
+		"tagline": details.Tagline, "status": details.Status,
 		"posterPath": details.PosterPath, "backdropPath": details.BackdropPath,
 		"releaseDate": details.ReleaseDate, "runtime": details.Runtime, "voteAverage": details.VoteAverage,
-		"mediaType": "movie", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
-		"credits": map[string]any{"cast": details.Cast},
+		"budget": details.Budget, "revenue": details.Revenue, "originalLanguage": details.OriginalLanguage,
+		"productionCountries": details.ProductionCountries,
+		"mediaType":           "movie", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
+		"credits":        map[string]any{"cast": details.Cast, "crew": details.Crew},
+		"keywords":       details.Keywords,
+		"collection":     details.Collection,
+		"certification":  details.Certification,
+		"trailerKey":     details.TrailerKey,
+		"watchProviders": details.WatchProviders,
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "movie", id); err == nil {
 		resp["mediaInfo"] = m
@@ -238,10 +246,17 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{
 		"id": details.ID, "name": details.Name, "overview": details.Overview,
+		"tagline": details.Tagline, "status": details.Status,
 		"posterPath": details.PosterPath, "backdropPath": details.BackdropPath,
 		"firstAirDate": details.FirstAirDate, "voteAverage": details.VoteAverage, "seasons": details.Seasons,
-		"mediaType": "tv", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
-		"credits": map[string]any{"cast": details.Cast},
+		"originalLanguage": details.OriginalLanguage, "productionCountries": details.ProductionCountries,
+		"mediaType":           "tv", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
+		"networks":       details.Networks,
+		"credits":        map[string]any{"cast": details.Cast, "crew": details.Crew},
+		"keywords":       details.Keywords,
+		"certification":  details.Certification,
+		"trailerKey":     details.TrailerKey,
+		"watchProviders": details.WatchProviders,
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "tv", id); err == nil {
 		resp["mediaInfo"] = m

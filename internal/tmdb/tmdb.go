@@ -316,50 +316,195 @@ type rawCast struct {
 	ProfilePath string `json:"profile_path"`
 }
 
+// Crew is a trimmed subset of TMDB's credits.crew entries (director, writer,
+// editor, etc. shown on a detail page).
+type Crew struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Job         string `json:"job"`
+	Department  string `json:"department"`
+	ProfilePath string `json:"profilePath,omitempty"`
+}
+
+type rawCrew struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Job         string `json:"job"`
+	Department  string `json:"department"`
+	ProfilePath string `json:"profile_path"`
+}
+
+func toCrew(raw []rawCrew) []Crew {
+	out := make([]Crew, 0, len(raw))
+	for _, c := range raw {
+		out = append(out, Crew{ID: c.ID, Name: c.Name, Job: c.Job, Department: c.Department, ProfilePath: c.ProfilePath})
+	}
+	return out
+}
+
+// Keyword mirrors TMDB's /movie(or tv)/{id}/keywords entries.
+type Keyword struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// Collection is the trimmed shape of TMDB's belongs_to_collection.
+type Collection struct {
+	ID           int    `json:"id"`
+	Name         string `json:"name"`
+	PosterPath   string `json:"posterPath,omitempty"`
+	BackdropPath string `json:"backdropPath,omitempty"`
+}
+
+type rawCollection struct {
+	ID           int    `json:"id"`
+	Name         string `json:"name"`
+	PosterPath   string `json:"poster_path"`
+	BackdropPath string `json:"backdrop_path"`
+}
+
+// ProductionCountry mirrors TMDB's production_countries entries.
+type ProductionCountry struct {
+	Iso31661 string `json:"iso_3166_1"`
+	Name     string `json:"name"`
+}
+
+// WatchProvider is a trimmed shape of one TMDB watch/providers entry.
+type WatchProvider struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	LogoPath string `json:"logoPath,omitempty"`
+}
+
+type rawWatchProvider struct {
+	ProviderID   int    `json:"provider_id"`
+	ProviderName string `json:"provider_name"`
+	LogoPath     string `json:"logo_path"`
+}
+
+func toWatchProviders(raw []rawWatchProvider) []WatchProvider {
+	out := make([]WatchProvider, 0, len(raw))
+	for _, p := range raw {
+		out = append(out, WatchProvider{ID: p.ProviderID, Name: p.ProviderName, LogoPath: p.LogoPath})
+	}
+	return out
+}
+
+// discoverRegion is the fixed default region used to pick a certification
+// and watch-provider list, matching upstream's "US" fallback — this rewrite
+// has no per-user region setting yet.
+const discoverRegion = "US"
+
+type rawVideo struct {
+	Key  string `json:"key"`
+	Site string `json:"site"`
+	Type string `json:"type"`
+}
+
+type rawVideos struct {
+	Results []rawVideo `json:"results"`
+}
+
+func trailerKey(v rawVideos) string {
+	for _, video := range v.Results {
+		if video.Site == "YouTube" && video.Type == "Trailer" {
+			return video.Key
+		}
+	}
+	return ""
+}
+
 // MovieDetails is a trimmed subset of TMDB's movie details, just enough for
 // the Request modal (title, overview, poster) and detail pages.
 type MovieDetails struct {
-	ID                  int              `json:"id"`
-	Title               string           `json:"title"`
-	Overview            string           `json:"overview"`
-	PosterPath          string           `json:"posterPath,omitempty"`
-	BackdropPath        string           `json:"backdropPath,omitempty"`
-	ReleaseDate         string           `json:"releaseDate,omitempty"`
-	Runtime             int              `json:"runtime,omitempty"`
-	VoteAverage         float64          `json:"voteAverage"`
-	Genres              []Genre          `json:"genres"`
-	ProductionCompanies []CompanyDetails `json:"productionCompanies"`
-	Cast                []Cast           `json:"cast"`
+	ID                  int                 `json:"id"`
+	Title               string              `json:"title"`
+	Overview            string              `json:"overview"`
+	Tagline             string              `json:"tagline,omitempty"`
+	Status              string              `json:"status"`
+	PosterPath          string              `json:"posterPath,omitempty"`
+	BackdropPath        string              `json:"backdropPath,omitempty"`
+	ReleaseDate         string              `json:"releaseDate,omitempty"`
+	Runtime             int                 `json:"runtime,omitempty"`
+	Budget              int64               `json:"budget"`
+	Revenue             int64               `json:"revenue"`
+	OriginalLanguage    string              `json:"originalLanguage"`
+	ProductionCountries []ProductionCountry `json:"productionCountries"`
+	VoteAverage         float64             `json:"voteAverage"`
+	Genres              []Genre             `json:"genres"`
+	ProductionCompanies []CompanyDetails    `json:"productionCompanies"`
+	Cast                []Cast              `json:"cast"`
+	Crew                []Crew              `json:"crew"`
+	Keywords            []Keyword           `json:"keywords"`
+	Collection          *Collection         `json:"collection,omitempty"`
+	Certification       string              `json:"certification,omitempty"`
+	TrailerKey          string              `json:"trailerKey,omitempty"`
+	WatchProviders      []WatchProvider     `json:"watchProviders"`
 }
 
 type TvDetails struct {
-	ID                  int              `json:"id"`
-	Name                string           `json:"name"`
-	Overview            string           `json:"overview"`
-	PosterPath          string           `json:"posterPath,omitempty"`
-	BackdropPath        string           `json:"backdropPath,omitempty"`
-	FirstAirDate        string           `json:"firstAirDate,omitempty"`
-	VoteAverage         float64          `json:"voteAverage"`
-	Seasons             []Season         `json:"seasons"`
-	Genres              []Genre          `json:"genres"`
-	ProductionCompanies []CompanyDetails `json:"productionCompanies"`
-	Cast                []Cast           `json:"cast"`
+	ID                  int                 `json:"id"`
+	Name                string              `json:"name"`
+	Overview            string              `json:"overview"`
+	Tagline             string              `json:"tagline,omitempty"`
+	Status              string              `json:"status"`
+	PosterPath          string              `json:"posterPath,omitempty"`
+	BackdropPath        string              `json:"backdropPath,omitempty"`
+	FirstAirDate        string              `json:"firstAirDate,omitempty"`
+	OriginalLanguage    string              `json:"originalLanguage"`
+	ProductionCountries []ProductionCountry `json:"productionCountries"`
+	VoteAverage         float64             `json:"voteAverage"`
+	Seasons             []Season            `json:"seasons"`
+	Genres              []Genre             `json:"genres"`
+	ProductionCompanies []CompanyDetails    `json:"productionCompanies"`
+	Networks            []CompanyDetails    `json:"networks"`
+	Cast                []Cast              `json:"cast"`
+	Crew                []Crew              `json:"crew"`
+	Keywords            []Keyword           `json:"keywords"`
+	Certification       string              `json:"certification,omitempty"`
+	TrailerKey          string              `json:"trailerKey,omitempty"`
+	WatchProviders      []WatchProvider     `json:"watchProviders"`
 }
 
 type rawMovieDetails struct {
 	ID                  int                 `json:"id"`
 	Title               string              `json:"title"`
 	Overview            string              `json:"overview"`
+	Tagline             string              `json:"tagline"`
+	Status              string              `json:"status"`
 	PosterPath          string              `json:"poster_path"`
 	BackdropPath        string              `json:"backdrop_path"`
 	ReleaseDate         string              `json:"release_date"`
 	Runtime             int                 `json:"runtime"`
+	Budget              int64               `json:"budget"`
+	Revenue             int64               `json:"revenue"`
+	OriginalLanguage    string              `json:"original_language"`
+	ProductionCountries []ProductionCountry `json:"production_countries"`
 	VoteAverage         float64             `json:"vote_average"`
 	Genres              []Genre             `json:"genres"`
 	ProductionCompanies []rawCompanyDetails `json:"production_companies"`
 	Credits             struct {
 		Cast []rawCast `json:"cast"`
+		Crew []rawCrew `json:"crew"`
 	} `json:"credits"`
+	Keywords struct {
+		Keywords []Keyword `json:"keywords"`
+	} `json:"keywords"`
+	BelongsToCollection *rawCollection `json:"belongs_to_collection"`
+	ReleaseDates        struct {
+		Results []struct {
+			Iso31661     string `json:"iso_3166_1"`
+			ReleaseDates []struct {
+				Certification string `json:"certification"`
+			} `json:"release_dates"`
+		} `json:"results"`
+	} `json:"release_dates"`
+	Videos         rawVideos `json:"videos"`
+	WatchProviders struct {
+		Results map[string]struct {
+			Flatrate []rawWatchProvider `json:"flatrate"`
+		} `json:"results"`
+	} `json:"watch/providers"`
 }
 
 func toCast(raw []rawCast) []Cast {
@@ -379,7 +524,11 @@ func toCompanies(raw []rawCompanyDetails) []CompanyDetails {
 }
 
 func GetMovieDetails(id int) (MovieDetails, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/movie/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}, "append_to_response": {"credits"}}.Encode()))
+	params := url.Values{
+		"api_key":            {apiKey},
+		"append_to_response": {"credits,keywords,release_dates,videos,watch/providers"},
+	}
+	resp, err := http.Get(fmt.Sprintf("%s/movie/%d?%s", baseURL, id, params.Encode()))
 	if err != nil {
 		return MovieDetails{}, err
 	}
@@ -391,26 +540,71 @@ func GetMovieDetails(id int) (MovieDetails, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return MovieDetails{}, err
 	}
-	return MovieDetails{
-		ID: raw.ID, Title: raw.Title, Overview: raw.Overview, PosterPath: raw.PosterPath,
-		BackdropPath: raw.BackdropPath, ReleaseDate: raw.ReleaseDate, Runtime: raw.Runtime, VoteAverage: raw.VoteAverage,
-		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies), Cast: toCast(raw.Credits.Cast),
-	}, nil
+
+	out := MovieDetails{
+		ID: raw.ID, Title: raw.Title, Overview: raw.Overview, Tagline: raw.Tagline, Status: raw.Status,
+		PosterPath: raw.PosterPath, BackdropPath: raw.BackdropPath, ReleaseDate: raw.ReleaseDate, Runtime: raw.Runtime,
+		Budget: raw.Budget, Revenue: raw.Revenue, OriginalLanguage: raw.OriginalLanguage,
+		ProductionCountries: raw.ProductionCountries, VoteAverage: raw.VoteAverage,
+		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies),
+		Cast: toCast(raw.Credits.Cast), Crew: toCrew(raw.Credits.Crew), Keywords: raw.Keywords.Keywords,
+		TrailerKey: trailerKey(raw.Videos),
+	}
+	if raw.BelongsToCollection != nil {
+		out.Collection = &Collection{
+			ID: raw.BelongsToCollection.ID, Name: raw.BelongsToCollection.Name,
+			PosterPath: raw.BelongsToCollection.PosterPath, BackdropPath: raw.BelongsToCollection.BackdropPath,
+		}
+	}
+	for _, r := range raw.ReleaseDates.Results {
+		if r.Iso31661 != discoverRegion {
+			continue
+		}
+		for _, rd := range r.ReleaseDates {
+			if rd.Certification != "" {
+				out.Certification = rd.Certification
+				break
+			}
+		}
+	}
+	out.WatchProviders = toWatchProviders(raw.WatchProviders.Results[discoverRegion].Flatrate)
+	return out, nil
 }
 
 type rawTvDetails struct {
 	ID                  int                 `json:"id"`
 	Name                string              `json:"name"`
 	Overview            string              `json:"overview"`
+	Tagline             string              `json:"tagline"`
+	Status              string              `json:"status"`
 	PosterPath          string              `json:"poster_path"`
 	BackdropPath        string              `json:"backdrop_path"`
 	FirstAirDate        string              `json:"first_air_date"`
+	OriginalLanguage    string              `json:"original_language"`
+	ProductionCountries []ProductionCountry `json:"production_countries"`
 	VoteAverage         float64             `json:"vote_average"`
 	Genres              []Genre             `json:"genres"`
 	ProductionCompanies []rawCompanyDetails `json:"production_companies"`
+	Networks            []rawCompanyDetails `json:"networks"`
 	Credits             struct {
 		Cast []rawCast `json:"cast"`
+		Crew []rawCrew `json:"crew"`
 	} `json:"credits"`
+	Keywords struct {
+		Results []Keyword `json:"results"`
+	} `json:"keywords"`
+	ContentRatings struct {
+		Results []struct {
+			Iso31661 string `json:"iso_3166_1"`
+			Rating   string `json:"rating"`
+		} `json:"results"`
+	} `json:"content_ratings"`
+	Videos         rawVideos `json:"videos"`
+	WatchProviders struct {
+		Results map[string]struct {
+			Flatrate []rawWatchProvider `json:"flatrate"`
+		} `json:"results"`
+	} `json:"watch/providers"`
 	Seasons []struct {
 		ID           int    `json:"id"`
 		SeasonNumber int    `json:"season_number"`
@@ -421,7 +615,11 @@ type rawTvDetails struct {
 }
 
 func GetTvDetails(id int) (TvDetails, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/tv/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}, "append_to_response": {"credits"}}.Encode()))
+	params := url.Values{
+		"api_key":            {apiKey},
+		"append_to_response": {"credits,keywords,content_ratings,videos,watch/providers"},
+	}
+	resp, err := http.Get(fmt.Sprintf("%s/tv/%d?%s", baseURL, id, params.Encode()))
 	if err != nil {
 		return TvDetails{}, err
 	}
@@ -434,10 +632,20 @@ func GetTvDetails(id int) (TvDetails, error) {
 		return TvDetails{}, err
 	}
 	out := TvDetails{
-		ID: raw.ID, Name: raw.Name, Overview: raw.Overview, PosterPath: raw.PosterPath,
-		BackdropPath: raw.BackdropPath, FirstAirDate: raw.FirstAirDate, VoteAverage: raw.VoteAverage,
-		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies), Cast: toCast(raw.Credits.Cast),
+		ID: raw.ID, Name: raw.Name, Overview: raw.Overview, Tagline: raw.Tagline, Status: raw.Status,
+		PosterPath: raw.PosterPath, BackdropPath: raw.BackdropPath, FirstAirDate: raw.FirstAirDate,
+		OriginalLanguage: raw.OriginalLanguage, ProductionCountries: raw.ProductionCountries, VoteAverage: raw.VoteAverage,
+		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies), Networks: toCompanies(raw.Networks),
+		Cast: toCast(raw.Credits.Cast), Crew: toCrew(raw.Credits.Crew), Keywords: raw.Keywords.Results,
+		TrailerKey: trailerKey(raw.Videos),
 	}
+	for _, r := range raw.ContentRatings.Results {
+		if r.Iso31661 == discoverRegion {
+			out.Certification = r.Rating
+			break
+		}
+	}
+	out.WatchProviders = toWatchProviders(raw.WatchProviders.Results[discoverRegion].Flatrate)
 	for _, s := range raw.Seasons {
 		// TMDB includes "season 0" for specials; keep it, matching upstream.
 		out.Seasons = append(out.Seasons, Season{

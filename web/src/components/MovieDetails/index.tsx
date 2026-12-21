@@ -1,8 +1,14 @@
-// Significantly trimmed from upstream's 1179-line MovieDetails: no Rotten
-// Tomatoes/IMDb ratings, trailer button, Radarr/Sonarr management, issue
-// reporting, blocklist, watchlist, or streaming-provider list — those depend
-// on subsystems this rewrite doesn't have yet. What's kept is the core
-// flow: poster/backdrop, overview, genres, cast, request button and status,
+// Significantly trimmed from upstream's 1179-line MovieDetails: no
+// Rotten Tomatoes/IMDb ratings (those come from unofficial scraping in
+// upstream — kept only TMDB's own official user score), Radarr/Sonarr
+// management, issue reporting, blocklist, or watchlist — those depend on
+// subsystems this rewrite doesn't have yet. "View Full Crew" and keyword
+// links are left as plain, non-clickable text since the pages/filters they'd
+// point to (cast/crew sub-page, keyword-filtered discover) aren't built yet
+// (tracked in issue #35). What's kept: poster/backdrop, tagline, overview,
+// genres, certification, crew, keywords, collection banner, the full facts
+// panel (status/release date/revenue/budget/language/country/studios/
+// streaming providers), cast, trailer button, request button and status,
 // and the Recommendations/Similar sliders.
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
@@ -17,7 +23,7 @@ import Slider from '@app/components/Slider';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, FilmIcon } from '@heroicons/react/24/outline';
 import { MediaStatus } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import { useRouter } from 'next/router';
@@ -32,6 +38,16 @@ const messages = defineMessages('components.MovieDetails', {
   recommendations: 'Recommendations',
   similar: 'Similar Titles',
   runtime: '{minutes} minutes',
+  watchtrailer: 'Watch Trailer',
+  status: 'Status',
+  releasedate: 'Release Date',
+  revenue: 'Revenue',
+  budget: 'Budget',
+  originallanguage: 'Original Language',
+  productioncountries: 'Production Country',
+  studio: 'Studio',
+  streamingproviders: 'Currently Streaming On',
+  tmdbuserscore: 'TMDB User Score',
 });
 
 interface Genre {
@@ -46,18 +62,81 @@ interface Cast {
   profilePath?: string;
 }
 
+interface Crew {
+  id: number;
+  name: string;
+  job: string;
+}
+
+interface Keyword {
+  id: number;
+  name: string;
+}
+
+interface ProductionCompany {
+  id: number;
+  name: string;
+  logoPath?: string;
+}
+
+interface WatchProvider {
+  id: number;
+  name: string;
+  logoPath?: string;
+}
+
 interface MovieDetailsType {
   id: number;
   title: string;
   overview: string;
+  tagline?: string;
+  status: string;
   posterPath?: string;
   backdropPath?: string;
   releaseDate?: string;
   runtime?: number;
+  budget: number;
+  revenue: number;
+  originalLanguage: string;
+  productionCountries: { iso_3166_1: string; name: string }[];
   voteAverage: number;
   genres: Genre[];
-  credits: { cast: Cast[] };
+  productionCompanies: ProductionCompany[];
+  credits: { cast: Cast[]; crew: Crew[] };
+  keywords: Keyword[];
+  collection?: {
+    id: number;
+    name: string;
+    posterPath?: string;
+    backdropPath?: string;
+  };
+  certification?: string;
+  trailerKey?: string;
+  watchProviders: WatchProvider[];
   mediaInfo?: Media;
+}
+
+// Matches upstream's sortCrewPriority (src/utils/creditHelpers.ts).
+const CREW_JOB_PRIORITY = [
+  'Director',
+  'Creator',
+  'Screenplay',
+  'Writer',
+  'Composer',
+  'Editor',
+  'Producer',
+  'Co-Producer',
+  'Executive Producer',
+  'Animation',
+];
+
+function sortCrewPriority(crew: Crew[]): Crew[] {
+  return crew
+    .filter((person) => CREW_JOB_PRIORITY.includes(person.job))
+    .sort(
+      (a, b) =>
+        CREW_JOB_PRIORITY.indexOf(a.job) - CREW_JOB_PRIORITY.indexOf(b.job)
+    );
 }
 
 const MovieDetails = () => {
@@ -82,6 +161,8 @@ const MovieDetails = () => {
     [Permission.REQUEST, Permission.REQUEST_MOVIE],
     { type: 'or' }
   );
+
+  const sortedCrew = sortCrewPriority(movie.credits.crew ?? []);
 
   return (
     <div>
@@ -139,11 +220,13 @@ const MovieDetails = () => {
             )}
           </h1>
           <div className="mt-1 mb-2 flex flex-wrap items-center justify-center gap-2 text-sm lg:justify-start">
+            {movie.certification && (
+              <span className="rounded-md border border-gray-400 px-1 py-0 text-gray-300">
+                {movie.certification}
+              </span>
+            )}
             {movie.genres.map((g) => (
-              <span
-                key={g.id}
-                className="rounded-full bg-gray-700 px-3 py-1"
-              >
+              <span key={g.id} className="rounded-full bg-gray-700 px-3 py-1">
                 {g.name}
               </span>
             ))}
@@ -153,9 +236,21 @@ const MovieDetails = () => {
               </span>
             )}
           </div>
-          <div className="mb-4 flex items-center justify-center gap-2 lg:justify-start">
+          <div className="mb-4 flex flex-wrap items-center justify-center gap-2 lg:justify-start">
             {movie.mediaInfo && movie.mediaInfo.status !== MediaStatus.UNKNOWN && (
               <StatusBadgeMini status={movie.mediaInfo.status} />
+            )}
+            {movie.trailerKey && (
+              <Button
+                as="a"
+                href={`https://www.youtube.com/watch?v=${movie.trailerKey}`}
+                target="_blank"
+                rel="noreferrer"
+                buttonType="ghost"
+              >
+                <FilmIcon />
+                <span>{intl.formatMessage(messages.watchtrailer)}</span>
+              </Button>
             )}
             {showRequestButton &&
               (!movie.mediaInfo || movie.mediaInfo.status === MediaStatus.UNKNOWN) && (
@@ -165,9 +260,167 @@ const MovieDetails = () => {
                 </Button>
               )}
           </div>
-          <p className="max-w-3xl">
+        </div>
+      </div>
+
+      <div className="media-overview">
+        <div className="media-overview-left">
+          {movie.tagline && <div className="tagline">{movie.tagline}</div>}
+          <h2>{intl.formatMessage(messages.overview)}</h2>
+          <p>
             {movie.overview || intl.formatMessage(messages.overviewunavailable)}
           </p>
+          {sortedCrew.length > 0 && (
+            <ul className="media-crew">
+              {sortedCrew.slice(0, 6).map((person) => (
+                <li key={`crew-${person.job}-${person.id}`}>
+                  <span>{person.job}</span>
+                  <span className="font-normal text-gray-400">
+                    {person.name}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {movie.keywords.length > 0 && (
+            <div className="mt-6">
+              {movie.keywords.map((keyword) => (
+                <span
+                  key={`keyword-id-${keyword.id}`}
+                  className="mb-2 mr-2 inline-flex items-center rounded-full border border-gray-600 px-3 py-1 text-xs text-gray-300 last:mr-0"
+                >
+                  {keyword.name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="media-overview-right">
+          {movie.collection && (
+            <div className="mb-6">
+              <div className="group relative z-0 scale-100 transform-gpu overflow-hidden rounded-lg bg-gray-800 bg-cover bg-center shadow-md ring-1 ring-gray-700">
+                {movie.collection.backdropPath && (
+                  <div className="absolute inset-0 z-0">
+                    <CachedImage
+                      type="tmdb"
+                      src={`https://image.tmdb.org/t/p/w1440_and_h320_multi_faces${movie.collection.backdropPath}`}
+                      alt=""
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      fill
+                    />
+                    <div
+                      className="absolute inset-0"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(180deg, rgba(31, 41, 55, 0.47) 0%, rgba(31, 41, 55, 0.80) 100%)',
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="relative z-10 flex h-full items-center p-4 text-gray-200">
+                  {movie.collection.name}
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="media-facts">
+            {!!movie.voteAverage && (
+              <div className="media-ratings">
+                <span className="media-rating" title={intl.formatMessage(messages.tmdbuserscore)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/tmdb_logo.svg" alt="TMDB" className="mr-1 w-6" />
+                  <span>{Math.round(movie.voteAverage * 10)}%</span>
+                </span>
+              </div>
+            )}
+            <div className="media-fact">
+              <span>{intl.formatMessage(messages.status)}</span>
+              <span className="media-fact-value">{movie.status}</span>
+            </div>
+            {movie.releaseDate && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.releasedate)}</span>
+                <span className="media-fact-value">
+                  {intl.formatDate(movie.releaseDate, {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                    timeZone: 'UTC',
+                  })}
+                </span>
+              </div>
+            )}
+            {movie.revenue > 0 && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.revenue)}</span>
+                <span className="media-fact-value">
+                  {intl.formatNumber(movie.revenue, { currency: 'USD', style: 'currency' })}
+                </span>
+              </div>
+            )}
+            {movie.budget > 0 && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.budget)}</span>
+                <span className="media-fact-value">
+                  {intl.formatNumber(movie.budget, { currency: 'USD', style: 'currency' })}
+                </span>
+              </div>
+            )}
+            {movie.originalLanguage && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.originallanguage)}</span>
+                <span className="media-fact-value">
+                  {intl.formatDisplayName(movie.originalLanguage, {
+                    type: 'language',
+                    fallback: 'none',
+                  }) ?? movie.originalLanguage}
+                </span>
+              </div>
+            )}
+            {movie.productionCountries.length > 0 && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.productioncountries)}</span>
+                <span className="media-fact-value">
+                  {movie.productionCountries.map((c) => c.name).join(', ')}
+                </span>
+              </div>
+            )}
+            {movie.productionCompanies.length > 0 && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.studio)}</span>
+                <span className="media-fact-value">
+                  {movie.productionCompanies.map((s) => (
+                    <span className="block" key={`studio-${s.id}`}>
+                      {s.name}
+                    </span>
+                  ))}
+                </span>
+              </div>
+            )}
+            {movie.watchProviders.length > 0 && (
+              <div className="media-fact flex-col gap-1">
+                <span>{intl.formatMessage(messages.streamingproviders)}</span>
+                <span className="media-fact-value flex flex-row flex-wrap gap-5">
+                  {movie.watchProviders.map((p) => (
+                    <span
+                      className="opacity-50 transition duration-300 hover:opacity-100"
+                      key={`provider-${p.id}`}
+                      title={p.name}
+                    >
+                      <CachedImage
+                        type="tmdb"
+                        src={`https://image.tmdb.org/t/p/w45${p.logoPath}`}
+                        alt={p.name}
+                        width={32}
+                        height={32}
+                        className="rounded-md"
+                      />
+                    </span>
+                  ))}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

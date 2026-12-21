@@ -1,4 +1,6 @@
-// Trimmed the same way as MovieDetails — see its header comment.
+// Trimmed the same way as MovieDetails — see its header comment. TV has no
+// budget/revenue/collection, and crew/keyword/studio links are likewise left
+// as plain text (tracked in issue #35).
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ErrorPage from '@app/components/Common/ErrorPage';
@@ -12,7 +14,7 @@ import Slider from '@app/components/Slider';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, FilmIcon } from '@heroicons/react/24/outline';
 import { MediaStatus } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import { useRouter } from 'next/router';
@@ -27,6 +29,14 @@ const messages = defineMessages('components.TvDetails', {
   recommendations: 'Recommendations',
   similar: 'Similar Series',
   seasons: '{seasonCount, plural, one {# Season} other {# Seasons}}',
+  watchtrailer: 'Watch Trailer',
+  status: 'Status',
+  firstairdate: 'First Air Date',
+  originallanguage: 'Original Language',
+  productioncountries: 'Production Country',
+  studio: 'Network',
+  streamingproviders: 'Currently Streaming On',
+  tmdbuserscore: 'TMDB User Score',
 });
 
 interface Genre {
@@ -41,18 +51,73 @@ interface Cast {
   profilePath?: string;
 }
 
+interface Crew {
+  id: number;
+  name: string;
+  job: string;
+}
+
+interface Keyword {
+  id: number;
+  name: string;
+}
+
+interface ProductionCompany {
+  id: number;
+  name: string;
+  logoPath?: string;
+}
+
+interface WatchProvider {
+  id: number;
+  name: string;
+  logoPath?: string;
+}
+
 interface TvDetailsType {
   id: number;
   name: string;
   overview: string;
+  tagline?: string;
+  status: string;
   posterPath?: string;
   backdropPath?: string;
   firstAirDate?: string;
+  originalLanguage: string;
+  productionCountries: { iso_3166_1: string; name: string }[];
   voteAverage: number;
   genres: Genre[];
+  networks: ProductionCompany[];
   seasons: { seasonNumber: number }[];
-  credits: { cast: Cast[] };
+  credits: { cast: Cast[]; crew: Crew[] };
+  keywords: Keyword[];
+  certification?: string;
+  trailerKey?: string;
+  watchProviders: WatchProvider[];
   mediaInfo?: Media;
+}
+
+// Matches upstream's sortCrewPriority (src/utils/creditHelpers.ts).
+const CREW_JOB_PRIORITY = [
+  'Director',
+  'Creator',
+  'Screenplay',
+  'Writer',
+  'Composer',
+  'Editor',
+  'Producer',
+  'Co-Producer',
+  'Executive Producer',
+  'Animation',
+];
+
+function sortCrewPriority(crew: Crew[]): Crew[] {
+  return crew
+    .filter((person) => CREW_JOB_PRIORITY.includes(person.job))
+    .sort(
+      (a, b) =>
+        CREW_JOB_PRIORITY.indexOf(a.job) - CREW_JOB_PRIORITY.indexOf(b.job)
+    );
 }
 
 const TvDetails = () => {
@@ -79,6 +144,7 @@ const TvDetails = () => {
   );
 
   const seasonCount = tv.seasons.filter((s) => s.seasonNumber !== 0).length;
+  const sortedCrew = sortCrewPriority(tv.credits.crew ?? []);
 
   return (
     <div>
@@ -136,6 +202,11 @@ const TvDetails = () => {
             )}
           </h1>
           <div className="mt-1 mb-2 flex flex-wrap items-center justify-center gap-2 text-sm lg:justify-start">
+            {tv.certification && (
+              <span className="rounded-md border border-gray-400 px-1 py-0 text-gray-300">
+                {tv.certification}
+              </span>
+            )}
             {tv.genres.map((g) => (
               <span key={g.id} className="rounded-full bg-gray-700 px-3 py-1">
                 {g.name}
@@ -147,9 +218,21 @@ const TvDetails = () => {
               </span>
             )}
           </div>
-          <div className="mb-4 flex items-center justify-center gap-2 lg:justify-start">
+          <div className="mb-4 flex flex-wrap items-center justify-center gap-2 lg:justify-start">
             {tv.mediaInfo && tv.mediaInfo.status !== MediaStatus.UNKNOWN && (
               <StatusBadgeMini status={tv.mediaInfo.status} />
+            )}
+            {tv.trailerKey && (
+              <Button
+                as="a"
+                href={`https://www.youtube.com/watch?v=${tv.trailerKey}`}
+                target="_blank"
+                rel="noreferrer"
+                buttonType="ghost"
+              >
+                <FilmIcon />
+                <span>{intl.formatMessage(messages.watchtrailer)}</span>
+              </Button>
             )}
             {showRequestButton &&
               (!tv.mediaInfo || tv.mediaInfo.status === MediaStatus.UNKNOWN) && (
@@ -159,9 +242,120 @@ const TvDetails = () => {
                 </Button>
               )}
           </div>
-          <p className="max-w-3xl">
-            {tv.overview || intl.formatMessage(messages.overviewunavailable)}
-          </p>
+        </div>
+      </div>
+
+      <div className="media-overview">
+        <div className="media-overview-left">
+          {tv.tagline && <div className="tagline">{tv.tagline}</div>}
+          <h2>{intl.formatMessage(messages.overview)}</h2>
+          <p>{tv.overview || intl.formatMessage(messages.overviewunavailable)}</p>
+          {sortedCrew.length > 0 && (
+            <ul className="media-crew">
+              {sortedCrew.slice(0, 6).map((person) => (
+                <li key={`crew-${person.job}-${person.id}`}>
+                  <span>{person.job}</span>
+                  <span className="font-normal text-gray-400">{person.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {tv.keywords.length > 0 && (
+            <div className="mt-6">
+              {tv.keywords.map((keyword) => (
+                <span
+                  key={`keyword-id-${keyword.id}`}
+                  className="mb-2 mr-2 inline-flex items-center rounded-full border border-gray-600 px-3 py-1 text-xs text-gray-300 last:mr-0"
+                >
+                  {keyword.name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="media-overview-right">
+          <div className="media-facts">
+            {!!tv.voteAverage && (
+              <div className="media-ratings">
+                <span className="media-rating" title={intl.formatMessage(messages.tmdbuserscore)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/tmdb_logo.svg" alt="TMDB" className="mr-1 w-6" />
+                  <span>{Math.round(tv.voteAverage * 10)}%</span>
+                </span>
+              </div>
+            )}
+            <div className="media-fact">
+              <span>{intl.formatMessage(messages.status)}</span>
+              <span className="media-fact-value">{tv.status}</span>
+            </div>
+            {tv.firstAirDate && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.firstairdate)}</span>
+                <span className="media-fact-value">
+                  {intl.formatDate(tv.firstAirDate, {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                    timeZone: 'UTC',
+                  })}
+                </span>
+              </div>
+            )}
+            {tv.originalLanguage && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.originallanguage)}</span>
+                <span className="media-fact-value">
+                  {intl.formatDisplayName(tv.originalLanguage, {
+                    type: 'language',
+                    fallback: 'none',
+                  }) ?? tv.originalLanguage}
+                </span>
+              </div>
+            )}
+            {tv.productionCountries.length > 0 && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.productioncountries)}</span>
+                <span className="media-fact-value">
+                  {tv.productionCountries.map((c) => c.name).join(', ')}
+                </span>
+              </div>
+            )}
+            {tv.networks.length > 0 && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.studio)}</span>
+                <span className="media-fact-value">
+                  {tv.networks.map((s) => (
+                    <span className="block" key={`network-${s.id}`}>
+                      {s.name}
+                    </span>
+                  ))}
+                </span>
+              </div>
+            )}
+            {tv.watchProviders.length > 0 && (
+              <div className="media-fact flex-col gap-1">
+                <span>{intl.formatMessage(messages.streamingproviders)}</span>
+                <span className="media-fact-value flex flex-row flex-wrap gap-5">
+                  {tv.watchProviders.map((p) => (
+                    <span
+                      className="opacity-50 transition duration-300 hover:opacity-100"
+                      key={`provider-${p.id}`}
+                      title={p.name}
+                    >
+                      <CachedImage
+                        type="tmdb"
+                        src={`https://image.tmdb.org/t/p/w45${p.logoPath}`}
+                        alt={p.name}
+                        width={32}
+                        height={32}
+                        className="rounded-md"
+                      />
+                    </span>
+                  ))}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
