@@ -57,7 +57,9 @@ const LocalLogin = ({ revalidate }: LocalLoginProps) => {
     <Formik
       initialValues={{
         email:
-          process.env.unsafeDoNotUseDemo === 'true' ? 'demo@seerr.dev' : '',
+          process.env.unsafeDoNotUseDemo === 'true'
+            ? 'demo@castrarium.dev'
+            : '',
         password: process.env.unsafeDoNotUseDemo === 'true' ? 'test1234' : '',
       }}
       validationSchema={LoginSchema}

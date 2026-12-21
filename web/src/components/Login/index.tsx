@@ -112,8 +112,8 @@ const Login = () => {
         settings.currentSettings.localLogin &&
         (mediaServerLogin ? (
           <Button
-            key="seerr"
-            data-testid="seerr-login-button"
+            key="castrarium"
+            data-testid="castrarium-login-button"
             className="flex-1 bg-transparent"
             onClick={() => setMediaServerLogin(false)}
           >

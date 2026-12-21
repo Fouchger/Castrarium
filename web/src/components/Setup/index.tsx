@@ -22,7 +22,7 @@ import useSWR, { mutate } from 'swr';
 // step 4 ("Configure Services") has no Radarr/Sonarr integration to
 // configure yet (tracked separately as #15), so it's just a closing step.
 const messages = defineMessages('components.Setup', {
-  welcome: 'Welcome to Seerr',
+  welcome: 'Welcome to Castrarium',
   subtitle: 'Get started by choosing your media server',
   configjellyfin: 'Configure Jellyfin',
   configplex: 'Configure Plex',
