@@ -90,19 +90,15 @@ const CoreApp: Omit<NextAppComponentType, 'origGetInitialProps'> = ({
               content="initial-scale=1, viewport-fit=cover, width=device-width"
             />
           </Head>
-          {user ? (
-            <UserContext initialUser={user}>
-              {noLayout ? (
+          <UserContext initialUser={user}>
+            {noLayout ? (
+              <Component {...pageProps} />
+            ) : (
+              <Layout>
                 <Component {...pageProps} />
-              ) : (
-                <Layout>
-                  <Component {...pageProps} />
-                </Layout>
-              )}
-            </UserContext>
-          ) : (
-            <Component {...pageProps} />
-          )}
+              </Layout>
+            )}
+          </UserContext>
           <Toaster
             position="top-right"
             toastOptions={{ duration: 4000 }}
