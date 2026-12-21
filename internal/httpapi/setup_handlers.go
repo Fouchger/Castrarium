@@ -55,7 +55,7 @@ func (s *Server) handleGetPlexDevices(w http.ResponseWriter, r *http.Request) {
 	servers := plexapi.Servers(devices)
 	out := make([]plexDeviceResponse, 0, len(servers))
 	for _, d := range servers {
-		conn, ok := plexapi.BestConnection(d)
+		conn, ok := plexapi.BestConnection(d, user.PlexToken)
 		if !ok {
 			continue
 		}

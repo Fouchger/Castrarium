@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -65,21 +66,52 @@ func Servers(devices []Device) []Device {
 	return servers
 }
 
-// BestConnection picks a preferred connection for a server: a local
-// connection first (same network), otherwise the first remote one.
-func BestConnection(d Device) (Connection, bool) {
-	var fallback Connection
-	haveFallback := false
+// candidateConnections expands a device's advertised connections the way
+// upstream's GET /plex/devices/servers does: a "local" connection's `uri`
+// names its plex.direct hostname (which its TLS certificate actually
+// matches) while its `address` attribute is the server's raw LAN IP, so
+// trying `address` over https fails certificate validation. We keep the
+// original (its declared protocol, against the plex.direct hostname) and
+// add a second candidate for the raw IP forced to http, exactly mirroring
+// upstream's `plexDirectConnections` derivation.
+func candidateConnections(d Device) []Connection {
+	candidates := make([]Connection, 0, len(d.Connections)*2)
 	for _, c := range d.Connections {
-		if c.Local == "1" {
-			return c, true
-		}
-		if !haveFallback {
-			fallback = c
-			haveFallback = true
+		candidates = append(candidates, c)
+		if u, err := url.Parse(c.URI); err == nil && u.Hostname() != "" && u.Hostname() != c.Address {
+			ipVariant := c
+			ipVariant.Protocol = "http"
+			candidates = append(candidates, ipVariant)
 		}
 	}
-	return fallback, haveFallback
+	return candidates
+}
+
+// BestConnection picks a reachable connection for a server: it tries local
+// (same-network) candidates first, then remote ones, actually testing each
+// against the live Plex server rather than trusting the advertised `local`
+// flag and protocol blindly (upstream's GET /plex/devices/servers tests
+// every candidate with a 5s-timeout getStatus() call before presenting it).
+func BestConnection(d Device, authToken string) (Connection, bool) {
+	candidates := candidateConnections(d)
+
+	tryConnections := func(localOnly bool) (Connection, bool) {
+		for _, c := range candidates {
+			if localOnly != (c.Local == "1") {
+				continue
+			}
+			client := NewServerClient(c.Address, c.Port, c.UseSSL(), authToken)
+			if err := client.GetStatus(); err == nil {
+				return c, true
+			}
+		}
+		return Connection{}, false
+	}
+
+	if c, ok := tryConnections(true); ok {
+		return c, true
+	}
+	return tryConnections(false)
 }
 
 func (c Connection) UseSSL() bool {

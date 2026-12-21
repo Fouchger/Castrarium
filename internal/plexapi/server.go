@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
+	"time"
 )
 
 // ServerClient talks directly to a Plex Media Server (not plex.tv), the Go
@@ -14,6 +15,11 @@ type ServerClient struct {
 	httpClient *http.Client
 }
 
+// connectTimeout mirrors upstream's PlexAPI connection-test timeout
+// (server/routes/settings/index.ts: `timeout: 5000`) when probing which of a
+// server's several advertised connections is actually reachable.
+const connectTimeout = 5 * time.Second
+
 func NewServerClient(ip string, port int, useSSL bool, authToken string) *ServerClient {
 	scheme := "http"
 	if useSSL {
@@ -22,8 +28,30 @@ func NewServerClient(ip string, port int, useSSL bool, authToken string) *Server
 	return &ServerClient{
 		baseURL:    fmt.Sprintf("%s://%s:%d", scheme, ip, port),
 		authToken:  authToken,
-		httpClient: &http.Client{},
+		httpClient: &http.Client{Timeout: connectTimeout},
 	}
+}
+
+// GetStatus hits the server root, the lightweight reachability check used to
+// test a candidate connection before committing to it (Seerr's
+// PlexAPI.getStatus(), GET /).
+func (c *ServerClient) GetStatus() error {
+	req, err := http.NewRequest(http.MethodGet, c.baseURL+"/", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Plex-Token", c.authToken)
+	req.Header.Set("Accept", "application/xml")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("unable to reach Plex server: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("Plex server returned %d", resp.StatusCode)
+	}
+	return nil
 }
 
 type Library struct {
