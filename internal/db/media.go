@@ -98,6 +98,65 @@ func MarkMediaAvailable(ctx context.Context, pool *pgxpool.Pool, mediaType strin
 	return media, nil
 }
 
+// ListMedia returns a page of media rows, the Go equivalent of upstream's
+// GET /media (mediaRoutes.get('/')). filter mirrors upstream's status
+// filters (available/partial/allavailable/processing/pending, "" for none).
+// sort is "modified" (updated_at desc), "mediaAdded", or "" (id desc).
+//
+// Upstream's "mediaAdded" sort orders by Media.mediaAddedAt, the date Plex
+// itself added the title — a column this rewrite's media table doesn't
+// have yet. created_at (when the scanner first wrote the row) is used as
+// the closest available proxy.
+func ListMedia(ctx context.Context, pool *pgxpool.Pool, filter, sort string, skip, take int) ([]models.Media, int, error) {
+	where := ""
+	switch filter {
+	case "available":
+		where = fmt.Sprintf("WHERE status = %d", models.MediaStatusAvailable)
+	case "partial":
+		where = fmt.Sprintf("WHERE status = %d", models.MediaStatusPartiallyAvailable)
+	case "allavailable":
+		where = fmt.Sprintf("WHERE status IN (%d, %d)", models.MediaStatusAvailable, models.MediaStatusPartiallyAvailable)
+	case "processing":
+		where = fmt.Sprintf("WHERE status = %d", models.MediaStatusProcessing)
+	case "pending":
+		where = fmt.Sprintf("WHERE status = %d", models.MediaStatusPending)
+	}
+
+	order := "id DESC"
+	switch sort {
+	case "modified":
+		order = "updated_at DESC"
+	case "mediaAdded":
+		order = "created_at DESC"
+	}
+
+	var total int
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM media %s`, where)).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := pool.Query(ctx, fmt.Sprintf(`
+		SELECT `+mediaColumns+` FROM media %s
+		ORDER BY %s LIMIT $1 OFFSET $2`, where, order), take, skip)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var out []models.Media
+	for rows.Next() {
+		m, err := scanMedia(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return out, total, nil
+}
+
 func getOrCreateMedia(ctx context.Context, tx pgx.Tx, mediaType string, tmdbID int) (models.Media, error) {
 	row := tx.QueryRow(ctx, `SELECT `+mediaColumns+` FROM media WHERE media_type = $1 AND tmdb_id = $2`, mediaType, tmdbID)
 	m, err := scanMedia(row)

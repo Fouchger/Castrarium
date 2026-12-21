@@ -101,6 +101,44 @@ func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+type mediaResultsResponse struct {
+	PageInfo struct {
+		Pages   int `json:"pages"`
+		Page    int `json:"page"`
+		Results int `json:"results"`
+	} `json:"pageInfo"`
+	Results []models.Media `json:"results"`
+}
+
+// handleListMedia implements GET /api/v1/media, mirroring Seerr's
+// mediaRoutes.get('/'), used by the Discover page's Recently Added slider.
+func (s *Server) handleListMedia(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	take, _ := strconv.Atoi(q.Get("take"))
+	if take < 1 {
+		take = 20
+	}
+	skip, _ := strconv.Atoi(q.Get("skip"))
+
+	media, total, err := db.ListMedia(r.Context(), s.DB, q.Get("filter"), q.Get("sort"), skip, take)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve media.")
+		return
+	}
+	if media == nil {
+		media = []models.Media{}
+	}
+
+	var resp mediaResultsResponse
+	resp.Results = media
+	resp.PageInfo.Results = total
+	resp.PageInfo.Page = skip/take + 1
+	if take > 0 {
+		resp.PageInfo.Pages = (total + take - 1) / take
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 // handleUpdateRequestStatus implements POST /api/v1/request/{id}/{approve,decline},
 // mirroring Seerr's requestRoutes.post('/:requestId/approve'|'/decline').
 func (s *Server) handleUpdateRequestStatus(status int) http.HandlerFunc {

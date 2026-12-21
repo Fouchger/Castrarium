@@ -298,43 +298,88 @@ type Season struct {
 	PosterPath   string `json:"posterPath,omitempty"`
 }
 
+// Cast is a trimmed subset of TMDB's credits.cast entries, just enough for
+// a detail page's cast preview.
+type Cast struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Character   string `json:"character"`
+	Order       int    `json:"order"`
+	ProfilePath string `json:"profilePath,omitempty"`
+}
+
+type rawCast struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Character   string `json:"character"`
+	Order       int    `json:"order"`
+	ProfilePath string `json:"profile_path"`
+}
+
 // MovieDetails is a trimmed subset of TMDB's movie details, just enough for
-// the Request modal (title, overview, poster) and detail pages later.
+// the Request modal (title, overview, poster) and detail pages.
 type MovieDetails struct {
-	ID           int     `json:"id"`
-	Title        string  `json:"title"`
-	Overview     string  `json:"overview"`
-	PosterPath   string  `json:"posterPath,omitempty"`
-	BackdropPath string  `json:"backdropPath,omitempty"`
-	ReleaseDate  string  `json:"releaseDate,omitempty"`
-	Runtime      int     `json:"runtime,omitempty"`
-	VoteAverage  float64 `json:"voteAverage"`
+	ID                  int              `json:"id"`
+	Title               string           `json:"title"`
+	Overview            string           `json:"overview"`
+	PosterPath          string           `json:"posterPath,omitempty"`
+	BackdropPath        string           `json:"backdropPath,omitempty"`
+	ReleaseDate         string           `json:"releaseDate,omitempty"`
+	Runtime             int              `json:"runtime,omitempty"`
+	VoteAverage         float64          `json:"voteAverage"`
+	Genres              []Genre          `json:"genres"`
+	ProductionCompanies []CompanyDetails `json:"productionCompanies"`
+	Cast                []Cast           `json:"cast"`
 }
 
 type TvDetails struct {
-	ID           int      `json:"id"`
-	Name         string   `json:"name"`
-	Overview     string   `json:"overview"`
-	PosterPath   string   `json:"posterPath,omitempty"`
-	BackdropPath string   `json:"backdropPath,omitempty"`
-	FirstAirDate string   `json:"firstAirDate,omitempty"`
-	VoteAverage  float64  `json:"voteAverage"`
-	Seasons      []Season `json:"seasons"`
+	ID                  int              `json:"id"`
+	Name                string           `json:"name"`
+	Overview            string           `json:"overview"`
+	PosterPath          string           `json:"posterPath,omitempty"`
+	BackdropPath        string           `json:"backdropPath,omitempty"`
+	FirstAirDate        string           `json:"firstAirDate,omitempty"`
+	VoteAverage         float64          `json:"voteAverage"`
+	Seasons             []Season         `json:"seasons"`
+	Genres              []Genre          `json:"genres"`
+	ProductionCompanies []CompanyDetails `json:"productionCompanies"`
+	Cast                []Cast           `json:"cast"`
 }
 
 type rawMovieDetails struct {
-	ID           int     `json:"id"`
-	Title        string  `json:"title"`
-	Overview     string  `json:"overview"`
-	PosterPath   string  `json:"poster_path"`
-	BackdropPath string  `json:"backdrop_path"`
-	ReleaseDate  string  `json:"release_date"`
-	Runtime      int     `json:"runtime"`
-	VoteAverage  float64 `json:"vote_average"`
+	ID                  int                 `json:"id"`
+	Title               string              `json:"title"`
+	Overview            string              `json:"overview"`
+	PosterPath          string              `json:"poster_path"`
+	BackdropPath        string              `json:"backdrop_path"`
+	ReleaseDate         string              `json:"release_date"`
+	Runtime             int                 `json:"runtime"`
+	VoteAverage         float64             `json:"vote_average"`
+	Genres              []Genre             `json:"genres"`
+	ProductionCompanies []rawCompanyDetails `json:"production_companies"`
+	Credits             struct {
+		Cast []rawCast `json:"cast"`
+	} `json:"credits"`
+}
+
+func toCast(raw []rawCast) []Cast {
+	out := make([]Cast, 0, len(raw))
+	for _, c := range raw {
+		out = append(out, Cast{ID: c.ID, Name: c.Name, Character: c.Character, Order: c.Order, ProfilePath: c.ProfilePath})
+	}
+	return out
+}
+
+func toCompanies(raw []rawCompanyDetails) []CompanyDetails {
+	out := make([]CompanyDetails, 0, len(raw))
+	for _, c := range raw {
+		out = append(out, CompanyDetails{ID: c.ID, Name: c.Name, LogoPath: c.LogoPath})
+	}
+	return out
 }
 
 func GetMovieDetails(id int) (MovieDetails, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/movie/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	resp, err := http.Get(fmt.Sprintf("%s/movie/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}, "append_to_response": {"credits"}}.Encode()))
 	if err != nil {
 		return MovieDetails{}, err
 	}
@@ -349,18 +394,24 @@ func GetMovieDetails(id int) (MovieDetails, error) {
 	return MovieDetails{
 		ID: raw.ID, Title: raw.Title, Overview: raw.Overview, PosterPath: raw.PosterPath,
 		BackdropPath: raw.BackdropPath, ReleaseDate: raw.ReleaseDate, Runtime: raw.Runtime, VoteAverage: raw.VoteAverage,
+		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies), Cast: toCast(raw.Credits.Cast),
 	}, nil
 }
 
 type rawTvDetails struct {
-	ID           int     `json:"id"`
-	Name         string  `json:"name"`
-	Overview     string  `json:"overview"`
-	PosterPath   string  `json:"poster_path"`
-	BackdropPath string  `json:"backdrop_path"`
-	FirstAirDate string  `json:"first_air_date"`
-	VoteAverage  float64 `json:"vote_average"`
-	Seasons      []struct {
+	ID                  int                 `json:"id"`
+	Name                string              `json:"name"`
+	Overview            string              `json:"overview"`
+	PosterPath          string              `json:"poster_path"`
+	BackdropPath        string              `json:"backdrop_path"`
+	FirstAirDate        string              `json:"first_air_date"`
+	VoteAverage         float64             `json:"vote_average"`
+	Genres              []Genre             `json:"genres"`
+	ProductionCompanies []rawCompanyDetails `json:"production_companies"`
+	Credits             struct {
+		Cast []rawCast `json:"cast"`
+	} `json:"credits"`
+	Seasons []struct {
 		ID           int    `json:"id"`
 		SeasonNumber int    `json:"season_number"`
 		Name         string `json:"name"`
@@ -370,7 +421,7 @@ type rawTvDetails struct {
 }
 
 func GetTvDetails(id int) (TvDetails, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/tv/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	resp, err := http.Get(fmt.Sprintf("%s/tv/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}, "append_to_response": {"credits"}}.Encode()))
 	if err != nil {
 		return TvDetails{}, err
 	}
@@ -385,6 +436,7 @@ func GetTvDetails(id int) (TvDetails, error) {
 	out := TvDetails{
 		ID: raw.ID, Name: raw.Name, Overview: raw.Overview, PosterPath: raw.PosterPath,
 		BackdropPath: raw.BackdropPath, FirstAirDate: raw.FirstAirDate, VoteAverage: raw.VoteAverage,
+		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies), Cast: toCast(raw.Credits.Cast),
 	}
 	for _, s := range raw.Seasons {
 		// TMDB includes "season 0" for specials; keep it, matching upstream.
@@ -393,6 +445,89 @@ func GetTvDetails(id int) (TvDetails, error) {
 		})
 	}
 	return out, nil
+}
+
+// CompanyDetails and NetworkDetails are the trimmed shapes of TMDB's
+// /company/{id} and /network/{id} endpoints — just enough for the Studio
+// and Network discover pages' headers.
+type CompanyDetails struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	LogoPath string `json:"logoPath"`
+}
+
+type rawCompanyDetails struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	LogoPath string `json:"logo_path"`
+}
+
+// GetCompanyDetails fetches a production company's name/logo.
+func GetCompanyDetails(id int) (CompanyDetails, error) {
+	resp, err := http.Get(fmt.Sprintf("%s/company/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	if err != nil {
+		return CompanyDetails{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return CompanyDetails{}, fmt.Errorf("tmdb company %d: status %d", id, resp.StatusCode)
+	}
+	var raw rawCompanyDetails
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return CompanyDetails{}, err
+	}
+	return CompanyDetails{ID: raw.ID, Name: raw.Name, LogoPath: raw.LogoPath}, nil
+}
+
+// GetNetworkDetails fetches a TV network's name/logo.
+func GetNetworkDetails(id int) (CompanyDetails, error) {
+	resp, err := http.Get(fmt.Sprintf("%s/network/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	if err != nil {
+		return CompanyDetails{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return CompanyDetails{}, fmt.Errorf("tmdb network %d: status %d", id, resp.StatusCode)
+	}
+	var raw rawCompanyDetails
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return CompanyDetails{}, err
+	}
+	return CompanyDetails{ID: raw.ID, Name: raw.Name, LogoPath: raw.LogoPath}, nil
+}
+
+// GetMovieRecommendations/GetMovieSimilar/GetTvRecommendations/GetTvSimilar
+// back the detail pages' Recommendations/Similar sliders.
+func GetMovieRecommendations(id, page int) (PageResult, error) {
+	sr, err := get(fmt.Sprintf("/movie/%d/recommendations", id), url.Values{"page": {itoa(page)}})
+	if err != nil {
+		return PageResult{}, err
+	}
+	return toPageResult(sr, "movie"), nil
+}
+
+func GetMovieSimilar(id, page int) (PageResult, error) {
+	sr, err := get(fmt.Sprintf("/movie/%d/similar", id), url.Values{"page": {itoa(page)}})
+	if err != nil {
+		return PageResult{}, err
+	}
+	return toPageResult(sr, "movie"), nil
+}
+
+func GetTvRecommendations(id, page int) (PageResult, error) {
+	sr, err := get(fmt.Sprintf("/tv/%d/recommendations", id), url.Values{"page": {itoa(page)}})
+	if err != nil {
+		return PageResult{}, err
+	}
+	return toPageResult(sr, "tv"), nil
+}
+
+func GetTvSimilar(id, page int) (PageResult, error) {
+	sr, err := get(fmt.Sprintf("/tv/%d/similar", id), url.Values{"page": {itoa(page)}})
+	if err != nil {
+		return PageResult{}, err
+	}
+	return toPageResult(sr, "tv"), nil
 }
 
 type findResponse struct {
