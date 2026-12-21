@@ -35,10 +35,13 @@ func New(pool *pgxpool.Pool, apiKey string, nextURL *url.URL) http.Handler {
 
 		r.Route("/settings", func(r chi.Router) {
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/devices", s.handleGetPlexDevices)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/devices/servers", s.handleGetPlexDeviceServers)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex", s.handleGetPlexSettings)
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex", s.handleSelectPlexServer)
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/libraries", s.handleUpdatePlexLibraries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex", s.handleSavePlexSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/library/sync", s.handleSyncPlexLibraries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/plex/library/{libraryId}", s.handleUpdatePlexLibrary)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/sync", s.handleGetPlexSyncStatus)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/sync", s.handlePlexSyncControl)
 		})
 
 		r.Route("/auth", func(r chi.Router) {

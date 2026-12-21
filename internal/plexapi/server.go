@@ -32,26 +32,38 @@ func NewServerClient(ip string, port int, useSSL bool, authToken string) *Server
 	}
 }
 
-// GetStatus hits the server root, the lightweight reachability check used to
-// test a candidate connection before committing to it (Seerr's
-// PlexAPI.getStatus(), GET /).
-func (c *ServerClient) GetStatus() error {
+// Identity is the server's self-reported identity, the Go equivalent of
+// Seerr's PlexAPI.getStatus() response (GET /, MediaContainer attributes).
+type Identity struct {
+	MachineIdentifier string `xml:"machineIdentifier,attr"`
+	FriendlyName      string `xml:"friendlyName,attr"`
+}
+
+// GetStatus hits the server root, both the lightweight reachability check
+// used to test a candidate connection before committing to it, and the
+// source of the server's machine ID and friendly name once it's selected.
+func (c *ServerClient) GetStatus() (Identity, error) {
 	req, err := http.NewRequest(http.MethodGet, c.baseURL+"/", nil)
 	if err != nil {
-		return err
+		return Identity{}, err
 	}
 	req.Header.Set("X-Plex-Token", c.authToken)
 	req.Header.Set("Accept", "application/xml")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("unable to reach Plex server: %w", err)
+		return Identity{}, fmt.Errorf("unable to reach Plex server: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Plex server returned %d", resp.StatusCode)
+		return Identity{}, fmt.Errorf("Plex server returned %d", resp.StatusCode)
 	}
-	return nil
+
+	var identity Identity
+	if err := xml.NewDecoder(resp.Body).Decode(&identity); err != nil {
+		return Identity{}, fmt.Errorf("unable to parse Plex server response: %w", err)
+	}
+	return identity, nil
 }
 
 type Library struct {
@@ -91,4 +103,41 @@ func (c *ServerClient) GetLibraries() ([]Library, error) {
 		return nil, fmt.Errorf("unable to parse Plex server response: %w", err)
 	}
 	return parsed.Directories, nil
+}
+
+type librarySizeXML struct {
+	XMLName   xml.Name `xml:"MediaContainer"`
+	Size      int      `xml:"size,attr"`
+	TotalSize int      `xml:"totalSize,attr"`
+}
+
+// GetLibraryItemCount fetches how many items a library section holds,
+// requesting zero of them (X-Plex-Container-Size=0) so the count comes back
+// in the container's `totalSize`/`size` attribute without downloading the
+// section itself — the manual library scan's progress bar total.
+func (c *ServerClient) GetLibraryItemCount(sectionKey string) (int, error) {
+	req, err := http.NewRequest(http.MethodGet, c.baseURL+"/library/sections/"+sectionKey+"/all?X-Plex-Container-Start=0&X-Plex-Container-Size=0", nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("X-Plex-Token", c.authToken)
+	req.Header.Set("Accept", "application/xml")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("unable to reach Plex server: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("Plex server returned %d", resp.StatusCode)
+	}
+
+	var parsed librarySizeXML
+	if err := xml.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return 0, fmt.Errorf("unable to parse Plex server response: %w", err)
+	}
+	if parsed.TotalSize > 0 {
+		return parsed.TotalSize, nil
+	}
+	return parsed.Size, nil
 }
