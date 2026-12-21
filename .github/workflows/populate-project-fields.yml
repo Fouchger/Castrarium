@@ -69,7 +69,7 @@ jobs:
             async function setSelect(fieldId, optionId) {
               if (!optionId) return;
               await github.graphql(
-                `mutation($project: ID!, $item: ID!, $field: ID!, $value: ID!) {
+                `mutation($project: ID!, $item: ID!, $field: ID!, $value: String!) {
                   updateProjectV2ItemFieldValue(input: {
                     projectId: $project, itemId: $item, fieldId: $field,
                     value: { singleSelectOptionId: $value }
