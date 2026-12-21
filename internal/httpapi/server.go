@@ -61,6 +61,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 		r.Get("/tv/{id}/recommendations", s.handleTvRecommendations)
 		r.Get("/tv/{id}/similar", s.handleTvSimilar)
 		r.Get("/tv/{id}/ratingscombined", s.handleTvRatingsCombined)
+		r.Get("/tv/{id}/season/{seasonNumber}", s.handleTvSeasonDetails)
 
 		r.Get("/person/{id}", s.handlePersonDetails)
 		r.Get("/person/{id}/combined_credits", s.handlePersonCombinedCredits)

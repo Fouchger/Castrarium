@@ -467,6 +467,7 @@ type TvDetails struct {
 	WatchProviders      []WatchProvider     `json:"watchProviders"`
 	ImdbID              string              `json:"imdbId,omitempty"`
 	TvdbID              int                 `json:"tvdbId,omitempty"`
+	NextAirDate         string              `json:"nextAirDate,omitempty"`
 }
 
 type rawMovieDetails struct {
@@ -620,6 +621,9 @@ type rawTvDetails struct {
 		ImdbID string `json:"imdb_id"`
 		TvdbID int    `json:"tvdb_id"`
 	} `json:"external_ids"`
+	NextEpisodeToAir struct {
+		AirDate string `json:"air_date"`
+	} `json:"next_episode_to_air"`
 }
 
 func GetTvDetails(id int) (TvDetails, error) {
@@ -646,6 +650,7 @@ func GetTvDetails(id int) (TvDetails, error) {
 		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies), Networks: toCompanies(raw.Networks),
 		Cast: toCast(raw.Credits.Cast), Crew: toCrew(raw.Credits.Crew), Keywords: raw.Keywords.Results,
 		TrailerKey: trailerKey(raw.Videos), ImdbID: raw.ExternalIDs.ImdbID, TvdbID: raw.ExternalIDs.TvdbID,
+		NextAirDate: raw.NextEpisodeToAir.AirDate,
 	}
 	for _, r := range raw.ContentRatings.Results {
 		if r.Iso31661 == discoverRegion {
@@ -658,6 +663,60 @@ func GetTvDetails(id int) (TvDetails, error) {
 		// TMDB includes "season 0" for specials; keep it, matching upstream.
 		out.Seasons = append(out.Seasons, Season{
 			ID: s.ID, SeasonNumber: s.SeasonNumber, Name: s.Name, EpisodeCount: s.EpisodeCount, PosterPath: s.PosterPath,
+		})
+	}
+	return out, nil
+}
+
+// Episode is a trimmed subset of TMDB's season-details episode entries, just
+// enough for the season episode list on the TV detail page.
+type Episode struct {
+	ID            int    `json:"id"`
+	EpisodeNumber int    `json:"episodeNumber"`
+	Name          string `json:"name"`
+	Overview      string `json:"overview"`
+	AirDate       string `json:"airDate,omitempty"`
+	StillPath     string `json:"stillPath,omitempty"`
+}
+
+type SeasonWithEpisodes struct {
+	ID       int       `json:"id"`
+	Episodes []Episode `json:"episodes"`
+}
+
+type rawSeasonDetails struct {
+	ID       int `json:"id"`
+	Episodes []struct {
+		ID            int    `json:"id"`
+		EpisodeNumber int    `json:"episode_number"`
+		Name          string `json:"name"`
+		Overview      string `json:"overview"`
+		AirDate       string `json:"air_date"`
+		StillPath     string `json:"still_path"`
+	} `json:"episodes"`
+}
+
+// GetTvSeasonDetails returns a single season's episode list via TMDB's
+// /tv/{id}/season/{season_number} endpoint.
+func GetTvSeasonDetails(id, seasonNumber int) (SeasonWithEpisodes, error) {
+	params := url.Values{"api_key": {apiKey}}
+	resp, err := http.Get(fmt.Sprintf("%s/tv/%d/season/%d?%s", baseURL, id, seasonNumber, params.Encode()))
+	if err != nil {
+		return SeasonWithEpisodes{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return SeasonWithEpisodes{}, fmt.Errorf("tmdb tv %d season %d: status %d", id, seasonNumber, resp.StatusCode)
+	}
+	var raw rawSeasonDetails
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return SeasonWithEpisodes{}, err
+	}
+	out := SeasonWithEpisodes{ID: raw.ID}
+	for _, e := range raw.Episodes {
+		out.Episodes = append(out.Episodes, Episode{
+			ID: e.ID, EpisodeNumber: e.EpisodeNumber, Name: e.Name,
+			Overview: e.Overview, AirDate: e.AirDate, StillPath: e.StillPath,
 		})
 	}
 	return out, nil

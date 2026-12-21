@@ -3,6 +3,7 @@
 // collection, otherwise every upstream link (genres, networks, crew names
 // -> person page, "View Full Crew", keywords -> keyword-filtered discover)
 // is wired up here too.
+import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ErrorPage from '@app/components/Common/ErrorPage';
@@ -14,12 +15,20 @@ import MediaSlider from '@app/components/MediaSlider';
 import PersonCard from '@app/components/PersonCard';
 import RequestModal from '@app/components/RequestModal';
 import Slider from '@app/components/Slider';
+import Season from '@app/components/TvDetails/Season';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import {
+  Disclosure,
+  DisclosureButton,
+  DisclosurePanel,
+  Transition,
+} from '@headlessui/react';
+import {
   ArrowDownTrayIcon,
   ArrowRightCircleIcon,
+  ChevronDownIcon,
   FilmIcon,
 } from '@heroicons/react/24/outline';
 import { countries } from 'country-flag-icons';
@@ -38,9 +47,13 @@ const messages = defineMessages('components.TvDetails', {
   recommendations: 'Recommendations',
   similar: 'Similar Series',
   seasons: '{seasonCount, plural, one {# Season} other {# Seasons}}',
+  seasonstitle: 'Seasons',
+  seasonnumber: 'Season {seasonNumber}',
+  episodecount: '{episodeCount, plural, one {# Episode} other {# Episodes}}',
   watchtrailer: 'Watch Trailer',
   status: 'Status',
   firstairdate: 'First Air Date',
+  nextairdate: 'Next Air Date',
   originallanguage: 'Original Language',
   productioncountries: 'Production Country',
   studio: 'Network',
@@ -120,7 +133,7 @@ interface TvDetailsType {
   voteAverage: number;
   genres: Genre[];
   networks: ProductionCompany[];
-  seasons: { seasonNumber: number }[];
+  seasons: { seasonNumber: number; episodeCount: number }[];
   credits: { cast: Cast[]; crew: Crew[] };
   keywords: Keyword[];
   certification?: string;
@@ -128,6 +141,7 @@ interface TvDetailsType {
   watchProviders: WatchProvider[];
   imdbId?: string;
   tvdbId?: number;
+  nextAirDate?: string;
   mediaInfo?: Media;
 }
 
@@ -330,6 +344,78 @@ const TvDetails = () => {
               ))}
             </div>
           )}
+          {tv.seasons.filter((s) => s.episodeCount > 0).length > 0 && (
+            <>
+              <h2 className="py-4">
+                {intl.formatMessage(messages.seasonstitle)}
+              </h2>
+              <div className="flex w-full flex-col space-y-2">
+                {tv.seasons
+                  .filter((s) => s.episodeCount > 0)
+                  .slice()
+                  .reverse()
+                  .map((season) => (
+                    <Disclosure key={`season-disclosure-${season.seasonNumber}`}>
+                      {({ open }) => (
+                        <>
+                          <DisclosureButton
+                            className={`mt-2 flex w-full items-center justify-between space-x-2 border-gray-700 bg-gray-800 px-4 py-2 text-gray-200 ${
+                              open
+                                ? 'rounded-t-md border-l border-r border-t'
+                                : 'rounded-md border'
+                            }`}
+                          >
+                            <div className="flex flex-1 items-center space-x-2 text-lg">
+                              <span>
+                                {season.seasonNumber === 0
+                                  ? intl.formatMessage(globalMessages.specials)
+                                  : intl.formatMessage(
+                                      messages.seasonnumber,
+                                      { seasonNumber: season.seasonNumber }
+                                    )}
+                              </span>
+                              <Badge badgeType="dark">
+                                {intl.formatMessage(messages.episodecount, {
+                                  episodeCount: season.episodeCount,
+                                })}
+                              </Badge>
+                              {tv.mediaInfo?.status === MediaStatus.AVAILABLE && (
+                                <StatusBadgeMini
+                                  status={MediaStatus.AVAILABLE}
+                                />
+                              )}
+                            </div>
+                            <ChevronDownIcon
+                              className={`${
+                                open ? 'rotate-180' : ''
+                              } h-6 w-6 text-gray-500`}
+                            />
+                          </DisclosureButton>
+                          <Transition
+                            as="div"
+                            show={open}
+                            enter="transition-opacity duration-100 ease-out"
+                            enterFrom="opacity-0"
+                            enterTo="opacity-100"
+                            leave="transition-opacity duration-75 ease-out"
+                            leaveFrom="opacity-100"
+                            leaveTo="opacity-0"
+                            style={{ margin: '0px' }}
+                          >
+                            <DisclosurePanel className="w-full rounded-b-md border-b border-l border-r border-gray-700 px-4 pb-2">
+                              <Season
+                                tvId={tv.id}
+                                seasonNumber={season.seasonNumber}
+                              />
+                            </DisclosurePanel>
+                          </Transition>
+                        </>
+                      )}
+                    </Disclosure>
+                  ))}
+              </div>
+            </>
+          )}
         </div>
         <div className="media-overview-right">
           <div className="media-facts">
@@ -429,6 +515,19 @@ const TvDetails = () => {
                 <span>{intl.formatMessage(messages.firstairdate)}</span>
                 <span className="media-fact-value">
                   {intl.formatDate(tv.firstAirDate, {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                    timeZone: 'UTC',
+                  })}
+                </span>
+              </div>
+            )}
+            {tv.nextAirDate && tv.nextAirDate !== tv.firstAirDate && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.nextairdate)}</span>
+                <span className="media-fact-value">
+                  {intl.formatDate(tv.nextAirDate, {
                     year: 'numeric',
                     month: 'long',
                     day: 'numeric',

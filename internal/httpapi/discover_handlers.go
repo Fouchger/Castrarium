@@ -260,11 +260,32 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 		"watchProviders": details.WatchProviders,
 		"imdbId":         details.ImdbID,
 		"tvdbId":         details.TvdbID,
+		"nextAirDate":    details.NextAirDate,
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "tv", id); err == nil {
 		resp["mediaInfo"] = m
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleTvSeasonDetails implements GET /api/v1/tv/{id}/season/{seasonNumber}.
+func (s *Server) handleTvSeasonDetails(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid TV show ID.")
+		return
+	}
+	seasonNumber, err := strconv.Atoi(chi.URLParam(r, "seasonNumber"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid season number.")
+		return
+	}
+	season, err := tmdb.GetTvSeasonDetails(id, seasonNumber)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "Season not found.")
+		return
+	}
+	writeJSON(w, http.StatusOK, season)
 }
 
 func (s *Server) handleTvRecommendations(w http.ResponseWriter, r *http.Request) {
