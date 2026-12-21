@@ -18,6 +18,7 @@
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ErrorPage from '@app/components/Common/ErrorPage';
+import ExternalLinkBlock from '@app/components/ExternalLinkBlock';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import StatusBadgeMini from '@app/components/Common/StatusBadgeMini';
@@ -33,6 +34,7 @@ import {
   ArrowRightCircleIcon,
   FilmIcon,
 } from '@heroicons/react/24/outline';
+import { countries } from 'country-flag-icons';
 import { MediaStatus } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import Link from 'next/link';
@@ -146,6 +148,7 @@ interface MovieDetailsType {
   certification?: string;
   trailerKey?: string;
   watchProviders: WatchProvider[];
+  imdbId?: string;
   mediaInfo?: Media;
 }
 
@@ -521,7 +524,24 @@ const MovieDetails = () => {
               <div className="media-fact">
                 <span>{intl.formatMessage(messages.productioncountries)}</span>
                 <span className="media-fact-value">
-                  {movie.productionCountries.map((c) => c.name).join(', ')}
+                  {movie.productionCountries.map((c) => (
+                    <span
+                      className="flex items-center justify-end"
+                      key={`prodcountry-${c.iso_3166_1}`}
+                    >
+                      {countries.includes(c.iso_3166_1) && (
+                        <span
+                          className={`mr-1.5 text-xs leading-5 flag:${c.iso_3166_1}`}
+                        />
+                      )}
+                      <span>
+                        {intl.formatDisplayName(c.iso_3166_1, {
+                          type: 'region',
+                          fallback: 'none',
+                        }) ?? c.name}
+                      </span>
+                    </span>
+                  ))}
                 </span>
               </div>
             )}
@@ -564,6 +584,14 @@ const MovieDetails = () => {
                 </span>
               </div>
             )}
+            <div className="media-fact">
+              <ExternalLinkBlock
+                mediaType="movie"
+                tmdbId={movie.id}
+                imdbId={movie.imdbId}
+                rtUrl={ratingData?.rt?.url}
+              />
+            </div>
           </div>
         </div>
       </div>

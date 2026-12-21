@@ -466,6 +466,7 @@ type TvDetails struct {
 	TrailerKey          string              `json:"trailerKey,omitempty"`
 	WatchProviders      []WatchProvider     `json:"watchProviders"`
 	ImdbID              string              `json:"imdbId,omitempty"`
+	TvdbID              int                 `json:"tvdbId,omitempty"`
 }
 
 type rawMovieDetails struct {
@@ -617,6 +618,7 @@ type rawTvDetails struct {
 	} `json:"seasons"`
 	ExternalIDs struct {
 		ImdbID string `json:"imdb_id"`
+		TvdbID int    `json:"tvdb_id"`
 	} `json:"external_ids"`
 }
 
@@ -643,7 +645,7 @@ func GetTvDetails(id int) (TvDetails, error) {
 		OriginalLanguage: raw.OriginalLanguage, ProductionCountries: raw.ProductionCountries, VoteAverage: raw.VoteAverage,
 		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies), Networks: toCompanies(raw.Networks),
 		Cast: toCast(raw.Credits.Cast), Crew: toCrew(raw.Credits.Crew), Keywords: raw.Keywords.Results,
-		TrailerKey: trailerKey(raw.Videos), ImdbID: raw.ExternalIDs.ImdbID,
+		TrailerKey: trailerKey(raw.Videos), ImdbID: raw.ExternalIDs.ImdbID, TvdbID: raw.ExternalIDs.TvdbID,
 	}
 	for _, r := range raw.ContentRatings.Results {
 		if r.Iso31661 == discoverRegion {

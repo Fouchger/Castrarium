@@ -197,6 +197,7 @@ func (s *Server) handleMovieDetails(w http.ResponseWriter, r *http.Request) {
 		"certification":  details.Certification,
 		"trailerKey":     details.TrailerKey,
 		"watchProviders": details.WatchProviders,
+		"imdbId":         details.ImdbID,
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "movie", id); err == nil {
 		resp["mediaInfo"] = m
@@ -257,6 +258,8 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 		"certification":  details.Certification,
 		"trailerKey":     details.TrailerKey,
 		"watchProviders": details.WatchProviders,
+		"imdbId":         details.ImdbID,
+		"tvdbId":         details.TvdbID,
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "tv", id); err == nil {
 		resp["mediaInfo"] = m
