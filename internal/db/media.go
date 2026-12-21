@@ -68,6 +68,36 @@ func GetRelatedMedia(ctx context.Context, pool *pgxpool.Pool, mediaType string, 
 	return out, nil
 }
 
+// MarkMediaAvailable upserts a media row for a tmdbId+mediaType pair and
+// sets its status to AVAILABLE, the Go equivalent of the Plex scanner's
+// Media.getRelatedMedia()-then-save() upsert. It's a no-op (but still
+// returns the current row) if the media is already AVAILABLE, so a repeat
+// scan doesn't regress a title that's since been blocklisted or deleted.
+func MarkMediaAvailable(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int) (models.Media, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return models.Media{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	media, err := getOrCreateMedia(ctx, tx, mediaType, tmdbID)
+	if err != nil {
+		return models.Media{}, err
+	}
+
+	if media.Status != models.MediaStatusAvailable {
+		if _, err := tx.Exec(ctx, `UPDATE media SET status = $2, updated_at = now() WHERE id = $1`, media.ID, models.MediaStatusAvailable); err != nil {
+			return models.Media{}, err
+		}
+		media.Status = models.MediaStatusAvailable
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.Media{}, err
+	}
+	return media, nil
+}
+
 func getOrCreateMedia(ctx context.Context, tx pgx.Tx, mediaType string, tmdbID int) (models.Media, error) {
 	row := tx.QueryRow(ctx, `SELECT `+mediaColumns+` FROM media WHERE media_type = $1 AND tmdb_id = $2`, mediaType, tmdbID)
 	m, err := scanMedia(row)

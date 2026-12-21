@@ -300,7 +300,7 @@ func (s *Server) handlePlexSyncControl(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "Unable to load settings.")
 			return
 		}
-		if err := plexsync.Start(user.PlexToken, settings.Plex); err != nil {
+		if err := plexsync.Start(s.DB, user.PlexToken, settings.Plex); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
