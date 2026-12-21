@@ -1,0 +1,34 @@
+name: Enforce branch policy
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  enforce-main-source:
+    name: enforce-main-source
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.base.ref == 'main'
+    steps:
+      - name: main only accepts PRs from dev
+        if: github.event.pull_request.head.ref != 'dev'
+        run: |
+          echo "::error::main is the production branch and only accepts pull requests from 'dev'. This PR's source branch is '${{ github.event.pull_request.head.ref }}'."
+          exit 1
+
+  require-linked-issue:
+    name: require-linked-issue
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR body for a linked issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.pull_request.body || '';
+            const closingKeywordRe = /\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\s*:?\s*#\d+/i;
+            const bareIssueRe = /#\d+/;
+            if (!closingKeywordRe.test(body) && !bareIssueRe.test(body)) {
+              core.setFailed(
+                "This pull request isn't linked to an issue. Reference at least one issue in the PR description, e.g. 'Closes #123'."
+              );
+            }
