@@ -358,11 +358,17 @@ const MovieDetails = () => {
           <div className="media-facts">
             {!!movie.voteAverage && (
               <div className="media-ratings">
-                <span className="media-rating" title={intl.formatMessage(messages.tmdbuserscore)}>
+                <a
+                  href={`https://www.themoviedb.org/movie/${movie.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="media-rating"
+                  title={intl.formatMessage(messages.tmdbuserscore)}
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src="/tmdb_logo.svg" alt="TMDB" className="mr-1 w-6" />
                   <span>{Math.round(movie.voteAverage * 10)}%</span>
-                </span>
+                </a>
               </div>
             )}
             <div className="media-fact">
