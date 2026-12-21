@@ -141,3 +141,64 @@ func (c *ServerClient) GetLibraryItemCount(sectionKey string) (int, error) {
 	}
 	return parsed.Size, nil
 }
+
+// Guid is one of an item's extended GUIDs (tmdb://, imdb://, tvdb://), only
+// present when the request asked for includeGuids=1.
+type Guid struct {
+	ID string `xml:"id,attr"`
+}
+
+// LibraryItem is one top-level entry in a library section's listing — a
+// movie, or a show (not its seasons/episodes, which this scanner doesn't
+// track individually). The Go equivalent of upstream's PlexLibraryItem.
+type LibraryItem struct {
+	RatingKey string `xml:"ratingKey,attr"`
+	Title     string `xml:"title,attr"`
+	Type      string `xml:"type,attr"`
+	Guid      string `xml:"guid,attr"`
+	AddedAt   int64  `xml:"addedAt,attr"`
+	Guids     []Guid `xml:"Guid"`
+}
+
+type libraryContentsXML struct {
+	XMLName   xml.Name      `xml:"MediaContainer"`
+	TotalSize int           `xml:"totalSize,attr"`
+	Size      int           `xml:"size,attr"`
+	Videos    []LibraryItem `xml:"Video"`
+	Dirs      []LibraryItem `xml:"Directory"`
+}
+
+// GetLibraryContents fetches one page of a library section's top-level items
+// (movies for a movie library, shows for a show library), with their
+// extended GUIDs, the Go equivalent of PlexAPI.getLibraryContents()
+// (GET /library/sections/{id}/all?includeGuids=1).
+func (c *ServerClient) GetLibraryContents(sectionKey string, start, size int) ([]LibraryItem, int, error) {
+	url := fmt.Sprintf("%s/library/sections/%s/all?includeGuids=1&X-Plex-Container-Start=%d&X-Plex-Container-Size=%d", c.baseURL, sectionKey, start, size)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("X-Plex-Token", c.authToken)
+	req.Header.Set("Accept", "application/xml")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, 0, fmt.Errorf("unable to reach Plex server: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, 0, fmt.Errorf("Plex server returned %d", resp.StatusCode)
+	}
+
+	var parsed libraryContentsXML
+	if err := xml.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return nil, 0, fmt.Errorf("unable to parse Plex server response: %w", err)
+	}
+	// Movie libraries use <Video> elements, show libraries use <Directory>
+	// (each show is itself a "directory" of seasons in Plex's own model).
+	items := parsed.Videos
+	if len(items) == 0 {
+		items = parsed.Dirs
+	}
+	return items, parsed.TotalSize, nil
+}

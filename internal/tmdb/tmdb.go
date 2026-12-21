@@ -395,6 +395,39 @@ func GetTvDetails(id int) (TvDetails, error) {
 	return out, nil
 }
 
+type findResponse struct {
+	MovieResults []rawResult `json:"movie_results"`
+	TvResults    []rawResult `json:"tv_results"`
+}
+
+// FindByExternalID resolves an imdb_id or tvdb_id to a TMDB movie/tv ID, the
+// Go equivalent of TheMovieDb.getByExternalId(), used by the Plex library
+// scanner when an item's GUID carries an IMDb or TVDB ID instead of a TMDB
+// one directly. source is "imdb_id" or "tvdb_id". Returns (0, 0) with no
+// error if TMDB has no match.
+func FindByExternalID(externalID, source string) (movieID, tvID int, err error) {
+	params := url.Values{"api_key": {apiKey}, "external_source": {source}}
+	resp, err := http.Get(fmt.Sprintf("%s/find/%s?%s", baseURL, externalID, params.Encode()))
+	if err != nil {
+		return 0, 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return 0, 0, fmt.Errorf("tmdb find %s: status %d", externalID, resp.StatusCode)
+	}
+	var fr findResponse
+	if err := json.NewDecoder(resp.Body).Decode(&fr); err != nil {
+		return 0, 0, err
+	}
+	if len(fr.MovieResults) > 0 {
+		movieID = fr.MovieResults[0].ID
+	}
+	if len(fr.TvResults) > 0 {
+		tvID = fr.TvResults[0].ID
+	}
+	return movieID, tvID, nil
+}
+
 func itoa(i int) string {
 	if i <= 0 {
 		i = 1

@@ -1,19 +1,33 @@
-// Package plexsync tracks the Setup wizard / Plex settings page's "Manual
-// Library Scan", the Go equivalent of upstream's plexFullScanner progress
-// reporting (server/lib/scanners/plex). It counts each enabled library's
-// items on the Plex server and walks a progress bar across them; it does
-// not yet match titles against TMDB or write Media rows — that's the
-// separate content-availability scanning work, still unported.
+// Package plexsync implements the Setup wizard / Plex settings page's
+// "Manual Library Scan": for each enabled library, it walks every movie/show
+// Plex knows about, matches it to a TMDB ID from its GUIDs, and marks the
+// corresponding Media row AVAILABLE — the Go equivalent of upstream's
+// plexFullScanner (server/lib/scanners/plex). Per-season/episode
+// availability tracking, 4k detection, and the Jellyfin/Radarr/Sonarr/HAMA
+// branches of the real scanner are not ported; this covers the core
+// Plex-to-TMDB movie/show matching that makes scanned titles show up as
+// available in Discover and search.
 package plexsync
 
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"sync"
-	"time"
 
+	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/plexapi"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
+	"github.com/Fouchger/Castrarium/internal/tmdb"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const bundleSize = 50
+
+var (
+	imdbRegex = regexp.MustCompile(`imdb://(tt[0-9]+)`)
+	tmdbRegex = regexp.MustCompile(`tmdb://([0-9]+)`)
+	tvdbRegex = regexp.MustCompile(`tvdb://([0-9]+)`)
 )
 
 type LibrarySummary struct {
@@ -43,7 +57,7 @@ func Get() Status {
 }
 
 // Start kicks off a scan in the background unless one is already running.
-func Start(token string, plex settingsapi.PlexSettings) error {
+func Start(pool *pgxpool.Pool, token string, plex settingsapi.PlexSettings) error {
 	mu.Lock()
 	if state.Running {
 		mu.Unlock()
@@ -66,7 +80,7 @@ func Start(token string, plex settingsapi.PlexSettings) error {
 	state = Status{Running: true, Libraries: libs}
 	mu.Unlock()
 
-	go run(ctx, token, plex, libs)
+	go run(ctx, pool, token, plex, libs)
 	return nil
 }
 
@@ -80,11 +94,11 @@ func Cancel() {
 	}
 }
 
-func run(ctx context.Context, token string, plex settingsapi.PlexSettings, libs []LibrarySummary) {
+func run(ctx context.Context, pool *pgxpool.Pool, token string, plex settingsapi.PlexSettings, libs []LibrarySummary) {
 	counts := make([]int, len(libs))
 	total := 0
+	client := plexapi.NewServerClient(plex.IP, plex.Port, plex.UseSSL, token)
 	for i, l := range libs {
-		client := plexapi.NewServerClient(plex.IP, plex.Port, plex.UseSSL, token)
 		n, err := client.GetLibraryItemCount(l.ID)
 		if err != nil {
 			n = 0
@@ -98,12 +112,10 @@ func run(ctx context.Context, token string, plex settingsapi.PlexSettings, libs 
 	mu.Unlock()
 
 	progress := 0
-	for i, l := range libs {
-		select {
-		case <-ctx.Done():
+	for _, l := range libs {
+		if ctx.Err() != nil {
 			finish()
 			return
-		default:
 		}
 
 		lib := l
@@ -111,24 +123,111 @@ func run(ctx context.Context, token string, plex settingsapi.PlexSettings, libs 
 		state.CurrentLibrary = &lib
 		mu.Unlock()
 
-		// A brief pause per library so the progress bar and "current
-		// library" badge are visible to the user, since counting items
-		// (rather than fully scanning their content) finishes near
-		// instantly otherwise.
-		select {
-		case <-ctx.Done():
-			finish()
-			return
-		case <-time.After(300 * time.Millisecond):
-		}
+		// Each item's own `type` attribute (set per-item below, as the
+		// first page comes back) says movie vs. show, so this only needs
+		// a starting guess for an empty library.
+		mediaType := "movie"
 
-		progress += counts[i]
-		mu.Lock()
-		state.Progress = progress
-		mu.Unlock()
+		for start := 0; ; start += bundleSize {
+			if ctx.Err() != nil {
+				finish()
+				return
+			}
+
+			items, _, err := client.GetLibraryContents(l.ID, start, bundleSize)
+			if err != nil || len(items) == 0 {
+				break
+			}
+
+			for _, item := range items {
+				if ctx.Err() != nil {
+					finish()
+					return
+				}
+				if item.Type == "show" {
+					mediaType = "tv"
+				} else if item.Type == "movie" {
+					mediaType = "movie"
+				}
+				processItem(ctx, pool, mediaType, item)
+				progress++
+				mu.Lock()
+				state.Progress = progress
+				mu.Unlock()
+			}
+
+			if len(items) < bundleSize {
+				break
+			}
+		}
 	}
 
 	finish()
+}
+
+// processItem resolves one Plex library item to a TMDB ID and marks it
+// AVAILABLE. Failures (no GUID match, TMDB lookup error) are swallowed —
+// one unmatched title shouldn't abort the whole scan, mirroring upstream's
+// per-item try/catch in PlexScanner.processItem().
+func processItem(ctx context.Context, pool *pgxpool.Pool, mediaType string, item plexapi.LibraryItem) {
+	tmdbID := resolveTmdbID(mediaType, item)
+	if tmdbID == 0 {
+		return
+	}
+	db.MarkMediaAvailable(ctx, pool, mediaType, tmdbID)
+}
+
+// resolveTmdbID mirrors upstream's getMediaIds(): prefer a direct tmdb://
+// GUID, then resolve an imdb:// or tvdb:// GUID through TMDB's find-by-
+// external-id endpoint. It checks the item's extended Guid list first, then
+// falls back to its single legacy `guid` attribute (older Plex agents).
+func resolveTmdbID(mediaType string, item plexapi.LibraryItem) int {
+	refs := make([]string, 0, len(item.Guids)+1)
+	for _, g := range item.Guids {
+		refs = append(refs, g.ID)
+	}
+	refs = append(refs, item.Guid)
+
+	for _, ref := range refs {
+		if m := tmdbRegex.FindStringSubmatch(ref); m != nil {
+			return atoi(m[1])
+		}
+	}
+	for _, ref := range refs {
+		if m := imdbRegex.FindStringSubmatch(ref); m != nil {
+			movieID, tvID, err := tmdb.FindByExternalID(m[1], "imdb_id")
+			if err != nil {
+				continue
+			}
+			if mediaType == "tv" && tvID != 0 {
+				return tvID
+			}
+			if mediaType != "tv" && movieID != 0 {
+				return movieID
+			}
+		}
+	}
+	for _, ref := range refs {
+		if m := tvdbRegex.FindStringSubmatch(ref); m != nil {
+			_, tvID, err := tmdb.FindByExternalID(m[1], "tvdb_id")
+			if err != nil {
+				continue
+			}
+			return tvID
+		}
+	}
+	return 0
+}
+
+func atoi(s string) int {
+	n := 0
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return 0
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
 }
 
 func finish() {
