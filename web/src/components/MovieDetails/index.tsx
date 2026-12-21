@@ -1,9 +1,12 @@
-// Significantly trimmed from upstream's 1179-line MovieDetails: no
-// Rotten Tomatoes/IMDb ratings (those come from unofficial scraping in
-// upstream — kept only TMDB's own official user score), Radarr/Sonarr
-// management, issue reporting, blocklist, or watchlist — those depend on
-// subsystems this rewrite doesn't have yet. Every link upstream makes
-// clickable here does the same: genres, studios, crew names (-> person
+// Significantly trimmed from upstream's 1179-line MovieDetails: no Radarr/
+// Sonarr management, issue reporting, blocklist, or watchlist — those
+// depend on subsystems this rewrite doesn't have yet. Rotten Tomatoes
+// scores use the same approach upstream does (an unofficial RT search
+// endpoint, see internal/ratings/rottentomatoes.go) and need no setup.
+// IMDb scores come from OMDb (omdbapi.com) instead of upstream's Radarr/
+// Sonarr IMDb proxy, since this rewrite has neither — the IMDb badge
+// simply doesn't appear until OMDB_API_KEY is configured. Every link
+// upstream makes clickable here does the same: genres, studios, crew names (-> person
 // page), "View Full Crew" (-> full-crew page), keywords (-> keyword-
 // filtered discover) and the collection banner (-> collection page) all
 // point at real pages/filters this rewrite now has. What's kept: poster/
@@ -56,6 +59,9 @@ const messages = defineMessages('components.MovieDetails', {
   streamingproviders: 'Currently Streaming On',
   tmdbuserscore: 'TMDB User Score',
   viewfullcrew: 'View Full Crew',
+  rtcriticsscore: 'Rotten Tomatoes Tomatometer',
+  rtaudiencescore: 'Rotten Tomatoes Audience Score',
+  imdbuserscore: 'IMDb User Score ({formattedCount} votes)',
 });
 
 interface Genre {
@@ -91,6 +97,25 @@ interface WatchProvider {
   id: number;
   name: string;
   logoPath?: string;
+}
+
+interface RTRating {
+  url: string;
+  criticsRating: 'Certified Fresh' | 'Fresh' | 'Rotten';
+  criticsScore: number;
+  audienceRating?: 'Upright' | 'Spilled';
+  audienceScore?: number;
+}
+
+interface IMDbRating {
+  url: string;
+  criticsScore: number;
+  criticsScoreCount: number;
+}
+
+interface RatingResponse {
+  rt?: RTRating;
+  imdb?: IMDbRating;
 }
 
 interface MovieDetailsType {
@@ -155,6 +180,11 @@ const MovieDetails = () => {
 
   const { data: movie, error } = useSWR<MovieDetailsType>(
     router.query.movieId ? `/api/v1/movie/${router.query.movieId}` : null
+  );
+  const { data: ratingData } = useSWR<RatingResponse>(
+    router.query.movieId
+      ? `/api/v1/movie/${router.query.movieId}/ratingscombined`
+      : null
   );
 
   if (!movie && !error) {
@@ -356,19 +386,91 @@ const MovieDetails = () => {
             </div>
           )}
           <div className="media-facts">
-            {!!movie.voteAverage && (
+            {(!!movie.voteAverage || ratingData?.rt || ratingData?.imdb) && (
               <div className="media-ratings">
-                <a
-                  href={`https://www.themoviedb.org/movie/${movie.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="media-rating"
-                  title={intl.formatMessage(messages.tmdbuserscore)}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/tmdb_logo.svg" alt="TMDB" className="mr-1 w-6" />
-                  <span>{Math.round(movie.voteAverage * 10)}%</span>
-                </a>
+                {ratingData?.rt &&
+                  typeof ratingData.rt.criticsScore === 'number' && (
+                    <a
+                      href={ratingData.rt.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="media-rating"
+                      title={intl.formatMessage(messages.rtcriticsscore)}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={
+                          ratingData.rt.criticsRating === 'Rotten'
+                            ? '/rt_rotten.svg'
+                            : '/rt_fresh.svg'
+                        }
+                        alt="Rotten Tomatoes"
+                        className="w-6"
+                      />
+                      <span>{ratingData.rt.criticsScore}%</span>
+                    </a>
+                  )}
+                {ratingData?.rt?.audienceRating &&
+                  !!ratingData.rt.audienceScore && (
+                    <a
+                      href={ratingData.rt.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="media-rating"
+                      title={intl.formatMessage(messages.rtaudiencescore)}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={
+                          ratingData.rt.audienceRating === 'Spilled'
+                            ? '/rt_aud_rotten.svg'
+                            : '/rt_aud_fresh.svg'
+                        }
+                        alt="Rotten Tomatoes Audience"
+                        className="w-6"
+                      />
+                      <span>{ratingData.rt.audienceScore}%</span>
+                    </a>
+                  )}
+                {ratingData?.imdb && (
+                  <a
+                    href={ratingData.imdb.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="media-rating"
+                    title={intl.formatMessage(messages.imdbuserscore, {
+                      formattedCount: intl.formatNumber(
+                        ratingData.imdb.criticsScoreCount,
+                        {
+                          notation: 'compact',
+                          compactDisplay: 'short',
+                          maximumFractionDigits: 1,
+                        }
+                      ),
+                    })}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/imdb_logo.svg"
+                      alt="IMDb"
+                      className="mr-1 w-6"
+                    />
+                    <span>{ratingData.imdb.criticsScore}</span>
+                  </a>
+                )}
+                {!!movie.voteAverage && (
+                  <a
+                    href={`https://www.themoviedb.org/movie/${movie.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="media-rating"
+                    title={intl.formatMessage(messages.tmdbuserscore)}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/tmdb_logo.svg" alt="TMDB" className="mr-1 w-6" />
+                    <span>{Math.round(movie.voteAverage * 10)}%</span>
+                  </a>
+                )}
               </div>
             )}
             <div className="media-fact">

@@ -440,6 +440,7 @@ type MovieDetails struct {
 	Certification       string              `json:"certification,omitempty"`
 	TrailerKey          string              `json:"trailerKey,omitempty"`
 	WatchProviders      []WatchProvider     `json:"watchProviders"`
+	ImdbID              string              `json:"imdbId,omitempty"`
 }
 
 type TvDetails struct {
@@ -464,6 +465,7 @@ type TvDetails struct {
 	Certification       string              `json:"certification,omitempty"`
 	TrailerKey          string              `json:"trailerKey,omitempty"`
 	WatchProviders      []WatchProvider     `json:"watchProviders"`
+	ImdbID              string              `json:"imdbId,omitempty"`
 }
 
 type rawMovieDetails struct {
@@ -483,6 +485,7 @@ type rawMovieDetails struct {
 	VoteAverage         float64             `json:"vote_average"`
 	Genres              []Genre             `json:"genres"`
 	ProductionCompanies []rawCompanyDetails `json:"production_companies"`
+	ImdbID              string              `json:"imdb_id"`
 	Credits             struct {
 		Cast []rawCast `json:"cast"`
 		Crew []rawCrew `json:"crew"`
@@ -548,7 +551,7 @@ func GetMovieDetails(id int) (MovieDetails, error) {
 		ProductionCountries: raw.ProductionCountries, VoteAverage: raw.VoteAverage,
 		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies),
 		Cast: toCast(raw.Credits.Cast), Crew: toCrew(raw.Credits.Crew), Keywords: raw.Keywords.Keywords,
-		TrailerKey: trailerKey(raw.Videos),
+		TrailerKey: trailerKey(raw.Videos), ImdbID: raw.ImdbID,
 	}
 	if raw.BelongsToCollection != nil {
 		out.Collection = &Collection{
@@ -612,12 +615,15 @@ type rawTvDetails struct {
 		EpisodeCount int    `json:"episode_count"`
 		PosterPath   string `json:"poster_path"`
 	} `json:"seasons"`
+	ExternalIDs struct {
+		ImdbID string `json:"imdb_id"`
+	} `json:"external_ids"`
 }
 
 func GetTvDetails(id int) (TvDetails, error) {
 	params := url.Values{
 		"api_key":            {apiKey},
-		"append_to_response": {"credits,keywords,content_ratings,videos,watch/providers"},
+		"append_to_response": {"credits,keywords,content_ratings,videos,watch/providers,external_ids"},
 	}
 	resp, err := http.Get(fmt.Sprintf("%s/tv/%d?%s", baseURL, id, params.Encode()))
 	if err != nil {
@@ -637,7 +643,7 @@ func GetTvDetails(id int) (TvDetails, error) {
 		OriginalLanguage: raw.OriginalLanguage, ProductionCountries: raw.ProductionCountries, VoteAverage: raw.VoteAverage,
 		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies), Networks: toCompanies(raw.Networks),
 		Cast: toCast(raw.Credits.Cast), Crew: toCrew(raw.Credits.Crew), Keywords: raw.Keywords.Results,
-		TrailerKey: trailerKey(raw.Videos),
+		TrailerKey: trailerKey(raw.Videos), ImdbID: raw.ExternalIDs.ImdbID,
 	}
 	for _, r := range raw.ContentRatings.Results {
 		if r.Iso31661 == discoverRegion {

@@ -47,7 +47,7 @@ func main() {
 		log.Fatalf("invalid frontend URL %q: %v", nextURL, err)
 	}
 
-	handler := httpapi.New(pool, os.Getenv("API_KEY"), parsedNextURL)
+	handler := httpapi.New(pool, os.Getenv("API_KEY"), cfg.OMDbAPIKey, parsedNextURL)
 
 	log.Printf("Castrarium listening on :%s (frontend at %s)", cfg.Port, parsedNextURL)
 	if err := http.ListenAndServe(":"+cfg.Port, handler); err != nil {

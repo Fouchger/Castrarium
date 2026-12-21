@@ -14,16 +14,18 @@ import (
 )
 
 type Server struct {
-	DB        *pgxpool.Pool
-	APIKey    string
-	NextProxy *httputil.ReverseProxy
+	DB         *pgxpool.Pool
+	APIKey     string
+	OMDbAPIKey string
+	NextProxy  *httputil.ReverseProxy
 }
 
-func New(pool *pgxpool.Pool, apiKey string, nextURL *url.URL) http.Handler {
+func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.Handler {
 	s := &Server{
-		DB:        pool,
-		APIKey:    apiKey,
-		NextProxy: httputil.NewSingleHostReverseProxy(nextURL),
+		DB:         pool,
+		APIKey:     apiKey,
+		OMDbAPIKey: omdbAPIKey,
+		NextProxy:  httputil.NewSingleHostReverseProxy(nextURL),
 	}
 
 	r := chi.NewRouter()
@@ -54,9 +56,11 @@ func New(pool *pgxpool.Pool, apiKey string, nextURL *url.URL) http.Handler {
 		r.Get("/movie/{id}", s.handleMovieDetails)
 		r.Get("/movie/{id}/recommendations", s.handleMovieRecommendations)
 		r.Get("/movie/{id}/similar", s.handleMovieSimilar)
+		r.Get("/movie/{id}/ratingscombined", s.handleMovieRatingsCombined)
 		r.Get("/tv/{id}", s.handleTvDetails)
 		r.Get("/tv/{id}/recommendations", s.handleTvRecommendations)
 		r.Get("/tv/{id}/similar", s.handleTvSimilar)
+		r.Get("/tv/{id}/ratingscombined", s.handleTvRatingsCombined)
 
 		r.Get("/person/{id}", s.handlePersonDetails)
 		r.Get("/person/{id}/combined_credits", s.handlePersonCombinedCredits)

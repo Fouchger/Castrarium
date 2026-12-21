@@ -15,6 +15,7 @@ type Config struct {
 	DBName     string
 	DBSSLMode  string
 	NextDevURL string // when set, proxy to an already-running `next dev` instead of spawning Next
+	OMDbAPIKey string // optional: enables the IMDb rating badge via omdbapi.com
 }
 
 func Load() Config {
@@ -27,6 +28,7 @@ func Load() Config {
 		DBName:     getEnv("DB_NAME", "castrarium"),
 		DBSSLMode:  getEnv("DB_SSL_MODE", "disable"),
 		NextDevURL: os.Getenv("NEXT_DEV_URL"),
+		OMDbAPIKey: os.Getenv("OMDB_API_KEY"),
 	}
 }
 

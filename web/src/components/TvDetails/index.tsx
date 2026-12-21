@@ -1,7 +1,8 @@
-// Trimmed the same way as MovieDetails — see its header comment. TV has no
-// budget/revenue/collection, otherwise every upstream link (genres,
-// networks, crew names -> person page, "View Full Crew", keywords ->
-// keyword-filtered discover) is wired up here too.
+// Trimmed the same way as MovieDetails — see its header comment for the
+// Rotten Tomatoes/IMDb rating approach. TV has no budget/revenue/
+// collection, otherwise every upstream link (genres, networks, crew names
+// -> person page, "View Full Crew", keywords -> keyword-filtered discover)
+// is wired up here too.
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ErrorPage from '@app/components/Common/ErrorPage';
@@ -43,6 +44,9 @@ const messages = defineMessages('components.TvDetails', {
   studio: 'Network',
   streamingproviders: 'Currently Streaming On',
   tmdbuserscore: 'TMDB User Score',
+  rtcriticsscore: 'Rotten Tomatoes Tomatometer',
+  rtaudiencescore: 'Rotten Tomatoes Audience Score',
+  imdbuserscore: 'IMDb User Score ({formattedCount} votes)',
   viewfullcrew: 'View Full Crew',
 });
 
@@ -79,6 +83,25 @@ interface WatchProvider {
   id: number;
   name: string;
   logoPath?: string;
+}
+
+interface RTRating {
+  url: string;
+  criticsRating: 'Certified Fresh' | 'Fresh' | 'Rotten';
+  criticsScore: number;
+  audienceRating?: 'Upright' | 'Spilled';
+  audienceScore?: number;
+}
+
+interface IMDbRating {
+  url: string;
+  criticsScore: number;
+  criticsScoreCount: number;
+}
+
+interface RatingResponse {
+  rt?: RTRating;
+  imdb?: IMDbRating;
 }
 
 interface TvDetailsType {
@@ -135,6 +158,9 @@ const TvDetails = () => {
 
   const { data: tv, error } = useSWR<TvDetailsType>(
     router.query.tvId ? `/api/v1/tv/${router.query.tvId}` : null
+  );
+  const { data: ratingData } = useSWR<RatingResponse>(
+    router.query.tvId ? `/api/v1/tv/${router.query.tvId}/ratingscombined` : null
   );
 
   if (!tv && !error) {
@@ -303,19 +329,91 @@ const TvDetails = () => {
         </div>
         <div className="media-overview-right">
           <div className="media-facts">
-            {!!tv.voteAverage && (
+            {(!!tv.voteAverage || ratingData?.rt || ratingData?.imdb) && (
               <div className="media-ratings">
-                <a
-                  href={`https://www.themoviedb.org/tv/${tv.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="media-rating"
-                  title={intl.formatMessage(messages.tmdbuserscore)}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/tmdb_logo.svg" alt="TMDB" className="mr-1 w-6" />
-                  <span>{Math.round(tv.voteAverage * 10)}%</span>
-                </a>
+                {ratingData?.rt &&
+                  typeof ratingData.rt.criticsScore === 'number' && (
+                    <a
+                      href={ratingData.rt.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="media-rating"
+                      title={intl.formatMessage(messages.rtcriticsscore)}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={
+                          ratingData.rt.criticsRating === 'Rotten'
+                            ? '/rt_rotten.svg'
+                            : '/rt_fresh.svg'
+                        }
+                        alt="Rotten Tomatoes"
+                        className="w-6"
+                      />
+                      <span>{ratingData.rt.criticsScore}%</span>
+                    </a>
+                  )}
+                {ratingData?.rt?.audienceRating &&
+                  !!ratingData.rt.audienceScore && (
+                    <a
+                      href={ratingData.rt.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="media-rating"
+                      title={intl.formatMessage(messages.rtaudiencescore)}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={
+                          ratingData.rt.audienceRating === 'Spilled'
+                            ? '/rt_aud_rotten.svg'
+                            : '/rt_aud_fresh.svg'
+                        }
+                        alt="Rotten Tomatoes Audience"
+                        className="w-6"
+                      />
+                      <span>{ratingData.rt.audienceScore}%</span>
+                    </a>
+                  )}
+                {ratingData?.imdb && (
+                  <a
+                    href={ratingData.imdb.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="media-rating"
+                    title={intl.formatMessage(messages.imdbuserscore, {
+                      formattedCount: intl.formatNumber(
+                        ratingData.imdb.criticsScoreCount,
+                        {
+                          notation: 'compact',
+                          compactDisplay: 'short',
+                          maximumFractionDigits: 1,
+                        }
+                      ),
+                    })}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/imdb_logo.svg"
+                      alt="IMDb"
+                      className="mr-1 w-6"
+                    />
+                    <span>{ratingData.imdb.criticsScore}</span>
+                  </a>
+                )}
+                {!!tv.voteAverage && (
+                  <a
+                    href={`https://www.themoviedb.org/tv/${tv.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="media-rating"
+                    title={intl.formatMessage(messages.tmdbuserscore)}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/tmdb_logo.svg" alt="TMDB" className="mr-1 w-6" />
+                    <span>{Math.round(tv.voteAverage * 10)}%</span>
+                  </a>
+                )}
               </div>
             )}
             <div className="media-fact">
