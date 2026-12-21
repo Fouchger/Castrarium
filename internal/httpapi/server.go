@@ -58,6 +58,10 @@ func New(pool *pgxpool.Pool, apiKey string, nextURL *url.URL) http.Handler {
 		r.Get("/tv/{id}/recommendations", s.handleTvRecommendations)
 		r.Get("/tv/{id}/similar", s.handleTvSimilar)
 
+		r.Get("/person/{id}", s.handlePersonDetails)
+		r.Get("/person/{id}/combined_credits", s.handlePersonCombinedCredits)
+		r.Get("/collection/{id}", s.handleCollectionDetails)
+
 		r.Route("/discover", func(r chi.Router) {
 			r.Get("/movies", s.handleDiscoverMovies)
 			r.Get("/tv", s.handleDiscoverTv)

@@ -777,3 +777,147 @@ func itoa(i int) string {
 	}
 	return fmt.Sprintf("%d", i)
 }
+
+// PersonDetails is a trimmed shape of TMDB's /person/{id}, enough for the
+// Person detail page (mirrors server/models/Person.ts's PersonDetails).
+type PersonDetails struct {
+	ID                 int      `json:"id"`
+	Name               string   `json:"name"`
+	Biography          string   `json:"biography"`
+	Birthday           string   `json:"birthday,omitempty"`
+	Deathday           string   `json:"deathday,omitempty"`
+	PlaceOfBirth       string   `json:"placeOfBirth,omitempty"`
+	ProfilePath        string   `json:"profilePath,omitempty"`
+	AlsoKnownAs        []string `json:"alsoKnownAs,omitempty"`
+	ImdbID             string   `json:"imdbId,omitempty"`
+	KnownForDepartment string   `json:"knownForDepartment,omitempty"`
+}
+
+type rawPersonDetails struct {
+	ID                 int      `json:"id"`
+	Name               string   `json:"name"`
+	Biography          string   `json:"biography"`
+	Birthday           string   `json:"birthday"`
+	Deathday           string   `json:"deathday"`
+	PlaceOfBirth       string   `json:"place_of_birth"`
+	ProfilePath        string   `json:"profile_path"`
+	AlsoKnownAs        []string `json:"also_known_as"`
+	ImdbID             string   `json:"imdb_id"`
+	KnownForDepartment string   `json:"known_for_department"`
+}
+
+// GetPersonDetails fetches a person's biography/birth details.
+func GetPersonDetails(id int) (PersonDetails, error) {
+	resp, err := http.Get(fmt.Sprintf("%s/person/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	if err != nil {
+		return PersonDetails{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return PersonDetails{}, fmt.Errorf("tmdb person %d: status %d", id, resp.StatusCode)
+	}
+	var raw rawPersonDetails
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return PersonDetails{}, err
+	}
+	return PersonDetails{
+		ID: raw.ID, Name: raw.Name, Biography: raw.Biography, Birthday: raw.Birthday,
+		Deathday: raw.Deathday, PlaceOfBirth: raw.PlaceOfBirth, ProfilePath: raw.ProfilePath,
+		AlsoKnownAs: raw.AlsoKnownAs, ImdbID: raw.ImdbID, KnownForDepartment: raw.KnownForDepartment,
+	}, nil
+}
+
+// CreditItem is one entry of a person's combined movie+TV credits: a Result
+// plus the character played (cast) or job held (crew) on that title.
+type CreditItem struct {
+	Result
+	Character string `json:"character,omitempty"`
+	Job       string `json:"job,omitempty"`
+}
+
+type rawCreditItem struct {
+	rawResult
+	Character string `json:"character"`
+	Job       string `json:"job"`
+}
+
+// PersonCombinedCredits mirrors TMDB's /person/{id}/combined_credits.
+type PersonCombinedCredits struct {
+	Cast []CreditItem `json:"cast"`
+	Crew []CreditItem `json:"crew"`
+}
+
+// GetPersonCombinedCredits fetches a person's movie+TV cast and crew credits.
+func GetPersonCombinedCredits(id int) (PersonCombinedCredits, error) {
+	resp, err := http.Get(fmt.Sprintf("%s/person/%d/combined_credits?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	if err != nil {
+		return PersonCombinedCredits{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return PersonCombinedCredits{}, fmt.Errorf("tmdb person %d combined_credits: status %d", id, resp.StatusCode)
+	}
+	var raw struct {
+		Cast []rawCreditItem `json:"cast"`
+		Crew []rawCreditItem `json:"crew"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return PersonCombinedCredits{}, err
+	}
+	toCredits := func(items []rawCreditItem) []CreditItem {
+		out := make([]CreditItem, 0, len(items))
+		for _, it := range items {
+			if it.MediaType == "person" || it.MediaType == "" {
+				continue
+			}
+			out = append(out, CreditItem{Result: it.rawResult.toResult(""), Character: it.Character, Job: it.Job})
+		}
+		return out
+	}
+	return PersonCombinedCredits{Cast: toCredits(raw.Cast), Crew: toCredits(raw.Crew)}, nil
+}
+
+// CollectionDetails mirrors TMDB's /collection/{id}, with its member movies
+// as Parts (mediaType forced to "movie").
+type CollectionDetails struct {
+	ID           int      `json:"id"`
+	Name         string   `json:"name"`
+	Overview     string   `json:"overview"`
+	PosterPath   string   `json:"posterPath,omitempty"`
+	BackdropPath string   `json:"backdropPath,omitempty"`
+	Parts        []Result `json:"parts"`
+}
+
+type rawCollectionDetails struct {
+	ID           int         `json:"id"`
+	Name         string      `json:"name"`
+	Overview     string      `json:"overview"`
+	PosterPath   string      `json:"poster_path"`
+	BackdropPath string      `json:"backdrop_path"`
+	Parts        []rawResult `json:"parts"`
+}
+
+// GetCollectionDetails fetches a movie collection (e.g. "The Avengers
+// Collection") and its member movies.
+func GetCollectionDetails(id int) (CollectionDetails, error) {
+	resp, err := http.Get(fmt.Sprintf("%s/collection/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	if err != nil {
+		return CollectionDetails{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return CollectionDetails{}, fmt.Errorf("tmdb collection %d: status %d", id, resp.StatusCode)
+	}
+	var raw rawCollectionDetails
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return CollectionDetails{}, err
+	}
+	parts := make([]Result, 0, len(raw.Parts))
+	for _, p := range raw.Parts {
+		parts = append(parts, p.toResult("movie"))
+	}
+	return CollectionDetails{
+		ID: raw.ID, Name: raw.Name, Overview: raw.Overview,
+		PosterPath: raw.PosterPath, BackdropPath: raw.BackdropPath, Parts: parts,
+	}, nil
+}

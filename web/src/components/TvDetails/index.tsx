@@ -1,7 +1,7 @@
 // Trimmed the same way as MovieDetails — see its header comment. TV has no
-// budget/revenue/collection. Genres and networks link to the discover/network
-// pages this rewrite does have; crew names and keywords stay plain text
-// (tracked in issue #35).
+// budget/revenue/collection, otherwise every upstream link (genres,
+// networks, crew names -> person page, "View Full Crew", keywords ->
+// keyword-filtered discover) is wired up here too.
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ErrorPage from '@app/components/Common/ErrorPage';
@@ -15,7 +15,11 @@ import Slider from '@app/components/Slider';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowDownTrayIcon, FilmIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowDownTrayIcon,
+  ArrowRightCircleIcon,
+  FilmIcon,
+} from '@heroicons/react/24/outline';
 import { MediaStatus } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import Link from 'next/link';
@@ -39,6 +43,7 @@ const messages = defineMessages('components.TvDetails', {
   studio: 'Network',
   streamingproviders: 'Currently Streaming On',
   tmdbuserscore: 'TMDB User Score',
+  viewfullcrew: 'View Full Crew',
 });
 
 interface Genre {
@@ -257,24 +262,41 @@ const TvDetails = () => {
           <h2>{intl.formatMessage(messages.overview)}</h2>
           <p>{tv.overview || intl.formatMessage(messages.overviewunavailable)}</p>
           {sortedCrew.length > 0 && (
-            <ul className="media-crew">
-              {sortedCrew.slice(0, 6).map((person) => (
-                <li key={`crew-${person.job}-${person.id}`}>
-                  <span>{person.job}</span>
-                  <span className="font-normal text-gray-400">{person.name}</span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="media-crew">
+                {sortedCrew.slice(0, 6).map((person) => (
+                  <li key={`crew-${person.job}-${person.id}`}>
+                    <span>{person.job}</span>
+                    <Link
+                      href={`/person/${person.id}`}
+                      className="font-normal text-gray-400 hover:underline"
+                    >
+                      {person.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-4 flex justify-end">
+                <Link
+                  href={`/tv/${tv.id}/crew`}
+                  className="flex items-center text-gray-400 transition duration-300 hover:text-gray-100"
+                >
+                  <span>{intl.formatMessage(messages.viewfullcrew)}</span>
+                  <ArrowRightCircleIcon className="ml-1.5 inline-block h-5 w-5" />
+                </Link>
+              </div>
+            </>
           )}
           {tv.keywords.length > 0 && (
             <div className="mt-6">
               {tv.keywords.map((keyword) => (
-                <span
+                <Link
+                  href={`/discover/tv?keywords=${keyword.id}`}
                   key={`keyword-id-${keyword.id}`}
-                  className="mb-2 mr-2 inline-flex items-center rounded-full border border-gray-600 px-3 py-1 text-xs text-gray-300 last:mr-0"
+                  className="mb-2 mr-2 inline-flex items-center rounded-full border border-gray-600 px-3 py-1 text-xs text-gray-300 last:mr-0 hover:bg-gray-700"
                 >
                   {keyword.name}
-                </span>
+                </Link>
               ))}
             </div>
           )}

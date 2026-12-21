@@ -2,16 +2,16 @@
 // Rotten Tomatoes/IMDb ratings (those come from unofficial scraping in
 // upstream — kept only TMDB's own official user score), Radarr/Sonarr
 // management, issue reporting, blocklist, or watchlist — those depend on
-// subsystems this rewrite doesn't have yet. Genres and studios link to the
-// discover/studio pages this rewrite does have; crew names, keywords,
-// "View Full Crew" and the collection banner stay plain, non-clickable text
-// since the pages/filters they'd point to (person detail, keyword-filtered
-// discover, collection detail) aren't built yet (tracked in issue #35).
-// What's kept: poster/backdrop, tagline, overview, genres, certification,
-// crew, keywords, collection banner, the full facts panel (status/release
-// date/revenue/budget/language/country/studios/streaming providers), cast,
-// trailer button, request button and status, and the Recommendations/
-// Similar sliders.
+// subsystems this rewrite doesn't have yet. Every link upstream makes
+// clickable here does the same: genres, studios, crew names (-> person
+// page), "View Full Crew" (-> full-crew page), keywords (-> keyword-
+// filtered discover) and the collection banner (-> collection page) all
+// point at real pages/filters this rewrite now has. What's kept: poster/
+// backdrop, tagline, overview, genres, certification, crew, keywords,
+// collection banner, the full facts panel (status/release date/revenue/
+// budget/language/country/studios/streaming providers), cast, trailer
+// button, request button and status, and the Recommendations/Similar
+// sliders.
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ErrorPage from '@app/components/Common/ErrorPage';
@@ -25,7 +25,11 @@ import Slider from '@app/components/Slider';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowDownTrayIcon, FilmIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowDownTrayIcon,
+  ArrowRightCircleIcon,
+  FilmIcon,
+} from '@heroicons/react/24/outline';
 import { MediaStatus } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import Link from 'next/link';
@@ -51,6 +55,7 @@ const messages = defineMessages('components.MovieDetails', {
   studio: 'Studio',
   streamingproviders: 'Currently Streaming On',
   tmdbuserscore: 'TMDB User Score',
+  viewfullcrew: 'View Full Crew',
 });
 
 interface Genre {
@@ -278,26 +283,41 @@ const MovieDetails = () => {
             {movie.overview || intl.formatMessage(messages.overviewunavailable)}
           </p>
           {sortedCrew.length > 0 && (
-            <ul className="media-crew">
-              {sortedCrew.slice(0, 6).map((person) => (
-                <li key={`crew-${person.job}-${person.id}`}>
-                  <span>{person.job}</span>
-                  <span className="font-normal text-gray-400">
-                    {person.name}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="media-crew">
+                {sortedCrew.slice(0, 6).map((person) => (
+                  <li key={`crew-${person.job}-${person.id}`}>
+                    <span>{person.job}</span>
+                    <Link
+                      href={`/person/${person.id}`}
+                      className="font-normal text-gray-400 hover:underline"
+                    >
+                      {person.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-4 flex justify-end">
+                <Link
+                  href={`/movie/${movie.id}/crew`}
+                  className="flex items-center text-gray-400 transition duration-300 hover:text-gray-100"
+                >
+                  <span>{intl.formatMessage(messages.viewfullcrew)}</span>
+                  <ArrowRightCircleIcon className="ml-1.5 inline-block h-5 w-5" />
+                </Link>
+              </div>
+            </>
           )}
           {movie.keywords.length > 0 && (
             <div className="mt-6">
               {movie.keywords.map((keyword) => (
-                <span
+                <Link
+                  href={`/discover/movies?keywords=${keyword.id}`}
                   key={`keyword-id-${keyword.id}`}
-                  className="mb-2 mr-2 inline-flex items-center rounded-full border border-gray-600 px-3 py-1 text-xs text-gray-300 last:mr-0"
+                  className="mb-2 mr-2 inline-flex items-center rounded-full border border-gray-600 px-3 py-1 text-xs text-gray-300 last:mr-0 hover:bg-gray-700"
                 >
                   {keyword.name}
-                </span>
+                </Link>
               ))}
             </div>
           )}
@@ -305,29 +325,34 @@ const MovieDetails = () => {
         <div className="media-overview-right">
           {movie.collection && (
             <div className="mb-6">
-              <div className="group relative z-0 scale-100 transform-gpu overflow-hidden rounded-lg bg-gray-800 bg-cover bg-center shadow-md ring-1 ring-gray-700">
-                {movie.collection.backdropPath && (
-                  <div className="absolute inset-0 z-0">
-                    <CachedImage
-                      type="tmdb"
-                      src={`https://image.tmdb.org/t/p/w1440_and_h320_multi_faces${movie.collection.backdropPath}`}
-                      alt=""
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      fill
-                    />
-                    <div
-                      className="absolute inset-0"
-                      style={{
-                        backgroundImage:
-                          'linear-gradient(180deg, rgba(31, 41, 55, 0.47) 0%, rgba(31, 41, 55, 0.80) 100%)',
-                      }}
-                    />
+              <Link href={`/collection/${movie.collection.id}`}>
+                <div className="group relative z-0 scale-100 transform-gpu cursor-pointer overflow-hidden rounded-lg bg-gray-800 bg-cover bg-center shadow-md ring-1 ring-gray-700 transition duration-300 hover:scale-105 hover:ring-gray-500">
+                  {movie.collection.backdropPath && (
+                    <div className="absolute inset-0 z-0">
+                      <CachedImage
+                        type="tmdb"
+                        src={`https://image.tmdb.org/t/p/w1440_and_h320_multi_faces${movie.collection.backdropPath}`}
+                        alt=""
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        fill
+                      />
+                      <div
+                        className="absolute inset-0"
+                        style={{
+                          backgroundImage:
+                            'linear-gradient(180deg, rgba(31, 41, 55, 0.47) 0%, rgba(31, 41, 55, 0.80) 100%)',
+                        }}
+                      />
+                    </div>
+                  )}
+                  <div className="relative z-10 flex h-full items-center justify-between p-4 text-gray-200 transition duration-300 group-hover:text-white">
+                    <div>{movie.collection.name}</div>
+                    <Button buttonSize="sm">
+                      {intl.formatMessage(globalMessages.view)}
+                    </Button>
                   </div>
-                )}
-                <div className="relative z-10 flex h-full items-center p-4 text-gray-200">
-                  {movie.collection.name}
                 </div>
-              </div>
+              </Link>
             </div>
           )}
           <div className="media-facts">
