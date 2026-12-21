@@ -52,31 +52,19 @@ jobs:
             const issueNodeId = context.payload.issue.node_id;
             const projectId = process.env.PROJECT_ID;
 
-            let itemId = null;
-            for (let i = 0; i < 12 && !itemId; i++) {
-              const result = await github.graphql(
-                `query($id: ID!) {
-                  node(id: $id) {
-                    ... on Issue {
-                      projectItems(first: 20) {
-                        nodes { id project { id } }
-                      }
-                    }
-                  }
-                }`,
-                { id: issueNodeId }
-              );
-              const match = result.node.projectItems.nodes.find((n) => n.project.id === projectId);
-              if (match) { itemId = match.id; break; }
-              await new Promise((r) => setTimeout(r, 5000));
-            }
-
-            if (!itemId) {
-              core.setFailed(
-                'This issue was not added to the project board in time. Check that "Auto-add to project" is enabled on the board.'
-              );
-              return;
-            }
+            // Add the item ourselves — addProjectV2ItemById is idempotent, so this is
+            // safe even if the board's built-in "Auto-add to project" workflow also
+            // adds it (that workflow's filter can't be inspected or set via the API,
+            // so we don't rely on it for this step).
+            const addResult = await github.graphql(
+              `mutation($project: ID!, $contentId: ID!) {
+                addProjectV2ItemById(input: { projectId: $project, contentId: $contentId }) {
+                  item { id }
+                }
+              }`,
+              { project: projectId, contentId: issueNodeId }
+            );
+            const itemId = addResult.addProjectV2ItemById.item.id;
 
             async function setSelect(fieldId, optionId) {
               if (!optionId) return;
