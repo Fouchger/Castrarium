@@ -53,6 +53,8 @@ func (s *Server) notifyMediaRequest(notifType int, req models.MediaRequest, subj
 			Message:     fmt.Sprintf("%s was requested by %s.", title, req.RequestedBy.DisplayName),
 			Image:       image,
 			MediaType:   req.MediaType,
+			MediaTmdbID: req.Media.TmdbID,
+			RequestID:   req.ID,
 			RequestedBy: req.RequestedBy,
 			NotifyUser:  &models.User{ID: req.RequestedBy.ID, Email: req.RequestedBy.Email},
 			Extra: []notifications.Extra{

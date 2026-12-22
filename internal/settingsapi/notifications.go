@@ -69,12 +69,13 @@ type NotificationWebhookHeader struct {
 }
 
 type NotificationWebhook struct {
-	Enabled       bool                        `json:"enabled"`
-	Types         int                         `json:"types"`
-	WebhookURL    string                      `json:"webhookUrl"`
-	JSONPayload   string                      `json:"jsonPayload"`
-	AuthHeader    string                      `json:"authHeader,omitempty"`
-	CustomHeaders []NotificationWebhookHeader `json:"customHeaders,omitempty"`
+	Enabled          bool                        `json:"enabled"`
+	Types            int                         `json:"types"`
+	WebhookURL       string                      `json:"webhookUrl"`
+	JSONPayload      string                      `json:"jsonPayload"`
+	AuthHeader       string                      `json:"authHeader,omitempty"`
+	CustomHeaders    []NotificationWebhookHeader `json:"customHeaders,omitempty"`
+	SupportVariables bool                        `json:"supportVariables"`
 }
 
 type NotificationGotify struct {

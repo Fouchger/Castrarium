@@ -64,6 +64,7 @@ func testNotificationAgent[T any](send func(T, notifications.Payload) error) htt
 			Subject:    "Test Notification",
 			Message:    "Check check, 1, 2, 3. Are we coming in clear?",
 			NotifyUser: &user,
+			NotifType:  notifications.TypeTest,
 		})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Failed to send test notification: "+err.Error())

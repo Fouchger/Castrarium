@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/smtp"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -199,31 +200,180 @@ func sendPushover(opts settingsapi.NotificationPushover, appToken, userKey, soun
 	return nil
 }
 
-// sendWebhook posts a fixed JSON shape, not opts.JSONPayload's Mustache-style
-// template (not implemented here): {subject, message, image, extra}.
+// defaultWebhookPayload mirrors the frontend's reset-to-default template,
+// trimmed to the fields this rewrite actually has data for (no Issues,
+// comments or Jellyfin/Plex-rating-key fields upstream's version carries).
+const defaultWebhookPayload = `{
+    "notification_type": "{{notification_type}}",
+    "event": "{{event}}",
+    "subject": "{{subject}}",
+    "message": "{{message}}",
+    "image": "{{image}}",
+    "{{media}}": {
+        "media_type": "{{media_type}}",
+        "tmdbId": "{{media_tmdbid}}"
+    },
+    "{{request}}": {
+        "request_id": "{{request_id}}",
+        "requestedBy_username": "{{requestedBy_username}}",
+        "requestedBy_email": "{{requestedBy_email}}"
+    },
+    "{{extra}}": []
+}`
+
+// webhookKeyMap resolves the {{placeholder}} names sendWebhook substitutes,
+// mirroring upstream's KeyMap but limited to the fields this rewrite's
+// Payload actually carries.
+func webhookKeyValue(key string, notifType int, payload Payload) (string, bool) {
+	switch key {
+	case "notification_type", "event":
+		return NotificationTypeName(notifType), true
+	case "subject":
+		return payload.Subject, true
+	case "message":
+		return payload.Message, true
+	case "image":
+		return payload.Image, true
+	case "media_type":
+		return payload.MediaType, true
+	case "media_tmdbid":
+		if payload.MediaTmdbID == 0 {
+			return "", true
+		}
+		return fmt.Sprintf("%d", payload.MediaTmdbID), true
+	case "request_id":
+		if payload.RequestID == 0 {
+			return "", true
+		}
+		return fmt.Sprintf("%d", payload.RequestID), true
+	case "requestedBy_username":
+		return payload.RequestedBy.Username, true
+	case "requestedBy_email":
+		return payload.RequestedBy.Email, true
+	case "notifyuser_username":
+		if payload.NotifyUser == nil {
+			return "", true
+		}
+		return payload.NotifyUser.Username, true
+	case "notifyuser_email":
+		if payload.NotifyUser == nil {
+			return "", true
+		}
+		return payload.NotifyUser.Email, true
+	}
+	return "", false
+}
+
+var webhookPlaceholder = regexp.MustCompile(`{{([a-zA-Z0-9_]+)}}`)
+
+func substituteWebhookVars(s string, notifType int, payload Payload) string {
+	return webhookPlaceholder.ReplaceAllStringFunc(s, func(m string) string {
+		key := m[2 : len(m)-2]
+		if v, ok := webhookKeyValue(key, notifType, payload); ok {
+			return v
+		}
+		return m
+	})
+}
+
+// substituteWebhookURLVars mirrors substituteWebhookVars but URL-encodes
+// each substituted value, since it's filling in a URL rather than a JSON
+// string value.
+func substituteWebhookURLVars(s string, notifType int, payload Payload) string {
+	return webhookPlaceholder.ReplaceAllStringFunc(s, func(m string) string {
+		key := m[2 : len(m)-2]
+		if v, ok := webhookKeyValue(key, notifType, payload); ok {
+			return url.QueryEscape(v)
+		}
+		return m
+	})
+}
+
+// buildWebhookPayload walks the parsed JSON template, substituting
+// {{placeholder}} variables inside string values and resolving the
+// "{{media}}"/"{{request}}"/"{{extra}}" wrapper keys the same way upstream's
+// WebhookAgent.parseKeys does: the wrapped object is kept (renamed to its
+// plain key) when the related data is present, otherwise replaced with
+// null/empty so a template referencing media/request data on an event with
+// none doesn't lie about it.
+func buildWebhookPayload(node any, notifType int, payload Payload) any {
+	switch v := node.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for key, val := range v {
+			resolved := buildWebhookPayload(val, notifType, payload)
+			switch key {
+			case "{{media}}":
+				if payload.MediaType != "" {
+					out["media"] = resolved
+				} else {
+					out["media"] = nil
+				}
+			case "{{request}}":
+				if payload.RequestID != 0 {
+					out["request"] = resolved
+				} else {
+					out["request"] = nil
+				}
+			case "{{extra}}":
+				extra := make([]map[string]string, 0, len(payload.Extra))
+				for _, e := range payload.Extra {
+					extra = append(extra, map[string]string{"name": e.Name, "value": e.Value})
+				}
+				out["extra"] = extra
+			default:
+				out[key] = resolved
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = buildWebhookPayload(item, notifType, payload)
+		}
+		return out
+	case string:
+		return substituteWebhookVars(v, notifType, payload)
+	default:
+		return v
+	}
+}
+
 func sendWebhook(opts settingsapi.NotificationWebhook, payload Payload) error {
 	if opts.WebhookURL == "" {
 		return errors.New("webhook URL is not configured")
+	}
+	webhookURL := opts.WebhookURL
+	if opts.SupportVariables {
+		webhookURL = substituteWebhookURLVars(webhookURL, payload.NotifType, payload)
 	}
 	headers := map[string]string{}
 	if opts.AuthHeader != "" {
 		headers["Authorization"] = opts.AuthHeader
 	}
 	for _, h := range opts.CustomHeaders {
-		if h.Key != "" {
-			headers[h.Key] = h.Value
+		key := strings.TrimSpace(h.Key)
+		value := strings.TrimSpace(h.Value)
+		if key == "" || value == "" {
+			continue
 		}
+		if strings.EqualFold(key, "authorization") && opts.AuthHeader != "" {
+			continue
+		}
+		headers[key] = value
 	}
-	extra := map[string]string{}
-	for _, e := range payload.Extra {
-		extra[e.Name] = e.Value
+
+	template := opts.JSONPayload
+	if template == "" {
+		template = defaultWebhookPayload
 	}
-	return postJSON(opts.WebhookURL, headers, map[string]any{
-		"subject": payload.Subject,
-		"message": payload.Message,
-		"image":   payload.Image,
-		"extra":   extra,
-	})
+	var parsed any
+	if err := json.Unmarshal([]byte(template), &parsed); err != nil {
+		return fmt.Errorf("invalid webhook JSON payload: %w", err)
+	}
+	body := buildWebhookPayload(parsed, payload.NotifType, payload)
+
+	return postJSON(webhookURL, headers, body)
 }
 
 func sendGotify(opts settingsapi.NotificationGotify, payload Payload) error {
