@@ -87,7 +87,63 @@ export const sliderTitles = defineMessages('components.Discover', {
   tvgenres: 'Series Genres',
   studios: 'Studios',
   networks: 'Networks',
+  tmdbmoviekeyword: 'TMDB Movie Keyword',
+  tmdbtvkeyword: 'TMDB Series Keyword',
+  tmdbmoviegenre: 'TMDB Movie Genre',
+  tmdbtvgenre: 'TMDB Series Genre',
+  tmdbnetwork: 'TMDB Network',
+  tmdbstudio: 'TMDB Studio',
+  tmdbsearch: 'TMDB Search',
+  tmdbmoviestreamingservices: 'TMDB Movie Streaming Services',
+  tmdbtvstreamingservices: 'TMDB Series Streaming Services',
 });
+
+// Mirrors upstream's DiscoverSliderType enum (server/constants/discover.ts).
+export enum DiscoverSliderType {
+  RECENTLY_ADDED = 1,
+  RECENT_REQUESTS,
+  PLEX_WATCHLIST,
+  TRENDING,
+  POPULAR_MOVIES,
+  MOVIE_GENRES,
+  UPCOMING_MOVIES,
+  STUDIOS,
+  POPULAR_TV,
+  TV_GENRES,
+  UPCOMING_TV,
+  NETWORKS,
+  TMDB_MOVIE_KEYWORD,
+  TMDB_MOVIE_GENRE,
+  TMDB_TV_KEYWORD,
+  TMDB_TV_GENRE,
+  TMDB_SEARCH,
+  TMDB_STUDIO,
+  TMDB_NETWORK,
+  TMDB_MOVIE_STREAMING_SERVICES,
+  TMDB_TV_STREAMING_SERVICES,
+}
+
+export interface DiscoverSlider {
+  id?: number;
+  type: DiscoverSliderType;
+  order: number;
+  isBuiltIn?: boolean;
+  enabled: boolean;
+  title?: string;
+  data?: string;
+}
+
+export const CUSTOM_SLIDER_TYPES = [
+  DiscoverSliderType.TMDB_MOVIE_KEYWORD,
+  DiscoverSliderType.TMDB_TV_KEYWORD,
+  DiscoverSliderType.TMDB_MOVIE_GENRE,
+  DiscoverSliderType.TMDB_TV_GENRE,
+  DiscoverSliderType.TMDB_STUDIO,
+  DiscoverSliderType.TMDB_NETWORK,
+  DiscoverSliderType.TMDB_SEARCH,
+  DiscoverSliderType.TMDB_MOVIE_STREAMING_SERVICES,
+  DiscoverSliderType.TMDB_TV_STREAMING_SERVICES,
+];
 
 export interface FilterOptions {
   sortBy?: string;
