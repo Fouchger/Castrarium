@@ -4,6 +4,8 @@ import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition, TransitionChild } from '@headlessui/react';
 import {
+  ChevronDownIcon,
+  ChevronRightIcon,
   ClockIcon,
   CogIcon,
   EyeSlashIcon,
@@ -16,7 +18,7 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { Fragment, useRef } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 
 export const menuMessages = defineMessages('components.Layout.Sidebar', {
@@ -27,6 +29,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   blocklist: 'Blocklist',
   users: 'Users',
   settings: 'Settings',
+  discoverandrequest: 'Discover & Request',
 });
 
 interface SidebarProps {
@@ -44,7 +47,11 @@ interface SidebarLinkProps {
   permissionType?: 'and' | 'or';
 }
 
-const SidebarLinks: SidebarLinkProps[] = [
+// Discover/Movies/Series/Requests/Blocklist are nested under a single
+// collapsible "Discover & Request" group (not an upstream Seerr pattern —
+// a deliberate local sidebar restructure), so the top level reads just
+// Discover & Request / Users / Settings when the group is collapsed.
+const discoverGroupLinks: SidebarLinkProps[] = [
   {
     href: '/',
     messagesKey: 'dashboard',
@@ -77,6 +84,9 @@ const SidebarLinks: SidebarLinkProps[] = [
     requiredPermission: [Permission.MANAGE_BLOCKLIST, Permission.VIEW_BLOCKLIST],
     permissionType: 'or',
   },
+];
+
+const topLevelLinks: SidebarLinkProps[] = [
   {
     href: '/users',
     messagesKey: 'users',
@@ -93,6 +103,18 @@ const SidebarLinks: SidebarLinkProps[] = [
   },
 ];
 
+const filterLinks = (
+  links: SidebarLinkProps[],
+  hasPermission: ReturnType<typeof useUser>['hasPermission']
+) =>
+  links.filter((link) =>
+    link.requiredPermission
+      ? hasPermission(link.requiredPermission, {
+          type: link.permissionType ?? 'and',
+        })
+      : true
+  );
+
 const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
   const navRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -100,13 +122,50 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
   const { hasPermission } = useUser();
   useClickOutside(navRef, () => setClosed());
 
-  const links = SidebarLinks.filter((link) =>
-    link.requiredPermission
-      ? hasPermission(link.requiredPermission, {
-          type: link.permissionType ?? 'and',
-        })
-      : true
-  );
+  const groupLinks = filterLinks(discoverGroupLinks, hasPermission);
+  const otherLinks = filterLinks(topLevelLinks, hasPermission);
+  const groupActive = groupLinks.some((link) => router.pathname.match(link.activeRegExp));
+
+  // null means "no manual override yet": the group then just follows
+  // whether one of its own pages is the active route, so landing directly
+  // on e.g. /discover/movies shows it expanded without a click.
+  const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
+  const expanded = manualExpanded ?? groupActive;
+
+  const renderBadge = (link: SidebarLinkProps, isActive: boolean) =>
+    link.messagesKey === 'requests' &&
+    pendingRequestsCount > 0 &&
+    hasPermission(Permission.MANAGE_REQUESTS) && (
+      <div className="ml-auto flex">
+        <Badge
+          className={`rounded-md bg-gradient-to-br ${
+            isActive
+              ? 'border-indigo-600 from-indigo-700 to-purple-700'
+              : 'border-indigo-500 from-indigo-600 to-purple-600'
+          }`}
+        >
+          {pendingRequestsCount}
+        </Badge>
+      </div>
+    );
+
+  const linkClassName = (isActive: boolean, indented: boolean) =>
+    `group flex items-center rounded-md py-2 text-lg font-medium leading-6 text-white transition duration-150 ease-in-out focus:outline-none ${
+      indented ? 'pl-8 pr-2' : 'px-2'
+    } ${
+      isActive
+        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500'
+        : 'hover:bg-gray-700 focus:bg-gray-700'
+    } `;
+
+  const mobileLinkClassName = (isActive: boolean, indented: boolean) =>
+    `flex items-center rounded-md py-2 text-base font-medium leading-6 text-white transition duration-150 ease-in-out focus:outline-none ${
+      indented ? 'pl-8 pr-2' : 'px-2'
+    } ${
+      isActive
+        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500'
+        : 'hover:bg-gray-700 focus:bg-gray-700'
+    } `;
 
   return (
     <>
@@ -157,22 +216,57 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                         </Link>
                       </span>
                     </div>
-                    <nav className="mt-10 flex-1 space-y-4 px-4">
-                      {links.map((sidebarLink) => (
-                        <Link
-                          key={`mobile-${sidebarLink.messagesKey}`}
-                          href={sidebarLink.href}
-                          onClick={() => setClosed()}
-                          className={`flex items-center rounded-md px-2 py-2 text-base font-medium leading-6 text-white transition duration-150 ease-in-out focus:outline-none ${
-                            router.pathname.match(sidebarLink.activeRegExp)
-                              ? 'bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500'
-                              : 'hover:bg-gray-700 focus:bg-gray-700'
-                          } `}
-                        >
-                          {sidebarLink.svgIcon}
-                          {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
-                        </Link>
-                      ))}
+                    <nav className="mt-10 flex-1 space-y-1 px-4">
+                      <button
+                        type="button"
+                        onClick={() => setManualExpanded(!expanded)}
+                        className={mobileLinkClassName(false, false) + 'w-full justify-between'}
+                      >
+                        <span className="flex items-center">
+                          <SparklesIcon className="mr-3 h-6 w-6" />
+                          {intl.formatMessage(menuMessages.discoverandrequest)}
+                        </span>
+                        {expanded ? (
+                          <ChevronDownIcon className="h-5 w-5" />
+                        ) : (
+                          <ChevronRightIcon className="h-5 w-5" />
+                        )}
+                      </button>
+                      {expanded && (
+                        <div className="space-y-1">
+                          {groupLinks.map((sidebarLink) => {
+                            const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
+                            return (
+                              <Link
+                                key={`mobile-${sidebarLink.messagesKey}`}
+                                href={sidebarLink.href}
+                                onClick={() => setClosed()}
+                                className={mobileLinkClassName(isActive, true)}
+                              >
+                                {sidebarLink.svgIcon}
+                                {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
+                                {renderBadge(sidebarLink, isActive)}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <div className="pt-3">
+                        {otherLinks.map((sidebarLink) => {
+                          const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
+                          return (
+                            <Link
+                              key={`mobile-${sidebarLink.messagesKey}`}
+                              href={sidebarLink.href}
+                              onClick={() => setClosed()}
+                              className={mobileLinkClassName(isActive, false)}
+                            >
+                              {sidebarLink.svgIcon}
+                              {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
+                            </Link>
+                          );
+                        })}
+                      </div>
                     </nav>
                   </div>
                 </div>
@@ -194,36 +288,55 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                   </Link>
                 </span>
               </div>
-              <nav className="mt-8 flex-1 space-y-4 px-4">
-                {links.map((sidebarLink) => (
-                  <Link
-                    key={`desktop-${sidebarLink.messagesKey}`}
-                    href={sidebarLink.href}
-                    className={`group flex items-center rounded-md px-2 py-2 text-lg font-medium leading-6 text-white transition duration-150 ease-in-out focus:outline-none ${
-                      router.pathname.match(sidebarLink.activeRegExp)
-                        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500'
-                        : 'hover:bg-gray-700 focus:bg-gray-700'
-                    } `}
-                  >
-                    {sidebarLink.svgIcon}
-                    {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
-                    {sidebarLink.messagesKey === 'requests' &&
-                      pendingRequestsCount > 0 &&
-                      hasPermission(Permission.MANAGE_REQUESTS) && (
-                        <div className="ml-auto flex">
-                          <Badge
-                            className={`rounded-md bg-gradient-to-br ${
-                              router.pathname.match(sidebarLink.activeRegExp)
-                                ? 'border-indigo-600 from-indigo-700 to-purple-700'
-                                : 'border-indigo-500 from-indigo-600 to-purple-600'
-                            }`}
-                          >
-                            {pendingRequestsCount}
-                          </Badge>
-                        </div>
-                      )}
-                  </Link>
-                ))}
+              <nav className="mt-8 flex-1 space-y-1 px-4">
+                <button
+                  type="button"
+                  onClick={() => setManualExpanded(!expanded)}
+                  className={linkClassName(false, false) + 'w-full justify-between'}
+                >
+                  <span className="flex items-center">
+                    <SparklesIcon className="mr-3 h-6 w-6" />
+                    {intl.formatMessage(menuMessages.discoverandrequest)}
+                  </span>
+                  {expanded ? (
+                    <ChevronDownIcon className="h-5 w-5" />
+                  ) : (
+                    <ChevronRightIcon className="h-5 w-5" />
+                  )}
+                </button>
+                {expanded && (
+                  <div className="space-y-1">
+                    {groupLinks.map((sidebarLink) => {
+                      const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
+                      return (
+                        <Link
+                          key={`desktop-${sidebarLink.messagesKey}`}
+                          href={sidebarLink.href}
+                          className={linkClassName(isActive, true)}
+                        >
+                          {sidebarLink.svgIcon}
+                          {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
+                          {renderBadge(sidebarLink, isActive)}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="pt-3">
+                  {otherLinks.map((sidebarLink) => {
+                    const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
+                    return (
+                      <Link
+                        key={`desktop-${sidebarLink.messagesKey}`}
+                        href={sidebarLink.href}
+                        className={linkClassName(isActive, false)}
+                      >
+                        {sidebarLink.svgIcon}
+                        {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
+                      </Link>
+                    );
+                  })}
+                </div>
               </nav>
             </div>
           </div>
