@@ -13,6 +13,7 @@ import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { useLockBodyScroll } from '@app/hooks/useLockBodyScroll';
+import useToasts from '@app/hooks/useToasts';
 import { MediaStatus } from '@server/constants/media';
 import axios from 'axios';
 import { useEffect, useState } from 'react';
@@ -40,9 +41,11 @@ interface RequestModalProps {
 const messages = defineMessages('components.RequestModal', {
   requestmovietitle: 'Request Movie',
   requesttvtitle: 'Request Series',
-  requestseasons: 'Select the seasons you would like to request.',
+  selectseasonshint: 'Select the seasons you would like to request.',
   allseasons: 'All Seasons',
   requestadmin: 'This request will be approved automatically.',
+  requestduplicate: 'A request for this already exists.',
+  requesterror: 'Something went wrong while submitting the request.',
 });
 
 const RequestModal = ({
@@ -54,6 +57,7 @@ const RequestModal = ({
   onUpdating,
 }: RequestModalProps) => {
   const intl = useIntl();
+  const { addToast } = useToasts();
   const { hasPermission } = useUser();
   const [movie, setMovie] = useState<MovieDetails | null>(null);
   const [tv, setTv] = useState<TvDetails | null>(null);
@@ -104,6 +108,16 @@ const RequestModal = ({
         seasons: type === 'tv' ? selectedSeasons : undefined,
       });
       onComplete?.(response.data?.media?.status ?? MediaStatus.PENDING);
+    } catch (e) {
+      const isDuplicate =
+        axios.isAxiosError(e) && e.response?.status === 409;
+      addToast(
+        intl.formatMessage(
+          isDuplicate ? messages.requestduplicate : messages.requesterror
+        ),
+        { appearance: 'error', autoDismiss: true }
+      );
+      onCancel?.();
     } finally {
       setIsSubmitting(false);
       onUpdating?.(false);
@@ -159,7 +173,7 @@ const RequestModal = ({
 
           {type === 'tv' && tv && (
             <div className="relative mt-4 text-sm leading-5 text-gray-300">
-              <p className="mb-2">{intl.formatMessage(messages.requestseasons)}</p>
+              <p className="mb-2">{intl.formatMessage(messages.selectseasonshint)}</p>
               <div className="max-h-48 space-y-1 overflow-y-auto">
                 {tv.seasons
                   .filter((s) => s.seasonNumber > 0)

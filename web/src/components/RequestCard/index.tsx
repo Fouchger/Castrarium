@@ -45,7 +45,8 @@ const RequestCard = ({ request, onDeleted }: RequestCardProps) => {
   );
 
   const canManage = hasPermission(Permission.MANAGE_REQUESTS);
-  const canDelete = canManage || request.requestedBy.id === user?.id;
+  const canDelete =
+    canManage || (request.requestedBy.id === user?.id && request.status === 1);
 
   const updateStatus = async (action: 'approve' | 'decline') => {
     setIsUpdating(true);

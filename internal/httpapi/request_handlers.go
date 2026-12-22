@@ -54,7 +54,14 @@ func (s *Server) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 
 	req, err := db.CreateRequest(r.Context(), s.DB, body.MediaType, body.MediaID, body.Seasons, user.ID, autoApprove)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Something went wrong while creating the request.")
+		switch err {
+		case db.ErrDuplicateRequest:
+			writeError(w, http.StatusConflict, "Request for this media already exists.")
+		case db.ErrBlocklistedMedia:
+			writeError(w, http.StatusForbidden, "This media is blocklisted.")
+		default:
+			writeError(w, http.StatusInternalServerError, "Something went wrong while creating the request.")
+		}
 		return
 	}
 	writeJSON(w, http.StatusCreated, req)
@@ -190,7 +197,8 @@ func (s *Server) handleDeleteRequest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to delete request.")
 		return
 	}
-	if !user.HasPermission(models.PermissionManageRequests) && req.RequestedByID != user.ID {
+	if !user.HasPermission(models.PermissionManageRequests) &&
+		(req.RequestedByID != user.ID || req.Status != models.RequestStatusPending) {
 		writeError(w, http.StatusForbidden, "You do not have permission to delete this request.")
 		return
 	}
