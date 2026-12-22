@@ -1,8 +1,7 @@
+import useSearchInput from '@app/hooks/useSearchInput';
 import defineMessages from '@app/utils/defineMessages';
 import { XCircleIcon } from '@heroicons/react/24/outline';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/solid';
-import { useRouter } from 'next/router';
-import { useState } from 'react';
 import { useIntl } from 'react-intl';
 
 const messages = defineMessages('components.Layout.SearchInput', {
@@ -11,9 +10,7 @@ const messages = defineMessages('components.Layout.SearchInput', {
 
 const SearchInput = () => {
   const intl = useIntl();
-  const router = useRouter();
-  const [searchValue, setSearchValue] = useState('');
-
+  const { searchValue, setSearchValue, setIsOpen, clear } = useSearchInput();
   return (
     <div className="flex flex-1">
       <div className="flex w-full">
@@ -33,16 +30,23 @@ const SearchInput = () => {
             autoComplete="off"
             value={searchValue}
             onChange={(e) => setSearchValue(e.target.value)}
+            onFocus={() => setIsOpen(true)}
+            onBlur={() => {
+              if (searchValue === '') {
+                setIsOpen(false);
+              }
+            }}
             onKeyUp={(e) => {
-              if (e.key === 'Enter' && searchValue.trim()) {
-                router.push(`/search?query=${encodeURIComponent(searchValue)}`);
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                (e.target as HTMLInputElement).blur();
               }
             }}
           />
           {searchValue.length > 0 && (
             <button
               className="absolute inset-y-0 right-2 m-auto h-7 w-7 border-none p-1 text-gray-400 outline-none transition hover:text-white focus:border-none focus:outline-none"
-              onClick={() => setSearchValue('')}
+              onClick={() => clear()}
             >
               <XCircleIcon className="h-5 w-5" />
             </button>

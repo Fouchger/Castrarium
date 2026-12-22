@@ -170,6 +170,21 @@ func (s *Server) handleDiscoverTrending(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, s.attachMediaInfo(r, "", page))
 }
 
+// handleSearch implements GET /api/v1/search.
+func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query().Get("query")
+	if query == "" {
+		writeJSON(w, http.StatusOK, discoverResponse{Page: 1, Results: []any{}})
+		return
+	}
+	page, err := tmdb.Search(query, pageParam(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve search results.")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.attachMediaInfo(r, "", page))
+}
+
 // handleMovieDetails implements a trimmed GET /api/v1/movie/{id}: enough
 // for the Request modal and (later) a movie detail page.
 func (s *Server) handleMovieDetails(w http.ResponseWriter, r *http.Request) {
