@@ -19,7 +19,10 @@ type createRequestBody struct {
 
 // handleCreateRequest implements POST /api/v1/request, mirroring Seerr's
 // requestRoutes.post('/', ...): any user with REQUEST (or the movie/tv
-// specific variant) can file a request, which starts out PENDING.
+// specific variant) can file a request. A user with MANAGE_REQUESTS or the
+// relevant AUTO_APPROVE permission has their own request approved
+// immediately, matching MediaRequest's own "If the user is an admin or has
+// the auto approve permission" rule.
 func (s *Server) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -35,15 +38,21 @@ func (s *Server) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	required := models.PermissionRequestMovie
+	autoApproveMedia := models.PermissionAutoApproveMovie
 	if body.MediaType == "tv" {
 		required = models.PermissionRequestTv
+		autoApproveMedia = models.PermissionAutoApproveTv
 	}
 	if !user.HasPermission(models.PermissionRequest) && !user.HasPermission(required) {
 		writeError(w, http.StatusForbidden, "You do not have permission to make this request.")
 		return
 	}
 
-	req, err := db.CreateRequest(r.Context(), s.DB, body.MediaType, body.MediaID, body.Seasons, user.ID)
+	autoApprove := user.HasPermission(models.PermissionManageRequests) ||
+		user.HasPermission(models.PermissionAutoApprove) ||
+		user.HasPermission(autoApproveMedia)
+
+	req, err := db.CreateRequest(r.Context(), s.DB, body.MediaType, body.MediaID, body.Seasons, user.ID, autoApprove)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Something went wrong while creating the request.")
 		return

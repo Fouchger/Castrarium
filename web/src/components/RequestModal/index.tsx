@@ -2,13 +2,14 @@
 // our own database and reports back the new status. The full AdvancedRequester
 // (Radarr/Sonarr server & quality-profile targeting) and per-user quota
 // display are follow-up work — they only matter once download automation is
-// wired up, which this rewrite doesn't have yet. Unlike upstream, this never
-// shows an "approved automatically" banner: our backend has no auto-approve
-// path (every request starts PENDING and needs a manual
-// POST /api/v1/request/{id}/approve), so showing that banner would be wrong.
+// wired up, which this rewrite doesn't have yet. The "approved automatically"
+// banner mirrors upstream's MANAGE_REQUESTS/AUTO_APPROVE check — the backend
+// auto-approves (and skips straight to PROCESSING) under the same rule.
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { useLockBodyScroll } from '@app/hooks/useLockBodyScroll';
@@ -41,6 +42,7 @@ const messages = defineMessages('components.RequestModal', {
   requesttvtitle: 'Request Series',
   requestseasons: 'Select the seasons you would like to request.',
   allseasons: 'All Seasons',
+  requestadmin: 'This request will be approved automatically.',
 });
 
 const RequestModal = ({
@@ -52,11 +54,21 @@ const RequestModal = ({
   onUpdating,
 }: RequestModalProps) => {
   const intl = useIntl();
+  const { hasPermission } = useUser();
   const [movie, setMovie] = useState<MovieDetails | null>(null);
   const [tv, setTv] = useState<TvDetails | null>(null);
   const [selectedSeasons, setSelectedSeasons] = useState<number[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   useLockBodyScroll(show);
+
+  const hasAutoApprove = hasPermission(
+    [
+      Permission.MANAGE_REQUESTS,
+      Permission.AUTO_APPROVE,
+      type === 'tv' ? Permission.AUTO_APPROVE_TV : Permission.AUTO_APPROVE_MOVIE,
+    ],
+    { type: 'or' }
+  );
 
   useEffect(() => {
     if (!show || type === 'collection') {
@@ -86,12 +98,12 @@ const RequestModal = ({
     setIsSubmitting(true);
     onUpdating?.(true);
     try {
-      await axios.post('/api/v1/request', {
+      const response = await axios.post('/api/v1/request', {
         mediaType: type,
         mediaId: tmdbId,
         seasons: type === 'tv' ? selectedSeasons : undefined,
       });
-      onComplete?.(MediaStatus.PENDING);
+      onComplete?.(response.data?.media?.status ?? MediaStatus.PENDING);
     } finally {
       setIsSubmitting(false);
       onUpdating?.(false);
@@ -138,6 +150,12 @@ const RequestModal = ({
               </span>
             )}
           </div>
+
+          {hasAutoApprove && (
+            <div className="relative mt-4">
+              <Alert title={intl.formatMessage(messages.requestadmin)} type="info" />
+            </div>
+          )}
 
           {type === 'tv' && tv && (
             <div className="relative mt-4 text-sm leading-5 text-gray-300">

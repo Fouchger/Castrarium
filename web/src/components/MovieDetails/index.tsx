@@ -57,12 +57,14 @@ const messages = defineMessages('components.MovieDetails', {
   runtime: '{minutes} minutes',
   watchtrailer: 'Watch Trailer',
   status: 'Status',
-  releasedate: 'Release Date',
+  releasedate:
+    '{releaseCount, plural, one {Release Date} other {Release Dates}}',
   revenue: 'Revenue',
   budget: 'Budget',
   originallanguage: 'Original Language',
-  productioncountries: 'Production Country',
-  studio: 'Studio',
+  productioncountries:
+    'Production {countryCount, plural, one {Country} other {Countries}}',
+  studio: '{studioCount, plural, one {Studio} other {Studios}}',
   streamingproviders: 'Currently Streaming On',
   tmdbuserscore: 'TMDB User Score',
   viewfullcrew: 'View Full Crew',
@@ -571,7 +573,9 @@ const MovieDetails = () => {
             </div>
             {movie.releaseDate && (
               <div className="media-fact">
-                <span>{intl.formatMessage(messages.releasedate)}</span>
+                <span>
+                  {intl.formatMessage(messages.releasedate, { releaseCount: 1 })}
+                </span>
                 <span className="media-fact-value">
                   {intl.formatDate(movie.releaseDate, {
                     year: 'numeric',
@@ -611,7 +615,11 @@ const MovieDetails = () => {
             )}
             {movie.productionCountries.length > 0 && (
               <div className="media-fact">
-                <span>{intl.formatMessage(messages.productioncountries)}</span>
+                <span>
+                  {intl.formatMessage(messages.productioncountries, {
+                    countryCount: movie.productionCountries.length,
+                  })}
+                </span>
                 <span className="media-fact-value">
                   {movie.productionCountries.map((c) => (
                     <span
@@ -636,7 +644,11 @@ const MovieDetails = () => {
             )}
             {movie.productionCompanies.length > 0 && (
               <div className="media-fact">
-                <span>{intl.formatMessage(messages.studio)}</span>
+                <span>
+                  {intl.formatMessage(messages.studio, {
+                    studioCount: movie.productionCompanies.length,
+                  })}
+                </span>
                 <span className="media-fact-value">
                   {movie.productionCompanies.map((s) => (
                     <Link

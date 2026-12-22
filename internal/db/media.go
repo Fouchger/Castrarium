@@ -182,7 +182,7 @@ func getOrCreateMedia(ctx context.Context, tx pgx.Tx, mediaType string, tmdbID i
 // CreateRequest creates a pending request for a movie or tv show, creating
 // the backing media row if one doesn't exist yet, and marks the media as
 // PENDING, mirroring upstream's MediaRequest creation flow.
-func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, seasons []int, requestedByID int) (models.MediaRequest, error) {
+func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, seasons []int, requestedByID int, autoApprove bool) (models.MediaRequest, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return models.MediaRequest{}, err
@@ -199,24 +199,33 @@ func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tm
 		seasonsJSON, _ = json.Marshal(seasons)
 	}
 
+	status := models.RequestStatusPending
+	mediaStatus := models.MediaStatusPending
+	var modifiedByID any
+	if autoApprove {
+		status = models.RequestStatusApproved
+		mediaStatus = models.MediaStatusProcessing
+		modifiedByID = requestedByID
+	}
+
 	var reqID int
 	err = tx.QueryRow(ctx, `
-		INSERT INTO media_request (media_id, media_type, status, seasons, requested_by_id)
-		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		media.ID, mediaType, models.RequestStatusPending, seasonsJSON, requestedByID,
+		INSERT INTO media_request (media_id, media_type, status, seasons, requested_by_id, modified_by_id)
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		media.ID, mediaType, status, seasonsJSON, requestedByID, modifiedByID,
 	).Scan(&reqID)
 	if err != nil {
 		return models.MediaRequest{}, err
 	}
 
-	if media.Status == models.MediaStatusUnknown {
-		if _, err := tx.Exec(ctx, `UPDATE media SET status = $2, updated_at = now() WHERE id = $1`, media.ID, models.MediaStatusPending); err != nil {
+	if media.Status == models.MediaStatusUnknown || autoApprove {
+		if _, err := tx.Exec(ctx, `UPDATE media SET status = $2, updated_at = now() WHERE id = $1`, media.ID, mediaStatus); err != nil {
 			return models.MediaRequest{}, err
 		}
 	}
 
 	for _, seasonNumber := range seasons {
-		if err := upsertMediaSeasonStatus(ctx, tx, media.ID, seasonNumber, models.MediaStatusPending); err != nil {
+		if err := upsertMediaSeasonStatus(ctx, tx, media.ID, seasonNumber, mediaStatus); err != nil {
 			return models.MediaRequest{}, err
 		}
 	}
