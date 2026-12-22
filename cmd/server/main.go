@@ -30,6 +30,10 @@ func main() {
 		log.Fatalf("migration failed: %v", err)
 	}
 
+	if err := db.BootstrapDiscoverSliders(ctx, pool); err != nil {
+		log.Fatalf("discover slider bootstrap failed: %v", err)
+	}
+
 	const nextPort = "3000"
 	nextURL := cfg.NextDevURL
 	if nextURL == "" {

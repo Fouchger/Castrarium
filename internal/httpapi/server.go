@@ -36,8 +36,15 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 		r.Get("/backdrops", s.handleBackdrops)
 		r.Get("/search", s.handleSearch)
 
+		r.With(auth.RequirePermission(0)).Get("/settings/discover", s.handleListDiscoverSliders)
+
 		r.Route("/settings", func(r chi.Router) {
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover", s.handleSaveDiscoverSliders)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover/add", s.handleAddDiscoverSlider)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/discover/reset", s.handleResetDiscoverSliders)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/discover/{sliderId}", s.handleUpdateDiscoverSlider)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/discover/{sliderId}", s.handleDeleteDiscoverSlider)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/devices/servers", s.handleGetPlexDeviceServers)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex", s.handleGetPlexSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex", s.handleSavePlexSettings)
