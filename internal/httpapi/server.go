@@ -39,6 +39,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 		r.With(auth.RequirePermission(0)).Get("/settings/discover", s.handleListDiscoverSliders)
 
 		r.Route("/settings", func(r chi.Router) {
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/main", s.handleGetMainSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main", s.handleSaveMainSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover", s.handleSaveDiscoverSliders)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover/add", s.handleAddDiscoverSlider)

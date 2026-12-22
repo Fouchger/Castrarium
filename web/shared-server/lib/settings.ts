@@ -25,3 +25,48 @@ export interface Language {
   english_name: string;
   name?: string;
 }
+
+export interface Library {
+  id: string;
+  name: string;
+  enabled: boolean;
+  type: string;
+  lastScan?: number;
+}
+
+export interface PlexSettings {
+  name: string;
+  machineId?: string;
+  ip: string;
+  port: number;
+  useSsl: boolean;
+  webAppUrl?: string;
+  libraries: Library[];
+}
+
+// Mirrors internal/settingsapi/settings.go's Main struct field-for-field —
+// the full settings row, as returned by the admin-only GET /settings/main.
+export interface Main {
+  initialized: boolean;
+  applicationTitle: string;
+  applicationUrl: string;
+  hideAvailable: boolean;
+  hideBlocklisted: boolean;
+  hideRequested: boolean;
+  localLogin: boolean;
+  mediaServerLogin: boolean;
+  newPlexLogin: boolean;
+  discoverRegion: string;
+  streamingRegion: string;
+  originalLanguage: string;
+  mediaServerType: number;
+  partialRequestsEnabled: boolean;
+  enableSpecialEpisodes: boolean;
+  cacheImages: boolean;
+  locale: string;
+  youtubeUrl: string;
+  versionCheck: boolean;
+  defaultPermissions: number;
+  plexClientIdentifier: string;
+  plex: PlexSettings;
+}
