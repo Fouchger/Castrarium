@@ -57,6 +57,9 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/plex/library/{libraryId}", s.handleUpdatePlexLibrary)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/sync", s.handleGetPlexSyncStatus)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/sync", s.handlePlexSyncControl)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/metadatas", s.handleGetMetadataSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/metadatas", s.handleSaveMetadataSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/metadatas/test", s.handleTestMetadataProviders)
 
 			r.Route("/notifications", func(r chi.Router) {
 				r.Use(auth.RequirePermission(models.PermissionAdmin))
