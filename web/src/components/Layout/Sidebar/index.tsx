@@ -4,12 +4,15 @@ import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition, TransitionChild } from '@headlessui/react';
 import {
+  ArrowDownTrayIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ClockIcon,
+  CloudArrowDownIcon,
   CogIcon,
   EyeSlashIcon,
   FilmIcon,
+  ShieldCheckIcon,
   SparklesIcon,
   TvIcon,
   UsersIcon,
@@ -30,6 +33,9 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   users: 'Users',
   settings: 'Settings',
   discoverandrequest: 'Discover & Request',
+  downloaders: 'Downloaders',
+  gluetun: 'Gluetun',
+  qbittorrent: 'qBittorrent',
 });
 
 interface SidebarProps {
@@ -86,6 +92,33 @@ const discoverGroupLinks: SidebarLinkProps[] = [
   },
 ];
 
+// New to Castrarium, no upstream Seerr equivalent: lets an admin manage the
+// gluetun VPN and qbittorrent containers from the app itself. Grouped the
+// same way as Discover & Request above.
+const downloadersGroupLinks: SidebarLinkProps[] = [
+  {
+    href: '/downloaders/gluetun',
+    messagesKey: 'gluetun',
+    svgIcon: <ShieldCheckIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/downloaders\/gluetun/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/downloaders/qbittorrent',
+    messagesKey: 'qbittorrent',
+    svgIcon: <CloudArrowDownIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/downloaders\/qbittorrent/,
+    requiredPermission: Permission.ADMIN,
+  },
+];
+
+interface SidebarGroup {
+  key: string;
+  titleKey: keyof typeof menuMessages;
+  icon: React.ReactNode;
+  links: SidebarLinkProps[];
+}
+
 const topLevelLinks: SidebarLinkProps[] = [
   {
     href: '/users',
@@ -122,15 +155,34 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
   const { hasPermission } = useUser();
   useClickOutside(navRef, () => setClosed());
 
-  const groupLinks = filterLinks(discoverGroupLinks, hasPermission);
+  const allGroups: SidebarGroup[] = [
+    {
+      key: 'discover',
+      titleKey: 'discoverandrequest',
+      icon: <SparklesIcon className="mr-3 h-6 w-6" />,
+      links: filterLinks(discoverGroupLinks, hasPermission),
+    },
+    {
+      key: 'downloaders',
+      titleKey: 'downloaders',
+      icon: <ArrowDownTrayIcon className="mr-3 h-6 w-6" />,
+      links: filterLinks(downloadersGroupLinks, hasPermission),
+    },
+  ];
+  const groups = allGroups.filter((group) => group.links.length > 0);
   const otherLinks = filterLinks(topLevelLinks, hasPermission);
-  const groupActive = groupLinks.some((link) => router.pathname.match(link.activeRegExp));
 
-  // null means "no manual override yet": the group then just follows
-  // whether one of its own pages is the active route, so landing directly
-  // on e.g. /discover/movies shows it expanded without a click.
-  const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
-  const expanded = manualExpanded ?? groupActive;
+  // Per-group manual override: undefined means "none yet", so a group just
+  // follows whether one of its own pages is the active route, letting
+  // landing directly on e.g. /discover/movies or /downloaders/gluetun show
+  // it expanded without a click.
+  const [manualExpanded, setManualExpanded] = useState<Record<string, boolean>>({});
+  const isExpanded = (group: SidebarGroup) => {
+    const groupActive = group.links.some((link) => router.pathname.match(link.activeRegExp));
+    return manualExpanded[group.key] ?? groupActive;
+  };
+  const toggleExpanded = (group: SidebarGroup) =>
+    setManualExpanded((prev) => ({ ...prev, [group.key]: !isExpanded(group) }));
 
   const renderBadge = (link: SidebarLinkProps, isActive: boolean) =>
     link.messagesKey === 'requests' &&
@@ -217,40 +269,51 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                       </span>
                     </div>
                     <nav className="mt-10 flex-1 space-y-1 px-4">
-                      <button
-                        type="button"
-                        onClick={() => setManualExpanded(!expanded)}
-                        className={mobileLinkClassName(false, false) + 'w-full justify-between'}
-                      >
-                        <span className="flex items-center">
-                          <SparklesIcon className="mr-3 h-6 w-6" />
-                          {intl.formatMessage(menuMessages.discoverandrequest)}
-                        </span>
-                        {expanded ? (
-                          <ChevronDownIcon className="h-5 w-5" />
-                        ) : (
-                          <ChevronRightIcon className="h-5 w-5" />
-                        )}
-                      </button>
-                      {expanded && (
-                        <div className="space-y-1">
-                          {groupLinks.map((sidebarLink) => {
-                            const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
-                            return (
-                              <Link
-                                key={`mobile-${sidebarLink.messagesKey}`}
-                                href={sidebarLink.href}
-                                onClick={() => setClosed()}
-                                className={mobileLinkClassName(isActive, true)}
-                              >
-                                {sidebarLink.svgIcon}
-                                {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
-                                {renderBadge(sidebarLink, isActive)}
-                              </Link>
-                            );
-                          })}
-                        </div>
-                      )}
+                      {groups.map((group) => {
+                        const expanded = isExpanded(group);
+                        return (
+                          <div key={`mobile-group-${group.key}`}>
+                            <button
+                              type="button"
+                              onClick={() => toggleExpanded(group)}
+                              className={
+                                mobileLinkClassName(false, false) + 'w-full justify-between'
+                              }
+                            >
+                              <span className="flex items-center">
+                                {group.icon}
+                                {intl.formatMessage(menuMessages[group.titleKey])}
+                              </span>
+                              {expanded ? (
+                                <ChevronDownIcon className="h-5 w-5" />
+                              ) : (
+                                <ChevronRightIcon className="h-5 w-5" />
+                              )}
+                            </button>
+                            {expanded && (
+                              <div className="space-y-1">
+                                {group.links.map((sidebarLink) => {
+                                  const isActive = !!router.pathname.match(
+                                    sidebarLink.activeRegExp
+                                  );
+                                  return (
+                                    <Link
+                                      key={`mobile-${sidebarLink.messagesKey}`}
+                                      href={sidebarLink.href}
+                                      onClick={() => setClosed()}
+                                      className={mobileLinkClassName(isActive, true)}
+                                    >
+                                      {sidebarLink.svgIcon}
+                                      {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
+                                      {renderBadge(sidebarLink, isActive)}
+                                    </Link>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                       <div className="pt-3">
                         {otherLinks.map((sidebarLink) => {
                           const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
@@ -289,39 +352,46 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                 </span>
               </div>
               <nav className="mt-8 flex-1 space-y-1 px-4">
-                <button
-                  type="button"
-                  onClick={() => setManualExpanded(!expanded)}
-                  className={linkClassName(false, false) + 'w-full justify-between'}
-                >
-                  <span className="flex items-center">
-                    <SparklesIcon className="mr-3 h-6 w-6" />
-                    {intl.formatMessage(menuMessages.discoverandrequest)}
-                  </span>
-                  {expanded ? (
-                    <ChevronDownIcon className="h-5 w-5" />
-                  ) : (
-                    <ChevronRightIcon className="h-5 w-5" />
-                  )}
-                </button>
-                {expanded && (
-                  <div className="space-y-1">
-                    {groupLinks.map((sidebarLink) => {
-                      const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
-                      return (
-                        <Link
-                          key={`desktop-${sidebarLink.messagesKey}`}
-                          href={sidebarLink.href}
-                          className={linkClassName(isActive, true)}
-                        >
-                          {sidebarLink.svgIcon}
-                          {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
-                          {renderBadge(sidebarLink, isActive)}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
+                {groups.map((group) => {
+                  const expanded = isExpanded(group);
+                  return (
+                    <div key={`desktop-group-${group.key}`}>
+                      <button
+                        type="button"
+                        onClick={() => toggleExpanded(group)}
+                        className={linkClassName(false, false) + 'w-full justify-between'}
+                      >
+                        <span className="flex items-center">
+                          {group.icon}
+                          {intl.formatMessage(menuMessages[group.titleKey])}
+                        </span>
+                        {expanded ? (
+                          <ChevronDownIcon className="h-5 w-5" />
+                        ) : (
+                          <ChevronRightIcon className="h-5 w-5" />
+                        )}
+                      </button>
+                      {expanded && (
+                        <div className="space-y-1">
+                          {group.links.map((sidebarLink) => {
+                            const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
+                            return (
+                              <Link
+                                key={`desktop-${sidebarLink.messagesKey}`}
+                                href={sidebarLink.href}
+                                className={linkClassName(isActive, true)}
+                              >
+                                {sidebarLink.svgIcon}
+                                {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
+                                {renderBadge(sidebarLink, isActive)}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
                 <div className="pt-3">
                   {otherLinks.map((sidebarLink) => {
                     const isActive = !!router.pathname.match(sidebarLink.activeRegExp);

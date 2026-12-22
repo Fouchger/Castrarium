@@ -8,6 +8,7 @@ import (
 	"net/url"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -60,6 +61,16 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/metadatas", s.handleGetMetadataSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/metadatas", s.handleSaveMetadataSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/metadatas/test", s.handleTestMetadataProviders)
+
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/gluetun", s.handleGetGluetunSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/gluetun", s.handleSaveGluetunSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/gluetun/status", handleDownloaderStatus(dockerctl.Gluetun))
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/gluetun/{action}", handleDownloaderAction(dockerctl.Gluetun))
+
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent", s.handleGetQbittorrentSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent", s.handleSaveQbittorrentSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent/status", handleDownloaderStatus(dockerctl.Qbittorrent))
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent/{action}", handleDownloaderAction(dockerctl.Qbittorrent))
 
 			r.Route("/notifications", func(r chi.Router) {
 				r.Use(auth.RequirePermission(models.PermissionAdmin))
