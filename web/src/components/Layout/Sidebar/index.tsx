@@ -12,6 +12,7 @@ import {
   CogIcon,
   EyeSlashIcon,
   FilmIcon,
+  KeyIcon,
   ServerStackIcon,
   ShieldCheckIcon,
   SparklesIcon,
@@ -37,6 +38,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   downloaders: 'Downloaders',
   gluetun: 'Gluetun',
   qbittorrent: 'qBittorrent',
+  dockerhub: 'Docker Hub',
   indexers: 'Indexers',
 });
 
@@ -110,6 +112,13 @@ const downloadersGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'qbittorrent',
     svgIcon: <CloudArrowDownIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/downloaders\/qbittorrent/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/downloaders/dockerhub',
+    messagesKey: 'dockerhub',
+    svgIcon: <KeyIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/downloaders\/dockerhub/,
     requiredPermission: Permission.ADMIN,
   },
 ];

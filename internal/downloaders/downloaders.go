@@ -140,6 +140,37 @@ func SaveQbittorrentSettings(s QbittorrentSettings) error {
 	})
 }
 
+// DockerHubSettings holds optional Docker Hub credentials used to
+// authenticate image pulls (see dockerctl.Login). Authenticated pulls get a
+// higher rate allowance than anonymous ones, which otherwise can hit a
+// transient throttle when pulling gluetun/qbittorrent's images.
+type DockerHubSettings struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// GetDockerHubSettings reads the Docker Hub credentials currently in .env.
+func GetDockerHubSettings() (DockerHubSettings, error) {
+	env, err := dotenv.Read(dockerctl.EnvPath())
+	if err != nil {
+		return DockerHubSettings{}, err
+	}
+	return DockerHubSettings{
+		Username: env["DOCKERHUB_USERNAME"],
+		Password: env["DOCKERHUB_PASSWORD"],
+	}, nil
+}
+
+// SaveDockerHubSettings writes the Docker Hub credentials into .env. They're
+// kept here (in addition to docker's own credential store, which isn't
+// persisted across an image rebuild) so the app can log back in on startup.
+func SaveDockerHubSettings(s DockerHubSettings) error {
+	return dotenv.Write(dockerctl.EnvPath(), map[string]string{
+		"DOCKERHUB_USERNAME": s.Username,
+		"DOCKERHUB_PASSWORD": s.Password,
+	})
+}
+
 func orDefault(v, def string) string {
 	if v == "" {
 		return def
