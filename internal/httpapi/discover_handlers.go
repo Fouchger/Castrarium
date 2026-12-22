@@ -85,8 +85,9 @@ func (s *Server) attachMediaInfo(r *http.Request, mediaType string, page tmdb.Pa
 func (s *Server) handleDiscoverMovies(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, err := tmdb.GetDiscoverMovies(tmdb.DiscoverOptions{
-		Page: pageParam(r), Genre: q.Get("genre"), Studio: q.Get("studio"),
-		DateGte: q.Get("primaryReleaseDateGte"), Keywords: q.Get("keywords"),
+		Page: pageParam(r), SortBy: q.Get("sortBy"), Genre: q.Get("genre"), Studio: q.Get("studio"),
+		DateGte: q.Get("primaryReleaseDateGte"), DateLte: q.Get("primaryReleaseDateLte"),
+		Language: q.Get("language"), Keywords: q.Get("keywords"),
 		WatchRegion: q.Get("watchRegion"), WatchProvide: q.Get("watchProviders"),
 	})
 	if err != nil {
@@ -99,8 +100,9 @@ func (s *Server) handleDiscoverMovies(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDiscoverTv(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, err := tmdb.GetDiscoverTv(tmdb.DiscoverOptions{
-		Page: pageParam(r), Genre: q.Get("genre"), Network: q.Get("network"),
-		DateGte: q.Get("firstAirDateGte"), Keywords: q.Get("keywords"),
+		Page: pageParam(r), SortBy: q.Get("sortBy"), Genre: q.Get("genre"), Network: q.Get("network"),
+		DateGte: q.Get("firstAirDateGte"), DateLte: q.Get("firstAirDateLte"),
+		Language: q.Get("language"), Keywords: q.Get("keywords"),
 		WatchRegion: q.Get("watchRegion"), WatchProvide: q.Get("watchProviders"),
 	})
 	if err != nil {
@@ -108,6 +110,25 @@ func (s *Server) handleDiscoverTv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.attachMediaInfo(r, "tv", page))
+}
+
+// handleGenres implements GET /api/v1/genres/{movie,tv}, the genre list
+// FilterSlideover's genre checkboxes are populated from.
+func (s *Server) handleGenres(mediaType string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var genres []tmdb.Genre
+		var err error
+		if mediaType == "tv" {
+			genres, err = tmdb.GetTvGenres()
+		} else {
+			genres, err = tmdb.GetMovieGenres()
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "Unable to retrieve genres.")
+			return
+		}
+		writeJSON(w, http.StatusOK, genres)
+	}
 }
 
 // handleDiscoverMoviesByStudio implements GET /api/v1/discover/movies/studio/{studioId},
@@ -185,9 +206,36 @@ func (s *Server) handleWatchlist(w http.ResponseWriter, r *http.Request) {
 	offset := (page - 1) * itemsPerPage
 
 	user, ok := auth.UserFromContext(r.Context())
-	if !ok || user.PlexToken == "" {
+	if !ok {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"page": 1, "totalPages": 1, "totalResults": 0, "results": []any{},
+		})
+		return
+	}
+
+	if user.PlexToken == "" {
+		// Non-Plex users have no Plex Universal Watchlist to sync, so this
+		// slider falls back to their local watchlist_item table, mirroring
+		// the local-watchlist branch upstream's discoverRoutes.get('/watchlist')
+		// takes for the same case.
+		items, total, err := db.ListWatchlistItems(r.Context(), s.DB, user.ID, offset, itemsPerPage)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "Unable to retrieve watchlist.")
+			return
+		}
+		results := make([]any, 0, len(items))
+		for _, item := range items {
+			results = append(results, map[string]any{
+				"id": item.TmdbID, "title": item.Title,
+				"mediaType": item.MediaType, "tmdbId": item.TmdbID,
+			})
+		}
+		totalPages := 1
+		if itemsPerPage > 0 {
+			totalPages = (total + itemsPerPage - 1) / itemsPerPage
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"page": page, "totalPages": totalPages, "totalResults": total, "results": results,
 		})
 		return
 	}
@@ -266,6 +314,11 @@ func (s *Server) handleMovieDetails(w http.ResponseWriter, r *http.Request) {
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "movie", id); err == nil {
 		resp["mediaInfo"] = m
 	}
+	if user, ok := auth.UserFromContext(r.Context()); ok {
+		if onWatchlist, err := db.IsOnWatchlist(r.Context(), s.DB, user.ID, id, "movie"); err == nil {
+			resp["onUserWatchlist"] = onWatchlist
+		}
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -328,6 +381,11 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "tv", id); err == nil {
 		resp["mediaInfo"] = m
+	}
+	if user, ok := auth.UserFromContext(r.Context()); ok {
+		if onWatchlist, err := db.IsOnWatchlist(r.Context(), s.DB, user.ID, id, "tv"); err == nil {
+			resp["onUserWatchlist"] = onWatchlist
+		}
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

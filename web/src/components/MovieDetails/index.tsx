@@ -1,6 +1,6 @@
 // Significantly trimmed from upstream's 1179-line MovieDetails: no Radarr/
-// Sonarr management, issue reporting, blocklist, or watchlist — those
-// depend on subsystems this rewrite doesn't have yet. Rotten Tomatoes
+// Sonarr management, issue reporting, or blocklist — those depend on
+// subsystems this rewrite doesn't have yet. Rotten Tomatoes
 // scores use the same approach upstream does (an unofficial RT search
 // endpoint, see internal/ratings/rottentomatoes.go) and need no setup.
 // IMDb scores come from OMDb (omdbapi.com) instead of upstream's Radarr/
@@ -15,6 +15,7 @@
 // budget/language/country/studios/streaming providers), cast, trailer
 // button, request button and status, and the Recommendations/Similar
 // sliders.
+import Spinner from '@app/assets/spinner.svg';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ErrorPage from '@app/components/Common/ErrorPage';
@@ -26,22 +27,26 @@ import MediaSlider from '@app/components/MediaSlider';
 import PersonCard from '@app/components/PersonCard';
 import RequestModal from '@app/components/RequestModal';
 import Slider from '@app/components/Slider';
-import { Permission, useUser } from '@app/hooks/useUser';
+import useToasts from '@app/hooks/useToasts';
+import { Permission, useUser, UserType } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import {
   ArrowDownTrayIcon,
   ArrowRightCircleIcon,
   FilmIcon,
+  MinusCircleIcon,
+  StarIcon,
 } from '@heroicons/react/24/outline';
+import axios from 'axios';
 import { countries } from 'country-flag-icons';
-import { MediaStatus } from '@server/constants/media';
+import { MediaStatus, MediaType } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
-import useSWR from 'swr';
+import useSWR, { mutate } from 'swr';
 
 const messages = defineMessages('components.MovieDetails', {
   overview: 'Overview',
@@ -64,6 +69,11 @@ const messages = defineMessages('components.MovieDetails', {
   rtcriticsscore: 'Rotten Tomatoes Tomatometer',
   rtaudiencescore: 'Rotten Tomatoes Audience Score',
   imdbuserscore: 'IMDb User Score ({formattedCount} votes)',
+  addtowatchlist: 'Add To Watchlist',
+  removefromwatchlist: 'Remove From Watchlist',
+  watchlistSuccess: '<strong>{title}</strong> added to watchlist successfully!',
+  watchlistDeleted: '<strong>{title}</strong> removed from watchlist successfully!',
+  watchlistError: 'Something went wrong. Please try again.',
 });
 
 interface Genre {
@@ -150,6 +160,7 @@ interface MovieDetailsType {
   watchProviders: WatchProvider[];
   imdbId?: string;
   mediaInfo?: Media;
+  onUserWatchlist?: boolean;
 }
 
 // Matches upstream's sortCrewPriority (src/utils/creditHelpers.ts).
@@ -178,8 +189,10 @@ function sortCrewPriority(crew: Crew[]): Crew[] {
 const MovieDetails = () => {
   const intl = useIntl();
   const router = useRouter();
-  const { hasPermission } = useUser();
+  const { addToast } = useToasts();
+  const { hasPermission, user } = useUser();
   const [showRequestModal, setShowRequestModal] = useState(false);
+  const [isWatchlistUpdating, setIsWatchlistUpdating] = useState(false);
 
   const { data: movie, error } = useSWR<MovieDetailsType>(
     router.query.movieId ? `/api/v1/movie/${router.query.movieId}` : null
@@ -189,6 +202,9 @@ const MovieDetails = () => {
       ? `/api/v1/movie/${router.query.movieId}/ratingscombined`
       : null
   );
+  const [toggleWatchlist, setToggleWatchlist] = useState<boolean>(
+    !movie?.onUserWatchlist
+  );
 
   if (!movie && !error) {
     return <LoadingSpinner />;
@@ -197,6 +213,62 @@ const MovieDetails = () => {
   if (!movie) {
     return <ErrorPage statusCode={404} />;
   }
+
+  const onClickWatchlistBtn = async (): Promise<void> => {
+    setIsWatchlistUpdating(true);
+    try {
+      await axios.post('/api/v1/watchlist', {
+        tmdbId: movie.id,
+        mediaType: MediaType.MOVIE,
+        title: movie.title,
+      });
+      mutate('/api/v1/discover/watchlist');
+      addToast(
+        <span>
+          {intl.formatMessage(messages.watchlistSuccess, {
+            title: movie.title,
+            strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+          })}
+        </span>,
+        { appearance: 'success', autoDismiss: true }
+      );
+    } catch {
+      addToast(intl.formatMessage(messages.watchlistError), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setIsWatchlistUpdating(false);
+      setToggleWatchlist((prevState) => !prevState);
+    }
+  };
+
+  const onClickDeleteWatchlistBtn = async (): Promise<void> => {
+    setIsWatchlistUpdating(true);
+    try {
+      await axios.delete(
+        `/api/v1/watchlist/${movie.id}?mediaType=${MediaType.MOVIE}`
+      );
+      mutate('/api/v1/discover/watchlist');
+      addToast(
+        <span>
+          {intl.formatMessage(messages.watchlistDeleted, {
+            title: movie.title,
+            strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+          })}
+        </span>,
+        { appearance: 'info', autoDismiss: true }
+      );
+    } catch {
+      addToast(intl.formatMessage(messages.watchlistError), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setIsWatchlistUpdating(false);
+      setToggleWatchlist((prevState) => !prevState);
+    }
+  };
 
   const showRequestButton = hasPermission(
     [Permission.REQUEST, Permission.REQUEST_MOVIE],
@@ -304,6 +376,23 @@ const MovieDetails = () => {
                   <span>{intl.formatMessage(globalMessages.request)}</span>
                 </Button>
               )}
+            {movie.mediaInfo?.status !== MediaStatus.BLOCKLISTED &&
+              user?.userType !== UserType.PLEX &&
+              (toggleWatchlist ? (
+                <Button buttonType="ghost" onClick={onClickWatchlistBtn}>
+                  {isWatchlistUpdating ? (
+                    <Spinner />
+                  ) : (
+                    <StarIcon className="text-amber-300" />
+                  )}
+                  <span>{intl.formatMessage(messages.addtowatchlist)}</span>
+                </Button>
+              ) : (
+                <Button onClick={onClickDeleteWatchlistBtn}>
+                  {isWatchlistUpdating ? <Spinner /> : <MinusCircleIcon />}
+                  <span>{intl.formatMessage(messages.removefromwatchlist)}</span>
+                </Button>
+              ))}
           </div>
         </div>
       </div>
@@ -599,9 +688,13 @@ const MovieDetails = () => {
       {movie.credits.cast.length > 0 && (
         <>
           <div className="slider-header">
-            <div className="slider-title">
+            <Link
+              href={`/movie/${movie.id}/cast`}
+              className="slider-title"
+            >
               <span>{intl.formatMessage(messages.cast)}</span>
-            </div>
+              <ArrowRightCircleIcon />
+            </Link>
           </div>
           <Slider
             sliderKey="cast"
@@ -623,12 +716,14 @@ const MovieDetails = () => {
         sliderKey="movie-recommendations"
         title={intl.formatMessage(messages.recommendations)}
         url={`/api/v1/movie/${movie.id}/recommendations`}
+        linkUrl={`/movie/${movie.id}/recommendations`}
         hideWhenEmpty
       />
       <MediaSlider
         sliderKey="movie-similar"
         title={intl.formatMessage(messages.similar)}
         url={`/api/v1/movie/${movie.id}/similar`}
+        linkUrl={`/movie/${movie.id}/similar`}
         hideWhenEmpty
       />
     </div>

@@ -1,5 +1,5 @@
-// Trimmed from upstream: no isAddedToWatchlist/mutateParent props, matching
-// our own TitleCard's simpler surface (no watchlist support yet).
+// Trimmed from upstream: no mutateParent prop (the watchlist slider refetches
+// via mutate('/api/v1/discover/watchlist') instead of a direct parent callback).
 import TitleCard from '@app/components/TitleCard';
 import { Permission, useUser } from '@app/hooks/useUser';
 import type Media from '@server/entity/Media';
@@ -11,6 +11,7 @@ export interface TmdbTitleCardProps {
   tmdbId: number;
   type: 'movie' | 'tv';
   canExpand?: boolean;
+  isAddedToWatchlist?: boolean;
 }
 
 interface MovieDetails {
@@ -20,6 +21,7 @@ interface MovieDetails {
   posterPath?: string;
   releaseDate?: string;
   mediaInfo?: Media;
+  onUserWatchlist?: boolean;
 }
 
 interface TvDetails {
@@ -29,13 +31,20 @@ interface TvDetails {
   posterPath?: string;
   firstAirDate?: string;
   mediaInfo?: Media;
+  onUserWatchlist?: boolean;
 }
 
 const isMovie = (movie: MovieDetails | TvDetails): movie is MovieDetails => {
   return (movie as MovieDetails).title !== undefined;
 };
 
-const TmdbTitleCard = ({ id, tmdbId, type, canExpand }: TmdbTitleCardProps) => {
+const TmdbTitleCard = ({
+  id,
+  tmdbId,
+  type,
+  canExpand,
+  isAddedToWatchlist,
+}: TmdbTitleCardProps) => {
   const { hasPermission } = useUser();
 
   const { ref, inView } = useInView({
@@ -72,6 +81,7 @@ const TmdbTitleCard = ({ id, tmdbId, type, canExpand }: TmdbTitleCardProps) => {
       year={title.releaseDate}
       mediaType="movie"
       canExpand={canExpand}
+      isAddedToWatchlist={isAddedToWatchlist ?? title.onUserWatchlist}
     />
   ) : (
     <TitleCard
@@ -84,6 +94,7 @@ const TmdbTitleCard = ({ id, tmdbId, type, canExpand }: TmdbTitleCardProps) => {
       year={title.firstAirDate}
       mediaType="tv"
       canExpand={canExpand}
+      isAddedToWatchlist={isAddedToWatchlist ?? title.onUserWatchlist}
     />
   );
 };

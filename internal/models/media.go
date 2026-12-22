@@ -64,3 +64,13 @@ type MediaRequest struct {
 	CreatedAt     time.Time  `json:"createdAt"`
 	UpdatedAt     time.Time  `json:"updatedAt"`
 }
+
+// WatchlistItem is a row of a local (non-Plex) user's watchlist, the Go
+// equivalent of upstream's Watchlist entity, trimmed to the fields
+// discover/watchlist and the watchlist CRUD endpoints need.
+type WatchlistItem struct {
+	ID        int    `json:"id"`
+	TmdbID    int    `json:"tmdbId"`
+	MediaType string `json:"mediaType"`
+	Title     string `json:"title"`
+}
