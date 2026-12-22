@@ -10,6 +10,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/settingsapi"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -56,7 +57,13 @@ func WithUser(pool *pgxpool.Pool, apiKey string) func(http.Handler) http.Handler
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
 
-			if key := r.Header.Get("X-API-Key"); key != "" && apiKey != "" && key == apiKey {
+			// A match against the startup env var is checked first to avoid
+			// a settings lookup on every request; the Settings page's
+			// regenerable key (persisted in the settings row, see
+			// settingsapi.Get) is checked only when that misses.
+			key := r.Header.Get("X-API-Key")
+			validKey := key != "" && ((apiKey != "" && key == apiKey) || apiKeyMatchesSettings(ctx, pool, key))
+			if validKey {
 				userID := 1
 				if u := r.Header.Get("X-API-User"); u != "" {
 					// best effort; invalid values fall back to the main admin
@@ -85,6 +92,17 @@ func WithUser(pool *pgxpool.Pool, apiKey string) func(http.Handler) http.Handler
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// apiKeyMatchesSettings checks a request's X-API-Key against the key stored
+// in the settings row (Settings > General's regenerable API Key), rather
+// than only the fixed key the server was started with.
+func apiKeyMatchesSettings(ctx context.Context, pool *pgxpool.Pool, key string) bool {
+	settings, err := settingsapi.Get(ctx, pool)
+	if err != nil {
+		return false
+	}
+	return settings.ApiKey != "" && settings.ApiKey == key
 }
 
 func UserFromContext(ctx context.Context) (models.User, bool) {

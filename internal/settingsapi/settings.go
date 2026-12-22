@@ -6,8 +6,11 @@ package settingsapi
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -56,7 +59,23 @@ type Main struct {
 	VersionCheck           bool         `json:"versionCheck"`
 	DefaultPermissions     int          `json:"defaultPermissions"`
 	PlexClientIdentifier   string       `json:"plexClientIdentifier"`
-	Plex                   PlexSettings `json:"plex"`
+	ApiKey                 string       `json:"apiKey,omitempty"`
+	BlocklistRegion        string       `json:"blocklistRegion"`
+	BlocklistLanguage      string       `json:"blocklistLanguage"`
+	BlocklistedTags        string       `json:"blocklistedTags"`
+	BlocklistedTagsLimit   int          `json:"blocklistedTagsLimit"`
+	Plex                   PlexSettings     `json:"plex"`
+	Tautulli               TautulliSettings `json:"tautulli"`
+}
+
+// TautulliSettings mirrors upstream's TautulliSettings interface.
+type TautulliSettings struct {
+	Hostname    string `json:"hostname,omitempty"`
+	Port        int    `json:"port,omitempty"`
+	UseSSL      bool   `json:"useSsl,omitempty"`
+	URLBase     string `json:"urlBase,omitempty"`
+	APIKey      string `json:"apiKey,omitempty"`
+	ExternalURL string `json:"externalUrl,omitempty"`
 }
 
 // Public is the subset exposed at GET /api/v1/settings/public, matching
@@ -130,18 +149,57 @@ func Get(ctx context.Context, pool *pgxpool.Pool) (Main, error) {
 	// the Plex OAuth flow needs a stable client identifier to tag PIN
 	// requests with, generated lazily on first use if the seeded row has
 	// none, since the migration's default settings.json leaves it blank.
+	changed := false
 	if m.PlexClientIdentifier == "" {
 		id, err := randomUUID()
 		if err != nil {
 			return Main{}, err
 		}
 		m.PlexClientIdentifier = id
+		changed = true
+	}
+
+	// Mirrors Seerr's generateApiKey(): an API_KEY env var always wins (for
+	// a fixed key across restarts/instances); otherwise a key is generated
+	// once and persisted, used to authenticate X-Api-Key requests (see
+	// internal/auth.WithUser).
+	if envKey := os.Getenv("API_KEY"); envKey != "" {
+		if m.ApiKey != envKey {
+			m.ApiKey = envKey
+			changed = true
+		}
+	} else if m.ApiKey == "" {
+		key, err := GenerateAPIKey()
+		if err != nil {
+			return Main{}, err
+		}
+		m.ApiKey = key
+		changed = true
+	}
+
+	if m.BlocklistedTagsLimit == 0 {
+		m.BlocklistedTagsLimit = 50
+		changed = true
+	}
+
+	if changed {
 		if err := Save(ctx, pool, m); err != nil {
 			return Main{}, err
 		}
 	}
 
 	return m, nil
+}
+
+// GenerateAPIKey mirrors Seerr's generateApiKey(): a timestamp plus a random
+// UUID, base64-encoded.
+func GenerateAPIKey() (string, error) {
+	id, err := randomUUID()
+	if err != nil {
+		return "", err
+	}
+	raw := fmt.Sprintf("%d%s", time.Now().UnixMilli(), id)
+	return base64.StdEncoding.EncodeToString([]byte(raw)), nil
 }
 
 func randomUUID() (string, error) {
