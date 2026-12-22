@@ -3,6 +3,10 @@ const defaultTheme = require('tailwindcss/defaultTheme');
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   mode: 'jit',
+  // Class-based (toggled on <html> by ThemeEffect) rather than the default
+  // 'media' strategy, so the Theme setting — not just OS preference — picks
+  // light vs. dark (see issue #75's theme system work).
+  darkMode: 'class',
   content: ['./src/pages/**/*.{ts,tsx}', './src/components/**/*.{ts,tsx}'],
   theme: {
     extend: {

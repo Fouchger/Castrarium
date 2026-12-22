@@ -2,6 +2,7 @@ import Layout from '@app/components/Layout';
 import { LanguageContext } from '@app/context/LanguageContext';
 import { UserContext } from '@app/context/UserContext';
 import { SettingsProvider } from '@app/context/SettingsContext';
+import ThemeEffect from '@app/context/ThemeContext';
 import type { User } from '@app/hooks/useUser';
 import '@app/styles/globals.css';
 import { getApiInternalBaseUrl } from '@app/utils/urlHelper';
@@ -148,6 +149,8 @@ const defaultSettings: PublicSettingsResponse = {
   youtubeUrl: '',
   versionCheck: true,
   plexClientIdentifier: '',
+  theme: 'dark',
+  colorImpairedMode: false,
 };
 
 const CoreApp: Omit<NextAppComponentType, 'origGetInitialProps'> = ({
@@ -183,6 +186,7 @@ const CoreApp: Omit<NextAppComponentType, 'origGetInitialProps'> = ({
         messages={loadedMessages}
       >
         <SettingsProvider currentSettings={currentSettings}>
+          <ThemeEffect />
           <Head>
             <title>{currentSettings.applicationTitle}</title>
             <meta

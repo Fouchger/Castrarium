@@ -50,6 +50,8 @@ type saveMainSettingsBody struct {
 	CacheImages            bool   `json:"cacheImages"`
 	YoutubeURL             string `json:"youtubeUrl"`
 	VersionCheck           bool   `json:"versionCheck"`
+	Theme                  string `json:"theme"`
+	ColorImpairedMode      bool   `json:"colorImpairedMode"`
 }
 
 // handleSaveMainSettings implements POST /api/v1/settings/main: saves the
@@ -95,6 +97,10 @@ func (s *Server) handleSaveMainSettings(w http.ResponseWriter, r *http.Request) 
 	settings.CacheImages = body.CacheImages
 	settings.YoutubeURL = body.YoutubeURL
 	settings.VersionCheck = body.VersionCheck
+	if body.Theme == "light" || body.Theme == "dark" || body.Theme == "auto" {
+		settings.Theme = body.Theme
+	}
+	settings.ColorImpairedMode = body.ColorImpairedMode
 
 	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")

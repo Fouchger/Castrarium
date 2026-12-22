@@ -29,4 +29,9 @@ export interface PublicSettingsResponse {
   youtubeUrl: string;
   versionCheck: boolean;
   plexClientIdentifier: string;
+  // Theme and colorImpairedMode have no Seerr/Jellyseerr upstream
+  // equivalent — a local addition (ported from Prowlarr's own UI settings,
+  // see issue #75), not part of the otherwise-exact mirror described above.
+  theme: 'light' | 'dark' | 'auto';
+  colorImpairedMode: boolean;
 }

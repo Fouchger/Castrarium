@@ -12,6 +12,7 @@ import {
   CogIcon,
   EyeSlashIcon,
   FilmIcon,
+  ServerStackIcon,
   ShieldCheckIcon,
   SparklesIcon,
   TvIcon,
@@ -36,6 +37,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   downloaders: 'Downloaders',
   gluetun: 'Gluetun',
   qbittorrent: 'qBittorrent',
+  indexers: 'Indexers',
 });
 
 interface SidebarProps {
@@ -120,6 +122,13 @@ interface SidebarGroup {
 }
 
 const topLevelLinks: SidebarLinkProps[] = [
+  {
+    href: '/indexers',
+    messagesKey: 'indexers',
+    svgIcon: <ServerStackIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/indexers/,
+    requiredPermission: Permission.ADMIN,
+  },
   {
     href: '/users',
     messagesKey: 'users',
