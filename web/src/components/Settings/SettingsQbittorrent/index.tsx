@@ -1,0 +1,175 @@
+import DownloaderControls from '@app/components/DownloaderControls';
+import Button from '@app/components/Common/Button';
+import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import PageTitle from '@app/components/Common/PageTitle';
+import useToasts from '@app/hooks/useToasts';
+import globalMessages from '@app/i18n/globalMessages';
+import defineMessages from '@app/utils/defineMessages';
+import { ArrowDownOnSquareIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
+import axios from 'axios';
+import { Field, Form, Formik } from 'formik';
+import { useIntl } from 'react-intl';
+import useSWR from 'swr';
+
+const messages = defineMessages('components.Settings.SettingsQbittorrent', {
+  qbittorrent: 'qBittorrent',
+  qbittorrentSettings: 'qBittorrent Settings',
+  qbittorrentSettingsDescription:
+    'qBittorrent runs on gluetun\u2019s network, so its traffic always goes through the VPN. Saved values are written to .env for docker-compose; changing the WebUI or torrenting port also needs docker-compose.yml updated to match.',
+  puid: 'User ID (PUID)',
+  pgid: 'Group ID (PGID)',
+  tz: 'Timezone',
+  webuiPort: 'WebUI Port',
+  torrentingPort: 'Torrenting Port',
+  openWebui: 'Open WebUI',
+  saveSuccess: 'qBittorrent settings saved',
+  saveFailure: 'Failed to save qBittorrent settings',
+});
+
+interface QbittorrentSettings {
+  puid: string;
+  pgid: string;
+  tz: string;
+  webuiPort: string;
+  torrentingPort: string;
+}
+
+const SettingsQbittorrent = () => {
+  const intl = useIntl();
+  const { addToast } = useToasts();
+  const { data, mutate } = useSWR<QbittorrentSettings>('/api/v1/settings/qbittorrent');
+
+  if (!data) {
+    return <LoadingSpinner />;
+  }
+
+  const webuiUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.protocol}//${window.location.hostname}:${data.webuiPort}`
+      : '';
+
+  return (
+    <>
+      <PageTitle title={intl.formatMessage(messages.qbittorrent)} />
+      <div className="mb-6">
+        <h3 className="heading">{intl.formatMessage(messages.qbittorrentSettings)}</h3>
+        <p className="description">
+          {intl.formatMessage(messages.qbittorrentSettingsDescription)}
+        </p>
+      </div>
+
+      <DownloaderControls service="qbittorrent" />
+
+      <div className="mb-6">
+        <a
+          href={webuiUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="flex w-fit items-center rounded-md bg-gray-700 px-3 py-2 text-sm font-medium text-white hover:bg-gray-600"
+        >
+          <ArrowTopRightOnSquareIcon className="mr-2 h-4 w-4" />
+          {intl.formatMessage(messages.openWebui)}
+        </a>
+      </div>
+
+      <div className="section">
+        <Formik
+          initialValues={data}
+          onSubmit={async (values) => {
+            try {
+              await axios.post('/api/v1/settings/qbittorrent', values);
+              await mutate(values, false);
+              addToast(intl.formatMessage(messages.saveSuccess), {
+                appearance: 'success',
+                autoDismiss: true,
+              });
+            } catch {
+              addToast(intl.formatMessage(messages.saveFailure), {
+                appearance: 'error',
+                autoDismiss: true,
+              });
+            }
+          }}
+        >
+          {({ isSubmitting }) => (
+            <Form className="section">
+              <div className="form-row">
+                <label htmlFor="puid" className="text-label">
+                  {intl.formatMessage(messages.puid)}
+                </label>
+                <div className="form-input-area">
+                  <Field type="text" inputMode="numeric" id="puid" name="puid" className="short" />
+                </div>
+              </div>
+
+              <div className="form-row">
+                <label htmlFor="pgid" className="text-label">
+                  {intl.formatMessage(messages.pgid)}
+                </label>
+                <div className="form-input-area">
+                  <Field type="text" inputMode="numeric" id="pgid" name="pgid" className="short" />
+                </div>
+              </div>
+
+              <div className="form-row">
+                <label htmlFor="tz" className="text-label">
+                  {intl.formatMessage(messages.tz)}
+                </label>
+                <div className="form-input-area">
+                  <Field type="text" id="tz" name="tz" placeholder="Pacific/Auckland" />
+                </div>
+              </div>
+
+              <div className="form-row">
+                <label htmlFor="webuiPort" className="text-label">
+                  {intl.formatMessage(messages.webuiPort)}
+                </label>
+                <div className="form-input-area">
+                  <Field
+                    type="text"
+                    inputMode="numeric"
+                    id="webuiPort"
+                    name="webuiPort"
+                    className="short"
+                  />
+                </div>
+              </div>
+
+              <div className="form-row">
+                <label htmlFor="torrentingPort" className="text-label">
+                  {intl.formatMessage(messages.torrentingPort)}
+                </label>
+                <div className="form-input-area">
+                  <Field
+                    type="text"
+                    inputMode="numeric"
+                    id="torrentingPort"
+                    name="torrentingPort"
+                    className="short"
+                  />
+                </div>
+              </div>
+
+              <div className="actions">
+                <div className="flex justify-end">
+                  <span className="ml-3 inline-flex rounded-md shadow-sm">
+                    <Button buttonType="primary" type="submit" disabled={isSubmitting}>
+                      <ArrowDownOnSquareIcon />
+                      <span>
+                        {isSubmitting
+                          ? intl.formatMessage(globalMessages.saving)
+                          : intl.formatMessage(globalMessages.save)}
+                      </span>
+                    </Button>
+                  </span>
+                </div>
+              </div>
+            </Form>
+          )}
+        </Formik>
+      </div>
+    </>
+  );
+};
+
+export default SettingsQbittorrent;

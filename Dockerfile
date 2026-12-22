@@ -17,7 +17,10 @@ RUN CGO_ENABLED=0 go build -o /out/castrarium ./cmd/server
 
 # --- Runtime ----------------------------------------------------------------
 FROM node:20-alpine
-RUN adduser -D -u 10001 castrarium
+# docker-cli + the compose plugin let Settings > Downloaders (internal/
+# dockerctl) run `docker compose up/stop/pull/restart` against the sibling
+# gluetun/qbittorrent services over the mounted /var/run/docker.sock.
+RUN apk add --no-cache docker-cli docker-cli-compose
 WORKDIR /app
 
 COPY --from=go-build /out/castrarium /usr/local/bin/castrarium
@@ -28,6 +31,9 @@ COPY --from=web-build /src/web/.next/standalone ./web
 COPY --from=web-build /src/web/.next/static ./web/.next/static
 COPY --from=web-build /src/web/public ./web/public
 
-USER castrarium
+# Stays root (no USER switch): /var/run/docker.sock is normally root-owned
+# on the host, and Settings > Downloaders needs to read/write it. Whoever
+# can reach this app's admin settings already has the same power that
+# mounting the socket grants — see docker-compose.yml's comment on it.
 EXPOSE 5055
 ENTRYPOINT ["/usr/local/bin/castrarium"]
