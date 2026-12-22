@@ -1,13 +1,15 @@
 // Trimmed from upstream: no /profile or /users/[userId] scoping (those
 // pages aren't part of this rewrite), and no Radarr/Sonarr service-error
-// banner (that integration is out of scope). Renders the existing
-// RequestCard in a responsive grid rather than porting the full RequestItem.
+// banner (that integration is out of scope). Otherwise matches upstream's
+// full-width RequestItem list layout.
 import Button from '@app/components/Common/Button';
 import Header from '@app/components/Common/Header';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import Tooltip from '@app/components/Common/Tooltip';
-import RequestCard from '@app/components/RequestCard';
+import RequestItem, {
+  RequestItemData,
+} from '@app/components/RequestList/RequestItem';
 import { useUpdateQueryParams } from '@app/hooks/useUpdateQueryParams';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
@@ -20,7 +22,6 @@ import {
   CircleStackIcon,
   FunnelIcon,
 } from '@heroicons/react/24/solid';
-import type { MediaStatus } from '@server/constants/media';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -56,13 +57,7 @@ interface RequestResultsResponse {
     page: number;
     results: number;
   };
-  results: {
-    id: number;
-    type: 'movie' | 'tv';
-    status: number;
-    requestedBy: { id: number; displayName: string };
-    media?: { tmdbId: number; status: MediaStatus };
-  }[];
+  results: RequestItemData[];
 }
 
 const RequestList = () => {
@@ -230,9 +225,9 @@ const RequestList = () => {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="space-y-4">
           {data.results.map((request) => (
-            <RequestCard
+            <RequestItem
               key={`request-list-${request.id}`}
               request={request}
               onDeleted={() => revalidate()}
