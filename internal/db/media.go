@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/Fouchger/Castrarium/internal/models"
@@ -11,6 +12,13 @@ import (
 )
 
 const mediaColumns = `id, media_type, tmdb_id, status, status4k, created_at, updated_at`
+
+// ErrDuplicateRequest mirrors upstream's DuplicateMediaRequestError: a
+// request for this title already exists and isn't declined or completed.
+var ErrDuplicateRequest = errors.New("request for this media already exists")
+
+// ErrBlocklistedMedia mirrors upstream's BlocklistedMediaError.
+var ErrBlocklistedMedia = errors.New("this media is blocklisted")
 
 func scanMedia(row pgx.Row) (models.Media, error) {
 	var m models.Media
@@ -191,6 +199,21 @@ func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tm
 
 	media, err := getOrCreateMedia(ctx, tx, mediaType, tmdbID)
 	if err != nil {
+		return models.MediaRequest{}, err
+	}
+
+	if media.Status == models.MediaStatusBlocklisted {
+		return models.MediaRequest{}, ErrBlocklistedMedia
+	}
+
+	var existingStatus int
+	err = tx.QueryRow(ctx,
+		`SELECT status FROM media_request WHERE media_id = $1 AND status NOT IN ($2, $3) LIMIT 1`,
+		media.ID, models.RequestStatusDeclined, models.RequestStatusCompleted,
+	).Scan(&existingStatus)
+	if err == nil {
+		return models.MediaRequest{}, ErrDuplicateRequest
+	} else if err != pgx.ErrNoRows {
 		return models.MediaRequest{}, err
 	}
 
