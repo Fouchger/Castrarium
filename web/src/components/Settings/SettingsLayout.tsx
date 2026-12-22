@@ -2,7 +2,10 @@
 // SettingsLayout.tsx) so routes/order match 1:1 once each tab is ported, but
 // tabs this rewrite hasn't built yet are `hidden: true` — per this project's
 // rule that every URL we expose must actually work, not 404. Un-hide each
-// one as its own issue lands (Users: #16, ...).
+// one as its own issue lands. The Users tab stays hidden even after #16
+// (which ported /users, not /settings/users): that page is upstream's
+// global login-method/default-quota/default-permissions settings, none of
+// which this rewrite has a backing setting for yet.
 import PageTitle from '@app/components/Common/PageTitle';
 import type { SettingsRoute } from '@app/components/Common/SettingsTabs';
 import SettingsTabs from '@app/components/Common/SettingsTabs';

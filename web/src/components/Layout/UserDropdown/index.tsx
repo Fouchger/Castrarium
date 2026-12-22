@@ -1,5 +1,5 @@
 import CachedImage from '@app/components/Common/CachedImage';
-import { useUser } from '@app/hooks/useUser';
+import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
 import {
   Menu,
@@ -8,18 +8,40 @@ import {
   MenuItems,
   Transition,
 } from '@headlessui/react';
-import { ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowRightOnRectangleIcon,
+  ClockIcon,
+} from '@heroicons/react/24/outline';
+import { CogIcon, UserIcon } from '@heroicons/react/24/solid';
 import axios from 'axios';
-import { Fragment } from 'react';
+import type { LinkProps } from 'next/link';
+import Link from 'next/link';
+import { Fragment, forwardRef } from 'react';
 import { useIntl } from 'react-intl';
 
 const messages = defineMessages('components.Layout.UserDropdown', {
+  myprofile: 'Profile',
+  settings: 'Settings',
+  requests: 'Requests',
   signout: 'Sign Out',
 });
 
+const ForwardedLink = forwardRef<
+  HTMLAnchorElement,
+  LinkProps & React.ComponentPropsWithoutRef<'a'>
+>(({ href, children, ...rest }, ref) => {
+  return (
+    <Link href={href} ref={ref} {...rest}>
+      {children}
+    </Link>
+  );
+});
+
+ForwardedLink.displayName = 'ForwardedLink';
+
 const UserDropdown = () => {
   const intl = useIntl();
-  const { user, revalidate } = useUser();
+  const { user, revalidate, hasPermission } = useUser();
 
   const logout = async () => {
     const response = await axios.post('/api/v1/auth/logout');
@@ -77,6 +99,58 @@ const UserDropdown = () => {
               </div>
             </div>
             <div className="p-1">
+              <MenuItem>
+                {({ active }) => (
+                  <ForwardedLink
+                    href={`/profile`}
+                    className={`flex items-center rounded px-4 py-2 text-sm font-medium text-gray-200 transition duration-150 ease-in-out ${
+                      active
+                        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white'
+                        : ''
+                    }`}
+                  >
+                    <UserIcon className="mr-2 inline h-5 w-5" />
+                    <span>{intl.formatMessage(messages.myprofile)}</span>
+                  </ForwardedLink>
+                )}
+              </MenuItem>
+              <MenuItem>
+                {({ active }) => (
+                  <ForwardedLink
+                    href={
+                      hasPermission(
+                        [Permission.MANAGE_REQUESTS, Permission.REQUEST_VIEW],
+                        { type: 'or' }
+                      )
+                        ? `/users/${user?.id}/requests?filter=all`
+                        : '/requests'
+                    }
+                    className={`flex items-center rounded px-4 py-2 text-sm font-medium text-gray-200 transition duration-150 ease-in-out ${
+                      active
+                        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white'
+                        : ''
+                    }`}
+                  >
+                    <ClockIcon className="mr-2 inline h-5 w-5" />
+                    <span>{intl.formatMessage(messages.requests)}</span>
+                  </ForwardedLink>
+                )}
+              </MenuItem>
+              <MenuItem>
+                {({ active }) => (
+                  <ForwardedLink
+                    href={`/profile/settings`}
+                    className={`flex items-center rounded px-4 py-2 text-sm font-medium text-gray-200 transition duration-150 ease-in-out ${
+                      active
+                        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white'
+                        : ''
+                    }`}
+                  >
+                    <CogIcon className="mr-2 inline h-5 w-5" />
+                    <span>{intl.formatMessage(messages.settings)}</span>
+                  </ForwardedLink>
+                )}
+              </MenuItem>
               <MenuItem>
                 {({ active }) => (
                   <a
