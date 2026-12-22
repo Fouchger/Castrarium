@@ -14,6 +14,7 @@ import IndexersLayout from '@app/components/Indexers/IndexersLayout';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
+import { Transition } from '@headlessui/react';
 import { PlusIcon, ServerStackIcon } from '@heroicons/react/24/solid';
 import axios from 'axios';
 import { Field, Form, Formik } from 'formik';
@@ -157,8 +158,18 @@ const Indexers = () => {
 
   return (
     <IndexersLayout>
-      {editModal.isOpen && (
+      <Transition
+        as="div"
+        enter="transition-opacity duration-300"
+        enterFrom="opacity-0"
+        enterTo="opacity-100"
+        leave="transition-opacity duration-300"
+        leaveFrom="opacity-100"
+        leaveTo="opacity-0"
+        show={editModal.isOpen}
+      >
         <Formik<IndexerFormValues>
+          key={editModal.indexer?.id ?? 'new'}
           initialValues={
             editModal.indexer
               ? {
@@ -327,9 +338,18 @@ const Indexers = () => {
             </Modal>
           )}
         </Formik>
-      )}
+      </Transition>
 
-      {deleteModal.isOpen && (
+      <Transition
+        as="div"
+        enter="transition-opacity duration-300"
+        enterFrom="opacity-0"
+        enterTo="opacity-100"
+        leave="transition-opacity duration-300"
+        leaveFrom="opacity-100"
+        leaveTo="opacity-0"
+        show={deleteModal.isOpen}
+      >
         <Modal
           onOk={() => deleteIndexer()}
           okText={
@@ -345,7 +365,7 @@ const Indexers = () => {
         >
           {intl.formatMessage(messages.deleteConfirm)}
         </Modal>
-      )}
+      </Transition>
 
       <div className="mb-4 flex justify-end">
         <Button buttonType="primary" onClick={() => setEditModal({ isOpen: true })}>
