@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/plexapi"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
 )
@@ -168,6 +170,53 @@ func (s *Server) handleDiscoverTrending(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, s.attachMediaInfo(r, "", page))
+}
+
+// handleWatchlist implements GET /api/v1/discover/watchlist: the user's
+// Plex Universal Watchlist, resolved to TMDB IDs. Mirrors upstream's
+// discoverRoutes.get('/watchlist') without its non-Plex-user local-watchlist
+// fallback (this rewrite has no local Watchlist entity/table yet).
+func (s *Server) handleWatchlist(w http.ResponseWriter, r *http.Request) {
+	const itemsPerPage = 20
+	page := 1
+	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 0 {
+		page = p
+	}
+	offset := (page - 1) * itemsPerPage
+
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok || user.PlexToken == "" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"page": 1, "totalPages": 1, "totalResults": 0, "results": []any{},
+		})
+		return
+	}
+
+	items, total, err := plexapi.NewClient(user.PlexToken).GetWatchlist(offset, itemsPerPage)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve watchlist.")
+		return
+	}
+
+	results := make([]any, 0, len(items))
+	for _, item := range items {
+		mediaType := "movie"
+		if item.Type == "show" {
+			mediaType = "tv"
+		}
+		results = append(results, map[string]any{
+			"id": item.TmdbID, "ratingKey": item.RatingKey, "title": item.Title,
+			"mediaType": mediaType, "tmdbId": item.TmdbID,
+		})
+	}
+
+	totalPages := 1
+	if itemsPerPage > 0 {
+		totalPages = (total + itemsPerPage - 1) / itemsPerPage
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"page": page, "totalPages": totalPages, "totalResults": total, "results": results,
+	})
 }
 
 // handleSearch implements GET /api/v1/search.

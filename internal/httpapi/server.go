@@ -76,6 +76,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.Get("/genreslider/tv", s.handleGenreSlider("tv"))
 			r.Get("/movies/studio/{studioId}", s.handleDiscoverMoviesByStudio)
 			r.Get("/tv/network/{networkId}", s.handleDiscoverTvByNetwork)
+			r.With(auth.RequirePermission(0)).Get("/watchlist", s.handleWatchlist)
 		})
 
 		r.With(auth.RequirePermission(0)).Get("/media", s.handleListMedia)

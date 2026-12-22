@@ -1,12 +1,11 @@
 // Trimmed from upstream: the sliders shown are a fixed default set, in the
 // same order Seerr ships by default. The admin "Customize Discover" editor
 // (drag-reorder, add/remove sliders, a DiscoverSlider database table) is
-// follow-up work. PlexWatchlistSlider is left out for now — it depends on
-// syncing the user's personal Plex Watchlist (a separate plex.tv API, not
-// the library scan that now backs RecentlyAddedSlider).
+// follow-up work.
 import PageTitle from '@app/components/Common/PageTitle';
 import MovieGenreSlider from '@app/components/Discover/MovieGenreSlider';
 import NetworkSlider from '@app/components/Discover/NetworkSlider';
+import PlexWatchlistSlider from '@app/components/Discover/PlexWatchlistSlider';
 import RecentRequestsSlider from '@app/components/Discover/RecentRequestsSlider';
 import RecentlyAddedSlider from '@app/components/Discover/RecentlyAddedSlider';
 import StudioSlider from '@app/components/Discover/StudioSlider';
@@ -34,6 +33,7 @@ const Discover = () => {
       <PageTitle title={intl.formatMessage(messages.discover)} />
       <RecentlyAddedSlider />
       <RecentRequestsSlider />
+      <PlexWatchlistSlider />
       <MediaSlider
         sliderKey="trending"
         title={intl.formatMessage(sliderTitles.trending)}
