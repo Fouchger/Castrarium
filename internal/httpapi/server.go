@@ -78,6 +78,19 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 		r.Get("/genres/movie", s.handleGenres("movie"))
 		r.Get("/genres/tv", s.handleGenres("tv"))
 
+		r.With(auth.RequirePermission(0)).Get("/regions", s.handleRegions)
+		r.With(auth.RequirePermission(0)).Get("/languages", s.handleLanguages)
+		r.Get("/studio/{id}", s.handleStudioByID)
+		r.Get("/keyword/{keywordId}", s.handleKeywordByID)
+		r.Get("/watchproviders/regions", s.handleWatchProviderRegions)
+		r.Get("/watchproviders/movies", s.handleMovieWatchProviders)
+		r.Get("/watchproviders/tv", s.handleTvWatchProviders)
+
+		r.Route("/search", func(r chi.Router) {
+			r.Get("/keyword", s.handleSearchKeyword)
+			r.Get("/company", s.handleSearchCompany)
+		})
+
 		r.Route("/discover", func(r chi.Router) {
 			r.Get("/movies", s.handleDiscoverMovies)
 			r.Get("/tv", s.handleDiscoverTv)

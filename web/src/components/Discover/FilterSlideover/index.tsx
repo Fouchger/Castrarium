@@ -1,44 +1,51 @@
-// Trimmed from upstream's FilterSlideover: release-date range uses plain
-// date inputs instead of the Datepicker library, genres are plain
-// checkboxes instead of a react-select GenreSelector, and original
-// language/keywords/watch-provider region+ids are plain text inputs
-// instead of autocomplete Selector components — those need TMDB search
-// endpoints (keyword search, watch-provider lists) this rewrite doesn't
-// have yet. Studio/status/certification/runtime/vote-count filters are
-// left out entirely for the same reason.
 import Button from '@app/components/Common/Button';
+import MultiRangeSlider from '@app/components/Common/MultiRangeSlider';
 import SlideOver from '@app/components/Common/SlideOver';
 import type { FilterOptions } from '@app/components/Discover/constants';
 import { countActiveFilters } from '@app/components/Discover/constants';
+import LanguageSelector from '@app/components/LanguageSelector';
+import {
+  CompanySelector,
+  GenreSelector,
+  KeywordSelector,
+  StatusSelector,
+  USCertificationSelector,
+  WatchProviderSelector,
+} from '@app/components/Selector';
+import useSettings from '@app/hooks/useSettings';
 import {
   useBatchUpdateQueryParams,
   useUpdateQueryParams,
 } from '@app/hooks/useUpdateQueryParams';
 import defineMessages from '@app/utils/defineMessages';
 import { XCircleIcon } from '@heroicons/react/24/outline';
+import Datepicker from '@seerr-team/react-tailwindcss-datepicker';
 import { useIntl } from 'react-intl';
-import useSWR from 'swr';
 
 const messages = defineMessages('components.Discover.FilterSlideover', {
   filters: 'Filters',
-  activefilters: '{count, plural, one {# Active Filter} other {# Active Filters}}',
+  activefilters:
+    '{count, plural, one {# Active Filter} other {# Active Filters}}',
   releaseDate: 'Release Date',
   firstAirDate: 'First Air Date',
   from: 'From',
   to: 'To',
+  studio: 'Studio',
   genres: 'Genres',
   keywords: 'Keywords',
+  excludeKeywords: 'Exclude Keywords',
   originalLanguage: 'Original Language',
-  streamingservices: 'Streaming Services',
-  watchregion: 'Watch Region',
-  watchproviders: 'Watch Provider IDs',
+  runtimeText: '{minValue}-{maxValue} minute runtime',
+  ratingText: 'Ratings between {minValue} and {maxValue}',
   clearfilters: 'Clear Active Filters',
+  tmdbuserscore: 'TMDB User Score',
+  tmdbuservotecount: 'TMDB User Vote Count',
+  runtime: 'Runtime',
+  streamingservices: 'Streaming Services',
+  voteCount: 'Number of votes between {minValue} and {maxValue}',
+  status: 'Status',
+  certification: 'Content Rating',
 });
-
-interface Genre {
-  id: number;
-  name: string;
-}
 
 type FilterSlideoverProps = {
   show: boolean;
@@ -47,15 +54,21 @@ type FilterSlideoverProps = {
   currentFilters: FilterOptions;
 };
 
-const FilterSlideover = ({ show, onClose, type, currentFilters }: FilterSlideoverProps) => {
+const FilterSlideover = ({
+  show,
+  onClose,
+  type,
+  currentFilters,
+}: FilterSlideoverProps) => {
   const intl = useIntl();
+  const { currentSettings } = useSettings();
   const updateQueryParams = useUpdateQueryParams({});
   const batchUpdateQueryParams = useBatchUpdateQueryParams({});
-  const { data: genres } = useSWR<Genre[]>(show ? `/api/v1/genres/${type}` : null);
 
-  const dateGte = type === 'movie' ? 'primaryReleaseDateGte' : 'firstAirDateGte';
-  const dateLte = type === 'movie' ? 'primaryReleaseDateLte' : 'firstAirDateLte';
-  const activeGenres = currentFilters.genre?.split(',') ?? [];
+  const dateGte =
+    type === 'movie' ? 'primaryReleaseDateGte' : 'firstAirDateGte';
+  const dateLte =
+    type === 'movie' ? 'primaryReleaseDateLte' : 'firstAirDateLte';
 
   return (
     <SlideOver
@@ -69,105 +82,295 @@ const FilterSlideover = ({ show, onClose, type, currentFilters }: FilterSlideove
       <div className="flex flex-col space-y-4">
         <div>
           <div className="mb-2 text-lg font-semibold">
-            {intl.formatMessage(type === 'movie' ? messages.releaseDate : messages.firstAirDate)}
+            {intl.formatMessage(
+              type === 'movie' ? messages.releaseDate : messages.firstAirDate
+            )}
           </div>
-          <div className="flex space-x-2">
+          <div className="relative z-40 flex space-x-2">
             <div className="flex flex-col">
-              <label className="mb-2" htmlFor="fromdate">
-                {intl.formatMessage(messages.from)}
-              </label>
-              <input
-                id="fromdate"
-                type="date"
-                value={currentFilters[dateGte] ?? ''}
-                onChange={(e) => updateQueryParams(dateGte, e.target.value || undefined)}
-              />
-            </div>
-            <div className="flex flex-col">
-              <label className="mb-2" htmlFor="todate">
-                {intl.formatMessage(messages.to)}
-              </label>
-              <input
-                id="todate"
-                type="date"
-                value={currentFilters[dateLte] ?? ''}
-                onChange={(e) => updateQueryParams(dateLte, e.target.value || undefined)}
-              />
-            </div>
-          </div>
-        </div>
-        <span className="text-lg font-semibold">{intl.formatMessage(messages.genres)}</span>
-        <div className="flex flex-wrap gap-2">
-          {genres?.map((genre) => {
-            const active = activeGenres.includes(genre.id.toString());
-            return (
-              <button
-                key={genre.id}
-                type="button"
-                className={`rounded-full px-3 py-1 text-sm ${
-                  active ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300'
-                }`}
-                onClick={() => {
-                  const next = active
-                    ? activeGenres.filter((g) => g !== genre.id.toString())
-                    : [...activeGenres, genre.id.toString()];
-                  updateQueryParams('genre', next.length ? next.join(',') : undefined);
+              <div className="mb-2">{intl.formatMessage(messages.from)}</div>
+              <Datepicker
+                primaryColor="indigo"
+                value={{
+                  startDate: currentFilters[dateGte] ?? null,
+                  endDate: currentFilters[dateGte] ?? null,
                 }}
-              >
-                {genre.name}
-              </button>
-            );
-          })}
+                onChange={(value) => {
+                  updateQueryParams(
+                    dateGte,
+                    value?.startDate ? (value.startDate as string) : undefined
+                  );
+                }}
+                inputName="fromdate"
+                useRange={false}
+                asSingle
+                containerClassName="datepicker-wrapper"
+                inputClassName="pr-1 sm:pr-4 text-base leading-5"
+              />
+            </div>
+            <div className="flex flex-col">
+              <div className="mb-2">{intl.formatMessage(messages.to)}</div>
+              <Datepicker
+                primaryColor="indigo"
+                value={{
+                  startDate: currentFilters[dateLte] ?? null,
+                  endDate: currentFilters[dateLte] ?? null,
+                }}
+                onChange={(value) => {
+                  updateQueryParams(
+                    dateLte,
+                    value?.startDate ? (value.startDate as string) : undefined
+                  );
+                }}
+                inputName="todate"
+                useRange={false}
+                asSingle
+                containerClassName="datepicker-wrapper"
+                inputClassName="pr-1 sm:pr-4 text-base leading-5"
+              />
+            </div>
+          </div>
         </div>
+        {type === 'movie' && (
+          <>
+            <span className="text-lg font-semibold">
+              {intl.formatMessage(messages.studio)}
+            </span>
+            <CompanySelector
+              defaultValue={currentFilters.studio}
+              onChange={(value) => {
+                updateQueryParams('studio', value?.value.toString());
+              }}
+            />
+          </>
+        )}
+        <span className="text-lg font-semibold">
+          {intl.formatMessage(messages.genres)}
+        </span>
+        <GenreSelector
+          type={type}
+          defaultValue={currentFilters.genre}
+          isMulti
+          onChange={(value) => {
+            updateQueryParams('genre', value?.map((v) => v.value).join(','));
+          }}
+        />
+        {type === 'tv' && (
+          <>
+            <span className="text-lg font-semibold">
+              {intl.formatMessage(messages.status)}
+            </span>
+            <StatusSelector
+              defaultValue={currentFilters.status}
+              isMulti
+              onChange={(value) => {
+                updateQueryParams(
+                  'status',
+                  value?.map((v) => v.value).join('|')
+                );
+              }}
+            />
+          </>
+        )}
+        <span className="text-lg font-semibold">
+          {intl.formatMessage(messages.keywords)}
+        </span>
+        <KeywordSelector
+          defaultValue={currentFilters.keywords}
+          isMulti
+          onChange={(value) => {
+            updateQueryParams('keywords', value?.map((v) => v.value).join(','));
+          }}
+        />
+        <span className="text-lg font-semibold">
+          {intl.formatMessage(messages.excludeKeywords)}
+        </span>
+        <KeywordSelector
+          defaultValue={currentFilters.excludeKeywords}
+          isMulti
+          onChange={(value) => {
+            updateQueryParams(
+              'excludeKeywords',
+              value?.map((v) => v.value).join(',')
+            );
+          }}
+        />
         <span className="text-lg font-semibold">
           {intl.formatMessage(messages.originalLanguage)}
         </span>
-        <input
-          type="text"
-          placeholder="en"
-          maxLength={2}
-          value={currentFilters.language ?? ''}
-          onChange={(e) => updateQueryParams('language', e.target.value || undefined)}
+        <LanguageSelector
+          value={currentFilters.language}
+          serverValue={currentSettings.originalLanguage}
+          isUserSettings
+          setFieldValue={(_key, value) => {
+            updateQueryParams('language', value);
+          }}
         />
-        <span className="text-lg font-semibold">{intl.formatMessage(messages.keywords)}</span>
-        <input
-          type="text"
-          placeholder="TMDB keyword IDs, comma-separated"
-          value={currentFilters.keywords ?? ''}
-          onChange={(e) => updateQueryParams('keywords', e.target.value || undefined)}
+        <span className="text-lg font-semibold">
+          {intl.formatMessage(messages.certification)}
+        </span>
+        <USCertificationSelector
+          type={type}
+          certification={currentFilters.certification}
+          onChange={(params) => {
+            batchUpdateQueryParams(params);
+          }}
         />
+        <span className="text-lg font-semibold">
+          {intl.formatMessage(messages.runtime)}
+        </span>
+        <div className="relative z-0">
+          <MultiRangeSlider
+            min={0}
+            max={400}
+            onUpdateMin={(min) => {
+              updateQueryParams(
+                'withRuntimeGte',
+                min !== 0 && Number(currentFilters.withRuntimeLte) !== 400
+                  ? min.toString()
+                  : undefined
+              );
+            }}
+            onUpdateMax={(max) => {
+              updateQueryParams(
+                'withRuntimeLte',
+                max !== 400 && Number(currentFilters.withRuntimeGte) !== 0
+                  ? max.toString()
+                  : undefined
+              );
+            }}
+            defaultMaxValue={
+              currentFilters.withRuntimeLte
+                ? Number(currentFilters.withRuntimeLte)
+                : undefined
+            }
+            defaultMinValue={
+              currentFilters.withRuntimeGte
+                ? Number(currentFilters.withRuntimeGte)
+                : undefined
+            }
+            subText={intl.formatMessage(messages.runtimeText, {
+              minValue: currentFilters.withRuntimeGte ?? 0,
+              maxValue: currentFilters.withRuntimeLte ?? 400,
+            })}
+          />
+        </div>
+        <span className="text-lg font-semibold">
+          {intl.formatMessage(messages.tmdbuserscore)}
+        </span>
+        <div className="relative z-0">
+          <MultiRangeSlider
+            min={1}
+            max={10}
+            defaultMaxValue={
+              currentFilters.voteAverageLte
+                ? Number(currentFilters.voteAverageLte)
+                : undefined
+            }
+            defaultMinValue={
+              currentFilters.voteAverageGte
+                ? Number(currentFilters.voteAverageGte)
+                : undefined
+            }
+            onUpdateMin={(min) => {
+              updateQueryParams(
+                'voteAverageGte',
+                min !== 1 && Number(currentFilters.voteAverageLte) !== 10
+                  ? min.toString()
+                  : undefined
+              );
+            }}
+            onUpdateMax={(max) => {
+              updateQueryParams(
+                'voteAverageLte',
+                max !== 10 && Number(currentFilters.voteAverageGte) !== 1
+                  ? max.toString()
+                  : undefined
+              );
+            }}
+            subText={intl.formatMessage(messages.ratingText, {
+              minValue: currentFilters.voteAverageGte ?? 1,
+              maxValue: currentFilters.voteAverageLte ?? 10,
+            })}
+          />
+        </div>
+        <span className="text-lg font-semibold">
+          {intl.formatMessage(messages.tmdbuservotecount)}
+        </span>
+        <div className="relative z-0">
+          <MultiRangeSlider
+            min={0}
+            max={1000}
+            defaultMaxValue={
+              currentFilters.voteCountLte
+                ? Number(currentFilters.voteCountLte)
+                : undefined
+            }
+            defaultMinValue={
+              currentFilters.voteCountGte
+                ? Number(currentFilters.voteCountGte)
+                : undefined
+            }
+            onUpdateMin={(min) => {
+              updateQueryParams(
+                'voteCountGte',
+                min !== 0 && Number(currentFilters.voteCountLte) !== 1000
+                  ? min.toString()
+                  : undefined
+              );
+            }}
+            onUpdateMax={(max) => {
+              updateQueryParams(
+                'voteCountLte',
+                max !== 1000 && Number(currentFilters.voteCountGte) !== 0
+                  ? max.toString()
+                  : undefined
+              );
+            }}
+            subText={intl.formatMessage(messages.voteCount, {
+              minValue: currentFilters.voteCountGte ?? 0,
+              maxValue: currentFilters.voteCountLte ?? 1000,
+            })}
+          />
+        </div>
         <span className="text-lg font-semibold">
           {intl.formatMessage(messages.streamingservices)}
         </span>
-        <div className="flex space-x-2">
-          <input
-            type="text"
-            placeholder={intl.formatMessage(messages.watchregion)}
-            maxLength={2}
-            value={currentFilters.watchRegion ?? ''}
-            onChange={(e) =>
-              updateQueryParams('watchRegion', e.target.value || undefined)
+        <WatchProviderSelector
+          type={type}
+          region={currentFilters.watchRegion}
+          activeProviders={
+            currentFilters.watchProviders?.split('|').map((v) => Number(v)) ??
+            []
+          }
+          onChange={(region, providers) => {
+            if (providers.length) {
+              batchUpdateQueryParams({
+                watchRegion: region,
+                watchProviders: providers.join('|'),
+              });
+            } else {
+              batchUpdateQueryParams({
+                watchRegion: undefined,
+                watchProviders: undefined,
+              });
             }
-          />
-          <input
-            type="text"
-            placeholder={intl.formatMessage(messages.watchproviders)}
-            value={currentFilters.watchProviders ?? ''}
-            onChange={(e) =>
-              updateQueryParams('watchProviders', e.target.value || undefined)
-            }
-          />
-        </div>
+          }}
+        />
         <div className="pt-4">
           <Button
             className="w-full"
-            disabled={countActiveFilters(currentFilters) === 0}
+            disabled={Object.keys(currentFilters).length === 0}
             onClick={() => {
-              const cleared: Record<string, undefined> = {};
-              Object.keys(currentFilters).forEach((k) => {
-                cleared[k] = undefined;
+              const copyCurrent = Object.assign({}, currentFilters);
+              (
+                Object.keys(copyCurrent) as (keyof typeof currentFilters)[]
+              ).forEach((k) => {
+                copyCurrent[k] = undefined;
               });
-              batchUpdateQueryParams(cleared);
+              batchUpdateQueryParams(
+                copyCurrent as Record<string, string | undefined>
+              );
               onClose();
             }}
           >

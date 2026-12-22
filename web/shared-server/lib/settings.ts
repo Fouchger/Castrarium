@@ -13,3 +13,15 @@ export enum NotificationAgentKey {
   WEBHOOK = 'webhook',
   WEBPUSH = 'webpush',
 }
+
+export interface Region {
+  iso_3166_1: string;
+  english_name: string;
+  name?: string;
+}
+
+export interface Language {
+  iso_639_1: string;
+  english_name: string;
+  name?: string;
+}

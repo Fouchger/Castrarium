@@ -171,17 +171,29 @@ func Search(query string, page int) (PageResult, error) {
 // DiscoverOptions covers the subset of TMDB discover filters the ported
 // Discover sliders use (sort_by, genre, studio/network, release-date bounds).
 type DiscoverOptions struct {
-	Page         int
-	SortBy       string // sort_by, e.g. "vote_average.desc"; defaults to "popularity.desc"
-	Genre        string
-	Studio       string // with_companies, movies only
-	Network      string // with_networks, tv only
-	DateGte      string // primary_release_date.gte / first_air_date.gte
-	DateLte      string // primary_release_date.lte / first_air_date.lte
-	Language     string // with_original_language
-	Keywords     string
-	WatchRegion  string
-	WatchProvide string
+	Page                 int
+	SortBy               string // sort_by, e.g. "vote_average.desc"; defaults to "popularity.desc"
+	Genre                string
+	Studio               string // with_companies, movies only
+	Network              string // with_networks, tv only
+	DateGte              string // primary_release_date.gte / first_air_date.gte
+	DateLte              string // primary_release_date.lte / first_air_date.lte
+	Language             string // with_original_language
+	Keywords             string
+	ExcludeKeywords      string // without_keywords
+	WatchRegion          string
+	WatchProvide         string
+	WithRuntimeGte       string
+	WithRuntimeLte       string
+	VoteAverageGte       string
+	VoteAverageLte       string
+	VoteCountGte         string
+	VoteCountLte         string
+	Status               string // with_status, tv only
+	Certification        string
+	CertificationGte     string
+	CertificationLte     string
+	CertificationCountry string
 }
 
 func (o DiscoverOptions) params() url.Values {
@@ -199,11 +211,44 @@ func (o DiscoverOptions) params() url.Values {
 	if o.Keywords != "" {
 		v.Set("with_keywords", o.Keywords)
 	}
+	if o.ExcludeKeywords != "" {
+		v.Set("without_keywords", o.ExcludeKeywords)
+	}
 	if o.WatchRegion != "" {
 		v.Set("watch_region", o.WatchRegion)
 	}
 	if o.WatchProvide != "" {
 		v.Set("with_watch_providers", o.WatchProvide)
+	}
+	if o.WithRuntimeGte != "" {
+		v.Set("with_runtime.gte", o.WithRuntimeGte)
+	}
+	if o.WithRuntimeLte != "" {
+		v.Set("with_runtime.lte", o.WithRuntimeLte)
+	}
+	if o.VoteAverageGte != "" {
+		v.Set("vote_average.gte", o.VoteAverageGte)
+	}
+	if o.VoteAverageLte != "" {
+		v.Set("vote_average.lte", o.VoteAverageLte)
+	}
+	if o.VoteCountGte != "" {
+		v.Set("vote_count.gte", o.VoteCountGte)
+	}
+	if o.VoteCountLte != "" {
+		v.Set("vote_count.lte", o.VoteCountLte)
+	}
+	if o.Certification != "" {
+		v.Set("certification", o.Certification)
+	}
+	if o.CertificationGte != "" {
+		v.Set("certification.gte", o.CertificationGte)
+	}
+	if o.CertificationLte != "" {
+		v.Set("certification.lte", o.CertificationLte)
+	}
+	if o.CertificationCountry != "" {
+		v.Set("certification_country", o.CertificationCountry)
 	}
 	return v
 }
@@ -238,6 +283,9 @@ func GetDiscoverTv(o DiscoverOptions) (PageResult, error) {
 	}
 	if o.DateLte != "" {
 		v.Set("first_air_date.lte", o.DateLte)
+	}
+	if o.Status != "" {
+		v.Set("with_status", o.Status)
 	}
 	sr, err := get("/discover/tv", v)
 	if err != nil {
@@ -1014,4 +1062,200 @@ func GetCollectionDetails(id int) (CollectionDetails, error) {
 		ID: raw.ID, Name: raw.Name, Overview: raw.Overview,
 		PosterPath: raw.PosterPath, BackdropPath: raw.BackdropPath, Parts: parts,
 	}, nil
+}
+
+// Region mirrors TMDB's /configuration/countries entries (also reused for
+// /watch/providers/regions, which has the same shape).
+type Region struct {
+	ISO31661    string `json:"iso_3166_1"`
+	EnglishName string `json:"english_name"`
+}
+
+// Language mirrors TMDB's /configuration/languages entries.
+type Language struct {
+	ISO6391     string `json:"iso_639_1"`
+	EnglishName string `json:"english_name"`
+}
+
+// GetRegions mirrors GET /api/v1/regions.
+func GetRegions() ([]Region, error) {
+	resp, err := http.Get(baseURL + "/configuration/countries?" + url.Values{"api_key": {apiKey}}.Encode())
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("tmdb countries: status %d", resp.StatusCode)
+	}
+	var regions []Region
+	if err := json.NewDecoder(resp.Body).Decode(&regions); err != nil {
+		return nil, err
+	}
+	sort.Slice(regions, func(i, j int) bool { return regions[i].EnglishName < regions[j].EnglishName })
+	return regions, nil
+}
+
+// GetLanguages mirrors GET /api/v1/languages.
+func GetLanguages() ([]Language, error) {
+	resp, err := http.Get(baseURL + "/configuration/languages?" + url.Values{"api_key": {apiKey}}.Encode())
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("tmdb languages: status %d", resp.StatusCode)
+	}
+	var languages []Language
+	if err := json.NewDecoder(resp.Body).Decode(&languages); err != nil {
+		return nil, err
+	}
+	sort.Slice(languages, func(i, j int) bool { return languages[i].EnglishName < languages[j].EnglishName })
+	return languages, nil
+}
+
+// GetWatchProviderRegions mirrors GET /api/v1/watchproviders/regions.
+func GetWatchProviderRegions() ([]Region, error) {
+	resp, err := http.Get(baseURL + "/watch/providers/regions?" + url.Values{"api_key": {apiKey}}.Encode())
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("tmdb watch provider regions: status %d", resp.StatusCode)
+	}
+	var wrapped struct {
+		Results []Region `json:"results"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&wrapped); err != nil {
+		return nil, err
+	}
+	return wrapped.Results, nil
+}
+
+// WatchProviderDetails mirrors upstream's mapWatchProviderDetails (server/models/common.ts).
+type WatchProviderDetails struct {
+	ID              int    `json:"id"`
+	Name            string `json:"name"`
+	LogoPath        string `json:"logoPath,omitempty"`
+	DisplayPriority int    `json:"displayPriority"`
+}
+
+type rawWatchProviderDetails struct {
+	ProviderID      int    `json:"provider_id"`
+	ProviderName    string `json:"provider_name"`
+	LogoPath        string `json:"logo_path"`
+	DisplayPriority int    `json:"display_priority"`
+}
+
+func getWatchProviders(path, watchRegion string) ([]WatchProviderDetails, error) {
+	resp, err := http.Get(baseURL + path + "?" + url.Values{"api_key": {apiKey}, "watch_region": {watchRegion}}.Encode())
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("tmdb %s: status %d", path, resp.StatusCode)
+	}
+	var wrapped struct {
+		Results []rawWatchProviderDetails `json:"results"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&wrapped); err != nil {
+		return nil, err
+	}
+	out := make([]WatchProviderDetails, 0, len(wrapped.Results))
+	for _, p := range wrapped.Results {
+		out = append(out, WatchProviderDetails{ID: p.ProviderID, Name: p.ProviderName, LogoPath: p.LogoPath, DisplayPriority: p.DisplayPriority})
+	}
+	return out, nil
+}
+
+// GetMovieWatchProviders mirrors GET /api/v1/watchproviders/movies.
+func GetMovieWatchProviders(watchRegion string) ([]WatchProviderDetails, error) {
+	return getWatchProviders("/watch/providers/movie", watchRegion)
+}
+
+// GetTvWatchProviders mirrors GET /api/v1/watchproviders/tv.
+func GetTvWatchProviders(watchRegion string) ([]WatchProviderDetails, error) {
+	return getWatchProviders("/watch/providers/tv", watchRegion)
+}
+
+// GetKeywordDetails mirrors GET /api/v1/keyword/{keywordId}.
+func GetKeywordDetails(id int) (Keyword, error) {
+	resp, err := http.Get(fmt.Sprintf("%s/keyword/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	if err != nil {
+		return Keyword{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return Keyword{}, fmt.Errorf("tmdb keyword %d: status %d", id, resp.StatusCode)
+	}
+	var kw Keyword
+	if err := json.NewDecoder(resp.Body).Decode(&kw); err != nil {
+		return Keyword{}, err
+	}
+	return kw, nil
+}
+
+// KeywordSearchResponse mirrors TMDB's /search/keyword response.
+type KeywordSearchResponse struct {
+	Page         int       `json:"page"`
+	Results      []Keyword `json:"results"`
+	TotalPages   int       `json:"total_pages"`
+	TotalResults int       `json:"total_results"`
+}
+
+// SearchKeyword mirrors GET /api/v1/search/keyword.
+func SearchKeyword(query string, page int) (KeywordSearchResponse, error) {
+	if page < 1 {
+		page = 1
+	}
+	resp, err := http.Get(baseURL + "/search/keyword?" + url.Values{"api_key": {apiKey}, "query": {query}, "page": {itoa(page)}}.Encode())
+	if err != nil {
+		return KeywordSearchResponse{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return KeywordSearchResponse{}, fmt.Errorf("tmdb search keyword: status %d", resp.StatusCode)
+	}
+	var out KeywordSearchResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return KeywordSearchResponse{}, err
+	}
+	return out, nil
+}
+
+// CompanySearchResult mirrors a single entry of TMDB's /search/company response.
+type CompanySearchResult struct {
+	ID            int    `json:"id"`
+	Name          string `json:"name"`
+	LogoPath      string `json:"logo_path"`
+	OriginCountry string `json:"origin_country"`
+}
+
+// CompanySearchResponse mirrors TMDB's /search/company response.
+type CompanySearchResponse struct {
+	Page         int                   `json:"page"`
+	Results      []CompanySearchResult `json:"results"`
+	TotalPages   int                   `json:"total_pages"`
+	TotalResults int                   `json:"total_results"`
+}
+
+// SearchCompany mirrors GET /api/v1/search/company.
+func SearchCompany(query string, page int) (CompanySearchResponse, error) {
+	if page < 1 {
+		page = 1
+	}
+	resp, err := http.Get(baseURL + "/search/company?" + url.Values{"api_key": {apiKey}, "query": {query}, "page": {itoa(page)}}.Encode())
+	if err != nil {
+		return CompanySearchResponse{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return CompanySearchResponse{}, fmt.Errorf("tmdb search company: status %d", resp.StatusCode)
+	}
+	var out CompanySearchResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return CompanySearchResponse{}, err
+	}
+	return out, nil
 }
