@@ -72,6 +72,9 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent/status", handleDownloaderStatus(dockerctl.Qbittorrent))
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent/{action}", handleDownloaderAction(dockerctl.Qbittorrent))
 
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/dockerhub", s.handleGetDockerHubSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/dockerhub", s.handleSaveDockerHubSettings)
+
 			r.Route("/notifications", func(r chi.Router) {
 				r.Use(auth.RequirePermission(models.PermissionAdmin))
 				s.registerNotificationRoutes(r)

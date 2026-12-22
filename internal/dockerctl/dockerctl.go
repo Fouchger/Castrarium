@@ -8,13 +8,16 @@
 package dockerctl
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -83,10 +86,58 @@ func run(ctx context.Context, args ...string) error {
 	return nil
 }
 
+// registryThrottlePattern matches the Docker CLI's own error text for a
+// registry-side rate limit (seen in practice from Docker Desktop's hub-pull
+// proxy, hubproxy.docker.internal, not just docker.io itself). It's a
+// transient, usually sub-second condition — see runWithPullRetry.
+var registryThrottlePattern = regexp.MustCompile(`retry-after:\s*(\S+)`)
+
+// pullRetryAttempts is how many times an "up"/"pull" is retried after a
+// detected registry throttle, for users who haven't set up Docker Hub login
+// (see Login) and so stay on the stricter anonymous-pull rate limit.
+const pullRetryAttempts = 3
+
+// minThrottleBackoff is the floor used in place of a parsed retry-after that
+// is too small to meaningfully space out retries (observed values from the
+// Docker Desktop hub proxy are sub-millisecond, which would otherwise retry
+// immediately into the same throttle window).
+const minThrottleBackoff = 500 * time.Millisecond
+
+// runWithPullRetry is run's counterpart for commands that may pull an image
+// ("up", "pull"): it retries a few times, with a short backoff, when the
+// failure looks like a transient registry throttle rather than a real error.
+func runWithPullRetry(ctx context.Context, args ...string) error {
+	var lastErr error
+	for attempt := 1; attempt <= pullRetryAttempts; attempt++ {
+		cmd := composeCommand(ctx, args...)
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			return nil
+		}
+		lastErr = fmt.Errorf("docker %v: %w: %s", args, err, string(out))
+
+		match := registryThrottlePattern.FindSubmatch(out)
+		if match == nil || attempt == pullRetryAttempts {
+			return lastErr
+		}
+
+		backoff := minThrottleBackoff
+		if d, parseErr := time.ParseDuration(string(bytes.TrimRight(match[1], ","))); parseErr == nil && d > backoff {
+			backoff = d
+		}
+		select {
+		case <-ctx.Done():
+			return lastErr
+		case <-time.After(backoff):
+		}
+	}
+	return lastErr
+}
+
 // Up starts a service (creating/recreating its container if needed), the
 // Go equivalent of the Downloaders page's "Up" button.
 func Up(ctx context.Context, s Service) error {
-	return run(ctx, "up", "-d", string(s))
+	return runWithPullRetry(ctx, "up", "-d", string(s))
 }
 
 // Stop stops a service's container without removing it.
@@ -104,7 +155,29 @@ func Restart(ctx context.Context, s Service) error {
 // actually switch to the new image, matching how `docker compose pull`
 // behaves on its own.
 func Pull(ctx context.Context, s Service) error {
-	return run(ctx, "pull", string(s))
+	return runWithPullRetry(ctx, "pull", string(s))
+}
+
+// Login authenticates the docker CLI against Docker Hub, raising the image
+// pull-rate allowance above the stricter anonymous limit (see
+// runWithPullRetry, the fallback for anyone who hasn't done this). Credentials
+// are piped over stdin, never passed as an argument, so they never appear in
+// a process listing or in an error message built from the command line.
+// Docker stores the resulting credentials in this container's own
+// ~/.docker/config.json, which is not persisted across an image rebuild —
+// callers should re-invoke this on startup if Settings > Downloaders has
+// saved Docker Hub credentials (see internal/downloaders).
+func Login(ctx context.Context, username, password string) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "docker", "login", "--username", username, "--password-stdin")
+	cmd.Stdin = strings.NewReader(password)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("docker login: %w: %s", err, string(out))
+	}
+	return nil
 }
 
 // Logs returns the tail of a service's container logs. Used to recover

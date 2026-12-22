@@ -91,6 +91,50 @@ func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, result)
 }
 
+// handleGetDockerHubSettings implements GET /api/v1/settings/dockerhub.
+func (s *Server) handleGetDockerHubSettings(w http.ResponseWriter, r *http.Request) {
+	settings, err := downloaders.GetDockerHubSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to load Docker Hub settings.")
+		return
+	}
+	writeJSON(w, http.StatusOK, settings)
+}
+
+// handleSaveDockerHubSettings implements POST /api/v1/settings/dockerhub:
+// saves the credentials to .env, then attempts a live `docker login` so
+// Settings reports right away whether they actually work (see
+// dockerctl.Login). Saving blank values clears the credentials but does not
+// explicitly log out.
+func (s *Server) handleSaveDockerHubSettings(w http.ResponseWriter, r *http.Request) {
+	var body downloaders.DockerHubSettings
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid settings payload.")
+		return
+	}
+	if err := downloaders.SaveDockerHubSettings(body); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to save Docker Hub settings.")
+		return
+	}
+
+	result := struct {
+		LoginSucceeded *bool  `json:"loginSucceeded,omitempty"`
+		LoginError     string `json:"loginError,omitempty"`
+	}{}
+
+	if body.Username != "" && body.Password != "" {
+		succeeded := false
+		result.LoginSucceeded = &succeeded
+		if err := dockerctl.Login(r.Context(), body.Username, body.Password); err != nil {
+			result.LoginError = err.Error()
+		} else {
+			succeeded = true
+		}
+	}
+
+	writeJSON(w, http.StatusOK, result)
+}
+
 // handleDownloaderStatus implements GET /api/v1/settings/{gluetun,qbittorrent}/status,
 // reporting the sibling container's run state via internal/dockerctl.
 func handleDownloaderStatus(service dockerctl.Service) http.HandlerFunc {

@@ -12,6 +12,8 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/dockerctl"
+	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/httpapi"
 	"github.com/Fouchger/Castrarium/internal/nextjs"
 )
@@ -33,6 +35,23 @@ func main() {
 	if err := db.BootstrapDiscoverSliders(ctx, pool); err != nil {
 		log.Fatalf("discover slider bootstrap failed: %v", err)
 	}
+
+	// Re-authenticate with Docker Hub on every startup: the docker CLI's own
+	// credential store lives in this container's filesystem, which isn't
+	// persisted across an image rebuild, so a saved login (see
+	// internal/downloaders.DockerHubSettings) would otherwise silently stop
+	// applying to image pulls after the next redeploy.
+	go func() {
+		creds, err := downloaders.GetDockerHubSettings()
+		if err != nil || creds.Username == "" || creds.Password == "" {
+			return
+		}
+		if err := dockerctl.Login(ctx, creds.Username, creds.Password); err != nil {
+			log.Printf("docker hub auto-login failed: %v", err)
+		} else {
+			log.Printf("docker hub auto-login succeeded for %s", creds.Username)
+		}
+	}()
 
 	const nextPort = "3000"
 	nextURL := cfg.NextDevURL
