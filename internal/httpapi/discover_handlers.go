@@ -87,8 +87,13 @@ func (s *Server) handleDiscoverMovies(w http.ResponseWriter, r *http.Request) {
 	page, err := tmdb.GetDiscoverMovies(tmdb.DiscoverOptions{
 		Page: pageParam(r), SortBy: q.Get("sortBy"), Genre: q.Get("genre"), Studio: q.Get("studio"),
 		DateGte: q.Get("primaryReleaseDateGte"), DateLte: q.Get("primaryReleaseDateLte"),
-		Language: q.Get("language"), Keywords: q.Get("keywords"),
+		Language: q.Get("language"), Keywords: q.Get("keywords"), ExcludeKeywords: q.Get("excludeKeywords"),
 		WatchRegion: q.Get("watchRegion"), WatchProvide: q.Get("watchProviders"),
+		WithRuntimeGte: q.Get("withRuntimeGte"), WithRuntimeLte: q.Get("withRuntimeLte"),
+		VoteAverageGte: q.Get("voteAverageGte"), VoteAverageLte: q.Get("voteAverageLte"),
+		VoteCountGte: q.Get("voteCountGte"), VoteCountLte: q.Get("voteCountLte"),
+		Certification: q.Get("certification"), CertificationGte: q.Get("certificationGte"),
+		CertificationLte: q.Get("certificationLte"), CertificationCountry: q.Get("certificationCountry"),
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve movies.")
@@ -102,8 +107,14 @@ func (s *Server) handleDiscoverTv(w http.ResponseWriter, r *http.Request) {
 	page, err := tmdb.GetDiscoverTv(tmdb.DiscoverOptions{
 		Page: pageParam(r), SortBy: q.Get("sortBy"), Genre: q.Get("genre"), Network: q.Get("network"),
 		DateGte: q.Get("firstAirDateGte"), DateLte: q.Get("firstAirDateLte"),
-		Language: q.Get("language"), Keywords: q.Get("keywords"),
+		Language: q.Get("language"), Keywords: q.Get("keywords"), ExcludeKeywords: q.Get("excludeKeywords"),
 		WatchRegion: q.Get("watchRegion"), WatchProvide: q.Get("watchProviders"),
+		WithRuntimeGte: q.Get("withRuntimeGte"), WithRuntimeLte: q.Get("withRuntimeLte"),
+		VoteAverageGte: q.Get("voteAverageGte"), VoteAverageLte: q.Get("voteAverageLte"),
+		VoteCountGte: q.Get("voteCountGte"), VoteCountLte: q.Get("voteCountLte"),
+		Status: q.Get("status"),
+		Certification: q.Get("certification"), CertificationGte: q.Get("certificationGte"),
+		CertificationLte: q.Get("certificationLte"), CertificationCountry: q.Get("certificationCountry"),
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve TV shows.")

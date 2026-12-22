@@ -1,12 +1,6 @@
-// FilterOptions is trimmed from upstream's zod-validated QueryFilterOptions
-// (no zod dependency here) to the fields our backend's DiscoverOptions
-// actually supports: sort, genre, release-date range, original language,
-// and the keywords/watch-provider passthrough that already existed for the
-// genre/studio/network browse pages. Upstream's runtime/vote-count sliders,
-// studio/status/certification selectors and keyword/watch-provider
-// autocomplete pickers are left out — they need TMDB search endpoints and
-// selector components this rewrite doesn't have yet; this rewrite exposes
-// keywords/watchProviders/watchRegion as plain text inputs instead.
+// FilterOptions mirrors upstream's zod-validated QueryFilterOptions
+// (server/.../constants.ts) field-for-field; this rewrite has no zod
+// dependency, so it's validated by plain key whitelisting instead.
 import defineMessages from '@app/utils/defineMessages';
 import type { ParsedUrlQuery } from 'querystring';
 
@@ -151,11 +145,25 @@ export interface FilterOptions {
   primaryReleaseDateLte?: string;
   firstAirDateGte?: string;
   firstAirDateLte?: string;
+  studio?: string;
   genre?: string;
-  language?: string;
   keywords?: string;
+  excludeKeywords?: string;
+  language?: string;
+  withRuntimeGte?: string;
+  withRuntimeLte?: string;
+  voteAverageGte?: string;
+  voteAverageLte?: string;
+  voteCountLte?: string;
+  voteCountGte?: string;
   watchRegion?: string;
   watchProviders?: string;
+  status?: string;
+  certification?: string;
+  certificationGte?: string;
+  certificationLte?: string;
+  certificationCountry?: string;
+  certificationMode?: 'exact' | 'range';
 }
 
 const FILTER_KEYS: (keyof FilterOptions)[] = [
@@ -164,11 +172,24 @@ const FILTER_KEYS: (keyof FilterOptions)[] = [
   'primaryReleaseDateLte',
   'firstAirDateGte',
   'firstAirDateLte',
+  'studio',
   'genre',
-  'language',
   'keywords',
+  'excludeKeywords',
+  'language',
+  'withRuntimeGte',
+  'withRuntimeLte',
+  'voteAverageGte',
+  'voteAverageLte',
+  'voteCountLte',
+  'voteCountGte',
   'watchRegion',
   'watchProviders',
+  'status',
+  'certification',
+  'certificationGte',
+  'certificationLte',
+  'certificationCountry',
 ];
 
 const firstValue = (v: string | string[] | undefined): string | undefined =>
@@ -181,14 +202,64 @@ export const prepareFilterValues = (
   FILTER_KEYS.forEach((key) => {
     const value = firstValue(inputValues[key]);
     if (value) {
-      filterValues[key] = value;
+      (filterValues as Record<string, string>)[key] = value;
     }
   });
+
+  if (filterValues.certification) {
+    filterValues.certificationMode = 'exact';
+  } else if (filterValues.certificationGte || filterValues.certificationLte) {
+    filterValues.certificationMode = 'range';
+  }
+
   return filterValues;
 };
 
 export const countActiveFilters = (filterValues: FilterOptions): number => {
+  let totalCount = 0;
   const clonedFilters = Object.assign({}, filterValues);
+
   delete clonedFilters.sortBy;
-  return Object.values(clonedFilters).filter(Boolean).length;
+
+  if (clonedFilters.voteAverageGte || filterValues.voteAverageLte) {
+    totalCount += 1;
+    delete clonedFilters.voteAverageGte;
+    delete clonedFilters.voteAverageLte;
+  }
+
+  if (clonedFilters.voteCountGte || filterValues.voteCountLte) {
+    totalCount += 1;
+    delete clonedFilters.voteCountGte;
+    delete clonedFilters.voteCountLte;
+  }
+
+  if (clonedFilters.withRuntimeGte || filterValues.withRuntimeLte) {
+    totalCount += 1;
+    delete clonedFilters.withRuntimeGte;
+    delete clonedFilters.withRuntimeLte;
+  }
+
+  if (clonedFilters.watchProviders) {
+    totalCount += 1;
+    delete clonedFilters.watchProviders;
+    delete clonedFilters.watchRegion;
+  }
+
+  if (
+    clonedFilters.certification ||
+    clonedFilters.certificationGte ||
+    clonedFilters.certificationLte ||
+    clonedFilters.certificationCountry
+  ) {
+    totalCount += 1;
+    delete clonedFilters.certification;
+    delete clonedFilters.certificationGte;
+    delete clonedFilters.certificationLte;
+    delete clonedFilters.certificationCountry;
+  }
+
+  delete clonedFilters.certificationMode;
+  totalCount += Object.values(clonedFilters).filter(Boolean).length;
+
+  return totalCount;
 };
