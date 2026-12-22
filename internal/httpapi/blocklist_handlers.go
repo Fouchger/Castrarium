@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -81,9 +83,7 @@ type addBlocklistBody struct {
 }
 
 // handleAddBlocklist implements POST /api/v1/blocklist, mirroring Seerr's
-// blocklistRoutes.post('/'). Collection-wide blocklisting
-// (POST /blocklist/collection/:id in upstream) isn't ported: this rewrite's
-// collection page doesn't yet drive the bulk eye-button flow that uses it.
+// blocklistRoutes.post('/').
 func (s *Server) handleAddBlocklist(w http.ResponseWriter, r *http.Request) {
 	var body addBlocklistBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -130,6 +130,77 @@ func (s *Server) handleRemoveBlocklist(w http.ResponseWriter, r *http.Request) {
 
 	if err := db.RemoveFromBlocklist(r.Context(), s.DB, mediaType, tmdbID); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to remove item from blocklist.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// collectionPartIDs fetches a collection from TMDB and returns its unique
+// movie part tmdbIds plus a tmdbId->title lookup, mirroring upstream's
+// `[...new Map(collection.parts.map((p) => [p.id, p])).values()]` dedupe.
+func collectionPartIDs(collectionID int) ([]int, map[int]string, error) {
+	collection, err := tmdb.GetCollectionDetails(collectionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	seen := map[int]bool{}
+	ids := make([]int, 0, len(collection.Parts))
+	titles := make(map[int]string, len(collection.Parts))
+	for _, part := range collection.Parts {
+		if seen[part.ID] {
+			continue
+		}
+		seen[part.ID] = true
+		ids = append(ids, part.ID)
+		titles[part.ID] = part.Title
+	}
+	return ids, titles, nil
+}
+
+// handleAddCollectionBlocklist implements POST /api/v1/blocklist/collection/{id},
+// mirroring Seerr's blocklistRoutes.post('/collection/:id'): blocklists
+// every movie in the collection, skipping parts already blocklisted.
+func (s *Server) handleAddCollectionBlocklist(w http.ResponseWriter, r *http.Request) {
+	collectionID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid collection id.")
+		return
+	}
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "Please sign in.")
+		return
+	}
+
+	ids, titles, err := collectionPartIDs(collectionID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to look up collection.")
+		return
+	}
+	if err := db.AddCollectionToBlocklist(r.Context(), s.DB, ids, titles, user.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to blocklist collection.")
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+}
+
+// handleRemoveCollectionBlocklist implements
+// DELETE /api/v1/blocklist/collection/{id}, mirroring Seerr's
+// blocklistRoutes.delete('/collection/:id').
+func (s *Server) handleRemoveCollectionBlocklist(w http.ResponseWriter, r *http.Request) {
+	collectionID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid collection id.")
+		return
+	}
+
+	ids, _, err := collectionPartIDs(collectionID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to look up collection.")
+		return
+	}
+	if err := db.RemoveCollectionFromBlocklist(r.Context(), s.DB, ids); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to remove collection from blocklist.")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

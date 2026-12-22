@@ -8,7 +8,7 @@ import { useIntl } from 'react-intl';
 
 interface BlocklistModalProps {
   tmdbId: number;
-  type: 'movie' | 'tv';
+  type: 'movie' | 'tv' | 'collection';
   show: boolean;
   onComplete?: () => void;
   onCancel?: () => void;
@@ -20,7 +20,7 @@ interface MovieDetails {
   backdropPath?: string;
 }
 
-interface TvDetails {
+interface TvOrCollectionDetails {
   name: string;
   backdropPath?: string;
 }
@@ -30,7 +30,7 @@ const messages = defineMessages('component.BlocklistModal', {
 });
 
 const isMovie = (
-  movie: MovieDetails | TvDetails | null
+  movie: MovieDetails | TvOrCollectionDetails | null
 ): movie is MovieDetails => {
   if (!movie) return false;
   return (movie as MovieDetails).title !== undefined;
@@ -45,7 +45,7 @@ const BlocklistModal = ({
   isUpdating,
 }: BlocklistModalProps) => {
   const intl = useIntl();
-  const [data, setData] = useState<TvDetails | MovieDetails | null>(null);
+  const [data, setData] = useState<TvOrCollectionDetails | MovieDetails | null>(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -78,7 +78,9 @@ const BlocklistModal = ({
         title={`${intl.formatMessage(globalMessages.blocklist)} ${
           isMovie(data)
             ? intl.formatMessage(globalMessages.movie)
-            : intl.formatMessage(globalMessages.tvshow)
+            : type === 'collection'
+              ? intl.formatMessage(globalMessages.collection)
+              : intl.formatMessage(globalMessages.tvshow)
         }`}
         subTitle={`${isMovie(data) ? data.title : data?.name}`}
         onCancel={onCancel}
