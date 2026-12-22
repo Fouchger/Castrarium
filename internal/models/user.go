@@ -43,17 +43,22 @@ const (
 )
 
 type User struct {
-	ID           int
-	Email        string
-	Username     string
-	Password     string // bcrypt hash; never serialized to the client
-	UserType     UserType
-	PlexID       *int
-	PlexUsername string
-	PlexToken    string // never serialized to the client
-	Permissions  int
-	Avatar       string
-	CreatedAt    time.Time
+	ID               int
+	Email            string
+	Username         string
+	Password         string // bcrypt hash; never serialized to the client
+	UserType         UserType
+	PlexID           *int
+	PlexUsername     string
+	PlexToken        string // never serialized to the client
+	Permissions      int
+	Avatar           string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Locale           string
+	DiscoverRegion   string
+	OriginalLanguage string
+	StreamingRegion  string
 }
 
 func (u User) HasPermission(permission int) bool {
@@ -77,6 +82,7 @@ type PublicUser struct {
 	Warnings     []string  `json:"warnings"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
+	RequestCount int       `json:"requestCount"`
 }
 
 func (u User) Public() PublicUser {
@@ -98,6 +104,6 @@ func (u User) Public() PublicUser {
 		Avatar:       u.Avatar,
 		Warnings:     []string{},
 		CreatedAt:    u.CreatedAt,
-		UpdatedAt:    u.CreatedAt,
+		UpdatedAt:    u.UpdatedAt,
 	}
 }

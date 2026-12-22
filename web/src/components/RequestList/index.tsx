@@ -1,7 +1,7 @@
-// Trimmed from upstream: no /profile or /users/[userId] scoping (those
-// pages aren't part of this rewrite), and no Radarr/Sonarr service-error
-// banner (that integration is out of scope). Otherwise matches upstream's
-// full-width RequestItem list layout.
+// Trimmed from upstream: no Radarr/Sonarr service-error banner (that
+// integration is out of scope). Otherwise matches upstream's full-width
+// RequestItem list layout, including /users/[userId]/requests scoping
+// (issue #16).
 import Button from '@app/components/Common/Button';
 import Header from '@app/components/Common/Header';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
@@ -11,6 +11,8 @@ import RequestItem, {
   RequestItemData,
 } from '@app/components/RequestList/RequestItem';
 import { useUpdateQueryParams } from '@app/hooks/useUpdateQueryParams';
+import { useUser } from '@app/hooks/useUser';
+import Link from 'next/link';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import {
@@ -73,11 +75,16 @@ const RequestList = () => {
   const page = router.query.page ? Number(router.query.page) : 1;
   const pageIndex = page - 1;
   const updateQueryParams = useUpdateQueryParams({ page: page.toString() });
+  const { user: scopedUser } = useUser({ id: Number(router.query.userId) });
 
   const { data, mutate: revalidate } = useSWR<RequestResultsResponse>(
-    `/api/v1/request?take=${currentPageSize}&skip=${
-      pageIndex * currentPageSize
-    }&filter=${currentFilter}&mediaType=${currentMediaType}&sort=${currentSort}&sortDirection=${currentSortDirection}`
+    router.query.userId
+      ? `/api/v1/user/${router.query.userId}/requests?take=${currentPageSize}&skip=${
+          pageIndex * currentPageSize
+        }&filter=${currentFilter}`
+      : `/api/v1/request?take=${currentPageSize}&skip=${
+          pageIndex * currentPageSize
+        }&filter=${currentFilter}&mediaType=${currentMediaType}&sort=${currentSort}&sortDirection=${currentSortDirection}`
   );
 
   useEffect(() => {
@@ -120,10 +127,28 @@ const RequestList = () => {
 
   return (
     <>
-      <PageTitle title={[intl.formatMessage(messages.requests)]} />
+      <PageTitle
+        title={[
+          intl.formatMessage(messages.requests),
+          router.query.userId ? scopedUser?.displayName ?? '' : '',
+        ]}
+      />
       <div className="mb-4 flex flex-col justify-between lg:flex-row lg:items-end">
-        <Header>{intl.formatMessage(messages.requests)}</Header>
+        <Header
+          subtext={
+            router.query.userId ? (
+              <Link href={`/users/${scopedUser?.id}`} className="hover:underline">
+                {scopedUser?.displayName}
+              </Link>
+            ) : (
+              ''
+            )
+          }
+        >
+          {intl.formatMessage(messages.requests)}
+        </Header>
         <div className="mt-2 flex flex-grow flex-col sm:flex-row lg:flex-grow-0">
+          {!router.query.userId && (
           <div className="mb-2 flex flex-grow sm:mb-0 sm:mr-2 lg:flex-grow-0">
             <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-sm text-gray-100">
               <CircleStackIcon className="h-6 w-6" />
@@ -143,6 +168,7 @@ const RequestList = () => {
               <option value="tv">{intl.formatMessage(globalMessages.tvshows)}</option>
             </select>
           </div>
+          )}
           <div className="mb-2 flex flex-grow sm:mb-0 sm:mr-2 lg:flex-grow-0">
             <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-sm text-gray-100">
               <FunnelIcon className="h-6 w-6" />
@@ -168,6 +194,7 @@ const RequestList = () => {
               <option value="deleted">{intl.formatMessage(globalMessages.deleted)}</option>
             </select>
           </div>
+          {!router.query.userId && (
           <div className="mb-2 flex flex-grow sm:mb-0 lg:flex-grow-0">
             <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-gray-100 sm:text-sm">
               <Bars3BottomLeftIcon className="h-6 w-6" />
@@ -202,6 +229,7 @@ const RequestList = () => {
               </Button>
             </Tooltip>
           </div>
+          )}
         </div>
       </div>
 

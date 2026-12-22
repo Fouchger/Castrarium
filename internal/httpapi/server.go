@@ -66,6 +66,22 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(0)).Get("/me", s.handleMe)
 		})
 
+		r.Route("/user", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Get("/", s.handleListUsers)
+			r.With(auth.RequirePermission(models.PermissionManageUsers)).Post("/", s.handleCreateUser)
+			r.With(auth.RequirePermission(0)).Get("/{id}", s.handleGetUser)
+			r.With(auth.RequirePermission(models.PermissionManageUsers)).Delete("/{id}", s.handleDeleteUser)
+			r.With(auth.RequirePermission(0)).Get("/{id}/requests", s.handleUserRequests)
+			r.Route("/{id}/settings", func(r chi.Router) {
+				r.With(auth.RequirePermission(0)).Get("/main", s.handleGetUserSettings)
+				r.With(auth.RequirePermission(0)).Post("/main", s.handleUpdateUserSettings)
+				r.With(auth.RequirePermission(0)).Get("/password", s.handleGetUserPasswordStatus)
+				r.With(auth.RequirePermission(0)).Post("/password", s.handleUpdateUserPassword)
+				r.With(auth.RequirePermission(models.PermissionManageUsers)).Get("/permissions", s.handleGetUserPermissions)
+				r.With(auth.RequirePermission(models.PermissionManageUsers)).Post("/permissions", s.handleUpdateUserPermissions)
+			})
+		})
+
 		r.Get("/movie/{id}", s.handleMovieDetails)
 		r.Get("/movie/{id}/recommendations", s.handleMovieRecommendations)
 		r.Get("/movie/{id}/similar", s.handleMovieSimilar)
