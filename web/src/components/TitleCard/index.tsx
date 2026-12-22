@@ -1,6 +1,3 @@
-// The hide/blocklist eye button only covers movie/tv (not upstream's
-// "collection" bulk-blocklist branch, which this rewrite doesn't port — see
-// BlocklistModal/BlocklistedTagsBadge and the blocklist REST routes).
 import Spinner from '@app/assets/spinner.svg';
 import BlocklistModal from '@app/components/BlocklistModal';
 import Button from '@app/components/Common/Button';
@@ -153,12 +150,16 @@ const TitleCard = ({
   const onClickHideItemBtn = async (): Promise<void> => {
     setIsUpdating(true);
     try {
-      await axios.post('/api/v1/blocklist', {
-        tmdbId: id,
-        mediaType,
-        title,
-        user: user?.id,
-      });
+      if (mediaType === 'collection') {
+        await axios.post(`/api/v1/blocklist/collection/${id}`);
+      } else {
+        await axios.post('/api/v1/blocklist', {
+          tmdbId: id,
+          mediaType,
+          title,
+          user: user?.id,
+        });
+      }
       addToast(
         <span>
           {intl.formatMessage(globalMessages.blocklistSuccess, {
@@ -195,7 +196,9 @@ const TitleCard = ({
     setIsUpdating(true);
     try {
       const res = await axios.delete(
-        `/api/v1/blocklist/${id}?mediaType=${mediaType}`
+        mediaType === 'collection'
+          ? `/api/v1/blocklist/collection/${id}`
+          : `/api/v1/blocklist/${id}?mediaType=${mediaType}`
       );
       if (res.status === 204) {
         addToast(
@@ -233,9 +236,7 @@ const TitleCard = ({
     { type: 'or' }
   );
 
-  const showHideButton =
-    mediaType !== 'collection' &&
-    hasPermission([Permission.MANAGE_BLOCKLIST], { type: 'or' });
+  const showHideButton = hasPermission([Permission.MANAGE_BLOCKLIST], { type: 'or' });
 
   return (
     <div
@@ -253,16 +254,14 @@ const TitleCard = ({
         onUpdating={requestUpdating}
         onCancel={closeModal}
       />
-      {mediaType === 'movie' || mediaType === 'tv' ? (
-        <BlocklistModal
-          tmdbId={id}
-          type={mediaType}
-          show={showBlocklistModal}
-          onCancel={closeBlocklistModal}
-          onComplete={onClickHideItemBtn}
-          isUpdating={isUpdating}
-        />
-      ) : null}
+      <BlocklistModal
+        tmdbId={id}
+        type={mediaType === 'movie' ? 'movie' : mediaType === 'collection' ? 'collection' : 'tv'}
+        show={showBlocklistModal}
+        onCancel={closeBlocklistModal}
+        onComplete={onClickHideItemBtn}
+        isUpdating={isUpdating}
+      />
       <div
         className={`relative transform-gpu cursor-default overflow-hidden rounded-xl bg-gray-800 bg-cover outline-none ring-1 transition duration-300 ${
           showDetail ? 'scale-105 shadow-lg ring-gray-500' : 'scale-100 shadow ring-gray-700'

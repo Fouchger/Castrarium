@@ -131,6 +131,32 @@ func RemoveFromBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType stri
 	return err
 }
 
+// AddCollectionToBlocklist blocklists every given movie tmdbId (a
+// collection's member parts), skipping any already on the blocklist, the Go
+// equivalent of upstream's POST /blocklist/collection/:id.
+func AddCollectionToBlocklist(ctx context.Context, pool *pgxpool.Pool, tmdbIDs []int, titles map[int]string, userID int) error {
+	for _, id := range tmdbIDs {
+		if err := AddToBlocklist(ctx, pool, "movie", id, titles[id], userID); err != nil {
+			if errors.Is(err, ErrAlreadyBlocklisted) {
+				continue
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// RemoveCollectionFromBlocklist un-blocklists every given movie tmdbId, the
+// Go equivalent of upstream's DELETE /blocklist/collection/:id.
+func RemoveCollectionFromBlocklist(ctx context.Context, pool *pgxpool.Pool, tmdbIDs []int) error {
+	for _, id := range tmdbIDs {
+		if err := RemoveFromBlocklist(ctx, pool, "movie", id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ClearTagBlocklistEntries removes every blocklist (and corresponding media)
 // row that was added by the tag processor (blocklisted_tags IS NOT NULL),
 // the Go equivalent of BlocklistedTagProcessor.cleanBlocklist — run before
