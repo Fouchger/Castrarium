@@ -221,6 +221,8 @@ func notifyMediaAvailable(ctx context.Context, pool *pgxpool.Pool, media models.
 			Message:     fmt.Sprintf("%s is now available.", title),
 			Image:       image,
 			MediaType:   media.MediaType,
+			MediaTmdbID: media.TmdbID,
+			RequestID:   req.ID,
 			RequestedBy: req.RequestedBy,
 			NotifyUser:  &models.User{ID: req.RequestedBy.ID, Email: req.RequestedBy.Email},
 		})

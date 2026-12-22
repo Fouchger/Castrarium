@@ -61,6 +61,8 @@ type Payload struct {
 	Message     string
 	Image       string
 	MediaType   string
+	MediaTmdbID int
+	RequestID   int
 	RequestedBy models.PublicUser
 	// NotifyUser, when set, is the single user a per-user agent (Discord/
 	// Pushbullet/Pushover/Telegram) should also notify — normally the
@@ -68,6 +70,34 @@ type Payload struct {
 	// the user who asked for it" behavior.
 	NotifyUser *models.User
 	Extra      []Extra
+	// NotifType is set by Notify (or, for test sends, by the test handler)
+	// so the Webhook agent's {{notification_type}}/{{event}} template
+	// variables can report which event is being sent.
+	NotifType int
+}
+
+// notificationTypeNames mirrors the Notification enum names in
+// web/shared-server/lib/notifications/index.ts, for the Webhook agent's
+// {{notification_type}} and {{event}} template variables.
+var notificationTypeNames = map[int]string{
+	TypeMediaPending:       "MEDIA_PENDING",
+	TypeMediaApproved:      "MEDIA_APPROVED",
+	TypeMediaAvailable:     "MEDIA_AVAILABLE",
+	TypeMediaFailed:        "MEDIA_FAILED",
+	TypeTest:               "TEST_NOTIFICATION",
+	TypeMediaDeclined:      "MEDIA_DECLINED",
+	TypeMediaAutoApproved:  "MEDIA_AUTO_APPROVED",
+	TypeIssueCreated:       "ISSUE_CREATED",
+	TypeIssueComment:       "ISSUE_COMMENT",
+	TypeIssueResolved:      "ISSUE_RESOLVED",
+	TypeIssueReopened:      "ISSUE_REOPENED",
+	TypeMediaAutoRequested: "MEDIA_AUTO_REQUESTED",
+}
+
+// NotificationTypeName returns the enum name for a single notification-type
+// bit, or "" if it isn't one of the known bits.
+func NotificationTypeName(notifType int) string {
+	return notificationTypeNames[notifType]
 }
 
 // Notify sends an event to every enabled admin notification agent whose
@@ -89,6 +119,7 @@ func Notify(ctx context.Context, pool *pgxpool.Pool, notifType int, payload Payl
 		return
 	}
 	n := settings.Notifications
+	payload.NotifType = notifType
 
 	if n.Discord.Enabled && hasType(n.Discord.Types, notifType) {
 		go logErr("discord", sendDiscord(n.Discord, payload))
