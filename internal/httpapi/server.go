@@ -57,6 +57,11 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/plex/library/{libraryId}", s.handleUpdatePlexLibrary)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/sync", s.handleGetPlexSyncStatus)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/sync", s.handlePlexSyncControl)
+
+			r.Route("/notifications", func(r chi.Router) {
+				r.Use(auth.RequirePermission(models.PermissionAdmin))
+				s.registerNotificationRoutes(r)
+			})
 		})
 
 		r.Route("/auth", func(r chi.Router) {
@@ -79,6 +84,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 				r.With(auth.RequirePermission(0)).Post("/password", s.handleUpdateUserPassword)
 				r.With(auth.RequirePermission(models.PermissionManageUsers)).Get("/permissions", s.handleGetUserPermissions)
 				r.With(auth.RequirePermission(models.PermissionManageUsers)).Post("/permissions", s.handleUpdateUserPermissions)
+				r.With(auth.RequirePermission(0)).Get("/notifications", s.handleGetUserNotificationSettings)
+				r.With(auth.RequirePermission(0)).Post("/notifications", s.handleUpdateUserNotificationSettings)
 			})
 		})
 

@@ -9,6 +9,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/settingsapi"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
@@ -448,4 +449,173 @@ func (s *Server) loadOwnOrManagedUser(w http.ResponseWriter, r *http.Request) (i
 		return 0, models.User{}, false
 	}
 	return id, target, true
+}
+
+// maskedToken mirrors upstream's constants/user.ts: a saved secret (access
+// token, key) is returned to the client as this placeholder, never the
+// real value, and POST leaves the stored value alone when it's echoed back
+// unchanged.
+const maskedToken = "****************"
+
+type userNotificationSettingsResponse struct {
+	EmailEnabled             bool           `json:"emailEnabled"`
+	DiscordEnabled           bool           `json:"discordEnabled"`
+	DiscordEnabledTypes      int            `json:"discordEnabledTypes"`
+	DiscordIDs               []string       `json:"discordIds"`
+	PushbulletAccessToken    string         `json:"pushbulletAccessToken,omitempty"`
+	PushoverApplicationToken string         `json:"pushoverApplicationToken,omitempty"`
+	PushoverUserKey          string         `json:"pushoverUserKey,omitempty"`
+	PushoverSound            string         `json:"pushoverSound,omitempty"`
+	TelegramEnabled          bool           `json:"telegramEnabled"`
+	TelegramBotUsername      string         `json:"telegramBotUsername,omitempty"`
+	TelegramChatID           string         `json:"telegramChatId,omitempty"`
+	TelegramMessageThreadID  string         `json:"telegramMessageThreadId,omitempty"`
+	TelegramSendSilently     bool           `json:"telegramSendSilently"`
+	WebPushEnabled           bool           `json:"webPushEnabled"`
+	NotificationTypes        map[string]int `json:"notificationTypes"`
+}
+
+// handleGetUserNotificationSettings implements GET /api/v1/user/{id}/settings/notifications.
+func (s *Server) handleGetUserNotificationSettings(w http.ResponseWriter, r *http.Request) {
+	_, target, ok := s.loadOwnOrManagedUser(w, r)
+	if !ok {
+		return
+	}
+	settings, err := settingsapi.Get(r.Context(), s.DB)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
+		return
+	}
+	us, err := db.GetUserNotificationSettings(r.Context(), s.DB, target.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to load notification settings.")
+		return
+	}
+
+	resp := userNotificationSettingsResponse{
+		EmailEnabled:            settings.Notifications.Email.Enabled,
+		DiscordEnabled:          settings.Notifications.Discord.Enabled && settings.Notifications.Discord.EnableMentions,
+		DiscordIDs:              us.DiscordIDs,
+		PushoverSound:           us.PushoverSound,
+		TelegramEnabled:         settings.Notifications.Telegram.Enabled,
+		TelegramBotUsername:     settings.Notifications.Telegram.BotUsername,
+		TelegramChatID:          us.TelegramChatID,
+		TelegramMessageThreadID: us.TelegramMessageThreadID,
+		TelegramSendSilently:    us.TelegramSendSilently,
+		WebPushEnabled:          settings.Notifications.WebPush.Enabled,
+		NotificationTypes:       us.NotificationTypes,
+	}
+	if resp.DiscordEnabled {
+		resp.DiscordEnabledTypes = settings.Notifications.Discord.Types
+	}
+	if us.PushbulletAccessToken != "" {
+		resp.PushbulletAccessToken = maskedToken
+	}
+	if us.PushoverApplicationToken != "" {
+		resp.PushoverApplicationToken = maskedToken
+	}
+	if us.PushoverUserKey != "" {
+		resp.PushoverUserKey = maskedToken
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+type updateUserNotificationSettingsBody struct {
+	DiscordIDs               []string       `json:"discordIds"`
+	PushbulletAccessToken    string         `json:"pushbulletAccessToken"`
+	PushoverApplicationToken string         `json:"pushoverApplicationToken"`
+	PushoverUserKey          string         `json:"pushoverUserKey"`
+	PushoverSound            string         `json:"pushoverSound"`
+	TelegramChatID           string         `json:"telegramChatId"`
+	TelegramMessageThreadID  string         `json:"telegramMessageThreadId"`
+	TelegramSendSilently     bool           `json:"telegramSendSilently"`
+	NotificationTypes        map[string]int `json:"notificationTypes"`
+}
+
+// handleUpdateUserNotificationSettings implements POST /api/v1/user/{id}/settings/notifications.
+func (s *Server) handleUpdateUserNotificationSettings(w http.ResponseWriter, r *http.Request) {
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "Please sign in.")
+		return
+	}
+	id, target, ok := s.loadOwnOrManagedUser(w, r)
+	if !ok {
+		return
+	}
+	if target.ID == 1 && user.ID != 1 {
+		writeError(w, http.StatusForbidden, "You do not have permission to modify this user's settings.")
+		return
+	}
+	if !canModifyUser(target, user) {
+		writeError(w, http.StatusForbidden, "You do not have permission to modify this user's settings.")
+		return
+	}
+
+	var body updateUserNotificationSettingsBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request body.")
+		return
+	}
+
+	existing, err := db.GetUserNotificationSettings(r.Context(), s.DB, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to load notification settings.")
+		return
+	}
+
+	discordIDs := []string{}
+	for _, d := range body.DiscordIDs {
+		if d != "" {
+			discordIDs = append(discordIDs, d)
+		}
+	}
+
+	updated := db.UserNotificationSettings{
+		DiscordIDs:               discordIDs,
+		PushbulletAccessToken:    existing.PushbulletAccessToken,
+		PushoverApplicationToken: existing.PushoverApplicationToken,
+		PushoverUserKey:          existing.PushoverUserKey,
+		PushoverSound:            body.PushoverSound,
+		TelegramChatID:           body.TelegramChatID,
+		TelegramMessageThreadID:  body.TelegramMessageThreadID,
+		TelegramSendSilently:     body.TelegramSendSilently,
+		NotificationTypes:        body.NotificationTypes,
+	}
+	if body.PushbulletAccessToken != maskedToken {
+		updated.PushbulletAccessToken = body.PushbulletAccessToken
+	}
+	if body.PushoverApplicationToken != maskedToken {
+		updated.PushoverApplicationToken = body.PushoverApplicationToken
+	}
+	if body.PushoverUserKey != maskedToken {
+		updated.PushoverUserKey = body.PushoverUserKey
+	}
+	if updated.NotificationTypes == nil {
+		updated.NotificationTypes = map[string]int{}
+	}
+
+	if err := db.UpdateUserNotificationSettings(r.Context(), s.DB, id, updated); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to save notification settings.")
+		return
+	}
+
+	resp := map[string]any{
+		"discordIds":              updated.DiscordIDs,
+		"pushoverSound":           updated.PushoverSound,
+		"telegramChatId":          updated.TelegramChatID,
+		"telegramMessageThreadId": updated.TelegramMessageThreadID,
+		"telegramSendSilently":    updated.TelegramSendSilently,
+		"notificationTypes":       updated.NotificationTypes,
+	}
+	if updated.PushbulletAccessToken != "" {
+		resp["pushbulletAccessToken"] = maskedToken
+	}
+	if updated.PushoverApplicationToken != "" {
+		resp["pushoverApplicationToken"] = maskedToken
+	}
+	if updated.PushoverUserKey != "" {
+		resp["pushoverUserKey"] = maskedToken
+	}
+	writeJSON(w, http.StatusOK, resp)
 }

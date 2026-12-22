@@ -5,7 +5,8 @@
 // one as its own issue lands. The Users tab stays hidden even after #16
 // (which ported /users, not /settings/users): that page is upstream's
 // global login-method/default-quota/default-permissions settings, none of
-// which this rewrite has a backing setting for yet.
+// which this rewrite has a backing setting for yet. Notifications is
+// un-hidden as of #64.
 import PageTitle from '@app/components/Common/PageTitle';
 import type { SettingsRoute } from '@app/components/Common/SettingsTabs';
 import SettingsTabs from '@app/components/Common/SettingsTabs';
@@ -82,7 +83,6 @@ const SettingsLayout = ({ children }: SettingsLayoutProps) => {
       text: intl.formatMessage(messages.menuNotifications),
       route: '/settings/notifications/email',
       regex: /^\/settings\/notifications/,
-      hidden: true,
     },
     {
       text: intl.formatMessage(messages.menuLogs),

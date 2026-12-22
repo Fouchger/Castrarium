@@ -293,6 +293,35 @@ func hydrateRequest(ctx context.Context, pool *pgxpool.Pool, r models.MediaReque
 	return r, nil
 }
 
+// GetActiveRequestsForMedia returns a media row's pending/approved requests
+// (hydrated with RequestedBy), used to notify each requester once their
+// title becomes available.
+func GetActiveRequestsForMedia(ctx context.Context, pool *pgxpool.Pool, mediaID int) ([]models.MediaRequest, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT `+requestColumns+` FROM media_request mr
+		WHERE mr.media_id = $1 AND mr.status IN ($2, $3)`,
+		mediaID, models.RequestStatusPending, models.RequestStatusApproved,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []models.MediaRequest
+	for rows.Next() {
+		r, err := scanRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		hydrated, err := hydrateRequest(ctx, pool, r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, hydrated)
+	}
+	return out, rows.Err()
+}
+
 func GetRequestByID(ctx context.Context, pool *pgxpool.Pool, id int) (models.MediaRequest, error) {
 	row := pool.QueryRow(ctx, `SELECT `+requestColumns+` FROM media_request mr WHERE mr.id = $1`, id)
 	r, err := scanRequest(row)
