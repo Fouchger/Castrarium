@@ -11,6 +11,13 @@ interface DownloadingItem {
   title: string;
 }
 
+interface MediaSeason {
+  id: number;
+  seasonNumber: number;
+  status: MediaStatus;
+  status4k: MediaStatus;
+}
+
 interface Media {
   id: number;
   mediaType: 'movie' | 'tv';
@@ -18,6 +25,7 @@ interface Media {
   status: MediaStatus;
   status4k: MediaStatus;
   requests?: { id: number; status: MediaRequestStatus }[];
+  seasons?: MediaSeason[];
   downloadStatus?: DownloadingItem[];
   downloadStatus4k?: DownloadingItem[];
   hasActiveRequest?: boolean;

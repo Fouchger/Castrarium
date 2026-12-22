@@ -25,14 +25,23 @@ func scanMedia(row pgx.Row) (models.Media, error) {
 }
 
 // GetMediaByTmdb returns the media row for a tmdbId+mediaType pair, or
-// ErrNotFound if nothing has been requested/tracked for it yet.
+// ErrNotFound if nothing has been requested/tracked for it yet. For TV it
+// also attaches any per-season availability rows (see GetMediaSeasons).
 func GetMediaByTmdb(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int) (models.Media, error) {
 	row := pool.QueryRow(ctx, `SELECT `+mediaColumns+` FROM media WHERE media_type = $1 AND tmdb_id = $2`, mediaType, tmdbID)
 	m, err := scanMedia(row)
 	if err == pgx.ErrNoRows {
 		return models.Media{}, ErrNotFound
 	}
-	return m, err
+	if err != nil {
+		return models.Media{}, err
+	}
+	if mediaType == "tv" {
+		if seasons, err := GetMediaSeasons(ctx, pool, m.ID); err == nil {
+			m.Seasons = seasons
+		}
+	}
+	return m, nil
 }
 
 // GetRelatedMedia batches a lookup of media rows for a set of tmdbId+mediaType
@@ -206,6 +215,12 @@ func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tm
 		}
 	}
 
+	for _, seasonNumber := range seasons {
+		if err := upsertMediaSeasonStatus(ctx, tx, media.ID, seasonNumber, models.MediaStatusPending); err != nil {
+			return models.MediaRequest{}, err
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return models.MediaRequest{}, err
 	}
@@ -338,6 +353,26 @@ func UpdateRequestStatus(ctx context.Context, pool *pgxpool.Pool, requestID, sta
 	}
 	if _, err := tx.Exec(ctx, `UPDATE media SET status = $2, updated_at = now() WHERE id = $1`, req.MediaID, mediaStatus); err != nil {
 		return models.MediaRequest{}, err
+	}
+
+	for _, seasonNumber := range req.Seasons {
+		seasonStatus := mediaStatus
+		if status == models.RequestStatusDeclined {
+			var otherActiveForSeason bool
+			tx.QueryRow(ctx, `
+				SELECT EXISTS(SELECT 1 FROM media_request
+					WHERE media_id = $1 AND id != $2 AND status IN (1,2) AND seasons @> to_jsonb($3::int))`,
+				req.MediaID, requestID, seasonNumber,
+			).Scan(&otherActiveForSeason)
+			if !otherActiveForSeason {
+				seasonStatus = models.MediaStatusUnknown
+			} else {
+				seasonStatus = models.MediaStatusPending
+			}
+		}
+		if err := upsertMediaSeasonStatus(ctx, tx, req.MediaID, seasonNumber, seasonStatus); err != nil {
+			return models.MediaRequest{}, err
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

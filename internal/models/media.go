@@ -33,10 +33,21 @@ type Media struct {
 
 	// Populated by the API layer, not scanned directly from the media table.
 	Requests         []MediaRequest `json:"requests"`
+	Seasons          []MediaSeason  `json:"seasons,omitempty"`
 	DownloadStatus   []any          `json:"downloadStatus"`
 	DownloadStatus4k []any          `json:"downloadStatus4k"`
 	HasActiveRequest bool           `json:"hasActiveRequest"`
 	Watchlists       []any          `json:"watchlists"`
+}
+
+// MediaSeason tracks a single TV season's availability independently of
+// the show's overall Media.Status/Status4k.
+type MediaSeason struct {
+	ID           int `json:"id"`
+	MediaID      int `json:"-"`
+	SeasonNumber int `json:"seasonNumber"`
+	Status       int `json:"status"`
+	Status4k     int `json:"status4k"`
 }
 
 type MediaRequest struct {

@@ -379,11 +379,22 @@ const TvDetails = () => {
                                   episodeCount: season.episodeCount,
                                 })}
                               </Badge>
-                              {tv.mediaInfo?.status === MediaStatus.AVAILABLE && (
-                                <StatusBadgeMini
-                                  status={MediaStatus.AVAILABLE}
-                                />
-                              )}
+                              {(() => {
+                                const mSeason = tv.mediaInfo?.seasons?.find(
+                                  (s) => s.seasonNumber === season.seasonNumber
+                                );
+                                const seasonStatus =
+                                  mSeason?.status ??
+                                  (tv.mediaInfo?.status === MediaStatus.AVAILABLE
+                                    ? MediaStatus.AVAILABLE
+                                    : undefined);
+                                return (
+                                  seasonStatus !== undefined &&
+                                  seasonStatus !== MediaStatus.UNKNOWN && (
+                                    <StatusBadgeMini status={seasonStatus} />
+                                  )
+                                );
+                              })()}
                             </div>
                             <ChevronDownIcon
                               className={`${
