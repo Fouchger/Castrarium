@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+#
+# Castrarium — one-line Linux installer.
+#
+#   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/install.sh)"
+#
+# Installs Docker (if it isn't already present), downloads the
+# production docker-compose file, pulls the published image from GHCR,
+# and starts the stack. No source checkout or build step needed on the
+# target host.
+#
+# Safe to re-run: an existing .env is never overwritten, and
+# `docker compose up -d` only recreates what actually changed.
+#
+# Override defaults via environment variables, e.g.:
+#   sudo CASTRARIUM_TAG=dev bash -c "$(curl -fsSL .../install.sh)"
+#
+#   CASTRARIUM_DIR      Where to install (default: /opt/castrarium)
+#   CASTRARIUM_TAG      Image tag to run (default: latest)
+#   CASTRARIUM_PORT     Host port to publish (default: 5056)
+#   CASTRARIUM_REPO_RAW Where to fetch docker-compose.release.yml/.env.example
+#                       from (default: this repo's main branch) — for testing
+#                       against an unmerged branch.
+
+set -euo pipefail
+
+INSTALL_DIR="${CASTRARIUM_DIR:-/opt/castrarium}"
+IMAGE_TAG="${CASTRARIUM_TAG:-latest}"
+PORT="${CASTRARIUM_PORT:-5056}"
+REPO_RAW="${CASTRARIUM_REPO_RAW:-https://raw.githubusercontent.com/Fouchger/Castrarium/main}"
+
+if [[ -t 1 ]]; then
+  C_INFO=$'\033[36m'; C_OK=$'\033[32m'; C_WARN=$'\033[33m'; C_FAIL=$'\033[31m'; C_RESET=$'\033[0m'
+else
+  C_INFO=''; C_OK=''; C_WARN=''; C_FAIL=''; C_RESET=''
+fi
+info() { printf '%s==>%s %s\n' "$C_INFO" "$C_RESET" "$1"; }
+ok()   { printf '%s  ok%s  %s\n' "$C_OK" "$C_RESET" "$1"; }
+warn() { printf '%sWARN%s  %s\n' "$C_WARN" "$C_RESET" "$1"; }
+fail() { printf '%sFAIL%s  %s\n' "$C_FAIL" "$C_RESET" "$1" >&2; exit 1; }
+
+echo "Castrarium installer"
+echo "====================="
+
+# --- Preflight ---------------------------------------------------------
+[[ "${EUID:-$(id -u)}" -eq 0 ]] || fail "Run with sudo: sudo bash -c \"\$(curl -fsSL ${REPO_RAW}/install.sh)\""
+command -v curl >/dev/null 2>&1 || fail "curl is required but not found. Install curl and re-run."
+
+# --- Docker ---------------------------------------------------------------
+if command -v docker >/dev/null 2>&1; then
+  ok "Docker already installed ($(docker --version))"
+else
+  info "Docker not found — installing via Docker's official convenience script ..."
+  if curl -fsSL https://get.docker.com | sh; then
+    ok "Docker installed"
+  else
+    fail "Docker install failed. On Fedora/RHEL/Rocky/CentOS, Docker's convenience script may not cover your release — install Docker Engine manually (see https://docs.docker.com/engine/install/) and re-run this script."
+  fi
+fi
+
+systemctl enable --now docker >/dev/null 2>&1 || true
+
+docker compose version >/dev/null 2>&1 \
+  || fail "The 'docker compose' plugin isn't available. See https://docs.docker.com/compose/install/linux/ and re-run this script."
+ok "Docker Compose plugin present ($(docker compose version --short 2>/dev/null))"
+
+# --- Install files ----------------------------------------------------
+mkdir -p "$INSTALL_DIR"
+cd "$INSTALL_DIR"
+
+info "Downloading docker-compose.yml (release) ..."
+curl -fsSL "${REPO_RAW}/docker-compose.release.yml" -o docker-compose.yml.new
+if [[ "$IMAGE_TAG" != "latest" ]]; then
+  sed -i "s|ghcr.io/fouchger/castrarium:latest|ghcr.io/fouchger/castrarium:${IMAGE_TAG}|" docker-compose.yml.new
+fi
+if [[ "$PORT" != "5056" ]]; then
+  sed -i "s|'5056:5055'|'${PORT}:5055'|" docker-compose.yml.new
+fi
+mv docker-compose.yml.new docker-compose.yml
+ok "Wrote ${INSTALL_DIR}/docker-compose.yml (image tag: ${IMAGE_TAG}, port: ${PORT})"
+
+if [[ -f .env ]]; then
+  warn "${INSTALL_DIR}/.env already exists — leaving it untouched"
+else
+  curl -fsSL "${REPO_RAW}/.env.example" -o .env
+  ok "Wrote default .env (only needed for the Downloaders feature — see the wiki)"
+fi
+
+# --- Start --------------------------------------------------------------
+info "Pulling the ${IMAGE_TAG} image ..."
+docker compose pull
+
+info "Starting Castrarium ..."
+docker compose up -d
+
+IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+echo
+ok "Castrarium is starting up."
+echo
+echo "  URL:      http://${IP:-<this-host>}:${PORT}"
+echo "  Files:    ${INSTALL_DIR}"
+echo "  Logs:     docker compose -f ${INSTALL_DIR}/docker-compose.yml logs -f app"
+echo "  Upgrade:  re-run this installer, or: cd ${INSTALL_DIR} && docker compose pull && docker compose up -d"
+echo
+echo "There's no setup wizard — the first Plex account to sign in becomes the admin."
+echo "See: https://github.com/Fouchger/Castrarium/wiki/Authentication-Users-and-Permissions"
+echo "Full docs: https://github.com/Fouchger/Castrarium/wiki/Production-Deployment"

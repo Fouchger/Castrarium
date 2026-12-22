@@ -1,0 +1,45 @@
+name: Publish installer to npm
+
+# Publishes installer/ as @fouchger/castrarium-installer, so
+#   sudo npx @fouchger/castrarium-installer@latest
+# stays in sync with install.sh. To release a new version: bump the
+# version in installer/package.json, then push a tag named
+# installer-v<that version>, e.g. installer-v1.0.1.
+#
+# Needs an NPM_TOKEN repo secret (an npm "Automation" access token for
+# the @fouchger org) — not set up by this workflow.
+
+on:
+  push:
+    tags:
+      - 'installer-v*'
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Verify tag matches installer/package.json version
+        working-directory: installer
+        run: |
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          TAG_VERSION="${GITHUB_REF_NAME#installer-v}"
+          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match installer/package.json version ($PKG_VERSION)" >&2
+            exit 1
+          fi
+
+      - name: Publish to npm
+        working-directory: installer
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
