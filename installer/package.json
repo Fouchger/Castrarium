@@ -1,0 +1,24 @@
+{
+  "name": "@fouchger/castrarium-installer",
+  "version": "1.0.0",
+  "description": "One-line Linux installer for Castrarium (sudo npx @fouchger/castrarium-installer@latest)",
+  "bin": {
+    "castrarium-installer": "bin/install.js"
+  },
+  "files": [
+    "bin"
+  ],
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Fouchger/Castrarium.git",
+    "directory": "installer"
+  },
+  "homepage": "https://github.com/Fouchger/Castrarium/wiki/Production-Deployment",
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "linux"
+  ]
+}

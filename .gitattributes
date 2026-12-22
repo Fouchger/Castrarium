@@ -1,0 +1,4 @@
+# install.sh is fetched raw and piped into bash on Linux — a CRLF line
+# ending (e.g. from a Windows checkout) would break it. Force LF for
+# shell scripts regardless of the committer's platform/autocrlf setting.
+*.sh text eol=lf
