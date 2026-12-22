@@ -182,7 +182,7 @@ func getOrCreateMedia(ctx context.Context, tx pgx.Tx, mediaType string, tmdbID i
 // CreateRequest creates a pending request for a movie or tv show, creating
 // the backing media row if one doesn't exist yet, and marks the media as
 // PENDING, mirroring upstream's MediaRequest creation flow.
-func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, seasons []int, requestedByID int) (models.MediaRequest, error) {
+func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, seasons []int, requestedByID int, autoApprove bool) (models.MediaRequest, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return models.MediaRequest{}, err
@@ -199,24 +199,33 @@ func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tm
 		seasonsJSON, _ = json.Marshal(seasons)
 	}
 
+	status := models.RequestStatusPending
+	mediaStatus := models.MediaStatusPending
+	var modifiedByID any
+	if autoApprove {
+		status = models.RequestStatusApproved
+		mediaStatus = models.MediaStatusProcessing
+		modifiedByID = requestedByID
+	}
+
 	var reqID int
 	err = tx.QueryRow(ctx, `
-		INSERT INTO media_request (media_id, media_type, status, seasons, requested_by_id)
-		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		media.ID, mediaType, models.RequestStatusPending, seasonsJSON, requestedByID,
+		INSERT INTO media_request (media_id, media_type, status, seasons, requested_by_id, modified_by_id)
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		media.ID, mediaType, status, seasonsJSON, requestedByID, modifiedByID,
 	).Scan(&reqID)
 	if err != nil {
 		return models.MediaRequest{}, err
 	}
 
-	if media.Status == models.MediaStatusUnknown {
-		if _, err := tx.Exec(ctx, `UPDATE media SET status = $2, updated_at = now() WHERE id = $1`, media.ID, models.MediaStatusPending); err != nil {
+	if media.Status == models.MediaStatusUnknown || autoApprove {
+		if _, err := tx.Exec(ctx, `UPDATE media SET status = $2, updated_at = now() WHERE id = $1`, media.ID, mediaStatus); err != nil {
 			return models.MediaRequest{}, err
 		}
 	}
 
 	for _, seasonNumber := range seasons {
-		if err := upsertMediaSeasonStatus(ctx, tx, media.ID, seasonNumber, models.MediaStatusPending); err != nil {
+		if err := upsertMediaSeasonStatus(ctx, tx, media.ID, seasonNumber, mediaStatus); err != nil {
 			return models.MediaRequest{}, err
 		}
 	}
@@ -267,31 +276,75 @@ func GetRequestByID(ctx context.Context, pool *pgxpool.Pool, id int) (models.Med
 	return hydrateRequest(ctx, pool, r)
 }
 
-// ListRequests returns requests ordered by creation date descending (most
-// recent first), optionally filtered by status, with pagination.
-func ListRequests(ctx context.Context, pool *pgxpool.Pool, filter string, skip, take int) ([]models.MediaRequest, int, error) {
-	where := ""
+// ListRequests returns requests matching filter/mediaType, most recent (or
+// last modified) first, with pagination — mirroring Seerr's
+// requestRoutes.get('/') filter/mediaStatus/sort combination. requestedBy
+// restricts to one user's own requests (0 for no restriction).
+func ListRequests(ctx context.Context, pool *pgxpool.Pool, filter, mediaType, sort, sortDirection string, requestedBy, skip, take int) ([]models.MediaRequest, int, error) {
+	var statusFilter []int
 	switch filter {
+	case "approved", "processing":
+		statusFilter = []int{models.RequestStatusApproved}
 	case "pending":
-		where = "WHERE mr.status = 1"
-	case "approved":
-		where = "WHERE mr.status = 2"
-	case "declined":
-		where = "WHERE mr.status = 3"
-	case "processing":
-		where = "WHERE mr.status = 2"
+		statusFilter = []int{models.RequestStatusPending}
+	case "unavailable":
+		statusFilter = []int{models.RequestStatusPending, models.RequestStatusApproved}
+	case "failed":
+		statusFilter = []int{models.RequestStatusFailed}
+	case "completed", "available", "deleted":
+		statusFilter = []int{models.RequestStatusCompleted}
+	default:
+		statusFilter = []int{models.RequestStatusPending, models.RequestStatusApproved, models.RequestStatusDeclined, models.RequestStatusFailed, models.RequestStatusCompleted}
+	}
+
+	var mediaStatusFilter []int
+	switch filter {
 	case "available":
-		where = "WHERE mr.status = 5"
+		mediaStatusFilter = []int{models.MediaStatusAvailable}
+	case "processing", "unavailable":
+		mediaStatusFilter = []int{models.MediaStatusUnknown, models.MediaStatusPending, models.MediaStatusProcessing, models.MediaStatusPartiallyAvailable}
+	case "deleted":
+		mediaStatusFilter = []int{models.MediaStatusDeleted}
+	default:
+		mediaStatusFilter = []int{models.MediaStatusUnknown, models.MediaStatusPending, models.MediaStatusProcessing, models.MediaStatusPartiallyAvailable, models.MediaStatusAvailable, models.MediaStatusDeleted}
+	}
+
+	sortCol := "mr.id"
+	switch sort {
+	case "modified":
+		sortCol = "mr.updated_at"
+	case "added":
+		sortCol = "mr.created_at"
+	}
+	dir := "DESC"
+	if sortDirection == "asc" {
+		dir = "ASC"
+	}
+
+	where := `WHERE mr.status = ANY($1) AND
+		((mr.is4k = false AND m.status = ANY($2)) OR (mr.is4k = true AND m.status4k = ANY($2)))`
+	args := []any{statusFilter, mediaStatusFilter}
+
+	if mediaType == "movie" || mediaType == "tv" {
+		args = append(args, mediaType)
+		where += fmt.Sprintf(" AND mr.media_type = $%d", len(args))
+	}
+	if requestedBy > 0 {
+		args = append(args, requestedBy)
+		where += fmt.Sprintf(" AND mr.requested_by_id = $%d", len(args))
 	}
 
 	var total int
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM media_request mr %s`, where)).Scan(&total); err != nil {
+	countSQL := `SELECT count(*) FROM media_request mr JOIN media m ON m.id = mr.media_id ` + where
+	if err := pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
-	rows, err := pool.Query(ctx, fmt.Sprintf(`
-		SELECT `+requestColumns+` FROM media_request mr %s
-		ORDER BY mr.created_at DESC LIMIT $1 OFFSET $2`, where), take, skip)
+	listArgs := append(append([]any{}, args...), take, skip)
+	listSQL := fmt.Sprintf(`
+		SELECT %s FROM media_request mr JOIN media m ON m.id = mr.media_id %s
+		ORDER BY %s %s LIMIT $%d OFFSET $%d`, requestColumns, where, sortCol, dir, len(listArgs)-1, len(listArgs))
+	rows, err := pool.Query(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -318,6 +371,41 @@ func ListRequests(ctx context.Context, pool *pgxpool.Pool, filter string, skip, 
 	}
 
 	return requests, total, nil
+}
+
+// DeleteRequest deletes a request. If no other active request remains for
+// its media, the media row's status reverts to UNKNOWN (or the season is
+// dropped from a partially-available show), mirroring upstream's
+// MediaRequest.remove hook.
+func DeleteRequest(ctx context.Context, pool *pgxpool.Pool, requestID int) error {
+	req, err := GetRequestByID(ctx, pool, requestID)
+	if err != nil {
+		return err
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `DELETE FROM media_request WHERE id = $1`, requestID); err != nil {
+		return err
+	}
+
+	var otherActive bool
+	tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM media_request WHERE media_id = $1 AND status IN (1,2))`, req.MediaID).Scan(&otherActive)
+	if !otherActive {
+		statusField := "status"
+		if req.Is4k {
+			statusField = "status4k"
+		}
+		if _, err := tx.Exec(ctx, `UPDATE media SET `+statusField+` = $2, updated_at = now() WHERE id = $1`, req.MediaID, models.MediaStatusUnknown); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit(ctx)
 }
 
 // UpdateRequestStatus approves or declines a request, updating the backing

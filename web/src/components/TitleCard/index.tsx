@@ -1,12 +1,12 @@
-// Trimmed from upstream: the hide/blocklist eye button is left out for now
-// (it depends on Permission.MANAGE_BLOCKLIST, which isn't part of this
-// rewrite's scope yet). The Request flow, status badge and watchlist star —
-// the pieces that make Discover's cards functional, not just decorative —
-// are fully wired to our own backend.
+// The hide/blocklist eye button only covers movie/tv (not upstream's
+// "collection" bulk-blocklist branch, which this rewrite doesn't port — see
+// BlocklistModal/BlocklistedTagsBadge and the blocklist REST routes).
 import Spinner from '@app/assets/spinner.svg';
+import BlocklistModal from '@app/components/BlocklistModal';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import StatusBadgeMini from '@app/components/Common/StatusBadgeMini';
+import Tooltip from '@app/components/Common/Tooltip';
 import RequestModal from '@app/components/RequestModal';
 import ErrorCard from '@app/components/TitleCard/ErrorCard';
 import Placeholder from '@app/components/TitleCard/Placeholder';
@@ -19,6 +19,8 @@ import { withProperties } from '@app/utils/typeHelpers';
 import { Transition } from '@headlessui/react';
 import {
   ArrowDownTrayIcon,
+  EyeIcon,
+  EyeSlashIcon,
   MinusCircleIcon,
   StarIcon,
 } from '@heroicons/react/24/outline';
@@ -71,6 +73,7 @@ const TitleCard = ({
   const [currentStatus, setCurrentStatus] = useState(status);
   const [showDetail, setShowDetail] = useState(false);
   const [showRequestModal, setShowRequestModal] = useState(false);
+  const [showBlocklistModal, setShowBlocklistModal] = useState(false);
   const [toggleWatchlist, setToggleWatchlist] = useState(!isAddedToWatchlist);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -89,6 +92,7 @@ const TitleCard = ({
 
   const requestUpdating = useCallback((updating: boolean) => setIsUpdating(updating), []);
   const closeModal = useCallback(() => setShowRequestModal(false), []);
+  const closeBlocklistModal = useCallback(() => setShowBlocklistModal(false), []);
 
   const onClickWatchlistBtn = async (e: React.MouseEvent): Promise<void> => {
     e.preventDefault();
@@ -146,6 +150,79 @@ const TitleCard = ({
     }
   };
 
+  const onClickHideItemBtn = async (): Promise<void> => {
+    setIsUpdating(true);
+    try {
+      await axios.post('/api/v1/blocklist', {
+        tmdbId: id,
+        mediaType,
+        title,
+        user: user?.id,
+      });
+      addToast(
+        <span>
+          {intl.formatMessage(globalMessages.blocklistSuccess, {
+            title,
+            strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+          })}
+        </span>,
+        { appearance: 'success', autoDismiss: true }
+      );
+      setCurrentStatus(MediaStatus.BLOCKLISTED);
+    } catch (e) {
+      if (e?.response?.status === 412) {
+        addToast(
+          <span>
+            {intl.formatMessage(globalMessages.blocklistDuplicateError, {
+              title,
+              strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+            })}
+          </span>,
+          { appearance: 'info', autoDismiss: true }
+        );
+      } else {
+        addToast(intl.formatMessage(globalMessages.blocklistError), {
+          appearance: 'error',
+          autoDismiss: true,
+        });
+      }
+    }
+    setIsUpdating(false);
+    closeBlocklistModal();
+  };
+
+  const onClickShowBlocklistBtn = async (): Promise<void> => {
+    setIsUpdating(true);
+    try {
+      const res = await axios.delete(
+        `/api/v1/blocklist/${id}?mediaType=${mediaType}`
+      );
+      if (res.status === 204) {
+        addToast(
+          <span>
+            {intl.formatMessage(globalMessages.removeFromBlocklistSuccess, {
+              title,
+              strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+            })}
+          </span>,
+          { appearance: 'success', autoDismiss: true }
+        );
+        setCurrentStatus(MediaStatus.UNKNOWN);
+      } else {
+        addToast(intl.formatMessage(globalMessages.blocklistError), {
+          appearance: 'error',
+          autoDismiss: true,
+        });
+      }
+    } catch {
+      addToast(intl.formatMessage(globalMessages.blocklistError), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    }
+    setIsUpdating(false);
+  };
+
   const showRequestButton = hasPermission(
     [
       Permission.REQUEST,
@@ -155,6 +232,10 @@ const TitleCard = ({
     ],
     { type: 'or' }
   );
+
+  const showHideButton =
+    mediaType !== 'collection' &&
+    hasPermission([Permission.MANAGE_BLOCKLIST], { type: 'or' });
 
   return (
     <div
@@ -172,6 +253,16 @@ const TitleCard = ({
         onUpdating={requestUpdating}
         onCancel={closeModal}
       />
+      {mediaType === 'movie' || mediaType === 'tv' ? (
+        <BlocklistModal
+          tmdbId={id}
+          type={mediaType}
+          show={showBlocklistModal}
+          onCancel={closeBlocklistModal}
+          onComplete={onClickHideItemBtn}
+          isUpdating={isUpdating}
+        />
+      ) : null}
       <div
         className={`relative transform-gpu cursor-default overflow-hidden rounded-xl bg-gray-800 bg-cover outline-none ring-1 transition duration-300 ${
           showDetail ? 'scale-105 shadow-lg ring-gray-500' : 'scale-100 shadow ring-gray-700'
@@ -223,24 +314,56 @@ const TitleCard = ({
                   <StatusBadgeMini status={currentStatus} inProgress={inProgress} shrink />
                 </div>
               )}
-              {showDetail && mediaType !== 'collection' && user?.userType !== UserType.PLEX && (
-                <Button
-                  buttonType="ghost"
-                  buttonSize="sm"
-                  className="z-40"
-                  onClick={toggleWatchlist ? onClickWatchlistBtn : onClickDeleteWatchlistBtn}
-                  title={
-                    toggleWatchlist
-                      ? intl.formatMessage(messages.addToWatchlist)
-                      : intl.formatMessage(messages.removeFromWatchlist)
-                  }
-                >
-                  {toggleWatchlist ? (
-                    <StarIcon className="h-3 text-amber-300" />
-                  ) : (
-                    <MinusCircleIcon className="h-3" />
-                  )}
-                </Button>
+              {showDetail &&
+                mediaType !== 'collection' &&
+                user?.userType !== UserType.PLEX &&
+                currentStatus !== MediaStatus.BLOCKLISTED && (
+                  <Button
+                    buttonType="ghost"
+                    buttonSize="sm"
+                    className="z-40"
+                    onClick={toggleWatchlist ? onClickWatchlistBtn : onClickDeleteWatchlistBtn}
+                    title={
+                      toggleWatchlist
+                        ? intl.formatMessage(messages.addToWatchlist)
+                        : intl.formatMessage(messages.removeFromWatchlist)
+                    }
+                  >
+                    {toggleWatchlist ? (
+                      <StarIcon className="h-3 text-amber-300" />
+                    ) : (
+                      <MinusCircleIcon className="h-3" />
+                    )}
+                  </Button>
+                )}
+              {showDetail &&
+                showHideButton &&
+                currentStatus !== MediaStatus.PROCESSING &&
+                currentStatus !== MediaStatus.AVAILABLE &&
+                currentStatus !== MediaStatus.PARTIALLY_AVAILABLE &&
+                currentStatus !== MediaStatus.PENDING &&
+                currentStatus !== MediaStatus.BLOCKLISTED && (
+                  <Button
+                    buttonType="ghost"
+                    buttonSize="sm"
+                    className="z-40"
+                    onClick={() => setShowBlocklistModal(true)}
+                    title={intl.formatMessage(globalMessages.addToBlocklist)}
+                  >
+                    <EyeSlashIcon className="h-3" />
+                  </Button>
+                )}
+              {showDetail && showHideButton && currentStatus === MediaStatus.BLOCKLISTED && (
+                <Tooltip content={intl.formatMessage(globalMessages.removefromBlocklist)}>
+                  <Button
+                    buttonType="ghost"
+                    buttonSize="sm"
+                    className="z-40"
+                    onClick={() => onClickShowBlocklistBtn()}
+                  >
+                    <EyeIcon className="h-3" />
+                  </Button>
+                </Tooltip>
               )}
             </div>
           </div>

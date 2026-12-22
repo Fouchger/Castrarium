@@ -22,14 +22,24 @@ const (
 // Permission bits, mirrored from Seerr's own permission bitmask so the
 // semantics (e.g. ADMIN=2) line up with the reference app.
 const (
-	PermissionNone           = 0
-	PermissionAdmin          = 2
-	PermissionManageSettings = 4
-	PermissionManageUsers    = 8
-	PermissionManageRequests = 16
-	PermissionRequest        = 32
-	PermissionRequestMovie   = 262144
-	PermissionRequestTv      = 524288
+	PermissionNone               = 0
+	PermissionAdmin              = 2
+	PermissionManageSettings     = 4
+	PermissionManageUsers        = 8
+	PermissionManageRequests     = 16
+	PermissionRequest            = 32
+	PermissionAutoApprove        = 128
+	PermissionAutoApproveMovie   = 256
+	PermissionAutoApproveTv      = 512
+	PermissionRequestAdvanced    = 8192
+	PermissionRequestView        = 16384
+	PermissionRequestMovie       = 262144
+	PermissionRequestTv          = 524288
+	PermissionAutoApprove4k      = 32768
+	PermissionAutoApprove4kMovie = 65536
+	PermissionAutoApprove4kTv    = 131072
+	PermissionManageBlocklist    = 268435456
+	PermissionViewBlocklist      = 1073741824
 )
 
 type User struct {

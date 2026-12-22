@@ -2,56 +2,81 @@ package db
 
 import (
 	"context"
+	"errors"
+	"strconv"
+	"time"
 
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// ErrAlreadyBlocklisted mirrors upstream's 412 "Item already blocklisted"
+// response from a duplicate POST /api/v1/blocklist.
+var ErrAlreadyBlocklisted = errors.New("item already blocklisted")
+
 // BlocklistEntry mirrors upstream's Blocklist entity.
 type BlocklistEntry struct {
-	ID              int    `json:"id"`
-	TmdbID          int    `json:"tmdbId"`
-	MediaType       string `json:"mediaType"`
-	Title           string `json:"title"`
-	BlocklistedTags string `json:"blocklistedTags,omitempty"`
+	ID              int                `json:"id"`
+	TmdbID          int                `json:"tmdbId"`
+	MediaType       string             `json:"mediaType"`
+	Title           string             `json:"title"`
+	BlocklistedTags string             `json:"blocklistedTags,omitempty"`
+	CreatedAt       time.Time          `json:"createdAt"`
+	User            *models.PublicUser `json:"user,omitempty"`
+	userID          *int
 }
 
 // AddToBlocklist adds a title to the blocklist (manual entry, blocklistedTags
-// left empty), and marks its media row blocklisted if one exists — the Go
-// equivalent of Blocklist.addToBlocklist plus the status update it triggers.
-func AddToBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, title string) error {
-	return addToBlocklist(ctx, pool, mediaType, tmdbID, title, "")
+// left empty), recording which user requested it, and marks its media row
+// blocklisted if one exists — the Go equivalent of Blocklist.addToBlocklist
+// plus the status update it triggers. Returns ErrAlreadyBlocklisted if the
+// title was already on the blocklist.
+func AddToBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, title string, userID int) error {
+	return addToBlocklist(ctx, pool, mediaType, tmdbID, title, "", userID, true)
 }
 
 // AddTagBlocklistEntry adds a title to the blocklist as matched by a
 // blocklisted-tag scan, recording which tag matched it (appending to any
 // tags already recorded for that title) — the Go equivalent of
-// BlocklistedTagProcessor.processResults.
+// BlocklistedTagProcessor.processResults. A title already blocklisted this
+// way is not an error: the tag is merged in instead.
 func AddTagBlocklistEntry(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, title, tag string) error {
-	return addToBlocklist(ctx, pool, mediaType, tmdbID, title, ","+tag+",")
+	return addToBlocklist(ctx, pool, mediaType, tmdbID, title, ","+tag+",", 0, false)
 }
 
-// addToBlocklist inserts the blocklist row (a no-op if one already exists for
-// this title) and, if blocklistedTags is set, appends the tag to an existing
-// entry rather than overwriting it — mirroring upstream's
-// BlocklistedTagProcessor.processResults.
-func addToBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, title, blocklistedTags string) error {
+// addToBlocklist inserts the blocklist row and, if blocklistedTags is set,
+// appends the tag to an existing entry rather than overwriting it —
+// mirroring upstream's BlocklistedTagProcessor.processResults. When
+// failOnDuplicate is set (the manual, user-triggered path) a pre-existing
+// row is reported as ErrAlreadyBlocklisted instead of silently merged.
+func addToBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, title, blocklistedTags string, userID int, failOnDuplicate bool) error {
+	var userIDArg any
+	if userID != 0 {
+		userIDArg = userID
+	}
+
 	tag, err := pool.Exec(ctx, `
-		INSERT INTO blocklist (tmdb_id, media_type, title, blocklisted_tags)
-		VALUES ($1, $2, $3, NULLIF($4, ''))
+		INSERT INTO blocklist (tmdb_id, media_type, title, blocklisted_tags, user_id)
+		VALUES ($1, $2, $3, NULLIF($4, ''), $5)
 		ON CONFLICT (tmdb_id, media_type) DO NOTHING
-	`, tmdbID, mediaType, title, blocklistedTags)
+	`, tmdbID, mediaType, title, blocklistedTags, userIDArg)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 && blocklistedTags != "" {
-		if _, err := pool.Exec(ctx, `
-			UPDATE blocklist
-			SET blocklisted_tags = COALESCE(blocklisted_tags, '') || $3
-			WHERE tmdb_id = $1 AND media_type = $2
-			  AND (blocklisted_tags IS NULL OR blocklisted_tags NOT LIKE '%' || $3 || '%')
-		`, tmdbID, mediaType, blocklistedTags); err != nil {
-			return err
+	if tag.RowsAffected() == 0 {
+		if failOnDuplicate {
+			return ErrAlreadyBlocklisted
+		}
+		if blocklistedTags != "" {
+			if _, err := pool.Exec(ctx, `
+				UPDATE blocklist
+				SET blocklisted_tags = COALESCE(blocklisted_tags, '') || $3
+				WHERE tmdb_id = $1 AND media_type = $2
+				  AND (blocklisted_tags IS NULL OR blocklisted_tags NOT LIKE '%' || $3 || '%')
+			`, tmdbID, mediaType, blocklistedTags); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -77,6 +102,21 @@ func IsBlocklisted(ctx context.Context, pool *pgxpool.Pool, mediaType string, tm
 	var exists bool
 	err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM blocklist WHERE tmdb_id = $1 AND media_type = $2)`, tmdbID, mediaType).Scan(&exists)
 	return exists, err
+}
+
+// GetBlocklistEntry returns a single blocklist entry, or ErrNotFound.
+func GetBlocklistEntry(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int) (BlocklistEntry, error) {
+	row := pool.QueryRow(ctx, `
+		SELECT id, tmdb_id, media_type, title, COALESCE(blocklisted_tags, ''), created_at, user_id
+		FROM blocklist WHERE tmdb_id = $1 AND media_type = $2`, tmdbID, mediaType)
+	e, err := scanBlocklistEntry(row)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return BlocklistEntry{}, ErrNotFound
+		}
+		return BlocklistEntry{}, err
+	}
+	return hydrateBlocklistEntry(ctx, pool, e), nil
 }
 
 // RemoveFromBlocklist deletes a blocklist entry and, if its media row exists
@@ -110,20 +150,75 @@ func ClearTagBlocklistEntries(ctx context.Context, pool *pgxpool.Pool) error {
 	return err
 }
 
-// ListBlocklist returns every blocklisted title, most recent first.
-func ListBlocklist(ctx context.Context, pool *pgxpool.Pool) ([]BlocklistEntry, error) {
-	rows, err := pool.Query(ctx, `SELECT id, tmdb_id, media_type, title, COALESCE(blocklisted_tags, '') FROM blocklist ORDER BY created_at DESC`)
+func scanBlocklistEntry(row pgx.Row) (BlocklistEntry, error) {
+	var e BlocklistEntry
+	if err := row.Scan(&e.ID, &e.TmdbID, &e.MediaType, &e.Title, &e.BlocklistedTags, &e.CreatedAt, &e.userID); err != nil {
+		return BlocklistEntry{}, err
+	}
+	return e, nil
+}
+
+func hydrateBlocklistEntry(ctx context.Context, pool *pgxpool.Pool, e BlocklistEntry) BlocklistEntry {
+	if e.userID != nil {
+		if u, err := GetUserByID(ctx, pool, *e.userID); err == nil {
+			public := u.Public()
+			e.User = &public
+		}
+	}
+	return e
+}
+
+// ListBlocklist returns blocklisted titles, most recent first, optionally
+// filtered to manual entries, tag-sourced entries, or by a title search —
+// mirroring upstream's GET /api/v1/blocklist.
+func ListBlocklist(ctx context.Context, pool *pgxpool.Pool, filter, search string, skip, take int) ([]BlocklistEntry, int, error) {
+	where := "WHERE 1 = 1"
+	var args []any
+	argN := 1
+
+	switch filter {
+	case "manual":
+		where += " AND blocklisted_tags IS NULL"
+	case "blocklistedTags":
+		where += " AND blocklisted_tags IS NOT NULL"
+	}
+
+	if search != "" {
+		where += " AND title ILIKE $" + strconv.Itoa(argN)
+		args = append(args, "%"+search+"%")
+		argN++
+	}
+
+	var total int
+	countSQL := "SELECT count(*) FROM blocklist " + where
+	if err := pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	listSQL := `SELECT id, tmdb_id, media_type, title, COALESCE(blocklisted_tags, ''), created_at, user_id
+		FROM blocklist ` + where + `
+		ORDER BY created_at DESC LIMIT $` + strconv.Itoa(argN) + ` OFFSET $` + strconv.Itoa(argN+1)
+	rows, err := pool.Query(ctx, listSQL, append(args, take, skip)...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
+
 	var out []BlocklistEntry
 	for rows.Next() {
-		var e BlocklistEntry
-		if err := rows.Scan(&e.ID, &e.TmdbID, &e.MediaType, &e.Title, &e.BlocklistedTags); err != nil {
-			return nil, err
+		e, err := scanBlocklistEntry(rows)
+		if err != nil {
+			return nil, 0, err
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	for i, e := range out {
+		out[i] = hydrateBlocklistEntry(ctx, pool, e)
+	}
+
+	return out, total, nil
 }

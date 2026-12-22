@@ -60,7 +60,8 @@ const messages = defineMessages('components.TvDetails', {
   firstairdate: 'First Air Date',
   nextairdate: 'Next Air Date',
   originallanguage: 'Original Language',
-  productioncountries: 'Production Country',
+  productioncountries:
+    'Production {countryCount, plural, one {Country} other {Countries}}',
   studio: 'Network',
   streamingproviders: 'Currently Streaming On',
   tmdbuserscore: 'TMDB User Score',
@@ -697,7 +698,11 @@ const TvDetails = () => {
             )}
             {tv.productionCountries.length > 0 && (
               <div className="media-fact">
-                <span>{intl.formatMessage(messages.productioncountries)}</span>
+                <span>
+                  {intl.formatMessage(messages.productioncountries, {
+                    countryCount: tv.productionCountries.length,
+                  })}
+                </span>
                 <span className="media-fact-value">
                   {tv.productionCountries.map((c) => (
                     <span

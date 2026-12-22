@@ -118,8 +118,16 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(0)).Get("/count", s.handleRequestCount)
 			r.With(auth.RequirePermission(0)).Get("/", s.handleListRequests)
 			r.With(auth.RequirePermission(0)).Post("/", s.handleCreateRequest)
+			r.With(auth.RequirePermission(0)).Delete("/{requestId}", s.handleDeleteRequest)
 			r.With(auth.RequirePermission(0)).Post("/{requestId}/approve", s.handleUpdateRequestStatus(models.RequestStatusApproved))
 			r.With(auth.RequirePermission(0)).Post("/{requestId}/decline", s.handleUpdateRequestStatus(models.RequestStatusDeclined))
+		})
+
+		r.Route("/blocklist", func(r chi.Router) {
+			r.With(auth.RequireAnyPermission(models.PermissionManageBlocklist, models.PermissionViewBlocklist)).Get("/", s.handleListBlocklist)
+			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Get("/{tmdbId}", s.handleGetBlocklistEntry)
+			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Post("/", s.handleAddBlocklist)
+			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Delete("/{tmdbId}", s.handleRemoveBlocklist)
 		})
 	})
 
