@@ -1,5 +1,6 @@
-// Trimmed from upstream's NotificationsEmail: no PGP encryption fields (no
-// PGP support in this rewrite's plain net/smtp sender).
+// Trimmed from upstream's NotificationsEmail: no PGP key/password fields
+// and no "use public logo" toggle (no OpenPGP support or public-logo
+// infrastructure in this rewrite's plain net/smtp sender).
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
@@ -26,9 +27,9 @@ const messages = defineMessages('components.Settings.Notifications', {
   encryption: 'Encryption Method',
   encryptionTip: 'In most cases, Implicit TLS uses port 465 and STARTTLS uses port 587',
   encryptionNone: 'None',
+  encryptionDefault: 'Use STARTTLS if available',
+  encryptionOpportunisticTls: 'Always use STARTTLS',
   encryptionImplicitTls: 'Use Implicit TLS',
-  encryptionOpportunisticStartTls: 'Use STARTTLS if available',
-  encryptionDefaultStartTls: 'Always use STARTTLS',
   authUser: 'SMTP Username',
   authPass: 'SMTP Password',
   allowSelfSigned: 'Allow Self-Signed Certificates',
@@ -83,15 +84,28 @@ const NotificationsEmail = () => {
         senderName: data.senderName,
         smtpHost: data.smtpHost,
         smtpPort: data.smtpPort || 587,
-        secure: data.secure,
+        encryption: data.secure
+          ? 'implicit'
+          : data.requireTls
+            ? 'opportunistic'
+            : data.ignoreTls
+              ? 'none'
+              : 'default',
         authUser: data.authUser,
         authPass: data.authPass,
         allowSelfSigned: data.allowSelfSigned,
       }}
       validationSchema={Schema}
       onSubmit={async (values) => {
+        const { encryption, ...rest } = values;
         try {
-          await axios.post('/api/v1/settings/notifications/email', values);
+          await axios.post('/api/v1/settings/notifications/email', {
+            ...rest,
+            smtpPort: Number(values.smtpPort),
+            secure: encryption === 'implicit',
+            ignoreTls: encryption === 'none',
+            requireTls: encryption === 'opportunistic',
+          });
           addToast(intl.formatMessage(messages.emailsettingssaved), {
             appearance: 'success',
             autoDismiss: true,
@@ -118,7 +132,13 @@ const NotificationsEmail = () => {
                 toastId = id;
               }
             );
-            await axios.post('/api/v1/settings/notifications/email/test', values);
+            await axios.post('/api/v1/settings/notifications/email/test', {
+              ...values,
+              smtpPort: Number(values.smtpPort),
+              secure: values.encryption === 'implicit',
+              ignoreTls: values.encryption === 'none',
+              requireTls: values.encryption === 'opportunistic',
+            });
             if (toastId) removeToast(toastId);
             addToast(intl.formatMessage(messages.toastEmailTestSuccess), {
               autoDismiss: true,
@@ -212,12 +232,23 @@ const NotificationsEmail = () => {
               </div>
             </div>
             <div className="form-row">
-              <label htmlFor="secure" className="checkbox-label">
-                {intl.formatMessage(messages.encryptionImplicitTls)}
+              <label htmlFor="encryption" className="text-label">
+                {intl.formatMessage(messages.encryption)}
                 <span className="label-tip">{intl.formatMessage(messages.encryptionTip)}</span>
               </label>
               <div className="form-input-area">
-                <Field type="checkbox" id="secure" name="secure" />
+                <div className="form-input-field">
+                  <Field as="select" id="encryption" name="encryption">
+                    <option value="none">{intl.formatMessage(messages.encryptionNone)}</option>
+                    <option value="default">{intl.formatMessage(messages.encryptionDefault)}</option>
+                    <option value="opportunistic">
+                      {intl.formatMessage(messages.encryptionOpportunisticTls)}
+                    </option>
+                    <option value="implicit">
+                      {intl.formatMessage(messages.encryptionImplicitTls)}
+                    </option>
+                  </Field>
+                </div>
               </div>
             </div>
             <div className="form-row">

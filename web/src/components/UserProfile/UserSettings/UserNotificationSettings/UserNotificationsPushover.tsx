@@ -1,6 +1,6 @@
 // Trimmed from upstream's UserNotificationsPushover: no live
 // /pushover/sounds API lookup (this rewrite doesn't proxy Pushover's sound
-// list), so the sound field is a plain text input instead of a dropdown.
+// list), so the dropdown only ever offers "Device Default".
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import NotificationTypeSelector from '@app/components/NotificationTypeSelector';
@@ -37,6 +37,7 @@ const messages = defineMessages(
     pushoverUserKey: 'User or Group Key',
     pushoverUserKeyTipText: 'Your 30-character user or group identifier',
     sound: 'Notification Sound',
+    deviceDefault: 'Device Default',
     validationPushoverApplicationToken: 'You must provide a valid application token',
     validationPushoverUserKey: 'You must provide a valid user or group key',
   }
@@ -162,7 +163,9 @@ const UserNotificationsPushover = () => {
             </label>
             <div className="form-input-area">
               <div className="form-input-field">
-                <Field id="pushoverSound" name="pushoverSound" type="text" />
+                <Field as="select" id="pushoverSound" name="pushoverSound">
+                  <option value="">{intl.formatMessage(messages.deviceDefault)}</option>
+                </Field>
               </div>
             </div>
           </div>

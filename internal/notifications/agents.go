@@ -294,10 +294,75 @@ func sendEmail(opts settingsapi.NotificationEmail, payload Payload) error {
 		auth = smtp.PlainAuth("", opts.AuthUser, opts.AuthPass, opts.SmtpHost)
 	}
 
-	if opts.Secure {
+	switch {
+	case opts.Secure:
 		return sendEmailTLS(addr, opts.SmtpHost, auth, from, payload.NotifyUser.Email, []byte(msg), opts.AllowSelfSigned)
+	case opts.IgnoreTLS:
+		return sendEmailNoTLS(addr, opts.SmtpHost, auth, from, payload.NotifyUser.Email, []byte(msg))
+	case opts.RequireTLS:
+		return sendEmailStartTLSRequired(addr, opts.SmtpHost, auth, from, payload.NotifyUser.Email, []byte(msg), opts.AllowSelfSigned)
+	default:
+		return smtp.SendMail(addr, auth, from, []string{payload.NotifyUser.Email}, []byte(msg))
 	}
-	return smtp.SendMail(addr, auth, from, []string{payload.NotifyUser.Email}, []byte(msg))
+}
+
+// sendEmailNoTLS mirrors smtp.SendMail but never calls StartTLS, even when
+// the server advertises it, for the "None" encryption option.
+func sendEmailNoTLS(addr, host string, auth smtp.Auth, from, to string, msg []byte) error {
+	client, err := smtp.Dial(addr)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if auth != nil {
+		if err := client.Auth(auth); err != nil {
+			return err
+		}
+	}
+	return deliverEmail(client, from, to, msg)
+}
+
+// sendEmailStartTLSRequired mirrors smtp.SendMail but fails instead of
+// silently sending in plaintext when the server doesn't offer STARTTLS,
+// for the "Always use STARTTLS" option.
+func sendEmailStartTLSRequired(addr, host string, auth smtp.Auth, from, to string, msg []byte, allowSelfSigned bool) error {
+	client, err := smtp.Dial(addr)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if ok, _ := client.Extension("STARTTLS"); !ok {
+		return errors.New("SMTP server does not support STARTTLS")
+	}
+	if err := client.StartTLS(&tls.Config{ServerName: host, InsecureSkipVerify: allowSelfSigned}); err != nil {
+		return err
+	}
+	if auth != nil {
+		if err := client.Auth(auth); err != nil {
+			return err
+		}
+	}
+	return deliverEmail(client, from, to, msg)
+}
+
+func deliverEmail(client *smtp.Client, from, to string, msg []byte) error {
+	if err := client.Mail(from); err != nil {
+		return err
+	}
+	if err := client.Rcpt(to); err != nil {
+		return err
+	}
+	w, err := client.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write(msg); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return client.Quit()
 }
 
 // sendWebPush always fails: this rewrite serves no VAPID keys, service
@@ -341,18 +406,5 @@ func sendEmailTLS(addr, host string, auth smtp.Auth, from, to string, msg []byte
 			return err
 		}
 	}
-	if err := client.Mail(from); err != nil {
-		return err
-	}
-	if err := client.Rcpt(to); err != nil {
-		return err
-	}
-	w, err := client.Data()
-	if err != nil {
-		return err
-	}
-	if _, err := w.Write(msg); err != nil {
-		return err
-	}
-	return w.Close()
+	return deliverEmail(client, from, to, msg)
 }

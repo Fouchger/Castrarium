@@ -17,6 +17,7 @@ const messages = defineMessages('components.Settings.Notifications', {
   agentenabled: 'Enable Agent',
   url: 'Server URL',
   token: 'Application Token',
+  priority: 'Priority',
   gotifysettingssaved: 'Gotify notification settings saved successfully!',
   gotifysettingsfailed: 'Gotify notification settings failed to save.',
   toastGotifyTestSending: 'Sending Gotify test notification…',
@@ -149,6 +150,16 @@ const NotificationsGotify = () => {
                 {errors.token && touched.token && (
                   <div className="error">{errors.token as string}</div>
                 )}
+              </div>
+            </div>
+            <div className="form-row">
+              <label htmlFor="priority" className="text-label">
+                {intl.formatMessage(messages.priority)}
+              </label>
+              <div className="form-input-area">
+                <div className="form-input-field">
+                  <Field id="priority" name="priority" type="number" />
+                </div>
               </div>
             </div>
             <NotificationTypeSelector

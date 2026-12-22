@@ -1,9 +1,9 @@
 // Trimmed from upstream's NotificationTypeSelector: no media-auto-requested
-// type (no Plex-watchlist-sync feature) and no issue-* types (no
-// Issues-tracking feature), both tracked separately. The admin-only
-// Request Processing Failed type is kept for schema parity even though
-// this rewrite has no Radarr/Sonarr integration to ever fail — it simply
-// never fires.
+// type (no Plex-watchlist-sync feature), tracked separately. The
+// Request Processing Failed and issue-* types are kept for schema/UI
+// parity with upstream (same precedent as the inert Issues permissions in
+// PermissionEdit) even though this rewrite has no Radarr/Sonarr
+// integration or Issues feature — they simply never fire.
 import NotificationType from '@app/components/NotificationTypeSelector/NotificationType';
 import type { User } from '@app/hooks/useUser';
 import { Permission, useUser } from '@app/hooks/useUser';
@@ -43,6 +43,28 @@ const messages = defineMessages('components.NotificationTypeSelector', {
     'Send notifications when media requests are declined.',
   usermediadeclinedDescription:
     'Get notified when your media requests are declined.',
+  issuecreated: 'Issue Reported',
+  issuecreatedDescription: 'Send notifications when issues are reported.',
+  userissuecreatedDescription: 'Get notified when other users report issues.',
+  issuecomment: 'Issue Comment',
+  issuecommentDescription:
+    'Send notifications when issues receive new comments.',
+  userissuecommentDescription:
+    'Get notified when issues you reported receive new comments.',
+  adminissuecommentDescription:
+    'Get notified when other users comment on issues.',
+  issueresolved: 'Issue Resolved',
+  issueresolvedDescription: 'Send notifications when issues are resolved.',
+  userissueresolvedDescription:
+    'Get notified when issues you reported are resolved.',
+  adminissueresolvedDescription:
+    'Get notified when issues are resolved by other users.',
+  issuereopened: 'Issue Reopened',
+  issuereopenedDescription: 'Send notifications when issues are reopened.',
+  userissuereopenedDescription:
+    'Get notified when issues you reported are reopened.',
+  adminissuereopenedDescription:
+    'Get notified when issues are reopened by other users.',
 });
 
 export interface NotificationItem {
@@ -136,6 +158,66 @@ const NotificationTypeSelector = ({
       ),
       value: Notification.MEDIA_FAILED,
       hidden: !!user && !hasPermission(Permission.MANAGE_REQUESTS),
+    },
+    {
+      id: 'issue-created',
+      name: intl.formatMessage(messages.issuecreated),
+      description: intl.formatMessage(
+        user ? messages.userissuecreatedDescription : messages.issuecreatedDescription
+      ),
+      value: Notification.ISSUE_CREATED,
+      hidden: !!user && !hasPermission(Permission.MANAGE_ISSUES),
+    },
+    {
+      id: 'issue-comment',
+      name: intl.formatMessage(messages.issuecomment),
+      description: intl.formatMessage(
+        user
+          ? hasPermission(Permission.MANAGE_ISSUES)
+            ? messages.adminissuecommentDescription
+            : messages.userissuecommentDescription
+          : messages.issuecommentDescription
+      ),
+      value: Notification.ISSUE_COMMENT,
+      hidden:
+        !!user &&
+        !hasPermission([Permission.MANAGE_ISSUES, Permission.CREATE_ISSUES], {
+          type: 'or',
+        }),
+    },
+    {
+      id: 'issue-resolved',
+      name: intl.formatMessage(messages.issueresolved),
+      description: intl.formatMessage(
+        user
+          ? hasPermission(Permission.MANAGE_ISSUES)
+            ? messages.adminissueresolvedDescription
+            : messages.userissueresolvedDescription
+          : messages.issueresolvedDescription
+      ),
+      value: Notification.ISSUE_RESOLVED,
+      hidden:
+        !!user &&
+        !hasPermission([Permission.MANAGE_ISSUES, Permission.CREATE_ISSUES], {
+          type: 'or',
+        }),
+    },
+    {
+      id: 'issue-reopened',
+      name: intl.formatMessage(messages.issuereopened),
+      description: intl.formatMessage(
+        user
+          ? hasPermission(Permission.MANAGE_ISSUES)
+            ? messages.adminissuereopenedDescription
+            : messages.userissuereopenedDescription
+          : messages.issuereopenedDescription
+      ),
+      value: Notification.ISSUE_REOPENED,
+      hidden:
+        !!user &&
+        !hasPermission([Permission.MANAGE_ISSUES, Permission.CREATE_ISSUES], {
+          type: 'or',
+        }),
     },
   ];
 

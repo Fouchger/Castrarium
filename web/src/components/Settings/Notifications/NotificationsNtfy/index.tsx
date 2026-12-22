@@ -15,8 +15,9 @@ import * as Yup from 'yup';
 
 const messages = defineMessages('components.Settings.Notifications', {
   agentenabled: 'Enable Agent',
-  url: 'Server URL',
+  url: 'Server root URL',
   topic: 'Topic',
+  priority: 'Priority',
   authMethodNone: 'None',
   authMethodUsernamePassword: 'Username/Password',
   authMethodToken: 'Access Token',
@@ -75,11 +76,15 @@ const NotificationsNtfy = () => {
         password: data.password,
         authMethodToken: data.authMethodToken,
         token: data.token,
+        priority: data.priority || 3,
       }}
       validationSchema={Schema}
       onSubmit={async (values) => {
         try {
-          await axios.post('/api/v1/settings/notifications/ntfy', values);
+          await axios.post('/api/v1/settings/notifications/ntfy', {
+            ...values,
+            priority: Number(values.priority),
+          });
           addToast(intl.formatMessage(messages.ntfysettingssaved), {
             appearance: 'success',
             autoDismiss: true,
@@ -106,7 +111,10 @@ const NotificationsNtfy = () => {
                 toastId = id;
               }
             );
-            await axios.post('/api/v1/settings/notifications/ntfy/test', values);
+            await axios.post('/api/v1/settings/notifications/ntfy/test', {
+              ...values,
+              priority: Number(values.priority),
+            });
             if (toastId) removeToast(toastId);
             addToast(intl.formatMessage(messages.toastNtfyTestSuccess), {
               autoDismiss: true,
@@ -237,6 +245,22 @@ const NotificationsNtfy = () => {
                 </div>
               </div>
             )}
+            <div className="form-row">
+              <label htmlFor="priority" className="text-label">
+                {intl.formatMessage(messages.priority)}
+              </label>
+              <div className="form-input-area">
+                <div className="form-input-field">
+                  <Field as="select" id="priority" name="priority">
+                    <option value={1}>Minimum</option>
+                    <option value={2}>Low</option>
+                    <option value={3}>Default</option>
+                    <option value={4}>High</option>
+                    <option value={5}>Urgent</option>
+                  </Field>
+                </div>
+              </div>
+            </div>
             <NotificationTypeSelector
               currentTypes={values.enabled ? values.types : 0}
               onUpdate={(newTypes) => {
