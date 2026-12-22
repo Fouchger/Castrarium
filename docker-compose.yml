@@ -11,6 +11,10 @@ services:
       DB_USER: castrarium
       DB_PASS: castrarium
       DB_NAME: castrarium
+      # Optional: set to a real key from omdbapi.com to enable the IMDb
+      # rating badge on movie/tv detail pages. Left blank, that badge just
+      # doesn't appear — everything else works without it.
+      OMDB_API_KEY: ''
     depends_on:
       - postgres
   postgres:

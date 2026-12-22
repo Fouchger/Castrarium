@@ -185,10 +185,19 @@ func (s *Server) handleMovieDetails(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{
 		"id": details.ID, "title": details.Title, "overview": details.Overview,
+		"tagline": details.Tagline, "status": details.Status,
 		"posterPath": details.PosterPath, "backdropPath": details.BackdropPath,
 		"releaseDate": details.ReleaseDate, "runtime": details.Runtime, "voteAverage": details.VoteAverage,
-		"mediaType": "movie", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
-		"credits": map[string]any{"cast": details.Cast},
+		"budget": details.Budget, "revenue": details.Revenue, "originalLanguage": details.OriginalLanguage,
+		"productionCountries": details.ProductionCountries,
+		"mediaType":           "movie", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
+		"credits":        map[string]any{"cast": details.Cast, "crew": details.Crew},
+		"keywords":       details.Keywords,
+		"collection":     details.Collection,
+		"certification":  details.Certification,
+		"trailerKey":     details.TrailerKey,
+		"watchProviders": details.WatchProviders,
+		"imdbId":         details.ImdbID,
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "movie", id); err == nil {
 		resp["mediaInfo"] = m
@@ -238,15 +247,45 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{
 		"id": details.ID, "name": details.Name, "overview": details.Overview,
+		"tagline": details.Tagline, "status": details.Status,
 		"posterPath": details.PosterPath, "backdropPath": details.BackdropPath,
 		"firstAirDate": details.FirstAirDate, "voteAverage": details.VoteAverage, "seasons": details.Seasons,
-		"mediaType": "tv", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
-		"credits": map[string]any{"cast": details.Cast},
+		"originalLanguage": details.OriginalLanguage, "productionCountries": details.ProductionCountries,
+		"mediaType":           "tv", "genres": details.Genres, "productionCompanies": details.ProductionCompanies,
+		"networks":       details.Networks,
+		"credits":        map[string]any{"cast": details.Cast, "crew": details.Crew},
+		"keywords":       details.Keywords,
+		"certification":  details.Certification,
+		"trailerKey":     details.TrailerKey,
+		"watchProviders": details.WatchProviders,
+		"imdbId":         details.ImdbID,
+		"tvdbId":         details.TvdbID,
+		"nextAirDate":    details.NextAirDate,
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "tv", id); err == nil {
 		resp["mediaInfo"] = m
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleTvSeasonDetails implements GET /api/v1/tv/{id}/season/{seasonNumber}.
+func (s *Server) handleTvSeasonDetails(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid TV show ID.")
+		return
+	}
+	seasonNumber, err := strconv.Atoi(chi.URLParam(r, "seasonNumber"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid season number.")
+		return
+	}
+	season, err := tmdb.GetTvSeasonDetails(id, seasonNumber)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "Season not found.")
+		return
+	}
+	writeJSON(w, http.StatusOK, season)
 }
 
 func (s *Server) handleTvRecommendations(w http.ResponseWriter, r *http.Request) {

@@ -2,12 +2,16 @@
 // our own database and reports back the new status. The full AdvancedRequester
 // (Radarr/Sonarr server & quality-profile targeting) and per-user quota
 // display are follow-up work — they only matter once download automation is
-// wired up, which this rewrite doesn't have yet.
+// wired up, which this rewrite doesn't have yet. Unlike upstream, this never
+// shows an "approved automatically" banner: our backend has no auto-approve
+// path (every request starts PENDING and needs a manual
+// POST /api/v1/request/{id}/approve), so showing that banner would be wrong.
 import Button from '@app/components/Common/Button';
+import CachedImage from '@app/components/Common/CachedImage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowDownTrayIcon, XMarkIcon } from '@heroicons/react/24/solid';
+import { useLockBodyScroll } from '@app/hooks/useLockBodyScroll';
 import { MediaStatus } from '@server/constants/media';
 import axios from 'axios';
 import { useEffect, useState } from 'react';
@@ -15,11 +19,11 @@ import { useIntl } from 'react-intl';
 
 interface MovieDetails {
   title: string;
-  posterPath?: string;
+  backdropPath?: string;
 }
 interface TvDetails {
   name: string;
-  posterPath?: string;
+  backdropPath?: string;
   seasons: { seasonNumber: number; name: string; episodeCount: number }[];
 }
 
@@ -33,8 +37,8 @@ interface RequestModalProps {
 }
 
 const messages = defineMessages('components.RequestModal', {
-  requestmovie: 'Request Movie',
-  requesttv: 'Request Series',
+  requestmovietitle: 'Request Movie',
+  requesttvtitle: 'Request Series',
   requestseasons: 'Select the seasons you would like to request.',
   allseasons: 'All Seasons',
 });
@@ -52,6 +56,7 @@ const RequestModal = ({
   const [tv, setTv] = useState<TvDetails | null>(null);
   const [selectedSeasons, setSelectedSeasons] = useState<number[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useLockBodyScroll(show);
 
   useEffect(() => {
     if (!show || type === 'collection') {
@@ -74,6 +79,8 @@ const RequestModal = ({
   }
 
   const title = type === 'movie' ? movie?.title : tv?.name;
+  const backdropPath = type === 'movie' ? movie?.backdropPath : tv?.backdropPath;
+  const isLoading = type === 'tv' ? !tv : !movie;
 
   const submit = async () => {
     setIsSubmitting(true);
@@ -92,27 +99,49 @@ const RequestModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/80 p-4">
-      <div className="w-full max-w-md rounded-lg bg-gray-800 shadow-xl ring-1 ring-gray-700">
-        <div className="flex items-center justify-between border-b border-gray-700 px-4 py-3">
-          <h3 className="text-lg font-medium text-white">
-            {title ??
-              intl.formatMessage(
-                type === 'movie' ? messages.requestmovie : messages.requesttv
+    <div
+      className="fixed inset-0 z-50 flex h-full w-full items-center justify-center bg-gray-800/70"
+      onClick={(e) => e.target === e.currentTarget && onCancel?.()}
+    >
+      {isLoading ? (
+        <LoadingSpinner />
+      ) : (
+        <div className="hide-scrollbar relative inline-block w-full max-w-md overflow-auto rounded-lg bg-gray-800 px-4 pb-4 pt-4 text-left align-bottom shadow-xl ring-1 ring-gray-700">
+          {backdropPath && (
+            <div className="absolute left-0 right-0 top-0 z-0 h-64 max-h-full w-full overflow-hidden rounded-t-lg">
+              <CachedImage
+                type="tmdb"
+                alt=""
+                src={`https://image.tmdb.org/t/p/w1920_and_h800_multi_faces${backdropPath}`}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                fill
+                priority
+              />
+              <div
+                className="absolute inset-0"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(180deg, rgba(31, 41, 55, 0.75) 0%, rgba(31, 41, 55, 1) 100%)',
+                }}
+              />
+            </div>
+          )}
+          <div className="relative flex flex-col space-y-1 pt-0.5">
+            <span className="text-2xl font-bold leading-6 text-white">
+              {intl.formatMessage(
+                type === 'movie' ? messages.requestmovietitle : messages.requesttvtitle
               )}
-          </h3>
-          <button onClick={() => onCancel?.()} className="text-gray-400 hover:text-white">
-            <XMarkIcon className="h-5 w-5" />
-          </button>
-        </div>
-        <div className="px-4 py-4">
-          {type === 'tv' && !tv ? (
-            <LoadingSpinner />
-          ) : type === 'tv' && tv ? (
-            <div>
-              <p className="mb-2 text-sm text-gray-300">
-                {intl.formatMessage(messages.requestseasons)}
-              </p>
+            </span>
+            {title && (
+              <span className="truncate text-lg font-semibold leading-6 text-gray-200">
+                {title}
+              </span>
+            )}
+          </div>
+
+          {type === 'tv' && tv && (
+            <div className="relative mt-4 text-sm leading-5 text-gray-300">
+              <p className="mb-2">{intl.formatMessage(messages.requestseasons)}</p>
               <div className="max-h-48 space-y-1 overflow-y-auto">
                 {tv.seasons
                   .filter((s) => s.seasonNumber > 0)
@@ -137,26 +166,25 @@ const RequestModal = ({
                   ))}
               </div>
             </div>
-          ) : (
-            <p className="text-sm text-gray-300">
-              {intl.formatMessage(messages.requestmovie)}?
-            </p>
           )}
+
+          <div className="relative mt-5 flex flex-row-reverse justify-center sm:mt-4 sm:justify-start">
+            <Button
+              buttonType="primary"
+              className="ml-3"
+              disabled={isSubmitting || (type === 'tv' && selectedSeasons.length === 0)}
+              onClick={submit}
+            >
+              {isSubmitting
+                ? intl.formatMessage(globalMessages.requesting)
+                : intl.formatMessage(globalMessages.request)}
+            </Button>
+            <Button buttonType="default" onClick={() => onCancel?.()}>
+              {intl.formatMessage(globalMessages.cancel)}
+            </Button>
+          </div>
         </div>
-        <div className="flex justify-end space-x-2 border-t border-gray-700 px-4 py-3">
-          <Button buttonType="default" onClick={() => onCancel?.()}>
-            {intl.formatMessage(globalMessages.cancel)}
-          </Button>
-          <Button
-            buttonType="primary"
-            disabled={isSubmitting || (type === 'tv' && selectedSeasons.length === 0)}
-            onClick={submit}
-          >
-            <ArrowDownTrayIcon />
-            <span>{intl.formatMessage(globalMessages.request)}</span>
-          </Button>
-        </div>
-      </div>
+      )}
     </div>
   );
 };

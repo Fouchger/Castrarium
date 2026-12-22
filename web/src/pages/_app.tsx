@@ -6,6 +6,7 @@ import type { User } from '@app/hooks/useUser';
 import '@app/styles/globals.css';
 import { getApiInternalBaseUrl } from '@app/utils/urlHelper';
 import '@fontsource-variable/inter';
+import 'country-flag-icons/3x2/flags.css';
 import type { PublicSettingsResponse } from '@server/interfaces/api/settingsInterfaces';
 import { MediaServerType } from '@server/constants/server';
 import type { AvailableLocale } from '@server/types/languages';
