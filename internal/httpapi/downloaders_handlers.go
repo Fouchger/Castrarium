@@ -6,6 +6,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
+	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -50,6 +51,10 @@ func (s *Server) handleGetQbittorrentSettings(w http.ResponseWriter, r *http.Req
 }
 
 // handleSaveQbittorrentSettings implements POST /api/v1/settings/qbittorrent.
+// When a username/password is set and qbittorrent is running, it also
+// pushes them into qbittorrent itself via its WebUI API (see
+// internal/qbittorrent): qbittorrent has no environment variable for this,
+// so saving to .env alone wouldn't actually change its login.
 func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Request) {
 	var body downloaders.QbittorrentSettings
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -60,7 +65,30 @@ func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusInternalServerError, "Unable to save qbittorrent settings.")
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+
+	result := struct {
+		CredentialsApplied *bool  `json:"credentialsApplied,omitempty"`
+		CredentialsError   string `json:"credentialsError,omitempty"`
+	}{}
+
+	if body.Username != "" && body.Password != "" {
+		applied := false
+		result.CredentialsApplied = &applied
+		status, err := dockerctl.GetStatus(r.Context(), dockerctl.Qbittorrent)
+		if err != nil || !status.Running {
+			result.CredentialsError = "qbittorrent isn't running; start it, then save again to apply these credentials."
+		} else {
+			logs, _ := dockerctl.Logs(r.Context(), dockerctl.Qbittorrent, 500)
+			tempPassword := qbittorrent.ExtractTempPassword(logs)
+			if err := qbittorrent.ApplyCredentials(r.Context(), body.WebUIPort, tempPassword, body.Username, body.Password); err != nil {
+				result.CredentialsError = err.Error()
+			} else {
+				applied = true
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, result)
 }
 
 // handleDownloaderStatus implements GET /api/v1/settings/{gluetun,qbittorrent}/status,

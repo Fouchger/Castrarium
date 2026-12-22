@@ -91,11 +91,20 @@ func SaveGluetunSettings(s GluetunSettings) error {
 // can't do on their own (see docker-compose.yml's gluetun service, which
 // publishes qbittorrent's ports since it shares gluetun's network).
 type QbittorrentSettings struct {
-	PUID            string `json:"puid"`
-	PGID            string `json:"pgid"`
-	TZ              string `json:"tz"`
-	WebUIPort       string `json:"webuiPort"`
-	TorrentingPort  string `json:"torrentingPort"`
+	PUID           string `json:"puid"`
+	PGID           string `json:"pgid"`
+	TZ             string `json:"tz"`
+	WebUIPort      string `json:"webuiPort"`
+	TorrentingPort string `json:"torrentingPort"`
+	// Username/Password aren't consumed by docker-compose (qbittorrent has
+	// no environment variable for its WebUI credentials): they're pushed
+	// into the running container via its WebUI API instead — see
+	// internal/qbittorrent and handleSaveQbittorrentSettings. Kept here,
+	// and in .env alongside the rest, only so Settings has somewhere to
+	// read them back from and reapply them (e.g. after the container is
+	// recreated).
+	Username string `json:"webuiUsername"`
+	Password string `json:"webuiPassword"`
 }
 
 // GetQbittorrentSettings reads the qbittorrent keys currently in .env.
@@ -110,6 +119,8 @@ func GetQbittorrentSettings() (QbittorrentSettings, error) {
 		TZ:             env["TZ"],
 		WebUIPort:      orDefault(env["WEBUI_PORT"], "8080"),
 		TorrentingPort: orDefault(env["TORRENTING_PORT"], "6881"),
+		Username:       env["QBT_WEBUI_USERNAME"],
+		Password:       env["QBT_WEBUI_PASSWORD"],
 	}, nil
 }
 
@@ -119,11 +130,13 @@ func GetQbittorrentSettings() (QbittorrentSettings, error) {
 // same env var.
 func SaveQbittorrentSettings(s QbittorrentSettings) error {
 	return dotenv.Write(dockerctl.EnvPath(), map[string]string{
-		"PUID":            s.PUID,
-		"PGID":            s.PGID,
-		"TZ":              s.TZ,
-		"WEBUI_PORT":      s.WebUIPort,
-		"TORRENTING_PORT": s.TorrentingPort,
+		"PUID":               s.PUID,
+		"PGID":               s.PGID,
+		"TZ":                 s.TZ,
+		"WEBUI_PORT":         s.WebUIPort,
+		"TORRENTING_PORT":    s.TorrentingPort,
+		"QBT_WEBUI_USERNAME": s.Username,
+		"QBT_WEBUI_PASSWORD": s.Password,
 	})
 }
 
