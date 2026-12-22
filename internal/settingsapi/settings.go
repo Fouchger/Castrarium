@@ -67,6 +67,21 @@ type Main struct {
 	Plex                   PlexSettings           `json:"plex"`
 	Tautulli               TautulliSettings       `json:"tautulli"`
 	Notifications          NotificationsSettings  `json:"notifications"`
+	MetadataSettings       MetadataSettings       `json:"metadataSettings"`
+}
+
+// MetadataProviderTmdb and MetadataProviderTvdb mirror upstream's
+// MetadataProviderType enum values ('tmdb'/'tvdb').
+const (
+	MetadataProviderTmdb = "tmdb"
+	MetadataProviderTvdb = "tvdb"
+)
+
+// MetadataSettings mirrors upstream's MetadataSettings interface: which
+// provider supplies series metadata for ordinary TV shows vs. anime.
+type MetadataSettings struct {
+	Tv    string `json:"tv"`
+	Anime string `json:"anime"`
 }
 
 // TautulliSettings mirrors upstream's TautulliSettings interface.
@@ -181,6 +196,15 @@ func Get(ctx context.Context, pool *pgxpool.Pool) (Main, error) {
 
 	if m.BlocklistedTagsLimit == 0 {
 		m.BlocklistedTagsLimit = 50
+		changed = true
+	}
+
+	if m.MetadataSettings.Tv == "" {
+		m.MetadataSettings.Tv = MetadataProviderTmdb
+		changed = true
+	}
+	if m.MetadataSettings.Anime == "" {
+		m.MetadataSettings.Anime = MetadataProviderTmdb
 		changed = true
 	}
 

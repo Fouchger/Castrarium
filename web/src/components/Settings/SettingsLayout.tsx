@@ -77,7 +77,6 @@ const SettingsLayout = ({ children }: SettingsLayoutProps) => {
       text: intl.formatMessage(messages.menuMetadataProviders),
       route: '/settings/metadata',
       regex: /^\/settings\/metadata/,
-      hidden: true,
     },
     {
       text: intl.formatMessage(messages.menuNotifications),

@@ -1,15 +1,51 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/plexapi"
+	"github.com/Fouchger/Castrarium/internal/settingsapi"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
+	"github.com/Fouchger/Castrarium/internal/tvdb"
 	"github.com/go-chi/chi/v5"
 )
+
+// animeKeywordID mirrors upstream's ANIME_KEYWORD_ID: TMDB's keyword id for
+// "anime", used to pick the anime vs. tv metadata-provider setting.
+const animeKeywordID = 210024
+
+// tvMetadataProvider reports whether a TV show's season/episode data should
+// come from TVDB instead of TMDB, the Go equivalent of upstream's
+// getTvMetadataProvider/getMetadataProvider (server/api/metadata.ts):
+// anime (by TMDB keyword) uses the anime setting, everything else uses the
+// tv setting.
+func (s *Server) tvMetadataProvider(ctx context.Context, keywords []tmdb.Keyword) string {
+	settings, err := settingsapi.Get(ctx, s.DB)
+	if err != nil {
+		return settingsapi.MetadataProviderTmdb
+	}
+	for _, k := range keywords {
+		if k.ID == animeKeywordID {
+			return settings.MetadataSettings.Anime
+		}
+	}
+	return settings.MetadataSettings.Tv
+}
+
+// tvdbSeasons converts tvdb.Season (episode counts only) into tmdb.Season,
+// replacing TMDB's own season list the way upstream's enrichTmdbShowWithTvdbData
+// does (season name becomes the bare number, poster/overview are dropped).
+func tvdbSeasons(seasons []tvdb.Season) []tmdb.Season {
+	out := make([]tmdb.Season, 0, len(seasons))
+	for _, s := range seasons {
+		out = append(out, tmdb.Season{ID: s.ID, SeasonNumber: s.SeasonNumber, EpisodeCount: s.EpisodeCount})
+	}
+	return out
+}
 
 type discoverResponse struct {
 	Page         int   `json:"page"`
@@ -373,6 +409,11 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "TV show not found.")
 		return
 	}
+	if s.tvMetadataProvider(r.Context(), details.Keywords) == settingsapi.MetadataProviderTvdb && details.TvdbID != 0 {
+		if seasons, err := tvdb.GetSeasons(details.TvdbID); err == nil && len(seasons) > 0 {
+			details.Seasons = tvdbSeasons(seasons)
+		}
+	}
 	resp := map[string]any{
 		"id": details.ID, "name": details.Name, "overview": details.Overview,
 		"tagline": details.Tagline, "status": details.Status,
@@ -413,6 +454,22 @@ func (s *Server) handleTvSeasonDetails(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Invalid season number.")
 		return
 	}
+	if details, dErr := tmdb.GetTvDetails(id); dErr == nil &&
+		s.tvMetadataProvider(r.Context(), details.Keywords) == settingsapi.MetadataProviderTvdb &&
+		details.TvdbID != 0 {
+		if episodes, tErr := tvdb.GetSeasonEpisodes(details.TvdbID, seasonNumber); tErr == nil {
+			out := tmdb.SeasonWithEpisodes{ID: details.TvdbID}
+			for _, e := range episodes {
+				out.Episodes = append(out.Episodes, tmdb.Episode{
+					ID: e.ID, EpisodeNumber: e.EpisodeNumber, Name: e.Name,
+					Overview: e.Overview, AirDate: e.AirDate, StillPath: e.StillPath,
+				})
+			}
+			writeJSON(w, http.StatusOK, out)
+			return
+		}
+	}
+
 	season, err := tmdb.GetTvSeasonDetails(id, seasonNumber)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "Season not found.")
