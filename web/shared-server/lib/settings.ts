@@ -44,6 +44,15 @@ export interface PlexSettings {
   libraries: Library[];
 }
 
+export interface TautulliSettings {
+  hostname?: string;
+  port?: number;
+  useSsl?: boolean;
+  urlBase?: string;
+  apiKey?: string;
+  externalUrl?: string;
+}
+
 // Mirrors internal/settingsapi/settings.go's Main struct field-for-field —
 // the full settings row, as returned by the admin-only GET /settings/main.
 export interface Main {
@@ -68,5 +77,11 @@ export interface Main {
   versionCheck: boolean;
   defaultPermissions: number;
   plexClientIdentifier: string;
+  apiKey?: string;
+  blocklistRegion: string;
+  blocklistLanguage: string;
+  blocklistedTags: string;
+  blocklistedTagsLimit: number;
   plex: PlexSettings;
+  tautulli: TautulliSettings;
 }

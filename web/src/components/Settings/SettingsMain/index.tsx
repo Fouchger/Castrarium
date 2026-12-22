@@ -1,20 +1,30 @@
-// Ported from upstream's SettingsMain. The API Key section and the
-// blocklist region/language/tags fields are left out: this rewrite has no
-// API-key auth and no blocklist settings backing them yet (blocklist
-// scanning itself is issue #14, not built) — left out rather than faked.
+// Ported from upstream's SettingsMain, API Key and Blocklist fields
+// included. The Blocklisted Tags field uses this rewrite's existing
+// KeywordSelector (built for the Discover filter panel) rather than
+// upstream's own BlocklistedTagsSelector: both store/display the same
+// comma-separated TMDB keyword-id string, but upstream's adds its own
+// copy/import/clear-confirmation affordances around the same selector,
+// which aren't ported here. Saving blocklisted tags re-runs the Process
+// Blocklisted Tags job server-side (internal/blocklist) since there's no
+// Jobs & Cache page yet to trigger it from.
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import SensitiveInput from '@app/components/Common/SensitiveInput';
 import LanguageSelector from '@app/components/LanguageSelector';
 import RegionSelector from '@app/components/RegionSelector';
+import { KeywordSelector } from '@app/components/Selector';
+import CopyButton from '@app/components/Settings/CopyButton';
 import SettingsBadge from '@app/components/Settings/SettingsBadge';
 import { availableLanguages } from '@app/context/LanguageContext';
 import useLocale from '@app/hooks/useLocale';
 import useToasts from '@app/hooks/useToasts';
+import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { isValidURL } from '@app/utils/urlValidationHelper';
 import { ArrowDownOnSquareIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon } from '@heroicons/react/24/solid';
 import type { Main as MainSettings } from '@server/lib/settings';
 import type { AvailableLocale } from '@server/types/languages';
 import axios from 'axios';
@@ -28,17 +38,33 @@ const messages = defineMessages('components.Settings.SettingsMain', {
   generalsettings: 'General Settings',
   generalsettingsDescription:
     'Configure global and default settings for Castrarium.',
+  apikey: 'API Key',
+  apikeyCopied: 'Copied API key to clipboard.',
   applicationTitle: 'Application Title',
   applicationurl: 'Application URL',
   discoverRegion: 'Discover Region',
   discoverRegionTip: 'Filter content by regional availability',
   originallanguage: 'Discover Language',
   originallanguageTip: 'Filter content by original language',
+  blocklistRegion: 'Blocklist Region',
+  blocklistRegionTip:
+    'Region used for blocklist content scanning (independent of discover settings)',
+  blocklistLanguage: 'Blocklist Language',
+  blocklistLanguageTip:
+    'Language used for blocklist content scanning (independent of discover settings)',
+  blocklistedTags: 'Blocklist Content with Tags',
+  blocklistedTagsTip:
+    'Automatically add content with tags to the blocklist',
+  blocklistedTagsLimit: 'Limit Content Blocklisted per Tag',
+  blocklistedTagsLimitTip:
+    'Processing blocklisted tags will scan this many pages into each sort. Larger numbers will create a more accurate blocklist, but use more space.',
   streamingRegion: 'Streaming Region',
   streamingRegionTip: 'Show streaming sites by regional availability',
   hideBlocklisted: 'Hide Blocklisted Items',
   hideBlocklistedTip:
     'Hide blocklisted items from discover pages for all users with the "Manage Blocklist" permission',
+  toastApiKeySuccess: 'New API key generated successfully!',
+  toastApiKeyFailure: 'Something went wrong while generating a new API key.',
   toastSettingsSuccess: 'Settings saved successfully!',
   toastSettingsFailure: 'Something went wrong while saving settings.',
   hideAvailable: 'Hide Available Media',
@@ -66,6 +92,7 @@ const messages = defineMessages('components.Settings.SettingsMain', {
 
 const SettingsMain = () => {
   const { addToast } = useToasts();
+  const { hasPermission: userHasPermission } = useUser();
   const intl = useIntl();
   const { setLocale } = useLocale();
   const {
@@ -89,8 +116,36 @@ const SettingsMain = () => {
         intl.formatMessage(messages.validationApplicationUrlTrailingSlash),
         (value) => !value || !value.endsWith('/')
       ),
+    blocklistedTagsLimit: Yup.number()
+      .test(
+        'positive',
+        'Number must be greater than 0.',
+        (value) => (value ?? 0) >= 0
+      )
+      .test(
+        'lte-250',
+        'Number must be less than or equal to 250.',
+        (value) => (value ?? 0) <= 250
+      ),
     youtubeUrl: Yup.string().url(intl.formatMessage(messages.validationUrl)),
   });
+
+  const regenerate = async () => {
+    try {
+      await axios.post('/api/v1/settings/main/regenerate');
+
+      revalidate();
+      addToast(intl.formatMessage(messages.toastApiKeySuccess), {
+        autoDismiss: true,
+        appearance: 'success',
+      });
+    } catch {
+      addToast(intl.formatMessage(messages.toastApiKeyFailure), {
+        autoDismiss: true,
+        appearance: 'error',
+      });
+    }
+  };
 
   if (!data && !error) {
     return <LoadingSpinner />;
@@ -124,6 +179,10 @@ const SettingsMain = () => {
             discoverRegion: data?.discoverRegion,
             originalLanguage: data?.originalLanguage,
             streamingRegion: data?.streamingRegion || 'US',
+            blocklistRegion: data?.blocklistRegion || '',
+            blocklistLanguage: data?.blocklistLanguage || '',
+            blocklistedTags: data?.blocklistedTags,
+            blocklistedTagsLimit: data?.blocklistedTagsLimit || 50,
             partialRequestsEnabled: data?.partialRequestsEnabled,
             enableSpecialEpisodes: data?.enableSpecialEpisodes,
             cacheImages: data?.cacheImages,
@@ -144,6 +203,10 @@ const SettingsMain = () => {
                 discoverRegion: values.discoverRegion,
                 streamingRegion: values.streamingRegion,
                 originalLanguage: values.originalLanguage,
+                blocklistRegion: values.blocklistRegion,
+                blocklistLanguage: values.blocklistLanguage,
+                blocklistedTags: values.blocklistedTags,
+                blocklistedTagsLimit: values.blocklistedTagsLimit,
                 partialRequestsEnabled: values.partialRequestsEnabled,
                 enableSpecialEpisodes: values.enableSpecialEpisodes,
                 cacheImages: values.cacheImages,
@@ -180,6 +243,41 @@ const SettingsMain = () => {
           }) => {
             return (
               <Form className="section" data-testid="settings-main-form">
+                {userHasPermission(Permission.ADMIN) && (
+                  <div className="form-row">
+                    <label htmlFor="apiKey" className="text-label">
+                      {intl.formatMessage(messages.apikey)}
+                    </label>
+                    <div className="form-input-area">
+                      <div className="form-input-field">
+                        <SensitiveInput
+                          type="text"
+                          id="apiKey"
+                          className="rounded-l-only"
+                          value={data?.apiKey}
+                          readOnly
+                        />
+                        <CopyButton
+                          textToCopy={data?.apiKey ?? ''}
+                          toastMessage={intl.formatMessage(
+                            messages.apikeyCopied
+                          )}
+                          key={data?.apiKey}
+                        />
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            regenerate();
+                          }}
+                          className="input-action"
+                          type="button"
+                        >
+                          <ArrowPathIcon />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div className="form-row">
                   <label htmlFor="applicationTitle" className="text-label">
                     {intl.formatMessage(messages.applicationTitle)}
@@ -315,6 +413,94 @@ const SettingsMain = () => {
                         disableAll
                       />
                     </div>
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label htmlFor="blocklistRegion" className="text-label">
+                    <span>{intl.formatMessage(messages.blocklistRegion)}</span>
+                    <span className="label-tip">
+                      {intl.formatMessage(messages.blocklistRegionTip)}
+                    </span>
+                  </label>
+                  <div className="form-input-area">
+                    <div className="form-input-field">
+                      <RegionSelector
+                        value={values.blocklistRegion}
+                        name="blocklistRegion"
+                        onChange={setFieldValue}
+                        regionType="discover"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label htmlFor="blocklistLanguage" className="text-label">
+                    <span>
+                      {intl.formatMessage(messages.blocklistLanguage)}
+                    </span>
+                    <span className="label-tip">
+                      {intl.formatMessage(messages.blocklistLanguageTip)}
+                    </span>
+                  </label>
+                  <div className="form-input-area">
+                    <div className="form-input-field relative z-20">
+                      <LanguageSelector
+                        setFieldValue={setFieldValue}
+                        serverValue={data?.blocklistLanguage}
+                        value={values.blocklistLanguage}
+                        fieldName="blocklistLanguage"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label htmlFor="blocklistedTags" className="text-label">
+                    <span>{intl.formatMessage(messages.blocklistedTags)}</span>
+                    <span className="label-tip">
+                      {intl.formatMessage(messages.blocklistedTagsTip)}
+                    </span>
+                  </label>
+                  <div className="form-input-area">
+                    <div className="form-input-field relative z-10">
+                      <KeywordSelector
+                        isMulti
+                        defaultValue={values.blocklistedTags}
+                        onChange={(value) => {
+                          const tags = Array.isArray(value)
+                            ? value.map((v) => v.value).join(',')
+                            : '';
+                          setFieldValue('blocklistedTags', tags);
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label htmlFor="blocklistedTagsLimit" className="text-label">
+                    <span className="mr-2">
+                      {intl.formatMessage(messages.blocklistedTagsLimit)}
+                    </span>
+                    <SettingsBadge badgeType="advanced" />
+                    <span className="label-tip">
+                      {intl.formatMessage(messages.blocklistedTagsLimitTip)}
+                    </span>
+                  </label>
+                  <div className="form-input-area">
+                    <Field
+                      id="blocklistedTagsLimit"
+                      name="blocklistedTagsLimit"
+                      type="text"
+                      inputMode="numeric"
+                      className="short"
+                      placeholder={50}
+                    />
+                    {errors.blocklistedTagsLimit &&
+                      touched.blocklistedTagsLimit &&
+                      typeof errors.blocklistedTagsLimit === 'string' && (
+                        <div className="error">
+                          {errors.blocklistedTagsLimit}
+                        </div>
+                      )}
                   </div>
                 </div>
                 <div className="form-row">
