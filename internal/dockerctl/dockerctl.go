@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"time"
 )
 
@@ -48,12 +49,25 @@ func EnvPath() string {
 	return filepath.Join(ProjectDir(), ".env")
 }
 
+// ProjectName is the Compose project gluetun/qbittorrent are brought up
+// under. Without this pinned explicitly, Compose would default it to the
+// basename of ProjectDir as mounted in this container ("workspace"), which
+// groups them separately from the main app/postgres stack in tools like
+// Docker Desktop instead of alongside them under "castrarium".
+func ProjectName() string {
+	if name := os.Getenv("COMPOSE_PROJECT_NAME"); name != "" {
+		return name
+	}
+	return "castrarium"
+}
+
 func composeCommand(ctx context.Context, args ...string) *exec.Cmd {
 	dir := ProjectDir()
 	full := append([]string{
 		"compose",
 		"-f", filepath.Join(dir, "docker-compose.yml"),
 		"--project-directory", dir,
+		"-p", ProjectName(),
 	}, args...)
 	cmd := exec.CommandContext(ctx, "docker", full...)
 	cmd.Dir = dir
@@ -91,6 +105,21 @@ func Restart(ctx context.Context, s Service) error {
 // behaves on its own.
 func Pull(ctx context.Context, s Service) error {
 	return run(ctx, "pull", string(s))
+}
+
+// Logs returns the tail of a service's container logs. Used to recover
+// qbittorrent's one-time, auto-generated first-boot WebUI password (see
+// internal/qbittorrent), which the image only ever writes to its log
+// output, never to an environment variable or file.
+func Logs(ctx context.Context, s Service, tailLines int) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "logs", "--tail", strconv.Itoa(tailLines), s.containerName())
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("docker logs %s: %w", s.containerName(), err)
+	}
+	return string(out), nil
 }
 
 // Status is a container's run state, the Go equivalent of `docker inspect`'s

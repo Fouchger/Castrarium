@@ -21,9 +21,15 @@ const messages = defineMessages('components.Settings.SettingsQbittorrent', {
   tz: 'Timezone',
   webuiPort: 'WebUI Port',
   torrentingPort: 'Torrenting Port',
+  webuiUsername: 'WebUI Username',
+  webuiPassword: 'WebUI Password',
+  webuiCredentialsDescription:
+    'Set once here, these are pushed straight into qBittorrent\u2019s own WebUI login \u2014 no need to find its auto-generated first-boot password or set this up separately.',
   openWebui: 'Open WebUI',
   saveSuccess: 'qBittorrent settings saved',
   saveFailure: 'Failed to save qBittorrent settings',
+  credentialsApplied: 'qBittorrent WebUI login updated',
+  credentialsFailed: 'Settings saved, but could not update qBittorrent\u2019s WebUI login: {error}',
 });
 
 interface QbittorrentSettings {
@@ -32,6 +38,13 @@ interface QbittorrentSettings {
   tz: string;
   webuiPort: string;
   torrentingPort: string;
+  webuiUsername: string;
+  webuiPassword: string;
+}
+
+interface SaveResponse {
+  credentialsApplied?: boolean;
+  credentialsError?: string;
 }
 
 const SettingsQbittorrent = () => {
@@ -77,12 +90,28 @@ const SettingsQbittorrent = () => {
           initialValues={data}
           onSubmit={async (values) => {
             try {
-              await axios.post('/api/v1/settings/qbittorrent', values);
+              const response = await axios.post<SaveResponse>(
+                '/api/v1/settings/qbittorrent',
+                values
+              );
               await mutate(values, false);
               addToast(intl.formatMessage(messages.saveSuccess), {
                 appearance: 'success',
                 autoDismiss: true,
               });
+              if (response.data.credentialsApplied) {
+                addToast(intl.formatMessage(messages.credentialsApplied), {
+                  appearance: 'success',
+                  autoDismiss: true,
+                });
+              } else if (response.data.credentialsError) {
+                addToast(
+                  intl.formatMessage(messages.credentialsFailed, {
+                    error: response.data.credentialsError,
+                  }),
+                  { appearance: 'error', autoDismiss: true }
+                );
+              }
             } catch {
               addToast(intl.formatMessage(messages.saveFailure), {
                 appearance: 'error',
@@ -146,6 +175,39 @@ const SettingsQbittorrent = () => {
                     id="torrentingPort"
                     name="torrentingPort"
                     className="short"
+                  />
+                </div>
+              </div>
+
+              <div className="mb-6 mt-6">
+                <h4 className="text-lg font-medium">
+                  {intl.formatMessage(messages.webuiUsername)} &amp;{' '}
+                  {intl.formatMessage(messages.webuiPassword)}
+                </h4>
+                <p className="description">
+                  {intl.formatMessage(messages.webuiCredentialsDescription)}
+                </p>
+              </div>
+
+              <div className="form-row">
+                <label htmlFor="webuiUsername" className="text-label">
+                  {intl.formatMessage(messages.webuiUsername)}
+                </label>
+                <div className="form-input-area">
+                  <Field type="text" id="webuiUsername" name="webuiUsername" autoComplete="off" />
+                </div>
+              </div>
+
+              <div className="form-row">
+                <label htmlFor="webuiPassword" className="text-label">
+                  {intl.formatMessage(messages.webuiPassword)}
+                </label>
+                <div className="form-input-area">
+                  <Field
+                    type="password"
+                    id="webuiPassword"
+                    name="webuiPassword"
+                    autoComplete="new-password"
                   />
                 </div>
               </div>

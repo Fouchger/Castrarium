@@ -3,6 +3,7 @@
 services:
   app:
     build: .
+    container_name: castrarium-app
     ports:
       - '5056:5055'
     environment:
@@ -30,6 +31,7 @@ services:
       - postgres
   postgres:
     image: postgres:18
+    container_name: castrarium-postgres
     environment:
       POSTGRES_USER: castrarium
       POSTGRES_PASSWORD: castrarium
