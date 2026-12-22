@@ -168,6 +168,18 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Post("/", s.handleAddBlocklist)
 			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Delete("/{tmdbId}", s.handleRemoveBlocklist)
 		})
+
+		r.Route("/indexer", func(r chi.Router) {
+			r.Use(auth.RequirePermission(models.PermissionAdmin))
+			r.Get("/", s.handleListIndexers)
+			r.Post("/", s.handleCreateIndexer)
+			r.Get("/search", s.handleSearchIndexers)
+			r.Get("/history", s.handleListIndexerHistory)
+			r.Get("/{id}", s.handleGetIndexer)
+			r.Put("/{id}", s.handleUpdateIndexer)
+			r.Delete("/{id}", s.handleDeleteIndexer)
+			r.Post("/{id}/test", s.handleTestIndexer)
+		})
 	})
 
 	// Everything that isn't /api/v1/* is a frontend route: hand it to Next.

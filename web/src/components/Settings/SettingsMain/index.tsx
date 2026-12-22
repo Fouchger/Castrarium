@@ -77,6 +77,14 @@ const messages = defineMessages('components.Settings.SettingsMain', {
   partialRequestsEnabled: 'Allow Partial Series Requests',
   enableSpecialEpisodes: 'Allow Special Episodes Requests',
   locale: 'Display Language',
+  theme: 'Theme',
+  themeTip: 'Change the application theme. "Auto" follows your device/browser setting.',
+  themeLight: 'Light',
+  themeDark: 'Dark',
+  themeAuto: 'Auto',
+  colorImpairedMode: 'Color-Impaired Mode',
+  colorImpairedModeTip:
+    'Altered style to allow color-impaired users to better distinguish color-coded information',
   youtubeUrl: 'YouTube URL',
   youtubeUrlTip:
     'Base URL for YouTube videos if a self-hosted YouTube instance is used.',
@@ -171,6 +179,8 @@ const SettingsMain = () => {
             hideBlocklisted: data?.hideBlocklisted,
             hideRequested: data?.hideRequested,
             locale: data?.locale ?? 'en',
+            theme: data?.theme ?? 'dark',
+            colorImpairedMode: data?.colorImpairedMode,
             discoverRegion: data?.discoverRegion,
             originalLanguage: data?.originalLanguage,
             streamingRegion: data?.streamingRegion || 'US',
@@ -195,6 +205,8 @@ const SettingsMain = () => {
                 hideBlocklisted: values.hideBlocklisted,
                 hideRequested: values.hideRequested,
                 locale: values.locale,
+              theme: values.theme,
+              colorImpairedMode: values.colorImpairedMode,
                 discoverRegion: values.discoverRegion,
                 streamingRegion: values.streamingRegion,
                 originalLanguage: values.originalLanguage,
@@ -355,6 +367,52 @@ const SettingsMain = () => {
                         ))}
                       </Field>
                     </div>
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label htmlFor="theme" className="text-label">
+                    <span>{intl.formatMessage(messages.theme)}</span>
+                    <span className="label-tip">
+                      {intl.formatMessage(messages.themeTip)}
+                    </span>
+                  </label>
+                  <div className="form-input-area">
+                    <div className="form-input-field">
+                      <Field as="select" id="theme" name="theme">
+                        <option value="dark">
+                          {intl.formatMessage(messages.themeDark)}
+                        </option>
+                        <option value="light">
+                          {intl.formatMessage(messages.themeLight)}
+                        </option>
+                        <option value="auto">
+                          {intl.formatMessage(messages.themeAuto)}
+                        </option>
+                      </Field>
+                    </div>
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label htmlFor="colorImpairedMode" className="checkbox-label">
+                    <span className="mr-2">
+                      {intl.formatMessage(messages.colorImpairedMode)}
+                    </span>
+                    <span className="label-tip">
+                      {intl.formatMessage(messages.colorImpairedModeTip)}
+                    </span>
+                  </label>
+                  <div className="form-input-area">
+                    <Field
+                      type="checkbox"
+                      id="colorImpairedMode"
+                      name="colorImpairedMode"
+                      onChange={() => {
+                        setFieldValue(
+                          'colorImpairedMode',
+                          !values.colorImpairedMode
+                        );
+                      }}
+                    />
                   </div>
                 </div>
                 <div className="form-row">

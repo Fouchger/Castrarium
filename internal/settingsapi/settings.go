@@ -64,6 +64,12 @@ type Main struct {
 	BlocklistLanguage      string       `json:"blocklistLanguage"`
 	BlocklistedTags        string       `json:"blocklistedTags"`
 	BlocklistedTagsLimit   int          `json:"blocklistedTagsLimit"`
+	// Theme and ColorImpairedMode have no Seerr/Jellyseerr upstream
+	// equivalent — this is a local addition (ported from Prowlarr's own UI
+	// settings, see issue #75), not part of the otherwise-exact settings.json
+	// mirror described above.
+	Theme                  string                 `json:"theme"`
+	ColorImpairedMode      bool                   `json:"colorImpairedMode"`
 	Plex                   PlexSettings           `json:"plex"`
 	Tautulli               TautulliSettings       `json:"tautulli"`
 	Notifications          NotificationsSettings  `json:"notifications"`
@@ -124,6 +130,9 @@ type Public struct {
 	YoutubeURL             string `json:"youtubeUrl"`
 	VersionCheck           bool   `json:"versionCheck"`
 	PlexClientIdentifier   string `json:"plexClientIdentifier"`
+	// See Main.Theme/ColorImpairedMode: a local addition, not upstream.
+	Theme                  string `json:"theme"`
+	ColorImpairedMode      bool   `json:"colorImpairedMode"`
 }
 
 func (m Main) Public() Public {
@@ -149,6 +158,8 @@ func (m Main) Public() Public {
 		VersionCheck:           m.VersionCheck,
 		PlexClientIdentifier:   m.PlexClientIdentifier,
 		EmailEnabled:           m.Notifications.Email.Enabled,
+		Theme:                  m.Theme,
+		ColorImpairedMode:      m.ColorImpairedMode,
 	}
 }
 
@@ -205,6 +216,13 @@ func Get(ctx context.Context, pool *pgxpool.Pool) (Main, error) {
 	}
 	if m.MetadataSettings.Anime == "" {
 		m.MetadataSettings.Anime = MetadataProviderTmdb
+		changed = true
+	}
+
+	if m.Theme == "" {
+		// Defaults to the app's existing look (every component is still
+		// hardcoded dark; see issue tracking the per-component light pass).
+		m.Theme = "dark"
 		changed = true
 	}
 

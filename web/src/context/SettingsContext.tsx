@@ -8,7 +8,7 @@ export interface SettingsContextProps {
   children?: React.ReactNode;
 }
 
-const defaultSettings = {
+const defaultSettings: PublicSettingsResponse = {
   initialized: false,
   applicationTitle: 'Castrarium',
   applicationUrl: '',
@@ -34,6 +34,8 @@ const defaultSettings = {
   youtubeUrl: '',
   versionCheck: true,
   plexClientIdentifier: '',
+  theme: 'dark',
+  colorImpairedMode: false,
 };
 
 export const SettingsContext = React.createContext<SettingsContextProps>({

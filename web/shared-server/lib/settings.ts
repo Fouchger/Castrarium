@@ -82,6 +82,9 @@ export interface Main {
   blocklistLanguage: string;
   blocklistedTags: string;
   blocklistedTagsLimit: number;
+  // No Seerr/Jellyseerr upstream equivalent — local addition, see issue #75.
+  theme: 'light' | 'dark' | 'auto';
+  colorImpairedMode: boolean;
   plex: PlexSettings;
   tautulli: TautulliSettings;
 }
