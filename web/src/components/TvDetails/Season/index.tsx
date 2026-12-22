@@ -70,7 +70,7 @@ const Season = ({ seasonNumber, tvId }: SeasonProps) => {
                   <CachedImage
                     type="tmdb"
                     className="rounded-lg object-contain"
-                    src={`https://image.tmdb.org/t/p/w300_and_h169_face${episode.stillPath}`}
+                    src={`https://image.tmdb.org/t/p/w300${episode.stillPath}`}
                     alt=""
                     fill
                   />

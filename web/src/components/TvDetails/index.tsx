@@ -379,11 +379,72 @@ const TvDetails = () => {
                                   episodeCount: season.episodeCount,
                                 })}
                               </Badge>
-                              {tv.mediaInfo?.status === MediaStatus.AVAILABLE && (
-                                <StatusBadgeMini
-                                  status={MediaStatus.AVAILABLE}
-                                />
-                              )}
+                              {(() => {
+                                const mSeason = tv.mediaInfo?.seasons?.find(
+                                  (s) => s.seasonNumber === season.seasonNumber
+                                );
+                                const seasonStatus =
+                                  mSeason?.status ??
+                                  (tv.mediaInfo?.status === MediaStatus.AVAILABLE
+                                    ? MediaStatus.AVAILABLE
+                                    : undefined);
+                                if (
+                                  seasonStatus === undefined ||
+                                  seasonStatus === MediaStatus.UNKNOWN
+                                ) {
+                                  return null;
+                                }
+                                type BadgeType =
+                                  | 'default'
+                                  | 'primary'
+                                  | 'danger'
+                                  | 'warning'
+                                  | 'success'
+                                  | 'dark'
+                                  | 'light';
+                                const badgeTypeAndText: Record<
+                                  number,
+                                  [BadgeType, string]
+                                > = {
+                                  [MediaStatus.PENDING]: [
+                                    'warning',
+                                    intl.formatMessage(globalMessages.pending),
+                                  ],
+                                  [MediaStatus.PROCESSING]: [
+                                    'primary',
+                                    intl.formatMessage(globalMessages.requested),
+                                  ],
+                                  [MediaStatus.PARTIALLY_AVAILABLE]: [
+                                    'success',
+                                    intl.formatMessage(
+                                      globalMessages.partiallyavailable
+                                    ),
+                                  ],
+                                  [MediaStatus.AVAILABLE]: [
+                                    'success',
+                                    intl.formatMessage(globalMessages.available),
+                                  ],
+                                  [MediaStatus.DELETED]: [
+                                    'danger',
+                                    intl.formatMessage(globalMessages.deleted),
+                                  ],
+                                };
+                                const entry = badgeTypeAndText[seasonStatus];
+                                if (!entry) {
+                                  return null;
+                                }
+                                const [badgeType, text] = entry;
+                                return (
+                                  <>
+                                    <div className="hidden md:flex">
+                                      <Badge badgeType={badgeType}>{text}</Badge>
+                                    </div>
+                                    <div className="flex md:hidden">
+                                      <StatusBadgeMini status={seasonStatus} />
+                                    </div>
+                                  </>
+                                );
+                              })()}
                             </div>
                             <ChevronDownIcon
                               className={`${
