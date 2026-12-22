@@ -12,10 +12,13 @@ package plexsync
 import (
 	"context"
 	"fmt"
+	"log"
 	"regexp"
 	"sync"
 
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/plexapi"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
@@ -174,7 +177,54 @@ func processItem(ctx context.Context, pool *pgxpool.Pool, mediaType string, item
 	if tmdbID == 0 {
 		return
 	}
-	db.MarkMediaAvailable(ctx, pool, mediaType, tmdbID)
+	media, err := db.MarkMediaAvailable(ctx, pool, mediaType, tmdbID)
+	if err != nil || media.Status != models.MediaStatusAvailable {
+		return
+	}
+	notifyMediaAvailable(ctx, pool, media)
+}
+
+// notifyMediaAvailable sends MEDIA_AVAILABLE to every user with an active
+// (pending/approved) request for the now-available title, one at a time so
+// each gets their own per-user agent (Discord mention/Pushbullet/Pushover),
+// not just the shared admin agents.
+func notifyMediaAvailable(ctx context.Context, pool *pgxpool.Pool, media models.Media) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("notifyMediaAvailable: recovered from panic: %v", r)
+		}
+	}()
+
+	requests, err := db.GetActiveRequestsForMedia(ctx, pool, media.ID)
+	if err != nil {
+		return
+	}
+	title := fmt.Sprintf("%s #%d", media.MediaType, media.TmdbID)
+	var posterPath string
+	if media.MediaType == "movie" {
+		if d, err := tmdb.GetMovieDetails(media.TmdbID); err == nil {
+			title = d.Title
+			posterPath = d.PosterPath
+		}
+	} else if d, err := tmdb.GetTvDetails(media.TmdbID); err == nil {
+		title = d.Name
+		posterPath = d.PosterPath
+	}
+	var image string
+	if posterPath != "" {
+		image = "https://image.tmdb.org/t/p/w600_and_h900_bestv2" + posterPath
+	}
+
+	for _, req := range requests {
+		notifications.Notify(ctx, pool, notifications.TypeMediaAvailable, notifications.Payload{
+			Subject:     title + " is now available!",
+			Message:     fmt.Sprintf("%s is now available.", title),
+			Image:       image,
+			MediaType:   media.MediaType,
+			RequestedBy: req.RequestedBy,
+			NotifyUser:  &models.User{ID: req.RequestedBy.ID, Email: req.RequestedBy.Email},
+		})
+	}
 }
 
 // resolveTmdbID mirrors upstream's getMediaIds(): prefer a direct tmdb://

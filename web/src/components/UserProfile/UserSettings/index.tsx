@@ -1,8 +1,8 @@
-// Trimmed from upstream's UserSettings: no Notifications tab (no
-// notification-delivery system in this rewrite — tracked separately).
-// Linked Accounts is kept, read-only (see UserLinkedAccountsSettings). The
-// "local login disabled" password-tab gate is dropped too, since this
-// rewrite has no such setting — local accounts always have a password.
+// Trimmed from upstream's UserSettings: Linked Accounts is kept, read-only
+// (see UserLinkedAccountsSettings). The "local login disabled"
+// password-tab gate is dropped too, since this rewrite has no such
+// setting — local accounts always have a password. Notifications is
+// un-hidden as of #64.
 import Alert from '@app/components/Common/Alert';
 import ErrorPage from '@app/components/Common/ErrorPage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
@@ -21,6 +21,7 @@ const messages = defineMessages('components.UserProfile.UserSettings', {
   menuGeneralSettings: 'General',
   menuChangePass: 'Password',
   menuLinkedAccounts: 'Linked Accounts',
+  menuNotifications: 'Notifications',
   menuPermissions: 'Permissions',
   unauthorizedDescription:
     "You do not have permission to modify this user's settings.",
@@ -63,6 +64,11 @@ const UserSettings = ({ children }: UserSettingsProps) => {
       text: intl.formatMessage(messages.menuLinkedAccounts),
       route: '/settings/linked-accounts',
       regex: /\/settings\/linked-accounts/,
+    },
+    {
+      text: intl.formatMessage(messages.menuNotifications),
+      route: '/settings/notifications/discord',
+      regex: /\/settings\/notifications/,
     },
     {
       text: intl.formatMessage(messages.menuPermissions),

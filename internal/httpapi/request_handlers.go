@@ -8,6 +8,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -64,6 +65,13 @@ func (s *Server) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+
+	if autoApprove {
+		s.notifyMediaRequest(notifications.TypeMediaAutoApproved, req, "was automatically approved")
+	} else {
+		s.notifyMediaRequest(notifications.TypeMediaPending, req, "requires approval")
+	}
+
 	writeJSON(w, http.StatusCreated, req)
 }
 
@@ -239,6 +247,14 @@ func (s *Server) handleUpdateRequestStatus(status int) http.HandlerFunc {
 			writeError(w, http.StatusInternalServerError, "Unable to update request.")
 			return
 		}
+
+		switch status {
+		case models.RequestStatusApproved:
+			s.notifyMediaRequest(notifications.TypeMediaApproved, req, "was approved")
+		case models.RequestStatusDeclined:
+			s.notifyMediaRequest(notifications.TypeMediaDeclined, req, "was declined")
+		}
+
 		writeJSON(w, http.StatusOK, req)
 	}
 }

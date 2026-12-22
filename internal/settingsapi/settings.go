@@ -64,8 +64,9 @@ type Main struct {
 	BlocklistLanguage      string       `json:"blocklistLanguage"`
 	BlocklistedTags        string       `json:"blocklistedTags"`
 	BlocklistedTagsLimit   int          `json:"blocklistedTagsLimit"`
-	Plex                   PlexSettings     `json:"plex"`
-	Tautulli               TautulliSettings `json:"tautulli"`
+	Plex                   PlexSettings           `json:"plex"`
+	Tautulli               TautulliSettings       `json:"tautulli"`
+	Notifications          NotificationsSettings  `json:"notifications"`
 }
 
 // TautulliSettings mirrors upstream's TautulliSettings interface.
@@ -132,6 +133,7 @@ func (m Main) Public() Public {
 		YoutubeURL:             m.YoutubeURL,
 		VersionCheck:           m.VersionCheck,
 		PlexClientIdentifier:   m.PlexClientIdentifier,
+		EmailEnabled:           m.Notifications.Email.Enabled,
 	}
 }
 
