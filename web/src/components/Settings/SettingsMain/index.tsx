@@ -1,19 +1,14 @@
 // Ported from upstream's SettingsMain, API Key and Blocklist fields
-// included. The Blocklisted Tags field uses this rewrite's existing
-// KeywordSelector (built for the Discover filter panel) rather than
-// upstream's own BlocklistedTagsSelector: both store/display the same
-// comma-separated TMDB keyword-id string, but upstream's adds its own
-// copy/import/clear-confirmation affordances around the same selector,
-// which aren't ported here. Saving blocklisted tags re-runs the Process
-// Blocklisted Tags job server-side (internal/blocklist) since there's no
-// Jobs & Cache page yet to trigger it from.
+// included. Saving blocklisted tags re-runs the Process Blocklisted Tags
+// job server-side (internal/blocklist) since there's no Jobs & Cache page
+// yet to trigger it from.
+import BlocklistedTagsSelector from '@app/components/BlocklistedTagsSelector';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
 import LanguageSelector from '@app/components/LanguageSelector';
 import RegionSelector from '@app/components/RegionSelector';
-import { KeywordSelector } from '@app/components/Selector';
 import CopyButton from '@app/components/Settings/CopyButton';
 import SettingsBadge from '@app/components/Settings/SettingsBadge';
 import { availableLanguages } from '@app/context/LanguageContext';
@@ -462,15 +457,8 @@ const SettingsMain = () => {
                   </label>
                   <div className="form-input-area">
                     <div className="form-input-field relative z-10">
-                      <KeywordSelector
-                        isMulti
+                      <BlocklistedTagsSelector
                         defaultValue={values.blocklistedTags}
-                        onChange={(value) => {
-                          const tags = Array.isArray(value)
-                            ? value.map((v) => v.value).join(',')
-                            : '';
-                          setFieldValue('blocklistedTags', tags);
-                        }}
                       />
                     </div>
                   </div>
