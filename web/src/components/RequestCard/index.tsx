@@ -5,14 +5,17 @@
 // functional core of "recent requests."
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
+import ConfirmButton from '@app/components/Common/ConfirmButton';
 import StatusBadgeMini from '@app/components/Common/StatusBadgeMini';
+import globalMessages from '@app/i18n/globalMessages';
 import { Permission, useUser } from '@app/hooks/useUser';
 import { withProperties } from '@app/utils/typeHelpers';
-import { CheckIcon, XMarkIcon } from '@heroicons/react/24/solid';
+import { CheckIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/solid';
 import { MediaStatus } from '@server/constants/media';
 import axios from 'axios';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 
 interface MediaDetails {
@@ -26,13 +29,15 @@ interface RequestCardProps {
     id: number;
     type: 'movie' | 'tv';
     status: number;
-    requestedBy: { displayName: string };
+    requestedBy: { id: number; displayName: string };
     media?: { tmdbId: number; status: MediaStatus };
   };
+  onDeleted?: () => void;
 }
 
-const RequestCard = ({ request }: RequestCardProps) => {
-  const { hasPermission } = useUser();
+const RequestCard = ({ request, onDeleted }: RequestCardProps) => {
+  const intl = useIntl();
+  const { hasPermission, user } = useUser();
   const [isUpdating, setIsUpdating] = useState(false);
   const tmdbId = request.media?.tmdbId;
   const { data } = useSWR<MediaDetails>(
@@ -40,12 +45,24 @@ const RequestCard = ({ request }: RequestCardProps) => {
   );
 
   const canManage = hasPermission(Permission.MANAGE_REQUESTS);
+  const canDelete = canManage || request.requestedBy.id === user?.id;
 
   const updateStatus = async (action: 'approve' | 'decline') => {
     setIsUpdating(true);
     try {
       await axios.post(`/api/v1/request/${request.id}/${action}`);
       mutate('/api/v1/request?filter=all&take=10&sort=added&skip=0');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const deleteRequest = async () => {
+    setIsUpdating(true);
+    try {
+      await axios.delete(`/api/v1/request/${request.id}`);
+      mutate('/api/v1/request?filter=all&take=10&sort=added&skip=0');
+      onDeleted?.();
     } finally {
       setIsUpdating(false);
     }
@@ -82,26 +99,41 @@ const RequestCard = ({ request }: RequestCardProps) => {
           )}
         </div>
       </Link>
-      {canManage && request.status === 1 && (
+      {(canManage || canDelete) && (
         <div className="flex space-x-2 border-t border-gray-700 p-2">
-          <Button
-            buttonType="success"
-            buttonSize="sm"
-            disabled={isUpdating}
-            onClick={() => updateStatus('approve')}
-            className="flex-1"
-          >
-            <CheckIcon />
-          </Button>
-          <Button
-            buttonType="danger"
-            buttonSize="sm"
-            disabled={isUpdating}
-            onClick={() => updateStatus('decline')}
-            className="flex-1"
-          >
-            <XMarkIcon />
-          </Button>
+          {canManage && request.status === 1 && (
+            <>
+              <Button
+                buttonType="success"
+                buttonSize="sm"
+                disabled={isUpdating}
+                onClick={() => updateStatus('approve')}
+                className="flex-1"
+              >
+                <CheckIcon />
+              </Button>
+              <Button
+                buttonType="danger"
+                buttonSize="sm"
+                disabled={isUpdating}
+                onClick={() => updateStatus('decline')}
+                className="flex-1"
+              >
+                <XMarkIcon />
+              </Button>
+            </>
+          )}
+          {canDelete && (
+            <ConfirmButton
+              onClick={deleteRequest}
+              confirmText={intl.formatMessage(
+                isUpdating ? globalMessages.deleting : globalMessages.areyousure
+              )}
+              className={`flex-1 ${isUpdating ? 'pointer-events-none opacity-50' : ''}`}
+            >
+              <TrashIcon />
+            </ConfirmButton>
+          )}
         </div>
       )}
     </div>

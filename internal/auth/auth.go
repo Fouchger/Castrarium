@@ -126,6 +126,33 @@ func RequirePermission(permission int) func(http.Handler) http.Handler {
 	}
 }
 
+// RequireAnyPermission is the equivalent of Seerr's
+// isAuthenticated([...permissions], { type: 'or' }).
+func RequireAnyPermission(permissions ...int) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user, ok := UserFromContext(r.Context())
+			allowed := ok
+			if allowed {
+				allowed = false
+				for _, p := range permissions {
+					if user.HasPermission(p) {
+						allowed = true
+						break
+					}
+				}
+			}
+			if !allowed {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				w.Write([]byte(`{"status":403,"error":"You do not have permission to access this endpoint"}`))
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func parseUserID(s string) (int, error) {
 	var id int
 	_, err := fmt.Sscan(s, &id)
