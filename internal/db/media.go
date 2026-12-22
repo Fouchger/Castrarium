@@ -280,6 +280,12 @@ func hydrateRequest(ctx context.Context, pool *pgxpool.Pool, r models.MediaReque
 	if err == nil {
 		r.RequestedBy = requester.Public()
 	}
+	if r.ModifiedByID != nil {
+		if modifier, err := GetUserByID(ctx, pool, *r.ModifiedByID); err == nil {
+			public := modifier.Public()
+			r.ModifiedBy = &public
+		}
+	}
 	mediaRow := pool.QueryRow(ctx, `SELECT `+mediaColumns+` FROM media WHERE id = $1`, r.MediaID)
 	if m, err := scanMedia(mediaRow); err == nil {
 		r.Media = &m

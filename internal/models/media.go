@@ -51,18 +51,19 @@ type MediaSeason struct {
 }
 
 type MediaRequest struct {
-	ID            int        `json:"id"`
-	MediaID       int        `json:"-"`
-	Media         *Media     `json:"media,omitempty"`
-	MediaType     string     `json:"type"`
-	Status        int        `json:"status"`
-	Is4k          bool       `json:"is4k"`
-	Seasons       []int      `json:"seasons,omitempty"`
-	RequestedByID int        `json:"-"`
-	RequestedBy   PublicUser `json:"requestedBy"`
-	ModifiedByID  *int       `json:"-"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
+	ID            int         `json:"id"`
+	MediaID       int         `json:"-"`
+	Media         *Media      `json:"media,omitempty"`
+	MediaType     string      `json:"type"`
+	Status        int         `json:"status"`
+	Is4k          bool        `json:"is4k"`
+	Seasons       []int       `json:"seasons,omitempty"`
+	RequestedByID int         `json:"-"`
+	RequestedBy   PublicUser  `json:"requestedBy"`
+	ModifiedByID  *int        `json:"-"`
+	ModifiedBy    *PublicUser `json:"modifiedBy,omitempty"`
+	CreatedAt     time.Time   `json:"createdAt"`
+	UpdatedAt     time.Time   `json:"updatedAt"`
 }
 
 // WatchlistItem is a row of a local (non-Plex) user's watchlist, the Go
