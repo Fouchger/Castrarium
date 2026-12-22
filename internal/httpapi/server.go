@@ -34,6 +34,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/settings/public", s.handlePublicSettings)
 		r.Get("/backdrops", s.handleBackdrops)
+		r.Get("/search", s.handleSearch)
 
 		r.Route("/settings", func(r chi.Router) {
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)

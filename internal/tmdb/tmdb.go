@@ -157,6 +157,17 @@ func GetTrending(page int) (PageResult, error) {
 	return toPageResult(sr, ""), nil
 }
 
+// Search mirrors GET /api/v1/search (TMDB's /search/multi, person results
+// excluded — same movie/tv-only trim ListView already applies to discover
+// results).
+func Search(query string, page int) (PageResult, error) {
+	sr, err := get("/search/multi", url.Values{"query": {query}, "page": {itoa(page)}})
+	if err != nil {
+		return PageResult{}, err
+	}
+	return toPageResult(sr, ""), nil
+}
+
 // DiscoverOptions covers the subset of TMDB discover filters the ported
 // Discover sliders use (sort_by, genre, studio/network, release-date bounds).
 type DiscoverOptions struct {
