@@ -15,16 +15,19 @@
 # Override defaults via environment variables, e.g.:
 #   sudo CASTRARIUM_TAG=dev bash -c "$(curl -fsSL .../install.sh)"
 #
-#   CASTRARIUM_DIR   Where to install (default: /opt/castrarium)
-#   CASTRARIUM_TAG   Image tag to run (default: latest)
-#   CASTRARIUM_PORT  Host port to publish (default: 5056)
+#   CASTRARIUM_DIR      Where to install (default: /opt/castrarium)
+#   CASTRARIUM_TAG      Image tag to run (default: latest)
+#   CASTRARIUM_PORT     Host port to publish (default: 5056)
+#   CASTRARIUM_REPO_RAW Where to fetch docker-compose.release.yml/.env.example
+#                       from (default: this repo's main branch) — for testing
+#                       against an unmerged branch.
 
 set -euo pipefail
 
 INSTALL_DIR="${CASTRARIUM_DIR:-/opt/castrarium}"
 IMAGE_TAG="${CASTRARIUM_TAG:-latest}"
 PORT="${CASTRARIUM_PORT:-5056}"
-REPO_RAW="https://raw.githubusercontent.com/Fouchger/Castrarium/main"
+REPO_RAW="${CASTRARIUM_REPO_RAW:-https://raw.githubusercontent.com/Fouchger/Castrarium/main}"
 
 if [[ -t 1 ]]; then
   C_INFO=$'\033[36m'; C_OK=$'\033[32m'; C_WARN=$'\033[33m'; C_FAIL=$'\033[31m'; C_RESET=$'\033[0m'
