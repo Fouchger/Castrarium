@@ -1,9 +1,8 @@
-// Trimmed from upstream: the watchlist heart button and the
-// hide/blocklist eye button are left out for now (they depend on
-// Permission.MANAGE_BLOCKLIST and /api/v1/watchlist, which aren't part of
-// this rewrite's scope yet). The Request flow and status badge — the two
-// pieces that make Discover's cards functional, not just decorative — are
-// fully wired to our own backend.
+// Trimmed from upstream: the hide/blocklist eye button is left out for now
+// (it depends on Permission.MANAGE_BLOCKLIST, which isn't part of this
+// rewrite's scope yet). The Request flow, status badge and watchlist star —
+// the pieces that make Discover's cards functional, not just decorative —
+// are fully wired to our own backend.
 import Spinner from '@app/assets/spinner.svg';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
@@ -11,17 +10,33 @@ import StatusBadgeMini from '@app/components/Common/StatusBadgeMini';
 import RequestModal from '@app/components/RequestModal';
 import ErrorCard from '@app/components/TitleCard/ErrorCard';
 import Placeholder from '@app/components/TitleCard/Placeholder';
+import useToasts from '@app/hooks/useToasts';
 import { useIsTouch } from '@app/hooks/useIsTouch';
-import { Permission, useUser } from '@app/hooks/useUser';
+import { Permission, useUser, UserType } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
+import defineMessages from '@app/utils/defineMessages';
 import { withProperties } from '@app/utils/typeHelpers';
 import { Transition } from '@headlessui/react';
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowDownTrayIcon,
+  MinusCircleIcon,
+  StarIcon,
+} from '@heroicons/react/24/outline';
+import axios from 'axios';
 import { MediaStatus } from '@server/constants/media';
 import type { MediaType } from '@server/models/Search';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
+import { mutate } from 'swr';
+
+const messages = defineMessages('components.TitleCard', {
+  addToWatchlist: 'Add to watchlist',
+  removeFromWatchlist: 'Remove from watchlist',
+  watchlistSuccess: '<strong>{title}</strong> added to watchlist successfully!',
+  watchlistDeleted: '<strong>{title}</strong> removed from watchlist successfully!',
+  watchlistError: 'Something went wrong. Please try again.',
+});
 
 interface TitleCardProps {
   id: number;
@@ -33,6 +48,7 @@ interface TitleCardProps {
   status?: MediaStatus;
   canExpand?: boolean;
   inProgress?: boolean;
+  isAddedToWatchlist?: boolean;
 }
 
 const TitleCard = ({
@@ -45,14 +61,17 @@ const TitleCard = ({
   mediaType,
   inProgress = false,
   canExpand = false,
+  isAddedToWatchlist = false,
 }: TitleCardProps) => {
   const isTouch = useIsTouch();
   const intl = useIntl();
-  const { hasPermission } = useUser();
+  const { addToast } = useToasts();
+  const { hasPermission, user } = useUser();
   const [isUpdating, setIsUpdating] = useState(false);
   const [currentStatus, setCurrentStatus] = useState(status);
   const [showDetail, setShowDetail] = useState(false);
   const [showRequestModal, setShowRequestModal] = useState(false);
+  const [toggleWatchlist, setToggleWatchlist] = useState(!isAddedToWatchlist);
   const cardRef = useRef<HTMLDivElement>(null);
 
   if (year) {
@@ -70,6 +89,62 @@ const TitleCard = ({
 
   const requestUpdating = useCallback((updating: boolean) => setIsUpdating(updating), []);
   const closeModal = useCallback(() => setShowRequestModal(false), []);
+
+  const onClickWatchlistBtn = async (e: React.MouseEvent): Promise<void> => {
+    e.preventDefault();
+    setIsUpdating(true);
+    try {
+      await axios.post('/api/v1/watchlist', {
+        tmdbId: id,
+        mediaType,
+        title,
+      });
+      mutate('/api/v1/discover/watchlist');
+      addToast(
+        <span>
+          {intl.formatMessage(messages.watchlistSuccess, {
+            title,
+            strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+          })}
+        </span>,
+        { appearance: 'success', autoDismiss: true }
+      );
+    } catch {
+      addToast(intl.formatMessage(messages.watchlistError), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setIsUpdating(false);
+      setToggleWatchlist((prevState) => !prevState);
+    }
+  };
+
+  const onClickDeleteWatchlistBtn = async (e: React.MouseEvent): Promise<void> => {
+    e.preventDefault();
+    setIsUpdating(true);
+    try {
+      await axios.delete(`/api/v1/watchlist/${id}?mediaType=${mediaType}`);
+      mutate('/api/v1/discover/watchlist');
+      addToast(
+        <span>
+          {intl.formatMessage(messages.watchlistDeleted, {
+            title,
+            strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+          })}
+        </span>,
+        { appearance: 'info', autoDismiss: true }
+      );
+    } catch {
+      addToast(intl.formatMessage(messages.watchlistError), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setIsUpdating(false);
+      setToggleWatchlist((prevState) => !prevState);
+    }
+  };
 
   const showRequestButton = hasPermission(
     [
@@ -142,13 +217,32 @@ const TitleCard = ({
                     : intl.formatMessage(globalMessages.tvshow)}
               </div>
             </div>
-            {currentStatus && currentStatus !== MediaStatus.UNKNOWN && (
-              <div className="flex flex-col items-center gap-1">
+            <div className="flex flex-col items-end gap-1">
+              {currentStatus && currentStatus !== MediaStatus.UNKNOWN && (
                 <div className="pointer-events-none z-40 flex">
                   <StatusBadgeMini status={currentStatus} inProgress={inProgress} shrink />
                 </div>
-              </div>
-            )}
+              )}
+              {showDetail && mediaType !== 'collection' && user?.userType !== UserType.PLEX && (
+                <Button
+                  buttonType="ghost"
+                  buttonSize="sm"
+                  className="z-40"
+                  onClick={toggleWatchlist ? onClickWatchlistBtn : onClickDeleteWatchlistBtn}
+                  title={
+                    toggleWatchlist
+                      ? intl.formatMessage(messages.addToWatchlist)
+                      : intl.formatMessage(messages.removeFromWatchlist)
+                  }
+                >
+                  {toggleWatchlist ? (
+                    <StarIcon className="h-3 text-amber-300" />
+                  ) : (
+                    <MinusCircleIcon className="h-3" />
+                  )}
+                </Button>
+              )}
+            </div>
           </div>
           <Transition
             as={Fragment}

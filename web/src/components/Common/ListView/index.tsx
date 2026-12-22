@@ -11,7 +11,7 @@ import { useIntl } from 'react-intl';
 
 interface PlexWatchlistItem {
   id: number;
-  ratingKey: string;
+  ratingKey?: string;
   tmdbId: number;
   mediaType: 'movie' | 'tv';
 }
@@ -45,12 +45,13 @@ const ListView = ({
       )}
       <ul className="cards-vertical">
         {plexItems?.map((item) => (
-          <li key={`watchlist-item-${item.ratingKey}`}>
+          <li key={`watchlist-item-${item.ratingKey ?? item.tmdbId}`}>
             <TmdbTitleCard
               id={item.tmdbId}
               tmdbId={item.tmdbId}
               type={item.mediaType}
               canExpand
+              isAddedToWatchlist
             />
           </li>
         ))}

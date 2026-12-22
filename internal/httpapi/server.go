@@ -68,6 +68,9 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 		r.Get("/person/{id}/combined_credits", s.handlePersonCombinedCredits)
 		r.Get("/collection/{id}", s.handleCollectionDetails)
 
+		r.Get("/genres/movie", s.handleGenres("movie"))
+		r.Get("/genres/tv", s.handleGenres("tv"))
+
 		r.Route("/discover", func(r chi.Router) {
 			r.Get("/movies", s.handleDiscoverMovies)
 			r.Get("/tv", s.handleDiscoverTv)
@@ -80,6 +83,11 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 		})
 
 		r.With(auth.RequirePermission(0)).Get("/media", s.handleListMedia)
+
+		r.Route("/watchlist", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Post("/", s.handleAddWatchlist)
+			r.With(auth.RequirePermission(0)).Delete("/{tmdbId}", s.handleDeleteWatchlist)
+		})
 
 		r.Route("/request", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Get("/count", s.handleRequestCount)

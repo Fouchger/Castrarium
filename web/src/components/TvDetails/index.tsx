@@ -3,6 +3,7 @@
 // collection, otherwise every upstream link (genres, networks, crew names
 // -> person page, "View Full Crew", keywords -> keyword-filtered discover)
 // is wired up here too.
+import Spinner from '@app/assets/spinner.svg';
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
@@ -16,7 +17,8 @@ import PersonCard from '@app/components/PersonCard';
 import RequestModal from '@app/components/RequestModal';
 import Slider from '@app/components/Slider';
 import Season from '@app/components/TvDetails/Season';
-import { Permission, useUser } from '@app/hooks/useUser';
+import useToasts from '@app/hooks/useToasts';
+import { Permission, useUser, UserType } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import {
@@ -30,15 +32,18 @@ import {
   ArrowRightCircleIcon,
   ChevronDownIcon,
   FilmIcon,
+  MinusCircleIcon,
+  StarIcon,
 } from '@heroicons/react/24/outline';
+import axios from 'axios';
 import { countries } from 'country-flag-icons';
-import { MediaStatus } from '@server/constants/media';
+import { MediaStatus, MediaType } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
-import useSWR from 'swr';
+import useSWR, { mutate } from 'swr';
 
 const messages = defineMessages('components.TvDetails', {
   overview: 'Overview',
@@ -63,6 +68,11 @@ const messages = defineMessages('components.TvDetails', {
   rtaudiencescore: 'Rotten Tomatoes Audience Score',
   imdbuserscore: 'IMDb User Score ({formattedCount} votes)',
   viewfullcrew: 'View Full Crew',
+  addtowatchlist: 'Add To Watchlist',
+  removefromwatchlist: 'Remove From Watchlist',
+  watchlistSuccess: '<strong>{title}</strong> added to watchlist successfully!',
+  watchlistDeleted: '<strong>{title}</strong> removed from watchlist successfully!',
+  watchlistError: 'Something went wrong. Please try again.',
 });
 
 interface Genre {
@@ -143,6 +153,7 @@ interface TvDetailsType {
   tvdbId?: number;
   nextAirDate?: string;
   mediaInfo?: Media;
+  onUserWatchlist?: boolean;
 }
 
 // Matches upstream's sortCrewPriority (src/utils/creditHelpers.ts).
@@ -171,14 +182,19 @@ function sortCrewPriority(crew: Crew[]): Crew[] {
 const TvDetails = () => {
   const intl = useIntl();
   const router = useRouter();
-  const { hasPermission } = useUser();
+  const { addToast } = useToasts();
+  const { hasPermission, user } = useUser();
   const [showRequestModal, setShowRequestModal] = useState(false);
+  const [isWatchlistUpdating, setIsWatchlistUpdating] = useState(false);
 
   const { data: tv, error } = useSWR<TvDetailsType>(
     router.query.tvId ? `/api/v1/tv/${router.query.tvId}` : null
   );
   const { data: ratingData } = useSWR<RatingResponse>(
     router.query.tvId ? `/api/v1/tv/${router.query.tvId}/ratingscombined` : null
+  );
+  const [toggleWatchlist, setToggleWatchlist] = useState<boolean>(
+    !tv?.onUserWatchlist
   );
 
   if (!tv && !error) {
@@ -188,6 +204,60 @@ const TvDetails = () => {
   if (!tv) {
     return <ErrorPage statusCode={404} />;
   }
+
+  const onClickWatchlistBtn = async (): Promise<void> => {
+    setIsWatchlistUpdating(true);
+    try {
+      await axios.post('/api/v1/watchlist', {
+        tmdbId: tv.id,
+        mediaType: MediaType.TV,
+        title: tv.name,
+      });
+      mutate('/api/v1/discover/watchlist');
+      addToast(
+        <span>
+          {intl.formatMessage(messages.watchlistSuccess, {
+            title: tv.name,
+            strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+          })}
+        </span>,
+        { appearance: 'success', autoDismiss: true }
+      );
+    } catch {
+      addToast(intl.formatMessage(messages.watchlistError), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setIsWatchlistUpdating(false);
+      setToggleWatchlist((prevState) => !prevState);
+    }
+  };
+
+  const onClickDeleteWatchlistBtn = async (): Promise<void> => {
+    setIsWatchlistUpdating(true);
+    try {
+      await axios.delete(`/api/v1/watchlist/${tv.id}?mediaType=${MediaType.TV}`);
+      mutate('/api/v1/discover/watchlist');
+      addToast(
+        <span>
+          {intl.formatMessage(messages.watchlistDeleted, {
+            title: tv.name,
+            strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+          })}
+        </span>,
+        { appearance: 'info', autoDismiss: true }
+      );
+    } catch {
+      addToast(intl.formatMessage(messages.watchlistError), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setIsWatchlistUpdating(false);
+      setToggleWatchlist((prevState) => !prevState);
+    }
+  };
 
   const showRequestButton = hasPermission(
     [Permission.REQUEST, Permission.REQUEST_TV],
@@ -296,6 +366,23 @@ const TvDetails = () => {
                   <span>{intl.formatMessage(globalMessages.request)}</span>
                 </Button>
               )}
+            {tv.mediaInfo?.status !== MediaStatus.BLOCKLISTED &&
+              user?.userType !== UserType.PLEX &&
+              (toggleWatchlist ? (
+                <Button buttonType="ghost" onClick={onClickWatchlistBtn}>
+                  {isWatchlistUpdating ? (
+                    <Spinner />
+                  ) : (
+                    <StarIcon className="text-amber-300" />
+                  )}
+                  <span>{intl.formatMessage(messages.addtowatchlist)}</span>
+                </Button>
+              ) : (
+                <Button onClick={onClickDeleteWatchlistBtn}>
+                  {isWatchlistUpdating ? <Spinner /> : <MinusCircleIcon />}
+                  <span>{intl.formatMessage(messages.removefromwatchlist)}</span>
+                </Button>
+              ))}
           </div>
         </div>
       </div>
@@ -688,9 +775,10 @@ const TvDetails = () => {
       {tv.credits.cast.length > 0 && (
         <>
           <div className="slider-header">
-            <div className="slider-title">
+            <Link href={`/tv/${tv.id}/cast`} className="slider-title">
               <span>{intl.formatMessage(messages.cast)}</span>
-            </div>
+              <ArrowRightCircleIcon />
+            </Link>
           </div>
           <Slider
             sliderKey="cast"
@@ -712,12 +800,14 @@ const TvDetails = () => {
         sliderKey="tv-recommendations"
         title={intl.formatMessage(messages.recommendations)}
         url={`/api/v1/tv/${tv.id}/recommendations`}
+        linkUrl={`/tv/${tv.id}/recommendations`}
         hideWhenEmpty
       />
       <MediaSlider
         sliderKey="tv-similar"
         title={intl.formatMessage(messages.similar)}
         url={`/api/v1/tv/${tv.id}/similar`}
+        linkUrl={`/tv/${tv.id}/similar`}
         hideWhenEmpty
       />
     </div>

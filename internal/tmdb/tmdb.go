@@ -172,19 +172,29 @@ func Search(query string, page int) (PageResult, error) {
 // Discover sliders use (sort_by, genre, studio/network, release-date bounds).
 type DiscoverOptions struct {
 	Page         int
+	SortBy       string // sort_by, e.g. "vote_average.desc"; defaults to "popularity.desc"
 	Genre        string
 	Studio       string // with_companies, movies only
 	Network      string // with_networks, tv only
 	DateGte      string // primary_release_date.gte / first_air_date.gte
+	DateLte      string // primary_release_date.lte / first_air_date.lte
+	Language     string // with_original_language
 	Keywords     string
 	WatchRegion  string
 	WatchProvide string
 }
 
 func (o DiscoverOptions) params() url.Values {
-	v := url.Values{"sort_by": {"popularity.desc"}, "page": {itoa(o.Page)}}
+	sortBy := o.SortBy
+	if sortBy == "" {
+		sortBy = "popularity.desc"
+	}
+	v := url.Values{"sort_by": {sortBy}, "page": {itoa(o.Page)}}
 	if o.Genre != "" {
 		v.Set("with_genres", o.Genre)
+	}
+	if o.Language != "" {
+		v.Set("with_original_language", o.Language)
 	}
 	if o.Keywords != "" {
 		v.Set("with_keywords", o.Keywords)
@@ -207,6 +217,9 @@ func GetDiscoverMovies(o DiscoverOptions) (PageResult, error) {
 	if o.DateGte != "" {
 		v.Set("primary_release_date.gte", o.DateGte)
 	}
+	if o.DateLte != "" {
+		v.Set("primary_release_date.lte", o.DateLte)
+	}
 	sr, err := get("/discover/movie", v)
 	if err != nil {
 		return PageResult{}, err
@@ -222,6 +235,9 @@ func GetDiscoverTv(o DiscoverOptions) (PageResult, error) {
 	}
 	if o.DateGte != "" {
 		v.Set("first_air_date.gte", o.DateGte)
+	}
+	if o.DateLte != "" {
+		v.Set("first_air_date.lte", o.DateLte)
 	}
 	sr, err := get("/discover/tv", v)
 	if err != nil {

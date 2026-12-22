@@ -1,7 +1,6 @@
-// Trimmed from upstream: no non-Plex local-watchlist fallback (this rewrite
-// has no local Watchlist entity yet — users without a Plex token just see
-// an empty slider, same as upstream users with watchlistSync off and no
-// watchlist items).
+// For users without a Plex token, /api/v1/discover/watchlist falls back to
+// their local watchlist_item table, so this slider works the same way for
+// both Plex and local accounts.
 import Slider from '@app/components/Slider';
 import TmdbTitleCard from '@app/components/TitleCard/TmdbTitleCard';
 import { sliderTitles } from '@app/components/Discover/constants';
@@ -19,7 +18,7 @@ const messages = defineMessages('components.Discover.PlexWatchlistSlider', {
 
 interface WatchlistItem {
   id: number;
-  ratingKey: string;
+  ratingKey?: string;
   title: string;
   mediaType: 'movie' | 'tv';
   tmdbId: number;
@@ -78,9 +77,10 @@ const PlexWatchlistSlider = () => {
         items={watchlistItems?.results.map((item) => (
           <TmdbTitleCard
             id={item.tmdbId}
-            key={`watchlist-slider-item-${item.ratingKey}`}
+            key={`watchlist-slider-item-${item.ratingKey ?? item.tmdbId}`}
             tmdbId={item.tmdbId}
             type={item.mediaType}
+            isAddedToWatchlist
           />
         ))}
       />

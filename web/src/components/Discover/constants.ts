@@ -1,7 +1,14 @@
-// Trimmed from upstream: just the pieces the default Discover sliders need
-// (genre color map, slider titles). The filter-query helpers are only used
-// by the genre/studio/network browse pages, which aren't ported yet.
+// FilterOptions is trimmed from upstream's zod-validated QueryFilterOptions
+// (no zod dependency here) to the fields our backend's DiscoverOptions
+// actually supports: sort, genre, release-date range, original language,
+// and the keywords/watch-provider passthrough that already existed for the
+// genre/studio/network browse pages. Upstream's runtime/vote-count sliders,
+// studio/status/certification selectors and keyword/watch-provider
+// autocomplete pickers are left out — they need TMDB search endpoints and
+// selector components this rewrite doesn't have yet; this rewrite exposes
+// keywords/watchProviders/watchRegion as plain text inputs instead.
 import defineMessages from '@app/utils/defineMessages';
+import type { ParsedUrlQuery } from 'querystring';
 
 type AvailableColors =
   | 'black'
@@ -81,3 +88,51 @@ export const sliderTitles = defineMessages('components.Discover', {
   studios: 'Studios',
   networks: 'Networks',
 });
+
+export interface FilterOptions {
+  sortBy?: string;
+  primaryReleaseDateGte?: string;
+  primaryReleaseDateLte?: string;
+  firstAirDateGte?: string;
+  firstAirDateLte?: string;
+  genre?: string;
+  language?: string;
+  keywords?: string;
+  watchRegion?: string;
+  watchProviders?: string;
+}
+
+const FILTER_KEYS: (keyof FilterOptions)[] = [
+  'sortBy',
+  'primaryReleaseDateGte',
+  'primaryReleaseDateLte',
+  'firstAirDateGte',
+  'firstAirDateLte',
+  'genre',
+  'language',
+  'keywords',
+  'watchRegion',
+  'watchProviders',
+];
+
+const firstValue = (v: string | string[] | undefined): string | undefined =>
+  Array.isArray(v) ? v[0] : v;
+
+export const prepareFilterValues = (
+  inputValues: ParsedUrlQuery
+): FilterOptions => {
+  const filterValues: FilterOptions = {};
+  FILTER_KEYS.forEach((key) => {
+    const value = firstValue(inputValues[key]);
+    if (value) {
+      filterValues[key] = value;
+    }
+  });
+  return filterValues;
+};
+
+export const countActiveFilters = (filterValues: FilterOptions): number => {
+  const clonedFilters = Object.assign({}, filterValues);
+  delete clonedFilters.sortBy;
+  return Object.values(clonedFilters).filter(Boolean).length;
+};
