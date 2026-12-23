@@ -64,33 +64,22 @@ func ProjectName() string {
 	return "castrarium"
 }
 
-// HostProjectDir is ProjectDir's real path on the Docker host, as opposed
-// to this container's own view of it. The `docker compose` we shell out to
-// here runs inside this container but talks to the *host's* daemon (over
-// the mounted socket): its --project-directory must resolve relative
-// volume paths (./appdata/...) against a path the host can actually see,
-// not this container's /workspace. See docker-compose.yml's
-// CASTRARIUM_HOST_DIR. Falls back to ProjectDir for an unusual deployment
-// (e.g. a test) where the two happen to be the same.
-func HostProjectDir() string {
-	if dir := os.Getenv("CASTRARIUM_HOST_DIR"); dir != "" {
-		return dir
-	}
-	return ProjectDir()
-}
-
 func composeCommand(ctx context.Context, args ...string) *exec.Cmd {
 	dir := ProjectDir()
 	full := append([]string{
 		"compose",
 		"-f", filepath.Join(dir, "docker-compose.yml"),
-		// --project-directory only affects how Compose resolves relative
-		// volume paths for the host daemon (see HostProjectDir) — it isn't
-		// read from directly, unlike --env-file below, which must stay on
-		// this container's own filesystem view (dir), since HostProjectDir
-		// isn't mounted in here at all.
-		"--project-directory", HostProjectDir(),
-		"--env-file", filepath.Join(dir, ".env"),
+		// --project-directory must stay on this container's own
+		// filesystem view (dir): both -f above and each service's own
+		// `env_file: ./.env` entry (gluetun, qbittorrent) resolve
+		// relative paths against it, and only dir is actually mounted in
+		// here. gluetun/qbittorrent's bind-mount sources instead use
+		// ${CASTRARIUM_HOST_DIR} directly in docker-compose.yml — this
+		// exec inherits that as a real environment variable, so Compose
+		// resolves it to the real host path without needing
+		// --project-directory to carry that burden too (which broke
+		// those env_file lookups the one time this tried it: #125).
+		"--project-directory", dir,
 		"-p", ProjectName(),
 	}, args...)
 	cmd := exec.CommandContext(ctx, "docker", full...)
