@@ -1,4 +1,5 @@
 import Badge from '@app/components/Common/Badge';
+import VersionStatus from '@app/components/Layout/VersionStatus';
 import useClickOutside from '@app/hooks/useClickOutside';
 import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
@@ -10,6 +11,7 @@ import {
   ClockIcon,
   CloudArrowDownIcon,
   CogIcon,
+  CpuChipIcon,
   EyeSlashIcon,
   FilmIcon,
   KeyIcon,
@@ -40,6 +42,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   qbittorrent: 'qBittorrent',
   dockerhub: 'Docker Hub',
   indexers: 'Indexers',
+  docker: 'Docker',
 });
 
 interface SidebarProps {
@@ -149,7 +152,20 @@ const topLevelLinks: SidebarLinkProps[] = [
     href: '/settings',
     messagesKey: 'settings',
     svgIcon: <CogIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/settings/,
+    // Excludes /settings/docker so that page doesn't highlight both this
+    // link and its own Docker link below at once.
+    activeRegExp: /^\/settings(?!\/docker)/,
+    requiredPermission: Permission.ADMIN,
+  },
+  // New to Castrarium, no upstream Seerr equivalent: container status and
+  // updates for the whole stack (app, postgres, gluetun, qbittorrent), not
+  // just the Downloaders group's gluetun/qbittorrent above. Its own
+  // top-level entry, right under Settings, rather than nested in a group.
+  {
+    href: '/settings/docker',
+    messagesKey: 'docker',
+    svgIcon: <CpuChipIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/docker/,
     requiredPermission: Permission.ADMIN,
   },
 ];
@@ -349,6 +365,9 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                         })}
                       </div>
                     </nav>
+                    <div className="flex-shrink-0 px-2 pt-3">
+                      <VersionStatus />
+                    </div>
                   </div>
                 </div>
                 <div className="w-14 flex-shrink-0" />
@@ -426,6 +445,9 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                   })}
                 </div>
               </nav>
+              <div className="flex-shrink-0 px-4 pb-2 pt-3">
+                <VersionStatus />
+              </div>
             </div>
           </div>
         </div>
