@@ -28,18 +28,20 @@ CREATE TABLE settings (
     data JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
--- "initialized" starts true: the full first-run Setup Wizard (choosing a
--- media server, configuring Radarr/Sonarr, etc.) is out of this rewrite's
--- initial scope, so the app goes straight to /login. The first successful
--- Plex sign-in still bootstraps the admin account, same as upstream.
+-- "initialized" starts false so a fresh install shows the first-run Setup
+-- Wizard (web/src/components/Setup), same as upstream: choose Plex, sign
+-- in, pick libraries, then land on /login. The wizard's own "Configure
+-- Services" step already notes Radarr/Sonarr isn't part of this rewrite
+-- yet. The first successful Plex sign-in still bootstraps the admin
+-- account either way.
 INSERT INTO settings (id, data) VALUES (1, '{
-    "initialized": true,
+    "initialized": false,
     "applicationTitle": "Castrarium",
     "applicationUrl": "",
     "localLogin": true,
     "mediaServerLogin": true,
     "newPlexLogin": true,
-    "mediaServerType": 4,
+    "mediaServerType": 1,
     "plexClientIdentifier": "",
     "plexIp": "",
     "plexPort": 32400,
