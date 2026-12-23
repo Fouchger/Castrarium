@@ -1,138 +1,134 @@
-// Package qbittorrent talks to qBittorrent's WebUI API, solely to push the
-// username/password set on Settings > Downloaders > qBittorrent into the
-// running container. qBittorrent has no environment variable for this (see
-// docker-compose.yml's qbittorrent service): the image generates a random
-// one-time password on first boot and only ever prints it to its container
-// logs, so the only way to set real credentials is to log in and call its
-// own setPreferences endpoint.
+// Package qbittorrent writes qBittorrent's own WebUI username/password
+// directly into its config file, in its own on-disk format, instead of
+// logging into its WebUI API after the fact: qbittorrent has no
+// environment variable for this (see docker-compose.yml's qbittorrent
+// service), and the only alternative — scraping its auto-generated
+// first-boot password out of container logs, then calling its WebUI API —
+// raced qbittorrent's own startup (and gluetun's, which it shares a
+// network with) in practice. Pre-seeding the config file avoids all of
+// that: qbittorrent simply reads the credentials we wrote the next time it
+// starts.
 package qbittorrent
 
 import (
-	"context"
-	"encoding/json"
+	"crypto/rand"
+	"crypto/sha512"
+	"encoding/base64"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
-	"regexp"
+	"os"
+	"path/filepath"
 	"strings"
-	"time"
+
+	"golang.org/x/crypto/pbkdf2"
 )
 
-// BaseURL is where qbittorrent's WebUI is reachable from inside the app
-// container. qbittorrent shares gluetun's network namespace (network_mode:
-// service:gluetun in docker-compose.yml), so it has no hostname of its
-// own: it's addressed via gluetun's, on whichever WebUI port the user
-// configured.
-func BaseURL(webUIPort string) string {
-	return fmt.Sprintf("http://gluetun:%s", webUIPort)
+// These match qBittorrent's own choices exactly (see its
+// src/base/utils/password.cpp): a password hashed any other way, or with
+// different parameters, is simply rejected as invalid — there is no
+// flexibility here to get "close enough".
+const (
+	pbkdf2Iterations = 100000
+	pbkdf2KeyLength  = 64
+	pbkdf2SaltLength = 16
+)
+
+// hashPassword computes qBittorrent's own PBKDF2-HMAC-SHA512 password
+// hash, formatted exactly as qBittorrent.conf stores it: a Qt QByteArray
+// literal wrapping "base64(salt):base64(key)" (see
+// Preferences::setWebUIPassword and Utils::Password::PBKDF2::generate in
+// qBittorrent's source).
+func hashPassword(password string) (string, error) {
+	salt := make([]byte, pbkdf2SaltLength)
+	if _, err := rand.Read(salt); err != nil {
+		return "", fmt.Errorf("generating salt: %w", err)
+	}
+	key := pbkdf2.Key([]byte(password), salt, pbkdf2Iterations, pbkdf2KeyLength, sha512.New)
+	return fmt.Sprintf("@ByteArray(%s:%s)", base64.StdEncoding.EncodeToString(salt), base64.StdEncoding.EncodeToString(key)), nil
 }
 
-var tempPasswordPattern = regexp.MustCompile(`temporary password is provided for this session: (\S+)`)
-
-// ExtractTempPassword finds qbittorrent's auto-generated first-boot WebUI
-// password in its container log output, if present (it's a one-time value:
-// gone from the logs' relevance once a real password has been set).
-func ExtractTempPassword(logs string) string {
-	if m := tempPasswordPattern.FindStringSubmatch(logs); m != nil {
-		return m[1]
-	}
-	return ""
+// ConfigPath is where qBittorrent.conf lives under the appdata directory
+// bind-mounted into the qbittorrent container's /config (the
+// lscr.io/linuxserver/qbittorrent image's standard layout).
+func ConfigPath(appdataDir string) string {
+	return filepath.Join(appdataDir, "qBittorrent", "qBittorrent.conf")
 }
 
-var httpClient = &http.Client{Timeout: 5 * time.Second}
-
-// login authenticates against qbittorrent's WebUI and returns its session
-// cookie (SID) on success.
-func login(ctx context.Context, baseURL, username, password string) (string, error) {
-	form := url.Values{"username": {username}, "password": {password}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/api/v2/auth/login", strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	// qBittorrent's WebUI rejects cross-origin-looking requests (its own
-	// CSRF protection) unless Referer/Origin name its own host.
-	req.Header.Set("Referer", baseURL)
-	req.Header.Set("Origin", baseURL)
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-
-	if resp.StatusCode == http.StatusForbidden {
-		return "", fmt.Errorf("qbittorrent is temporarily blocking logins after too many failed attempts; try again shortly")
-	}
-	if strings.TrimSpace(string(body)) != "Ok." {
-		return "", fmt.Errorf("invalid credentials")
-	}
-	for _, c := range resp.Cookies() {
-		if c.Name == "SID" {
-			return c.Value, nil
-		}
-	}
-	return "", fmt.Errorf("login succeeded but qbittorrent returned no session cookie")
-}
-
-// setCredentials changes qbittorrent's WebUI username/password using an
-// authenticated session.
-func setCredentials(ctx context.Context, baseURL, sid, username, password string) error {
-	prefsJSON, err := json.Marshal(map[string]string{
-		"web_ui_username": username,
-		"web_ui_password": password,
-	})
+// SetWebUICredentials writes username/password directly into
+// qBittorrent.conf's [Preferences] section, preserving every other line
+// already in the file (qBittorrent itself writes many more settings there
+// that this package has no business reformatting) and creating the file
+// and section if either is missing.
+//
+// Only safe to call while qbittorrent is not running: it has its own
+// in-memory copy of this file and can flush it back to disk at any time,
+// which would silently undo this change. Callers should stop qbittorrent
+// first (if it was running) and start it again afterward — see
+// handleSaveQbittorrentSettings.
+func SetWebUICredentials(confPath, username, password string) error {
+	hash, err := hashPassword(password)
 	if err != nil {
 		return err
 	}
-	form := url.Values{"json": {string(prefsJSON)}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/api/v2/app/setPreferences", strings.NewReader(form.Encode()))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Referer", baseURL)
-	req.Header.Set("Origin", baseURL)
-	req.AddCookie(&http.Cookie{Name: "SID", Value: sid})
 
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return err
+	existing, err := os.ReadFile(confPath)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("reading %s: %w", confPath, err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("qbittorrent rejected the new credentials (%s): %s", resp.Status, string(body))
+
+	var lines []string
+	if len(existing) > 0 {
+		lines = strings.Split(strings.TrimRight(string(existing), "\n"), "\n")
+	}
+
+	lines = setINIKey(lines, "Preferences", `WebUI\Username`, username)
+	lines = setINIKey(lines, "Preferences", `WebUI\Password_PBKDF2`, hash)
+
+	if err := os.MkdirAll(filepath.Dir(confPath), 0o755); err != nil {
+		return fmt.Errorf("creating %s: %w", filepath.Dir(confPath), err)
+	}
+	if err := os.WriteFile(confPath, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		return fmt.Errorf("writing %s: %w", confPath, err)
 	}
 	return nil
 }
 
-// ApplyCredentials logs into qbittorrent's WebUI and sets it to the given
-// username/password, so the user never has to dig the image's
-// auto-generated first-boot password out of its container logs themselves.
-// It tries, in order: the target credentials themselves (already applied,
-// e.g. on a re-save with no change), then "admin" with tempPassword, if
-// one was found in the container's logs. Capped at two attempts to stay
-// well under qBittorrent's login-attempt-ban threshold.
-func ApplyCredentials(ctx context.Context, webUIPort, tempPassword, username, password string) error {
-	baseURL := BaseURL(webUIPort)
+// setINIKey finds "key=" inside "[section]" among lines and replaces its
+// value, or appends the section and/or key if either is missing. A
+// minimal, dependency-free INI editor: it only ever touches the one line
+// it's asked for, leaving every comment, blank line and unrelated setting
+// exactly where it found them.
+func setINIKey(lines []string, section, key, value string) []string {
+	sectionHeader := "[" + section + "]"
+	keyPrefix := key + "="
 
-	type attempt struct{ user, pass string }
-	attempts := []attempt{{username, password}}
-	if tempPassword != "" {
-		attempts = append(attempts, attempt{"admin", tempPassword})
-	}
-
-	var lastErr error
-	for _, a := range attempts {
-		sid, err := login(ctx, baseURL, a.user, a.pass)
-		if err != nil {
-			lastErr = err
-			continue
+	sectionStart := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == sectionHeader {
+			sectionStart = i
+			break
 		}
-		return setCredentials(ctx, baseURL, sid, username, password)
 	}
-	return fmt.Errorf("could not log in to qbittorrent to apply the new credentials: %w", lastErr)
+	if sectionStart == -1 {
+		return append(lines, sectionHeader, keyPrefix+value)
+	}
+
+	sectionEnd := len(lines)
+	for i := sectionStart + 1; i < len(lines); i++ {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "[") {
+			sectionEnd = i
+			break
+		}
+	}
+	for i := sectionStart + 1; i < sectionEnd; i++ {
+		if strings.HasPrefix(lines[i], keyPrefix) {
+			lines[i] = keyPrefix + value
+			return lines
+		}
+	}
+
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[:sectionStart+1]...)
+	out = append(out, keyPrefix+value)
+	out = append(out, lines[sectionStart+1:]...)
+	return out
 }
