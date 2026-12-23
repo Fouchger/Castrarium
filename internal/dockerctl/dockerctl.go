@@ -183,11 +183,18 @@ func Login(ctx context.Context, username, password string) error {
 // Logs returns the tail of a service's container logs. Used to recover
 // qbittorrent's one-time, auto-generated first-boot WebUI password (see
 // internal/qbittorrent), which the image only ever writes to its log
-// output, never to an environment variable or file.
+// output, never to an environment variable or file. tailLines <= 0 fetches
+// the whole log instead of a tail: that one-time message is printed once
+// at container startup, so a long-running container's normal runtime
+// chatter can push it out of even a few-hundred-line tail.
 func Logs(ctx context.Context, s Service, tailLines int) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", "logs", "--tail", strconv.Itoa(tailLines), s.containerName())
+	args := []string{"logs"}
+	if tailLines > 0 {
+		args = append(args, "--tail", strconv.Itoa(tailLines))
+	}
+	cmd := exec.CommandContext(ctx, "docker", append(args, s.containerName())...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("docker logs %s: %w", s.containerName(), err)
