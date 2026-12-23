@@ -10,10 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event.pull_request.base.ref == 'main'
     steps:
-      - name: main only accepts PRs from dev
-        if: github.event.pull_request.head.ref != 'dev'
+      - name: main only accepts PRs from dev (or a release promotion branch)
+        if: >-
+          github.event.pull_request.head.ref != 'dev' &&
+          !(startsWith(github.event.pull_request.head.ref, 'release/') &&
+            endsWith(github.event.pull_request.head.ref, '-promotion'))
         run: |
-          echo "::error::main is the production branch and only accepts pull requests from 'dev'. This PR's source branch is '${{ github.event.pull_request.head.ref }}'."
+          echo "::error::main is the production branch and only accepts pull requests from 'dev' or a 'release/*-promotion' branch. This PR's source branch is '${{ github.event.pull_request.head.ref }}'."
           exit 1
 
   require-linked-issue:
