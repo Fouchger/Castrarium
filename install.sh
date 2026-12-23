@@ -15,7 +15,8 @@
 # Override defaults via environment variables, e.g.:
 #   sudo CASTRARIUM_TAG=dev bash -c "$(curl -fsSL .../install.sh)"
 #
-#   CASTRARIUM_DIR      Where to install (default: /opt/castrarium)
+#   CASTRARIUM_DIR      Where to install (default: ~/castrarium, for whichever
+#                       user ran `sudo` — not root's own home)
 #   CASTRARIUM_TAG      Image tag to run (default: latest)
 #   CASTRARIUM_PORT     Host port to publish (default: 5056)
 #   CASTRARIUM_REPO_RAW Where to fetch docker-compose.release.yml/.env.example
@@ -24,7 +25,18 @@
 
 set -euo pipefail
 
-INSTALL_DIR="${CASTRARIUM_DIR:-/opt/castrarium}"
+# Resolve the invoking user's home even under sudo (where $HOME is often
+# root's), so the default install dir — and its ownership, set at the end —
+# land somewhere the person who ran this can browse without sudo.
+if [[ -n "${SUDO_USER:-}" ]]; then
+  REAL_USER="$SUDO_USER"
+  REAL_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+else
+  REAL_USER=""
+  REAL_HOME="$HOME"
+fi
+
+INSTALL_DIR="${CASTRARIUM_DIR:-${REAL_HOME}/castrarium}"
 IMAGE_TAG="${CASTRARIUM_TAG:-latest}"
 PORT="${CASTRARIUM_PORT:-5056}"
 REPO_RAW="${CASTRARIUM_REPO_RAW:-https://raw.githubusercontent.com/Fouchger/Castrarium/main}"
@@ -96,6 +108,13 @@ docker compose pull
 
 info "Starting Castrarium ..."
 docker compose up -d
+
+if [[ -n "$REAL_USER" ]]; then
+  # Only the top-level dir and files Compose itself doesn't own — never
+  # recurse into appdata/, whose contents each container's own entrypoint
+  # (e.g. Postgres) sets ownership on for its own uid, not the host user.
+  chown "$REAL_USER":"$REAL_USER" "$INSTALL_DIR" "$INSTALL_DIR"/docker-compose.yml "$INSTALL_DIR"/.env 2>/dev/null || true
+fi
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
