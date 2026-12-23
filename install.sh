@@ -68,6 +68,10 @@ ok "Docker Compose plugin present ($(docker compose version --short 2>/dev/null)
 mkdir -p "$INSTALL_DIR"
 cd "$INSTALL_DIR"
 
+# Each service keeps its data under its own appdata/<service> folder —
+# visible on the host instead of hidden in a Docker-managed named volume.
+mkdir -p appdata/postgres appdata/gluetun appdata/qbittorrent
+
 info "Downloading docker-compose.yml (release) ..."
 curl -fsSL "${REPO_RAW}/docker-compose.release.yml" -o docker-compose.yml.new
 if [[ "$IMAGE_TAG" != "latest" ]]; then
