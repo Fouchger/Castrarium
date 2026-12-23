@@ -39,7 +39,7 @@ INSERT INTO settings (id, data) VALUES (1, '{
     "localLogin": true,
     "mediaServerLogin": true,
     "newPlexLogin": true,
-    "mediaServerType": 4,
+    "mediaServerType": 1,
     "plexClientIdentifier": "",
     "plexIp": "",
     "plexPort": 32400,
