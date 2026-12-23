@@ -28,7 +28,9 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - .:/workspace
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
   postgres:
     image: postgres:18
     container_name: castrarium-postgres
@@ -37,7 +39,15 @@ services:
       POSTGRES_PASSWORD: castrarium
       POSTGRES_DB: castrarium
     volumes:
-      - castrarium-postgres:/var/lib/postgresql
+      # Each service's data lives under its own appdata/<service> folder —
+      # visible and backupable on the host, instead of a named volume
+      # buried under Docker's own storage dir.
+      - ./appdata/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U castrarium -d castrarium']
+      interval: 2s
+      timeout: 3s
+      retries: 20
   # gluetun and qbittorrent are started/stopped/updated from the app's
   # Settings > Downloaders pages (POST /api/v1/settings/{gluetun,qbittorrent}/{up,stop,restart,pull}),
   # not automatically: the `downloaders` profile keeps them out of a plain
@@ -54,6 +64,8 @@ services:
     env_file:
       - path: ./.env
         required: false
+    volumes:
+      - ./appdata/gluetun:/gluetun
     ports:
       - '8000:8000' # gluetun control server (VPN/connection status)
       - '8080:8080' # qbittorrent WebUI, published here: qbittorrent shares
@@ -71,8 +83,8 @@ services:
     env_file:
       - path: ./.env
         required: false
+    volumes:
+      - ./appdata/qbittorrent:/config
     depends_on:
       - gluetun
     restart: unless-stopped
-volumes:
-  castrarium-postgres:
