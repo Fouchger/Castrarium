@@ -1,0 +1,78 @@
+# Runs the whole app as the single production image this project builds:
+# one container (Go API + Next.js frontend) plus Postgres.
+services:
+  app:
+    build: .
+    container_name: castrarium-app
+    ports:
+      - '5056:5055'
+    environment:
+      DB_HOST: postgres
+      DB_PORT: '5432'
+      DB_USER: castrarium
+      DB_PASS: castrarium
+      DB_NAME: castrarium
+      # Optional: set to a real key from omdbapi.com to enable the IMDb
+      # rating badge on movie/tv detail pages. Left blank, that badge just
+      # doesn't appear — everything else works without it.
+      OMDB_API_KEY: ''
+      # Where the app finds this file and .env to run `docker compose`
+      # against gluetun/qbittorrent from Settings > Downloaders (see
+      # internal/dockerctl). Mounted read/write below.
+      COMPOSE_PROJECT_DIR: /workspace
+    volumes:
+      # Lets the app control sibling containers (gluetun, qbittorrent) via
+      # the `docker compose` CLI: see internal/dockerctl. Grants the app
+      # container the same power as the Docker host's own user — only mount
+      # this if you trust the app's admin users with that.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/workspace
+    depends_on:
+      - postgres
+  postgres:
+    image: postgres:18
+    container_name: castrarium-postgres
+    environment:
+      POSTGRES_USER: castrarium
+      POSTGRES_PASSWORD: castrarium
+      POSTGRES_DB: castrarium
+    volumes:
+      - castrarium-postgres:/var/lib/postgresql
+  # gluetun and qbittorrent are started/stopped/updated from the app's
+  # Settings > Downloaders pages (POST /api/v1/settings/{gluetun,qbittorrent}/{up,stop,restart,pull}),
+  # not automatically: the `downloaders` profile keeps them out of a plain
+  # `docker compose up`. Their config comes from .env (see .env.example),
+  # written by those same settings pages.
+  gluetun:
+    image: qmcgaw/gluetun
+    container_name: castrarium-gluetun
+    profiles: ['downloaders']
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    env_file:
+      - path: ./.env
+        required: false
+    ports:
+      - '8000:8000' # gluetun control server (VPN/connection status)
+      - '8080:8080' # qbittorrent WebUI, published here: qbittorrent shares
+      - '6881:6881/tcp' # this container's network (see qbittorrent below)
+      - '6881:6881/udp'
+    restart: unless-stopped
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent
+    container_name: castrarium-qbittorrent
+    profiles: ['downloaders']
+    # Routes all qbittorrent traffic through gluetun's VPN tunnel — the
+    # reason these two are paired. Its ports are published on gluetun
+    # (above) instead of here, as this networking mode requires.
+    network_mode: 'service:gluetun'
+    env_file:
+      - path: ./.env
+        required: false
+    depends_on:
+      - gluetun
+    restart: unless-stopped
+volumes:
+  castrarium-postgres:

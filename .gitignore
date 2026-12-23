@@ -29,6 +29,12 @@ go.work.sum
 # env file
 .env
 
+# Node / Next.js (web/)
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+web/tsconfig.tsbuildinfo
+
 # Editor/IDE
 # .idea/
 # .vscode/

@@ -1,0 +1,196 @@
+// Package httpapi wires up the Go HTTP API and proxies everything else to
+// the Next.js frontend, so the whole app is served on one port.
+package httpapi
+
+import (
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+
+	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/dockerctl"
+	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Server struct {
+	DB         *pgxpool.Pool
+	APIKey     string
+	OMDbAPIKey string
+	NextProxy  *httputil.ReverseProxy
+}
+
+func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.Handler {
+	s := &Server{
+		DB:         pool,
+		APIKey:     apiKey,
+		OMDbAPIKey: omdbAPIKey,
+		NextProxy:  httputil.NewSingleHostReverseProxy(nextURL),
+	}
+
+	r := chi.NewRouter()
+	r.Use(auth.WithUser(pool, apiKey))
+
+	r.Route("/api/v1", func(r chi.Router) {
+		r.Get("/settings/public", s.handlePublicSettings)
+		r.Get("/backdrops", s.handleBackdrops)
+		r.Get("/search", s.handleSearch)
+
+		r.With(auth.RequirePermission(0)).Get("/settings/discover", s.handleListDiscoverSliders)
+
+		r.Route("/settings", func(r chi.Router) {
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/main", s.handleGetMainSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main", s.handleSaveMainSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main/regenerate", s.handleRegenerateAPIKey)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/tautulli", s.handleGetTautulliSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/tautulli", s.handleSaveTautulliSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover", s.handleSaveDiscoverSliders)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover/add", s.handleAddDiscoverSlider)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/discover/reset", s.handleResetDiscoverSliders)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/discover/{sliderId}", s.handleUpdateDiscoverSlider)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/discover/{sliderId}", s.handleDeleteDiscoverSlider)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/devices/servers", s.handleGetPlexDeviceServers)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex", s.handleGetPlexSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex", s.handleSavePlexSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/library/sync", s.handleSyncPlexLibraries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/plex/library/{libraryId}", s.handleUpdatePlexLibrary)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/sync", s.handleGetPlexSyncStatus)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/sync", s.handlePlexSyncControl)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/metadatas", s.handleGetMetadataSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/metadatas", s.handleSaveMetadataSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/metadatas/test", s.handleTestMetadataProviders)
+
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/gluetun", s.handleGetGluetunSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/gluetun", s.handleSaveGluetunSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/gluetun/status", handleDownloaderStatus(dockerctl.Gluetun))
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/gluetun/{action}", handleDownloaderAction(dockerctl.Gluetun))
+
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent", s.handleGetQbittorrentSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent", s.handleSaveQbittorrentSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent/status", handleDownloaderStatus(dockerctl.Qbittorrent))
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent/{action}", handleDownloaderAction(dockerctl.Qbittorrent))
+
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/dockerhub", s.handleGetDockerHubSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/dockerhub", s.handleSaveDockerHubSettings)
+
+			r.Route("/notifications", func(r chi.Router) {
+				r.Use(auth.RequirePermission(models.PermissionAdmin))
+				s.registerNotificationRoutes(r)
+			})
+		})
+
+		r.Route("/auth", func(r chi.Router) {
+			r.Post("/local", s.handleLocalLogin)
+			r.Post("/plex", s.handlePlexLogin)
+			r.Post("/logout", s.handleLogout)
+			r.With(auth.RequirePermission(0)).Get("/me", s.handleMe)
+		})
+
+		r.Route("/user", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Get("/", s.handleListUsers)
+			r.With(auth.RequirePermission(models.PermissionManageUsers)).Post("/", s.handleCreateUser)
+			r.With(auth.RequirePermission(0)).Get("/{id}", s.handleGetUser)
+			r.With(auth.RequirePermission(models.PermissionManageUsers)).Delete("/{id}", s.handleDeleteUser)
+			r.With(auth.RequirePermission(0)).Get("/{id}/requests", s.handleUserRequests)
+			r.Route("/{id}/settings", func(r chi.Router) {
+				r.With(auth.RequirePermission(0)).Get("/main", s.handleGetUserSettings)
+				r.With(auth.RequirePermission(0)).Post("/main", s.handleUpdateUserSettings)
+				r.With(auth.RequirePermission(0)).Get("/password", s.handleGetUserPasswordStatus)
+				r.With(auth.RequirePermission(0)).Post("/password", s.handleUpdateUserPassword)
+				r.With(auth.RequirePermission(models.PermissionManageUsers)).Get("/permissions", s.handleGetUserPermissions)
+				r.With(auth.RequirePermission(models.PermissionManageUsers)).Post("/permissions", s.handleUpdateUserPermissions)
+				r.With(auth.RequirePermission(0)).Get("/notifications", s.handleGetUserNotificationSettings)
+				r.With(auth.RequirePermission(0)).Post("/notifications", s.handleUpdateUserNotificationSettings)
+			})
+		})
+
+		r.Get("/movie/{id}", s.handleMovieDetails)
+		r.Get("/movie/{id}/recommendations", s.handleMovieRecommendations)
+		r.Get("/movie/{id}/similar", s.handleMovieSimilar)
+		r.Get("/movie/{id}/ratingscombined", s.handleMovieRatingsCombined)
+		r.Get("/tv/{id}", s.handleTvDetails)
+		r.Get("/tv/{id}/recommendations", s.handleTvRecommendations)
+		r.Get("/tv/{id}/similar", s.handleTvSimilar)
+		r.Get("/tv/{id}/ratingscombined", s.handleTvRatingsCombined)
+		r.Get("/tv/{id}/season/{seasonNumber}", s.handleTvSeasonDetails)
+
+		r.Get("/person/{id}", s.handlePersonDetails)
+		r.Get("/person/{id}/combined_credits", s.handlePersonCombinedCredits)
+		r.Get("/collection/{id}", s.handleCollectionDetails)
+
+		r.Get("/genres/movie", s.handleGenres("movie"))
+		r.Get("/genres/tv", s.handleGenres("tv"))
+
+		r.With(auth.RequirePermission(0)).Get("/regions", s.handleRegions)
+		r.With(auth.RequirePermission(0)).Get("/languages", s.handleLanguages)
+		r.Get("/studio/{id}", s.handleStudioByID)
+		r.Get("/keyword/{keywordId}", s.handleKeywordByID)
+		r.Get("/watchproviders/regions", s.handleWatchProviderRegions)
+		r.Get("/watchproviders/movies", s.handleMovieWatchProviders)
+		r.Get("/watchproviders/tv", s.handleTvWatchProviders)
+
+		r.Route("/search", func(r chi.Router) {
+			r.Get("/keyword", s.handleSearchKeyword)
+			r.Get("/company", s.handleSearchCompany)
+		})
+
+		r.Route("/discover", func(r chi.Router) {
+			r.Get("/movies", s.handleDiscoverMovies)
+			r.Get("/tv", s.handleDiscoverTv)
+			r.Get("/trending", s.handleDiscoverTrending)
+			r.Get("/genreslider/movie", s.handleGenreSlider("movie"))
+			r.Get("/genreslider/tv", s.handleGenreSlider("tv"))
+			r.Get("/movies/studio/{studioId}", s.handleDiscoverMoviesByStudio)
+			r.Get("/tv/network/{networkId}", s.handleDiscoverTvByNetwork)
+			r.With(auth.RequirePermission(0)).Get("/watchlist", s.handleWatchlist)
+		})
+
+		r.With(auth.RequirePermission(0)).Get("/media", s.handleListMedia)
+
+		r.Route("/watchlist", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Post("/", s.handleAddWatchlist)
+			r.With(auth.RequirePermission(0)).Delete("/{tmdbId}", s.handleDeleteWatchlist)
+		})
+
+		r.Route("/request", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Get("/count", s.handleRequestCount)
+			r.With(auth.RequirePermission(0)).Get("/", s.handleListRequests)
+			r.With(auth.RequirePermission(0)).Post("/", s.handleCreateRequest)
+			r.With(auth.RequirePermission(0)).Delete("/{requestId}", s.handleDeleteRequest)
+			r.With(auth.RequirePermission(0)).Post("/{requestId}/approve", s.handleUpdateRequestStatus(models.RequestStatusApproved))
+			r.With(auth.RequirePermission(0)).Post("/{requestId}/decline", s.handleUpdateRequestStatus(models.RequestStatusDeclined))
+		})
+
+		r.Route("/blocklist", func(r chi.Router) {
+			r.With(auth.RequireAnyPermission(models.PermissionManageBlocklist, models.PermissionViewBlocklist)).Get("/", s.handleListBlocklist)
+			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Post("/collection/{id}", s.handleAddCollectionBlocklist)
+			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Delete("/collection/{id}", s.handleRemoveCollectionBlocklist)
+			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Get("/{tmdbId}", s.handleGetBlocklistEntry)
+			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Post("/", s.handleAddBlocklist)
+			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Delete("/{tmdbId}", s.handleRemoveBlocklist)
+		})
+
+		r.Route("/indexer", func(r chi.Router) {
+			r.Use(auth.RequirePermission(models.PermissionAdmin))
+			r.Get("/", s.handleListIndexers)
+			r.Post("/", s.handleCreateIndexer)
+			r.Get("/search", s.handleSearchIndexers)
+			r.Get("/history", s.handleListIndexerHistory)
+			r.Get("/{id}", s.handleGetIndexer)
+			r.Put("/{id}", s.handleUpdateIndexer)
+			r.Delete("/{id}", s.handleDeleteIndexer)
+			r.Post("/{id}/test", s.handleTestIndexer)
+		})
+	})
+
+	// Everything that isn't /api/v1/* is a frontend route: hand it to Next.
+	r.NotFound(s.proxyToNext)
+
+	return r
+}
+
+func (s *Server) proxyToNext(w http.ResponseWriter, r *http.Request) {
+	s.NextProxy.ServeHTTP(w, r)
+}

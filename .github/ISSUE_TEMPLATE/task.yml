@@ -1,0 +1,78 @@
+name: Task
+description: A development task tracked on the Castrarium project board
+title: "[P?.?] "
+labels: []
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What needs to be done, and why.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options:
+        - "Phase 0"
+        - "Phase 1"
+        - "Phase 2"
+        - "Phase 3"
+        - "Phase 4"
+        - "Phase 5"
+        - "Phase 6"
+        - "Phase 7"
+        - "Phase 8"
+        - "Phase 9"
+        - "Phase 10"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - "P0"
+        - "P1"
+        - "P2"
+        - "P3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: compliance-sensitive
+    attributes:
+      label: Compliance-sensitive
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: roadmap-status
+    attributes:
+      label: Roadmap Status
+      options:
+        - "Proposed"
+        - "Planned"
+        - "Ready"
+        - "Needs Owner"
+        - "In Progress"
+        - "Blocked"
+        - "In Review"
+        - "Done"
+    validations:
+      required: true
+
+  - type: input
+    id: castrarium-id
+    attributes:
+      label: Castrarium ID
+      description: Identifier used to cross-reference this item in planning docs.
+      placeholder: e.g. P3.7
+    validations:
+      required: true
