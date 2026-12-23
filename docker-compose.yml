@@ -93,6 +93,14 @@ services:
         required: false
     volumes:
       - ./appdata/qbittorrent:/config
+    # gluetun's image defines its own HEALTHCHECK (real connectivity
+    # through the VPN tunnel, not just "container started") — waiting for
+    # it here avoids a race where qbittorrent tries to join gluetun's
+    # network namespace while gluetun is still starting or crash-looping
+    # on a misconfigured VPN, which fails with a confusing "cannot join
+    # network namespace ... container is restarting" error instead of a
+    # clear "gluetun is unhealthy" one.
     depends_on:
-      - gluetun
+      gluetun:
+        condition: service_healthy
     restart: unless-stopped
