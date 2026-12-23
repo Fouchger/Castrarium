@@ -1,0 +1,39 @@
+name: Sync dev after a release
+
+# Every dev -> main promotion is merged as a real two-parent merge commit
+# (see the promotion PRs' own description), which lands on main but is
+# never merged back into dev — so the very next promotion PR always shows
+# mergeStateStatus: BEHIND, even though main and dev hold identical content
+# at that point. Fast-forwarding dev to main's new tip right after each
+# release closes that gap automatically: a plain ref move, not a new merge
+# commit, so it doesn't fight dev's required-linear-history protection the
+# way merging main into dev with an ordinary merge commit would.
+on:
+  push:
+    branches: [main]
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # The default GITHUB_TOKEN can't push past dev's branch
+          # protection (required reviews/status checks); GHCR_PAT belongs
+          # to this repo's own admin account, which branch protection here
+          # already exempts from those checks for direct pushes (same
+          # token already used for the Docker image push and project-board
+          # automation — see the other workflows in this repo).
+          token: ${{ secrets.GHCR_PAT }}
+
+      - name: Fast-forward dev to main
+        run: |
+          git fetch origin main dev
+          if git merge-base --is-ancestor origin/dev origin/main; then
+            git push origin origin/main:refs/heads/dev
+          else
+            echo "::warning::dev has commits not reachable from main (unexpected under this repo's dev-only development flow) — skipping the auto-sync rather than risk discarding them. Resolve dev/main manually."
+          fi
