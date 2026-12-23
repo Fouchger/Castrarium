@@ -178,3 +178,36 @@ func removeINIKey(lines []string, section, key string) []string {
 	}
 	return lines
 }
+
+// setINIKeyIfAbsent is setINIKey, but only when "key=" isn't already present
+// inside "[section]" — used for pre-seeding shipped defaults (see
+// AdvancedSettings.SeedIntoConfig) without ever overwriting a value
+// qbittorrent itself, or a user, has already set.
+func setINIKeyIfAbsent(lines []string, section, key, value string) []string {
+	sectionHeader := "[" + section + "]"
+	keyPrefix := key + "="
+
+	sectionStart := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == sectionHeader {
+			sectionStart = i
+			break
+		}
+	}
+	if sectionStart != -1 {
+		sectionEnd := len(lines)
+		for i := sectionStart + 1; i < len(lines); i++ {
+			if strings.HasPrefix(strings.TrimSpace(lines[i]), "[") {
+				sectionEnd = i
+				break
+			}
+		}
+		for i := sectionStart + 1; i < sectionEnd; i++ {
+			if strings.HasPrefix(lines[i], keyPrefix) {
+				return lines
+			}
+		}
+	}
+
+	return setINIKey(lines, section, key, value)
+}

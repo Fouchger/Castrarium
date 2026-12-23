@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
@@ -91,11 +92,30 @@ func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Re
 			}
 		}
 
-		confPath := qbittorrent.ConfigPath(filepath.Join(dockerctl.ProjectDir(), "appdata", "qbittorrent"))
+		appdataDir := filepath.Join(dockerctl.ProjectDir(), "appdata", "qbittorrent")
+		confPath := qbittorrent.ConfigPath(appdataDir)
 		if err := qbittorrent.SetWebUICredentials(confPath, body.Username, body.Password); err != nil {
 			result.CredentialsError = err.Error()
 		} else {
 			applied = true
+
+			// Pre-seed this app's shipped advanced-settings defaults and
+			// categories alongside the credentials, so a fresh install
+			// matches the real, working config this app replicates without
+			// a separate manual trip through the Advanced Settings or
+			// Categories pages. SeedIntoConfig only fills in keys that
+			// aren't already present, so this is safe to run again on a
+			// later credentials change too.
+			if err := qbittorrent.SeedIntoConfig(confPath, qbittorrent.DefaultAdvancedSettings()); err != nil && result.CredentialsError == "" {
+				result.CredentialsError = "Credentials saved, but pre-seeding advanced settings failed: " + err.Error()
+			}
+
+			categoriesPath := qbittorrent.CategoriesPath(appdataDir)
+			if _, err := os.Stat(categoriesPath); os.IsNotExist(err) {
+				if err := qbittorrent.SetCategories(categoriesPath, qbittorrent.DefaultCategories()); err != nil && result.CredentialsError == "" {
+					result.CredentialsError = "Credentials saved, but pre-seeding categories failed: " + err.Error()
+				}
+			}
 		}
 
 		if wasRunning {
