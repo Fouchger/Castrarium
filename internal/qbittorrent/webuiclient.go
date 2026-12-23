@@ -1,0 +1,150 @@
+package qbittorrent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// Client is a minimal qBittorrent WebUI API client: just enough to log in
+// and read/write application preferences (see GetAdvancedSettings and
+// ApplyAdvancedSettings). It is not a general-purpose qBittorrent client.
+type Client struct {
+	baseURL    string
+	httpClient *http.Client
+	sid        string
+}
+
+// NewClient returns a Client talking to qbittorrent's WebUI at baseURL
+// (e.g. "http://gluetun:8080" — see docker-compose.yml's network_mode:
+// service:gluetun on the qbittorrent service).
+func NewClient(baseURL string) *Client {
+	return &Client{
+		baseURL:    strings.TrimRight(baseURL, "/"),
+		httpClient: &http.Client{},
+	}
+}
+
+// Login authenticates against qbittorrent's WebUI, storing the session
+// cookie for subsequent calls. qbittorrent rejects a login whose Referer
+// doesn't match its own host (CSRF protection), so every request this
+// client makes sets it to baseURL.
+func (c *Client) Login(ctx context.Context, username, password string) error {
+	form := url.Values{"username": {username}, "password": {password}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/auth/login", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Referer", c.baseURL)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == "SID" {
+			c.sid = cookie.Value
+		}
+	}
+	if c.sid == "" {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI login rejected (check the WebUI username/password): %s", strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// GetPreferences fetches qbittorrent's full live preferences object. Must be
+// called after a successful Login.
+func (c *Client) GetPreferences(ctx context.Context) (map[string]interface{}, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v2/app/preferences", nil)
+	if err != nil {
+		return nil, err
+	}
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("qbittorrent WebUI returned %s reading preferences", resp.Status)
+	}
+
+	var prefs map[string]interface{}
+	if err := json.NewDecoder(resp.Body).Decode(&prefs); err != nil {
+		return nil, fmt.Errorf("parsing qbittorrent preferences: %w", err)
+	}
+	return prefs, nil
+}
+
+// SetPreferences merges prefs into qbittorrent's live preferences (any key
+// not included is left unchanged). Must be called after a successful
+// Login.
+func (c *Client) SetPreferences(ctx context.Context, prefs map[string]interface{}) error {
+	encoded, err := json.Marshal(prefs)
+	if err != nil {
+		return fmt.Errorf("encoding preferences: %w", err)
+	}
+
+	form := url.Values{"json": {string(encoded)}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/app/setPreferences", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s setting preferences: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+func (c *Client) setAuth(req *http.Request) {
+	req.Header.Set("Referer", c.baseURL)
+	req.AddCookie(&http.Cookie{Name: "SID", Value: c.sid})
+}
+
+// GetAdvancedSettings logs into qbittorrent's WebUI at baseURL and reads
+// back its live preferences. Falls back to DefaultAdvancedSettings
+// (unchanged) if qbittorrent can't currently be reached — e.g. the
+// container isn't running yet — rather than failing the whole settings
+// page load.
+func GetAdvancedSettings(ctx context.Context, baseURL, username, password string) AdvancedSettings {
+	defaults := DefaultAdvancedSettings()
+
+	client := NewClient(baseURL)
+	if err := client.Login(ctx, username, password); err != nil {
+		return defaults
+	}
+	prefs, err := client.GetPreferences(ctx)
+	if err != nil {
+		return defaults
+	}
+	return fromPreferences(prefs, defaults)
+}
+
+// ApplyAdvancedSettings logs into qbittorrent's WebUI at baseURL and pushes
+// s into its live preferences. qbittorrent must already be running and
+// reachable — unlike SetWebUICredentials, there's no file to pre-seed here.
+func ApplyAdvancedSettings(ctx context.Context, baseURL, username, password string, s AdvancedSettings) error {
+	client := NewClient(baseURL)
+	if err := client.Login(ctx, username, password); err != nil {
+		return err
+	}
+	return client.SetPreferences(ctx, s.toPreferences())
+}
