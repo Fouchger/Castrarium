@@ -36,14 +36,16 @@ const (
 // hash, formatted exactly as qBittorrent.conf stores it: a Qt QByteArray
 // literal wrapping "base64(salt):base64(key)" (see
 // Preferences::setWebUIPassword and Utils::Password::PBKDF2::generate in
-// qBittorrent's source).
+// qBittorrent's source), quoted — Qt's own INI writer quotes a value
+// containing "/" (both base64 fields can contain one), confirmed against a
+// real qBittorrent.conf's Password_PBKDF2 line.
 func hashPassword(password string) (string, error) {
 	salt := make([]byte, pbkdf2SaltLength)
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("generating salt: %w", err)
 	}
 	key := pbkdf2.Key([]byte(password), salt, pbkdf2Iterations, pbkdf2KeyLength, sha512.New)
-	return fmt.Sprintf("@ByteArray(%s:%s)", base64.StdEncoding.EncodeToString(salt), base64.StdEncoding.EncodeToString(key)), nil
+	return fmt.Sprintf(`"@ByteArray(%s:%s)"`, base64.StdEncoding.EncodeToString(salt), base64.StdEncoding.EncodeToString(key)), nil
 }
 
 // ConfigPath is where qBittorrent.conf lives under the appdata directory
@@ -54,10 +56,14 @@ func ConfigPath(appdataDir string) string {
 }
 
 // SetWebUICredentials writes username/password directly into
-// qBittorrent.conf's [Preferences] section, preserving every other line
-// already in the file (qBittorrent itself writes many more settings there
-// that this package has no business reformatting) and creating the file
-// and section if either is missing.
+// qBittorrent.conf's own [WebUI] section (confirmed against a real
+// qBittorrent.conf — Qt's QSettings nests a "/"-separated key like
+// "WebUI/Username" into a section of its own rather than keeping it flat
+// under [Preferences], which is where an earlier version of this function
+// mistakenly wrote it instead: that config just never took effect),
+// preserving every other line already in the file (qBittorrent itself
+// writes many more settings there that this package has no business
+// reformatting) and creating the file and section if either is missing.
 //
 // Only safe to call while qbittorrent is not running: it has its own
 // in-memory copy of this file and can flush it back to disk at any time,
@@ -80,8 +86,16 @@ func SetWebUICredentials(confPath, username, password string) error {
 		lines = strings.Split(strings.TrimRight(string(existing), "\n"), "\n")
 	}
 
-	lines = setINIKey(lines, "Preferences", `WebUI\Username`, username)
-	lines = setINIKey(lines, "Preferences", `WebUI\Password_PBKDF2`, hash)
+	// Cleans up the dead [Preferences] entries an earlier, broken version
+	// of this function wrote (WebUI\Username / WebUI\Password_PBKDF2):
+	// qbittorrent never read them from there, so they never took effect,
+	// but they'd otherwise sit in the file as confusing, inert clutter
+	// once the real ones below start working.
+	lines = removeINIKey(lines, "Preferences", `WebUI\Username`)
+	lines = removeINIKey(lines, "Preferences", `WebUI\Password_PBKDF2`)
+
+	lines = setINIKey(lines, "WebUI", "Username", username)
+	lines = setINIKey(lines, "WebUI", "Password_PBKDF2", hash)
 
 	if err := os.MkdirAll(filepath.Dir(confPath), 0o755); err != nil {
 		return fmt.Errorf("creating %s: %w", filepath.Dir(confPath), err)
@@ -131,4 +145,36 @@ func setINIKey(lines []string, section, key, value string) []string {
 	out = append(out, keyPrefix+value)
 	out = append(out, lines[sectionStart+1:]...)
 	return out
+}
+
+// removeINIKey deletes "key=..." from inside "[section]" among lines, if
+// present. A no-op if the section or key doesn't exist.
+func removeINIKey(lines []string, section, key string) []string {
+	sectionHeader := "[" + section + "]"
+	keyPrefix := key + "="
+
+	sectionStart := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == sectionHeader {
+			sectionStart = i
+			break
+		}
+	}
+	if sectionStart == -1 {
+		return lines
+	}
+
+	sectionEnd := len(lines)
+	for i := sectionStart + 1; i < len(lines); i++ {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "[") {
+			sectionEnd = i
+			break
+		}
+	}
+	for i := sectionStart + 1; i < sectionEnd; i++ {
+		if strings.HasPrefix(lines[i], keyPrefix) {
+			return append(lines[:i], lines[i+1:]...)
+		}
+	}
+	return lines
 }
