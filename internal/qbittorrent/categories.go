@@ -33,26 +33,23 @@ func CategoriesPath(appdataDir string) string {
 // way.
 func strPtr(s string) *string { return &s }
 
-// DefaultCategories mirrors a real, working categories.json exactly — the
-// *arr apps' own download/complete categories, plus Torrentleech — used as
-// this app's shipped defaults and shown whenever categories.json doesn't
-// exist yet.
+// DefaultCategories mirrors a real, working categories.json — the *arr
+// apps' own download/complete categories, plus Torrentleech — used as this
+// app's shipped defaults and shown whenever categories.json doesn't exist
+// yet. The real config's placeholder categories with no save path of their
+// own (lidarr, prowlarr, radarr, sonarr, Torrentleech_qbittorent-download,
+// torrentleech_qbittorrent-complete) are left out: they're not wired to
+// anything on disk and just clutter the list.
 func DefaultCategories() map[string]Category {
 	return map[string]Category{
-		"Torrentleech_qbittorent-download": {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/torrentleech/download", ShareLimitAction: "Default"},
-		"lidarr":                           {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "", ShareLimitAction: "Default"},
 		"lidarr-complete":                  {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/lidarr/complete", ShareLimitAction: "Default", DownloadPath: strPtr("")},
 		"lidarr-download":                  {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/lidarr/download", ShareLimitAction: "Default"},
-		"prowlarr":                         {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "", ShareLimitAction: "Default"},
-		"radarr":                           {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "", ShareLimitAction: "Default"},
 		"radarr-complete":                  {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/radarr/complete", ShareLimitAction: "Default"},
 		"radarr-download":                  {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/radarr/download", ShareLimitAction: "Default"},
-		"sonarr":                           {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "", ShareLimitAction: "Default"},
 		"sonarr-complete":                  {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/sonarr/complete", ShareLimitAction: "Default"},
 		"sonarr-download":                  {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/sonarr/download", ShareLimitAction: "Default"},
 		"torrentleech_lidarr-complete":     {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/torrentleech/complete-music", ShareLimitAction: "Default"},
 		"torrentleech_lidarr-download":     {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/torrentleech/download", ShareLimitAction: "Default"},
-		"torrentleech_qbittorrent-complete": {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "", ShareLimitAction: "Default"},
 		"torrentleech_radarr-complete":     {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/torrentleech/complete-movie", ShareLimitAction: "Default"},
 		"torrentleech_radarr-download":     {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/torrentleech/download", ShareLimitAction: "Default"},
 		"torrentleech_sonarr-complete":     {RatioLimit: -2, InactiveSeedingTimeLimit: -2, SeedingTimeLimit: -2, SavePath: "/data/downloads/torrentleech/complete-tv", ShareLimitAction: "Default"},
