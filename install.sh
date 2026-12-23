@@ -110,7 +110,10 @@ info "Starting Castrarium ..."
 docker compose up -d
 
 if [[ -n "$REAL_USER" ]]; then
-  chown -R "$REAL_USER":"$REAL_USER" "$INSTALL_DIR" 2>/dev/null || true
+  # Only the top-level dir and files Compose itself doesn't own — never
+  # recurse into appdata/, whose contents each container's own entrypoint
+  # (e.g. Postgres) sets ownership on for its own uid, not the host user.
+  chown "$REAL_USER":"$REAL_USER" "$INSTALL_DIR" "$INSTALL_DIR"/docker-compose.yml "$INSTALL_DIR"/.env 2>/dev/null || true
 fi
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
