@@ -57,8 +57,16 @@ services:
     volumes:
       # Each service's data lives under its own appdata/<service> folder —
       # visible and backupable on the host, instead of a named volume
-      # buried under Docker's own storage dir.
-      - ./appdata/postgres:/var/lib/postgresql
+      # buried under Docker's own storage dir. Must be an absolute,
+      # CASTRARIUM_HOST_DIR-rooted path, not a bare "./appdata/postgres":
+      # internal/dockerctl.UpdateAll recreates this service by running
+      # `docker compose up -d` from *inside* the app container, over the
+      # mounted socket, against the host's daemon — a relative path would
+      # resolve against that process's own (container-internal) working
+      # directory, not the host's, and the daemon would silently create
+      # a fresh, empty directory there instead of finding this one (see
+      # the bug this comment accompanies the fix for).
+      - ${CASTRARIUM_HOST_DIR:-.}/appdata/postgres:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U castrarium -d castrarium']
       interval: 2s
