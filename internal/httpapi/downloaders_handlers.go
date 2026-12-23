@@ -108,6 +108,117 @@ func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, result)
 }
 
+// qbittorrentBaseURL is where qbittorrent's WebUI is reachable from inside
+// the app container: it shares gluetun's network (network_mode:
+// service:gluetun in docker-compose.yml), so "gluetun" resolves to it on
+// the default compose network, on whichever port Settings > qBittorrent has
+// configured.
+func qbittorrentBaseURL(webuiPort string) string {
+	return "http://gluetun:" + webuiPort
+}
+
+// handleGetQbittorrentAdvancedSettings implements GET
+// /api/v1/settings/qbittorrent/advanced: reads qbittorrent's live
+// preferences over its WebUI API if it's currently reachable, falling back
+// to this app's shipped defaults otherwise (e.g. the container isn't
+// running yet).
+func (s *Server) handleGetQbittorrentAdvancedSettings(w http.ResponseWriter, r *http.Request) {
+	settings, err := downloaders.GetQbittorrentSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to load qbittorrent settings.")
+		return
+	}
+
+	advanced := qbittorrent.DefaultAdvancedSettings()
+	if settings.Username != "" && settings.Password != "" {
+		advanced = qbittorrent.GetAdvancedSettings(r.Context(), qbittorrentBaseURL(settings.WebUIPort), settings.Username, settings.Password)
+	}
+	writeJSON(w, http.StatusOK, advanced)
+}
+
+// handleSaveQbittorrentAdvancedSettings implements POST
+// /api/v1/settings/qbittorrent/advanced: pushes the submitted values into
+// qbittorrent's live preferences over its WebUI API (see
+// internal/qbittorrent.ApplyAdvancedSettings) — qbittorrent must already be
+// running and reachable, and have its WebUI credentials already set (see
+// handleSaveQbittorrentSettings).
+func (s *Server) handleSaveQbittorrentAdvancedSettings(w http.ResponseWriter, r *http.Request) {
+	var body qbittorrent.AdvancedSettings
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid settings payload.")
+		return
+	}
+
+	settings, err := downloaders.GetQbittorrentSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to load qbittorrent settings.")
+		return
+	}
+	if settings.Username == "" || settings.Password == "" {
+		writeError(w, http.StatusConflict, "Set qbittorrent's WebUI username/password first.")
+		return
+	}
+
+	if err := qbittorrent.ApplyAdvancedSettings(r.Context(), qbittorrentBaseURL(settings.WebUIPort), settings.Username, settings.Password, body); err != nil {
+		writeError(w, http.StatusBadGateway, "Unable to apply settings to qbittorrent: "+err.Error()+" (is it running?)")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleGetQbittorrentCategories implements GET
+// /api/v1/settings/qbittorrent/categories.
+func (s *Server) handleGetQbittorrentCategories(w http.ResponseWriter, r *http.Request) {
+	path := qbittorrent.CategoriesPath(filepath.Join(dockerctl.ProjectDir(), "appdata", "qbittorrent"))
+	categories, err := qbittorrent.GetCategories(path)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to load qbittorrent categories.")
+		return
+	}
+	writeJSON(w, http.StatusOK, categories)
+}
+
+// handleSaveQbittorrentCategories implements POST
+// /api/v1/settings/qbittorrent/categories: writes categories.json directly
+// (see internal/qbittorrent.SetCategories) — qbittorrent's WebUI API has no
+// way to set a category's share limits, only its name and save path, so
+// this is the only way to apply them. Stops qbittorrent first if it was
+// running and restarts it afterward, same as handleSaveQbittorrentSettings.
+func (s *Server) handleSaveQbittorrentCategories(w http.ResponseWriter, r *http.Request) {
+	var body map[string]qbittorrent.Category
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid categories payload.")
+		return
+	}
+
+	ctx := r.Context()
+	status, statusErr := dockerctl.GetStatus(ctx, dockerctl.Qbittorrent)
+	wasRunning := statusErr == nil && status.Running
+
+	if wasRunning {
+		if err := dockerctl.Stop(ctx, dockerctl.Qbittorrent); err != nil {
+			writeError(w, http.StatusInternalServerError, "Unable to stop qbittorrent to apply categories: "+err.Error())
+			return
+		}
+	}
+
+	path := qbittorrent.CategoriesPath(filepath.Join(dockerctl.ProjectDir(), "appdata", "qbittorrent"))
+	saveErr := qbittorrent.SetCategories(path, body)
+
+	if wasRunning {
+		if err := dockerctl.Up(ctx, dockerctl.Qbittorrent); err != nil {
+			writeError(w, http.StatusInternalServerError, "Categories saved, but qbittorrent failed to restart: "+err.Error())
+			return
+		}
+	}
+
+	if saveErr != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to save qbittorrent categories: "+saveErr.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // handleGetDockerHubSettings implements GET /api/v1/settings/dockerhub.
 func (s *Server) handleGetDockerHubSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := downloaders.GetDockerHubSettings()
