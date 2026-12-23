@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
@@ -51,10 +52,13 @@ func (s *Server) handleGetQbittorrentSettings(w http.ResponseWriter, r *http.Req
 }
 
 // handleSaveQbittorrentSettings implements POST /api/v1/settings/qbittorrent.
-// When a username/password is set and qbittorrent is running, it also
-// pushes them into qbittorrent itself via its WebUI API (see
-// internal/qbittorrent): qbittorrent has no environment variable for this,
-// so saving to .env alone wouldn't actually change its login.
+// When a username/password is set, it also writes them directly into
+// qBittorrent.conf (see internal/qbittorrent): qbittorrent has no
+// environment variable for this, so saving to .env alone wouldn't actually
+// change its login. Stops qbittorrent first if it was running (its own
+// config file must not be touched while it still has it open — qbittorrent
+// can flush its in-memory copy back to disk at any time, silently undoing
+// the change) and restarts it afterward if it was.
 func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Request) {
 	var body downloaders.QbittorrentSettings
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -74,16 +78,29 @@ func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Re
 	if body.Username != "" && body.Password != "" {
 		applied := false
 		result.CredentialsApplied = &applied
-		status, err := dockerctl.GetStatus(r.Context(), dockerctl.Qbittorrent)
-		if err != nil || !status.Running {
-			result.CredentialsError = "qbittorrent isn't running; start it, then save again to apply these credentials."
+		ctx := r.Context()
+
+		status, statusErr := dockerctl.GetStatus(ctx, dockerctl.Qbittorrent)
+		wasRunning := statusErr == nil && status.Running
+
+		if wasRunning {
+			if err := dockerctl.Stop(ctx, dockerctl.Qbittorrent); err != nil {
+				result.CredentialsError = "Unable to stop qbittorrent to apply the new credentials: " + err.Error()
+				writeJSON(w, http.StatusOK, result)
+				return
+			}
+		}
+
+		confPath := qbittorrent.ConfigPath(filepath.Join(dockerctl.ProjectDir(), "appdata", "qbittorrent"))
+		if err := qbittorrent.SetWebUICredentials(confPath, body.Username, body.Password); err != nil {
+			result.CredentialsError = err.Error()
 		} else {
-			logs, _ := dockerctl.Logs(r.Context(), dockerctl.Qbittorrent, 0)
-			tempPassword := qbittorrent.ExtractTempPassword(logs)
-			if err := qbittorrent.ApplyCredentials(r.Context(), body.WebUIPort, tempPassword, body.Username, body.Password); err != nil {
-				result.CredentialsError = err.Error()
-			} else {
-				applied = true
+			applied = true
+		}
+
+		if wasRunning {
+			if err := dockerctl.Up(ctx, dockerctl.Qbittorrent); err != nil && result.CredentialsError == "" {
+				result.CredentialsError = "Credentials saved, but qbittorrent failed to restart: " + err.Error()
 			}
 		}
 	}

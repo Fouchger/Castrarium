@@ -1,10 +1,11 @@
-// Package dockerctl lets Settings > Downloaders control the gluetun and
-// qbittorrent sibling containers defined in docker-compose.yml, by shelling
-// out to the `docker compose` CLI over the host's Docker socket (mounted at
-// /var/run/docker.sock — see docker-compose.yml's comment on what that
-// grants). Every exported function takes a Service, never a raw string, so
-// a caller can only ever target gluetun or qbittorrent — never an arbitrary
-// container name built from user input.
+// Package dockerctl lets Settings > Docker and Settings > Downloaders
+// control every container in the stack — app, postgres, gluetun,
+// qbittorrent — by shelling out to the `docker compose` CLI over the
+// host's Docker socket (mounted at /var/run/docker.sock — see
+// docker-compose.yml's comment on what that grants). Every exported
+// function takes a Service, never a raw string, so a caller can only ever
+// target one of these four — never an arbitrary container name built from
+// user input.
 package dockerctl
 
 import (
@@ -21,13 +22,20 @@ import (
 	"time"
 )
 
-// Service is one of the two containers this package is allowed to control.
+// Service is one of the containers this package is allowed to control.
 type Service string
 
 const (
+	App         Service = "app"
+	Postgres    Service = "postgres"
 	Gluetun     Service = "gluetun"
 	Qbittorrent Service = "qbittorrent"
 )
+
+// AllServices lists every container in the stack, app and postgres
+// included — not just the Downloaders page's gluetun/qbittorrent — for
+// Settings > Docker's container list and its "Update All" action.
+var AllServices = []Service{App, Postgres, Gluetun, Qbittorrent}
 
 // containerName maps a Service to the fixed container_name docker-compose.yml
 // gives it, used for `docker inspect` status lookups.
@@ -168,6 +176,23 @@ func Pull(ctx context.Context, s Service) error {
 	return runWithPullRetry(ctx, "pull", string(s))
 }
 
+// UpdateAll pulls the latest image for every container in the stack,
+// including gluetun/qbittorrent's profile-gated ones, and recreates any
+// whose image or config actually changed — the Go equivalent of running
+// `docker compose --profile downloaders pull && docker compose --profile
+// downloaders up -d` directly on the host (naming no service, unlike
+// Up/Pull above, touches every one of them; --profile downloaders is
+// needed here for exactly that reason — see docker-compose.yml's comment
+// on why gluetun/qbittorrent are profile-gated in the first place).
+// Updating app this way recreates it mid-request: expected, but callers
+// should warn about the brief restart before calling this.
+func UpdateAll(ctx context.Context) error {
+	if err := runWithPullRetry(ctx, "--profile", "downloaders", "pull"); err != nil {
+		return err
+	}
+	return runWithPullRetry(ctx, "--profile", "downloaders", "up", "-d")
+}
+
 // Login authenticates the docker CLI against Docker Hub, raising the image
 // pull-rate allowance above the stricter anonymous limit (see
 // runWithPullRetry, the fallback for anyone who hasn't done this). Credentials
@@ -212,8 +237,9 @@ func Logs(ctx context.Context, s Service, tailLines int) (string, error) {
 	return string(out), nil
 }
 
-// Status is a container's run state, the Go equivalent of `docker inspect`'s
-// .State, trimmed to what the Downloaders page's status badge needs.
+// Status is a container's run state, the Go equivalent of `docker
+// inspect`'s .State and .Config.Image, trimmed to what the Downloaders and
+// Docker pages' status badges need.
 type Status struct {
 	// Exists is false when the container has never been created (before
 	// the first "Up"), as distinct from Running=false (created, stopped).
@@ -222,14 +248,20 @@ type Status struct {
 	Status  string `json:"status,omitempty"` // docker's own State.Status: running, exited, created, ...
 	Health  string `json:"health,omitempty"` // State.Health.Status, if the image defines a healthcheck
 	Error   string `json:"error,omitempty"`  // State.Error, if docker recorded a start failure
+	Image   string `json:"image,omitempty"`  // Config.Image: the image (and tag) the container actually runs
 }
 
-type inspectState struct {
-	Status string `json:"Status"`
-	Health *struct {
+type inspectResult struct {
+	State struct {
 		Status string `json:"Status"`
-	} `json:"Health,omitempty"`
-	Error string `json:"Error"`
+		Health *struct {
+			Status string `json:"Status"`
+		} `json:"Health,omitempty"`
+		Error string `json:"Error"`
+	} `json:"State"`
+	Config struct {
+		Image string `json:"Image"`
+	} `json:"Config"`
 }
 
 // GetStatus reports whether a service's container exists and is running.
@@ -239,7 +271,7 @@ func GetStatus(ctx context.Context, s Service) (Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "docker", "inspect", "--format", "{{json .State}}", s.containerName())
+	cmd := exec.CommandContext(ctx, "docker", "inspect", "--format", "{{json .}}", s.containerName())
 	out, err := cmd.Output()
 	if err != nil {
 		// `docker inspect` on a nonexistent container exits non-zero with
@@ -247,14 +279,20 @@ func GetStatus(ctx context.Context, s Service) (Status, error) {
 		return Status{Exists: false}, nil
 	}
 
-	var state inspectState
-	if err := json.Unmarshal(out, &state); err != nil {
+	var inspect inspectResult
+	if err := json.Unmarshal(out, &inspect); err != nil {
 		return Status{}, err
 	}
 
-	st := Status{Exists: true, Running: state.Status == "running", Status: state.Status, Error: state.Error}
-	if state.Health != nil {
-		st.Health = state.Health.Status
+	st := Status{
+		Exists:  true,
+		Running: inspect.State.Status == "running",
+		Status:  inspect.State.Status,
+		Error:   inspect.State.Error,
+		Image:   inspect.Config.Image,
+	}
+	if inspect.State.Health != nil {
+		st.Health = inspect.State.Health.Status
 	}
 	return st, nil
 }

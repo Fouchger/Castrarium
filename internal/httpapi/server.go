@@ -33,6 +33,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 	r.Use(auth.WithUser(pool, apiKey))
 
 	r.Route("/api/v1", func(r chi.Router) {
+		r.Get("/status", s.handleStatus)
 		r.Get("/settings/public", s.handlePublicSettings)
 		r.Get("/backdrops", s.handleBackdrops)
 		r.Get("/search", s.handleSearch)
@@ -62,15 +63,21 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/metadatas", s.handleSaveMetadataSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/metadatas/test", s.handleTestMetadataProviders)
 
+			// Settings > Docker: every container's status/actions, app and
+			// postgres included — not just gluetun/qbittorrent below, which
+			// these routes also cover (so DownloaderControls keeps working
+			// unchanged against the same /gluetun, /qbittorrent paths).
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/containers/update-all", s.handleUpdateAllContainers)
+			for _, svc := range dockerctl.AllServices {
+				r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/"+string(svc)+"/status", handleDownloaderStatus(svc))
+				r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/"+string(svc)+"/{action}", handleDownloaderAction(svc))
+			}
+
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/gluetun", s.handleGetGluetunSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/gluetun", s.handleSaveGluetunSettings)
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/gluetun/status", handleDownloaderStatus(dockerctl.Gluetun))
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/gluetun/{action}", handleDownloaderAction(dockerctl.Gluetun))
 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent", s.handleGetQbittorrentSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent", s.handleSaveQbittorrentSettings)
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent/status", handleDownloaderStatus(dockerctl.Qbittorrent))
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent/{action}", handleDownloaderAction(dockerctl.Qbittorrent))
 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/dockerhub", s.handleGetDockerHubSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/dockerhub", s.handleSaveDockerHubSettings)
