@@ -178,19 +178,69 @@ func Pull(ctx context.Context, s Service) error {
 
 // UpdateAll pulls the latest image for every container in the stack,
 // including gluetun/qbittorrent's profile-gated ones, and recreates any
-// whose image or config actually changed — the Go equivalent of running
-// `docker compose --profile downloaders pull && docker compose --profile
-// downloaders up -d` directly on the host (naming no service, unlike
-// Up/Pull above, touches every one of them; --profile downloaders is
-// needed here for exactly that reason — see docker-compose.yml's comment
-// on why gluetun/qbittorrent are profile-gated in the first place).
-// Updating app this way recreates it mid-request: expected, but callers
-// should warn about the brief restart before calling this.
+// whose image or config actually changed.
+//
+// app is deliberately excluded from the plain `up -d` below and recreated
+// separately, via updateApp: this process (and the `docker compose`
+// subprocess it execs) runs *inside* app's own container. Naming app in
+// the same `up -d` call used to recreate it in place — Compose's own
+// recreate sequence stops and removes that container partway through —
+// which kills this very process before it can finish, leaving every
+// container pulled-but-not-yet-recreated stopped and nothing to bring them
+// back: the update killed itself mid-way (see updateApp's own doc comment
+// for how that's avoided).
 func UpdateAll(ctx context.Context) error {
 	if err := runWithPullRetry(ctx, "--profile", "downloaders", "pull"); err != nil {
 		return err
 	}
-	return runWithPullRetry(ctx, "--profile", "downloaders", "up", "-d")
+	if err := runWithPullRetry(ctx, "--profile", "downloaders", "up", "-d", "postgres", "gluetun", "qbittorrent"); err != nil {
+		return err
+	}
+	return updateApp(ctx)
+}
+
+// updateApp recreates the app container itself from its already-pulled
+// image (see UpdateAll, which calls this only after that pull), via a
+// short-lived sibling container — never via a `docker compose up -d app`
+// child process of this container's own PID namespace: that's this
+// container, and Compose would stop and remove it partway through
+// recreating it, killing that child process before it could finish and
+// leaving app's container removed with nothing to replace it.
+//
+// The sibling container reuses app's own already-pulled image (no extra
+// pull of some third-party tool image needed) with its entrypoint
+// overridden to plain `docker`, so it can issue `docker compose up -d app`
+// itself against the host's daemon over the same mounted socket — a
+// process entirely outside this container's lifecycle, so it survives this
+// container being torn down and finishes the recreate on its own.
+func updateApp(ctx context.Context) error {
+	status, err := GetStatus(ctx, App)
+	if err != nil {
+		return fmt.Errorf("checking app's current image: %w", err)
+	}
+	if !status.Exists || status.Image == "" {
+		return fmt.Errorf("app container not found; can't determine its image to recreate from")
+	}
+
+	hostDir := os.Getenv("CASTRARIUM_HOST_DIR")
+	if hostDir == "" {
+		hostDir = "."
+	}
+
+	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-d",
+		"--entrypoint", "docker",
+		"-v", "/var/run/docker.sock:/var/run/docker.sock",
+		"-v", hostDir+":/workspace",
+		"-w", "/workspace",
+		status.Image,
+		"compose", "-f", "docker-compose.yml", "--project-directory", "/workspace", "-p", ProjectName(),
+		"up", "-d", "app",
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("starting app's update helper container: %w: %s", err, string(out))
+	}
+	return nil
 }
 
 // Login authenticates the docker CLI against Docker Hub, raising the image
