@@ -46,6 +46,8 @@ jobs:
         with:
           context: .
           push: ${{ github.event_name == 'push' }}
+          build-args: |
+            COMMIT_SHA=${{ github.sha }}
           tags: |
             ${{ env.REGISTRY }}/${{ steps.tag.outputs.image }}:${{ steps.tag.outputs.tag || 'pr' }}
             ${{ env.REGISTRY }}/${{ steps.tag.outputs.image }}:${{ github.sha }}

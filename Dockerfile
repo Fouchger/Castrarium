@@ -9,11 +9,16 @@ RUN pnpm run build
 # --- Go build ---------------------------------------------------------------
 FROM golang:1.23-alpine AS go-build
 WORKDIR /src
+# The git commit this image was built from, baked into the binary itself
+# (see internal/version) so Settings > Docker can tell whether dev has
+# moved past it — unlike a version tag, this always matches what :dev or
+# :latest actually contains, which is what install.sh pulls.
+ARG COMMIT_SHA=local
 COPY go.mod go.sum* ./
 RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
-RUN CGO_ENABLED=0 go build -o /out/castrarium ./cmd/server
+RUN CGO_ENABLED=0 go build -ldflags "-X github.com/Fouchger/Castrarium/internal/version.CommitSHA=${COMMIT_SHA}" -o /out/castrarium ./cmd/server
 
 # --- Runtime ----------------------------------------------------------------
 FROM node:20-alpine
