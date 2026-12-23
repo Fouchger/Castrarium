@@ -92,13 +92,17 @@ type plexSettingsResponse struct {
 }
 
 func plexResponse(settings settingsapi.Main) plexSettingsResponse {
+	libraries := settings.Plex.Libraries
+	if libraries == nil {
+		libraries = []settingsapi.Library{}
+	}
 	return plexSettingsResponse{
 		Name:      settings.Plex.Name,
 		IP:        settings.Plex.IP,
 		Port:      settings.Plex.Port,
 		UseSSL:    settings.Plex.UseSSL,
 		WebAppURL: settings.Plex.WebAppURL,
-		Libraries: settings.Plex.Libraries,
+		Libraries: libraries,
 	}
 }
 
