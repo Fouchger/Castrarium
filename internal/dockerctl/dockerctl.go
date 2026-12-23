@@ -64,12 +64,33 @@ func ProjectName() string {
 	return "castrarium"
 }
 
+// HostProjectDir is ProjectDir's real path on the Docker host, as opposed
+// to this container's own view of it. The `docker compose` we shell out to
+// here runs inside this container but talks to the *host's* daemon (over
+// the mounted socket): its --project-directory must resolve relative
+// volume paths (./appdata/...) against a path the host can actually see,
+// not this container's /workspace. See docker-compose.yml's
+// CASTRARIUM_HOST_DIR. Falls back to ProjectDir for an unusual deployment
+// (e.g. a test) where the two happen to be the same.
+func HostProjectDir() string {
+	if dir := os.Getenv("CASTRARIUM_HOST_DIR"); dir != "" {
+		return dir
+	}
+	return ProjectDir()
+}
+
 func composeCommand(ctx context.Context, args ...string) *exec.Cmd {
 	dir := ProjectDir()
 	full := append([]string{
 		"compose",
 		"-f", filepath.Join(dir, "docker-compose.yml"),
-		"--project-directory", dir,
+		// --project-directory only affects how Compose resolves relative
+		// volume paths for the host daemon (see HostProjectDir) — it isn't
+		// read from directly, unlike --env-file below, which must stay on
+		// this container's own filesystem view (dir), since HostProjectDir
+		// isn't mounted in here at all.
+		"--project-directory", HostProjectDir(),
+		"--env-file", filepath.Join(dir, ".env"),
 		"-p", ProjectName(),
 	}, args...)
 	cmd := exec.CommandContext(ctx, "docker", full...)
@@ -183,11 +204,18 @@ func Login(ctx context.Context, username, password string) error {
 // Logs returns the tail of a service's container logs. Used to recover
 // qbittorrent's one-time, auto-generated first-boot WebUI password (see
 // internal/qbittorrent), which the image only ever writes to its log
-// output, never to an environment variable or file.
+// output, never to an environment variable or file. tailLines <= 0 fetches
+// the whole log instead of a tail: that one-time message is printed once
+// at container startup, so a long-running container's normal runtime
+// chatter can push it out of even a few-hundred-line tail.
 func Logs(ctx context.Context, s Service, tailLines int) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", "logs", "--tail", strconv.Itoa(tailLines), s.containerName())
+	args := []string{"logs"}
+	if tailLines > 0 {
+		args = append(args, "--tail", strconv.Itoa(tailLines))
+	}
+	cmd := exec.CommandContext(ctx, "docker", append(args, s.containerName())...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("docker logs %s: %w", s.containerName(), err)

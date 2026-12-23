@@ -78,7 +78,7 @@ func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Re
 		if err != nil || !status.Running {
 			result.CredentialsError = "qbittorrent isn't running; start it, then save again to apply these credentials."
 		} else {
-			logs, _ := dockerctl.Logs(r.Context(), dockerctl.Qbittorrent, 500)
+			logs, _ := dockerctl.Logs(r.Context(), dockerctl.Qbittorrent, 0)
 			tempPassword := qbittorrent.ExtractTempPassword(logs)
 			if err := qbittorrent.ApplyCredentials(r.Context(), body.WebUIPort, tempPassword, body.Username, body.Password); err != nil {
 				result.CredentialsError = err.Error()
