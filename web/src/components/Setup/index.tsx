@@ -5,6 +5,8 @@ import Button from '@app/components/Common/Button';
 import ImageFader from '@app/components/Common/ImageFader';
 import PageTitle from '@app/components/Common/PageTitle';
 import LanguagePicker from '@app/components/Layout/LanguagePicker';
+import SettingsGluetun from '@app/components/Settings/SettingsGluetun';
+import SettingsQbittorrent from '@app/components/Settings/SettingsQbittorrent';
 import SettingsPlexSetup from '@app/components/Setup/SettingsPlexSetup';
 import SetupLogin from '@app/components/Setup/SetupLogin';
 import SetupSteps from '@app/components/Setup/SetupSteps';
@@ -18,9 +20,12 @@ import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 
 // A trimmed port of upstream's Setup wizard: Jellyfin/Emby tiles are shown
-// (for visual parity) but disabled, since this rewrite is Plex-only, and
-// step 4 ("Configure Services") has no Radarr/Sonarr integration to
-// configure yet (tracked separately as #15), so it's just a closing step.
+// (for visual parity) but disabled, since this rewrite is Plex-only. Gluetun
+// (VPN) and qBittorrent get their own steps, reusing the same admin Settings
+// panels, since they're an optional docker-compose profile — skippable, not
+// required, since not every install runs the downloaders profile. The final
+// step ("Configure Services") has no Radarr/Sonarr integration to configure
+// yet (tracked separately as #15), so it's just a closing step.
 const messages = defineMessages('components.Setup', {
   welcome: 'Welcome to Castrarium',
   subtitle: 'Get started by choosing your media server',
@@ -32,9 +37,14 @@ const messages = defineMessages('components.Setup', {
   finish: 'Finish Setup',
   finishing: 'Finishing…',
   continue: 'Continue',
+  skip: 'Skip for now',
   servertype: 'Choose Server Type',
   signin: 'Sign In',
   configuremediaserver: 'Configure Media Server',
+  configuregluetun: 'Configure VPN',
+  configureqbittorrent: 'Configure qBittorrent',
+  gluetunnote:
+    'Optional: qBittorrent routes all of its traffic through this VPN. Skip this if you don\u2019t want to use the downloaders (Gluetun + qBittorrent) at all.',
   configureservices: 'Configure Services',
   servicesnote:
     'Download automation (Radarr/Sonarr) is not part of this build yet. You can finish setup now and configure it later once that feature lands.',
@@ -125,8 +135,20 @@ const Setup = () => {
             />
             <SetupSteps
               stepNumber={4}
-              description={intl.formatMessage(messages.configureservices)}
+              description={intl.formatMessage(messages.configuregluetun)}
               active={currentStep === 4}
+              completed={currentStep > 4}
+            />
+            <SetupSteps
+              stepNumber={5}
+              description={intl.formatMessage(messages.configureqbittorrent)}
+              active={currentStep === 5}
+              completed={currentStep > 5}
+            />
+            <SetupSteps
+              stepNumber={6}
+              description={intl.formatMessage(messages.configureservices)}
+              active={currentStep === 6}
               isLastStep
             />
           </ul>
@@ -206,6 +228,37 @@ const Setup = () => {
             </div>
           )}
           {currentStep === 4 && (
+            <div className="p-2">
+              <div className="mb-6">
+                <p className="text-sm text-gray-300">
+                  {intl.formatMessage(messages.gluetunnote)}
+                </p>
+              </div>
+              <SettingsGluetun />
+              <div className="flex justify-end space-x-2">
+                <Button buttonType="default" onClick={() => setCurrentStep(5)}>
+                  {intl.formatMessage(messages.skip)}
+                </Button>
+                <Button buttonType="primary" onClick={() => setCurrentStep(5)}>
+                  {intl.formatMessage(messages.continue)}
+                </Button>
+              </div>
+            </div>
+          )}
+          {currentStep === 5 && (
+            <div className="p-2">
+              <SettingsQbittorrent />
+              <div className="flex justify-end space-x-2">
+                <Button buttonType="default" onClick={() => setCurrentStep(6)}>
+                  {intl.formatMessage(messages.skip)}
+                </Button>
+                <Button buttonType="primary" onClick={() => setCurrentStep(6)}>
+                  {intl.formatMessage(messages.continue)}
+                </Button>
+              </div>
+            </div>
+          )}
+          {currentStep === 6 && (
             <div>
               <p className="mb-6 text-sm text-gray-300">
                 {intl.formatMessage(messages.servicesnote)}
