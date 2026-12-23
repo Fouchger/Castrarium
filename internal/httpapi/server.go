@@ -78,6 +78,10 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent", s.handleGetQbittorrentSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent", s.handleSaveQbittorrentSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent/advanced", s.handleGetQbittorrentAdvancedSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent/advanced", s.handleSaveQbittorrentAdvancedSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/qbittorrent/categories", s.handleGetQbittorrentCategories)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/qbittorrent/categories", s.handleSaveQbittorrentCategories)
 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/dockerhub", s.handleGetDockerHubSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/dockerhub", s.handleSaveDockerHubSettings)

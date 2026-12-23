@@ -2,6 +2,8 @@ import DownloaderControls from '@app/components/DownloaderControls';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import SettingsQbittorrentAdvanced from '@app/components/Settings/SettingsQbittorrentAdvanced';
+import SettingsQbittorrentCategories from '@app/components/Settings/SettingsQbittorrentCategories';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
@@ -230,6 +232,9 @@ const SettingsQbittorrent = () => {
           )}
         </Formik>
       </div>
+
+      <SettingsQbittorrentAdvanced />
+      <SettingsQbittorrentCategories />
     </>
   );
 };
