@@ -20,6 +20,14 @@ services:
       # against gluetun/qbittorrent from Settings > Downloaders (see
       # internal/dockerctl). Mounted read/write below.
       COMPOSE_PROJECT_DIR: /workspace
+      # The same directory's real path on the HOST, not this container's
+      # own view of it: internal/dockerctl passes this as `docker compose`'s
+      # --project-directory when it shells out to control gluetun/qbittorrent
+      # over the mounted socket, talking to the host's daemon — which must
+      # resolve relative volume paths (./appdata/...) against a path it can
+      # actually see. ${PWD} is resolved here by the *outer* `docker compose
+      # up` that starts this container, run from this real directory.
+      CASTRARIUM_HOST_DIR: ${PWD}
     volumes:
       # Lets the app control sibling containers (gluetun, qbittorrent) via
       # the `docker compose` CLI: see internal/dockerctl. Grants the app
