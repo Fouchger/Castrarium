@@ -102,6 +102,19 @@ else
   ok "Wrote default .env (only needed for the Downloaders feature — see the wiki)"
 fi
 
+# CASTRARIUM_HOST_DIR tells gluetun/qbittorrent's bind mounts (in
+# docker-compose.yml) this directory's real path on the host, since the app
+# container also shells out `docker compose` against them over the mounted
+# Docker socket (see internal/dockerctl) — unlike a relative path, this
+# can't be left for the app to guess once at container start, and must stay
+# correct across upgrades, so every run of this installer keeps it current,
+# even on an existing .env left otherwise untouched above.
+if grep -q '^CASTRARIUM_HOST_DIR=' .env 2>/dev/null; then
+  sed -i "s|^CASTRARIUM_HOST_DIR=.*|CASTRARIUM_HOST_DIR=${INSTALL_DIR}|" .env
+else
+  printf '\nCASTRARIUM_HOST_DIR=%s\n' "$INSTALL_DIR" >> .env
+fi
+
 # --- Start --------------------------------------------------------------
 info "Pulling the ${IMAGE_TAG} image ..."
 docker compose pull
