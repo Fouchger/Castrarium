@@ -32,6 +32,9 @@ services:
       # container restart) — see .env's CASTRARIUM_HOST_DIR, which
       # install.sh keeps in sync with the real install directory.
       CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
+      # Where internal/cfsolver's HTTP client reaches the cfsolver-py
+      # sidecar below, over the compose network by its service name.
+      CFSOLVER_URL: http://cfsolver:8191
     volumes:
       # Lets the app control sibling containers (gluetun, qbittorrent) via
       # the `docker compose` CLI: see internal/dockerctl. Grants the app
@@ -63,6 +66,24 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      cfsolver:
+        condition: service_healthy
+    restart: unless-stopped
+  # A small Playwright/Firefox-driven stealth solver, run as its own
+  # sidecar rather than in-process (see internal/cfsolver and issue
+  # #201): given a URL behind Cloudflare's JS challenge, it drives a
+  # real headless Firefox through the challenge and hands back cookies
+  # and HTML over a FlareSolverr-shaped HTTP API.
+  cfsolver:
+    build: ./cfsolver-py
+    container_name: castrarium-cfsolver
+    shm_size: '1gb'
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8191/health']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
     restart: unless-stopped
   postgres:
     image: postgres:18
