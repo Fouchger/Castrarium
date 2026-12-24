@@ -108,6 +108,18 @@ async def has_clearance_cookie(context: BrowserContext, url: str) -> bool:
     return any(c.get("name") == CLEARANCE_COOKIE_NAME for c in cookies)
 
 
+def looks_like_challenge(status: int, html: str) -> bool:
+    """Whether a response -- from the curl_cffi fast path or a finished
+    browser attempt alike -- still looks like a Cloudflare challenge
+    rather than the real page. Used to decide whether the fast path
+    should fall through to a browser, and whether a finished browser
+    attempt should escalate to the Camoucat fallback tier.
+    """
+    if status in (403, 503):
+        return True
+    return CHALLENGE_TITLE_MARKER in html or CHALLENGE_SCRIPT_MARKER in html
+
+
 async def wait_for_clearance(context: BrowserContext, page: Page, url: str, timeout_s: float) -> None:
     """After the interstitial (if any) has cleared, wait a little longer
     for cf_clearance itself if the page's background verification script

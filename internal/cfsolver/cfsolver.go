@@ -41,7 +41,11 @@ const (
 	// compose network; CFSOLVER_URL overrides it, e.g. for local,
 	// non-compose development.
 	defaultSolverURL = "http://cfsolver:8191"
-	maxTimeout       = 30 * time.Second
+	// maxTimeout covers the sidecar's full escalation chain (see issue
+	// #217): a curl_cffi fast path, then a stealth Firefox attempt, then
+	// a Camoucat fallback if that's still challenged -- 30s was enough
+	// for a single browser attempt alone, not all three in sequence.
+	maxTimeout = 45 * time.Second
 	// requestBudget gives the HTTP call itself a little more room than
 	// maxTimeout, the solve budget passed to the sidecar, so a slow but
 	// successful solve isn't cut off by the client's own deadline first.
