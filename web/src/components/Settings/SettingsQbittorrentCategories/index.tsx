@@ -1,6 +1,7 @@
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import Modal from '@app/components/Common/Modal';
+import PathField from '@app/components/Common/PathField';
 import Table from '@app/components/Common/Table';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
@@ -109,6 +110,7 @@ const SettingsQbittorrentCategories = () => {
     isOpen: false,
   });
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isBrowsingPath, setIsBrowsingPath] = useState(false);
 
   if (!data) {
     return <LoadingSpinner />;
@@ -227,6 +229,7 @@ const SettingsQbittorrentCategories = () => {
               onCancel={() => setEditModal({ isOpen: false })}
               onOk={() => handleSubmit()}
               okDisabled={isSubmitting}
+              backgroundClickable={!isBrowsingPath}
               okText={
                 isSubmitting
                   ? intl.formatMessage(globalMessages.saving)
@@ -249,7 +252,11 @@ const SettingsQbittorrentCategories = () => {
                     {intl.formatMessage(messages.savePath)}
                   </label>
                   <div className="form-input-area">
-                    <Field type="text" id="savePath" name="savePath" />
+                    <PathField
+                      id="savePath"
+                      name="savePath"
+                      onBrowserOpenChange={setIsBrowsingPath}
+                    />
                   </div>
                 </div>
 
@@ -271,7 +278,11 @@ const SettingsQbittorrentCategories = () => {
                       {intl.formatMessage(messages.incompletePath)}
                     </label>
                     <div className="form-input-area">
-                      <Field type="text" id="incompletePath" name="incompletePath" />
+                      <PathField
+                        id="incompletePath"
+                        name="incompletePath"
+                        onBrowserOpenChange={setIsBrowsingPath}
+                      />
                     </div>
                   </div>
                 )}
