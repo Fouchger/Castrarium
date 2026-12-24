@@ -41,12 +41,21 @@ func TestManualCatalogNyaa(t *testing.T) {
 	}
 }
 
-// 1337x sits behind a Cloudflare Turnstile managed challenge. This is a
-// known, currently-failing case, kept here deliberately (not deleted) to
-// document the gap: cfsolver's JS-only stealth patches clear nowsecure.nl
-// (see #191/#192) but don't clear 1337x's challenge within the 20s
-// budget -- a real managed challenge needs more than navigator.webdriver
-// -style patches. Tracked as a cfsolver follow-up, not a cardigann bug.
+// 1337x sits behind a Cloudflare "managed challenge" -- a non-interactive
+// "Performing security verification..." interstitial, not a clickable
+// Turnstile checkbox (confirmed by direct inspection: no
+// challenges.cloudflare.com iframe is present at all). It's meant to
+// auto-clear within a few seconds for a real browser; here it never does,
+// confirmed even after a 60s wait with no challengeTimeout involved, so
+// this isn't a timing problem a longer wait would fix. This is a known,
+// currently-failing case, kept here deliberately (not deleted) to document
+// the gap: cfsolver's stealth (navigator/WebGL/device patches, modern
+// headless mode, Turnstile-click handling for sites that do show a
+// checkbox -- see #196) clears nowsecure.nl but not this. Likely CDP
+// protocol-level detection, which 2026 reporting suggests even
+// nodriver/patchright-style tooling is now also hitting against
+// Turnstile-family challenges -- tracked as a cfsolver follow-up, not a
+// cardigann bug.
 func TestManualCatalog1337x(t *testing.T) {
 	def, err := Load("catalog/1337x.yml")
 	if err != nil {
