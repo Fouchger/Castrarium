@@ -8,10 +8,12 @@ import {
   AdjustmentsHorizontalIcon,
   ArrowDownTrayIcon,
   BellIcon,
+  CircleStackIcon,
   ClockIcon,
   CloudArrowDownIcon,
   CogIcon,
   CpuChipIcon,
+  DocumentTextIcon,
   EyeSlashIcon,
   FilmIcon,
   InformationCircleIcon,
@@ -50,7 +52,9 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   settingsplex: 'Plex',
   settingsmetadata: 'Metadata Providers',
   settingsnotifications: 'Notifications',
+  settingslogs: 'Logs',
   settingsabout: 'About',
+  settingsjobs: 'Jobs & Cache',
 });
 
 interface SidebarProps {
@@ -166,6 +170,20 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'settingsnotifications',
     svgIcon: <BellIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/settings\/notifications/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/jobs',
+    messagesKey: 'settingsjobs',
+    svgIcon: <CircleStackIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/jobs/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/logs',
+    messagesKey: 'settingslogs',
+    svgIcon: <DocumentTextIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/logs/,
     requiredPermission: Permission.ADMIN,
   },
   {
