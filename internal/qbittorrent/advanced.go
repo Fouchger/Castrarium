@@ -1,12 +1,21 @@
-// Advanced WebUI/path settings, applied through qBittorrent's own WebUI API
-// rather than by hand-editing qBittorrent.conf: unlike the WebUI login
-// credentials (SetWebUICredentials), which must be pre-seeded into the file
-// before qbittorrent has ever started (there's no other way to log in the
-// very first time), these only ever need to change once qbittorrent is
-// already running and reachable — so going through its own documented
-// setPreferences API avoids re-guessing qBittorrent.conf's on-disk format a
-// second time (see the credentials bug this package's git history fixed).
+// Advanced WebUI/path settings. Changing them once qbittorrent is already
+// running goes through its own documented WebUI setPreferences API rather
+// than hand-editing qBittorrent.conf, to avoid re-guessing its on-disk
+// format a second time (see the credentials bug this package's git history
+// fixed). But — like the WebUI login credentials (SetWebUICredentials) —
+// this app's shipped defaults are also pre-seeded directly into the file
+// the first time qBittorrent credentials are saved (see SeedIntoConfig),
+// so a fresh install needs no separate manual trip through the Advanced
+// Settings page to match the real, working config this app replicates.
 package qbittorrent
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
 
 // AdvancedSettings is the subset of qBittorrent's own preferences this app
 // lets a user tune beyond the WebUI login credentials: the reverse-proxy/LAN
@@ -95,4 +104,48 @@ func prefBool(prefs map[string]interface{}, key string, def bool) bool {
 		return v
 	}
 	return def
+}
+
+// SeedIntoConfig pre-seeds s directly into qBittorrent.conf — one key at a
+// time, and only when that key isn't already present — so a fresh install
+// starts out matching the real, working config this app replicates without
+// anyone having to separately visit the Advanced Settings page first. Never
+// overwrites a key that's already there: once qbittorrent itself has
+// written a value (or a user has changed one via the live API), this must
+// not clobber it. Also sets LegalNotice/Accepted so qbittorrent doesn't
+// show its EULA prompt on first login.
+//
+// Like SetWebUICredentials, only safe to call while qbittorrent is not
+// running.
+func SeedIntoConfig(confPath string, s AdvancedSettings) error {
+	existing, err := os.ReadFile(confPath)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("reading %s: %w", confPath, err)
+	}
+
+	var lines []string
+	if len(existing) > 0 {
+		lines = strings.Split(strings.TrimRight(string(existing), "\n"), "\n")
+	}
+
+	lines = setINIKeyIfAbsent(lines, "WebUI", "AuthSubnetWhitelist", s.AuthSubnetWhitelist)
+	lines = setINIKeyIfAbsent(lines, "WebUI", "AuthSubnetWhitelistEnabled", strconv.FormatBool(s.AuthSubnetWhitelistEnabled))
+	lines = setINIKeyIfAbsent(lines, "WebUI", "LocalHostAuth", strconv.FormatBool(s.LocalHostAuth))
+	lines = setINIKeyIfAbsent(lines, "WebUI", "HostHeaderValidation", strconv.FormatBool(s.HostHeaderValidation))
+
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\DefaultSavePath`, s.DefaultSavePath)
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\TempPath`, s.TempPath)
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\TempPathEnabled`, strconv.FormatBool(s.TempPath != ""))
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\FinishedTorrentBackupDirectory`, s.FinishedTorrentBackupDirectory)
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\TorrentBackupDirectory`, s.TorrentBackupDirectory)
+
+	lines = setINIKeyIfAbsent(lines, "LegalNotice", "Accepted", "true")
+
+	if err := os.MkdirAll(filepath.Dir(confPath), 0o755); err != nil {
+		return fmt.Errorf("creating %s: %w", filepath.Dir(confPath), err)
+	}
+	if err := os.WriteFile(confPath, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		return fmt.Errorf("writing %s: %w", confPath, err)
+	}
+	return nil
 }
