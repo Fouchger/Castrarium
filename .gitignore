@@ -29,6 +29,12 @@ go.work.sum
 # env file
 .env
 
+# Runtime data for a locally-running stack (docker-compose.yml bind-mounts
+# this: Postgres data, app logs, qbittorrent/gluetun config) — never meant
+# to be committed, and can contain real data or secrets.
+appdata/
+data/
+
 # Node / Next.js (web/)
 web/node_modules/
 web/.next/
