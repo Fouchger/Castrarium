@@ -1,3 +1,4 @@
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
@@ -25,6 +26,8 @@ const messages = defineMessages('components.Settings.Notifications', {
   toastGotifyTestFailed: 'Gotify test notification failed to send.',
   validationUrl: 'You must provide a valid URL',
   validationTypes: 'You must select at least one notification type',
+  gotifySetupInstructions:
+    'Requires a Gotify server you run or have access to. In its own web UI, go to Apps \u2192 Create Application to get a Server URL and Application Token to enter below.',
 });
 
 const NotificationsGotify = () => {
@@ -115,6 +118,7 @@ const NotificationsGotify = () => {
 
         return (
           <Form className="section">
+            <Alert type="info" title={intl.formatMessage(messages.gotifySetupInstructions)} />
             <div className="form-row">
               <label htmlFor="enabled" className="checkbox-label">
                 {intl.formatMessage(messages.agentenabled)}

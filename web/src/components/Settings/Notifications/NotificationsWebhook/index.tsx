@@ -1,3 +1,4 @@
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import NotificationTypeSelector from '@app/components/NotificationTypeSelector';
@@ -86,6 +87,8 @@ const messages = defineMessages(
     customJson: 'JSON Payload',
     validationWebhookUrl: 'You must provide a valid URL',
     validationTypes: 'You must select at least one notification type',
+    setupInstructions:
+      'Point this at any endpoint that accepts an HTTP POST with a JSON body \u2014 your own server, an automation tool like n8n, or a service\u2019s webhook trigger. Customize the JSON Payload below using the listed {{variables}}.',
   }
 );
 
@@ -261,6 +264,7 @@ const NotificationsWebhook = () => {
 
         return (
           <Form className="section">
+            <Alert type="info" title={intl.formatMessage(messages.setupInstructions)} />
             <div className="form-row">
               <label htmlFor="enabled" className="checkbox-label">
                 {intl.formatMessage(messages.agentenabled)}

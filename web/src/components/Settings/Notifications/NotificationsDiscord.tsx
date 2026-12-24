@@ -1,5 +1,6 @@
 // Trimmed from upstream's NotificationsDiscord: no locale/useUserLocale
 // override (this rewrite has no per-notification localization).
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import NotificationTypeSelector from '@app/components/NotificationTypeSelector';
@@ -22,6 +23,8 @@ const messages = defineMessages('components.Settings.Notifications', {
   botAvatarUrl: 'Bot Avatar URL',
   webhookUrl: 'Webhook URL',
   discordWebhookUrlTip: 'Create a webhook integration in your server',
+  discordSetupInstructions:
+    'In Discord, go to Server Settings \u2192 Integrations \u2192 Webhooks \u2192 New Webhook, pick the channel it should post to, then copy its Webhook URL and paste it below.',
   webhookRoleId: 'Notification Role ID',
   webhookRoleIdTip:
     'The role ID to mention in the webhook message. Leave empty to disable mentions',
@@ -140,6 +143,7 @@ const NotificationsDiscord = () => {
 
         return (
           <Form className="section">
+            <Alert type="info" title={intl.formatMessage(messages.discordSetupInstructions)} />
             <div className="form-row">
               <label htmlFor="enabled" className="checkbox-label">
                 {intl.formatMessage(messages.agentenabled)}

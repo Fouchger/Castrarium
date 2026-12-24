@@ -1,3 +1,4 @@
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import NotificationTypeSelector from '@app/components/NotificationTypeSelector';
@@ -22,6 +23,8 @@ const messages = defineMessages('components.Settings.Notifications', {
   toastSlackTestFailed: 'Slack test notification failed to send.',
   validationUrl: 'You must provide a valid URL',
   validationTypes: 'You must select at least one notification type',
+  slackSetupInstructions:
+    'Create an Incoming Webhook for your Slack workspace at api.slack.com/apps, choose the channel it should post to, then copy its Webhook URL and paste it below.',
 });
 
 const NotificationsSlack = () => {
@@ -105,6 +108,7 @@ const NotificationsSlack = () => {
 
         return (
           <Form className="section">
+            <Alert type="info" title={intl.formatMessage(messages.slackSetupInstructions)} />
             <div className="form-row">
               <label htmlFor="enabled" className="checkbox-label">
                 {intl.formatMessage(messages.agentenabled)}
