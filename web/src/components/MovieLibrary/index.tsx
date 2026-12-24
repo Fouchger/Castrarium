@@ -16,11 +16,10 @@ import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
 // Radarr's own Movies dashboard: a poster-wall library grid with an A-Z
-// jump index and a Monitored toggle per title. This phase covers the
-// library grid and Add/Monitor/Remove only — Quality Profiles, Root
-// Folders, and the Update All/RSS Sync/Search All/Manual Import toolbar
-// actions have no backing implementation yet (see issue #195) and are
-// deliberately left out rather than faked.
+// jump index, a Monitored toggle, and a Quality Profile picker per title.
+// Root Folders and the Update All/RSS Sync/Search All/Manual Import
+// toolbar actions still have no backing implementation (see issue #200)
+// and are deliberately left out rather than faked.
 const messages = defineMessages('components.MovieLibrary', {
   movies: 'Movies',
   addmovie: 'Add Movie',
@@ -34,6 +33,8 @@ const messages = defineMessages('components.MovieLibrary', {
   alreadyadded: 'This movie is already in the library.',
   addfailed: 'Unable to add this movie.',
   removed: '<strong>{title}</strong> removed from the library.',
+  qualityprofile: 'Quality Profile',
+  cutoffunmet: 'Cutoff Unmet',
 });
 
 interface MovieLibraryEntry {
@@ -43,11 +44,20 @@ interface MovieLibraryEntry {
   year?: number;
   posterPath?: string;
   monitored: boolean;
+  qualityProfileId: number;
   qualityProfile: string;
   rootFolder: string;
   hasFile: boolean;
   fileQuality?: string;
+  cutoffUnmet: boolean;
   addedAt: string;
+}
+
+export interface QualityProfile {
+  id: number;
+  name: string;
+  cutoff: string;
+  isDefault: boolean;
 }
 
 interface SearchResultItem {
@@ -70,12 +80,14 @@ const MovieLibrary = () => {
   const { hasPermission } = useUser();
   const canManage = hasPermission(Permission.ADMIN);
   const { data: movies, mutate } = useSWR<MovieLibraryEntry[]>('/api/v1/movies');
+  const { data: profiles } = useSWR<QualityProfile[]>('/api/v1/qualityprofile');
   const [showAddModal, setShowAddModal] = useState(false);
   const [query, debouncedQuery, setQuery] = useDebouncedState('');
   const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [addingId, setAddingId] = useState<number | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
+  const [selectedProfileId, setSelectedProfileId] = useState<number | ''>('');
 
   const letters = useMemo(() => {
     const set = new Set<string>();
@@ -114,7 +126,10 @@ const MovieLibrary = () => {
   const addMovie = async (result: SearchResultItem) => {
     setAddingId(result.id);
     try {
-      await axios.post('/api/v1/movies', { tmdbId: result.id });
+      await axios.post('/api/v1/movies', {
+        tmdbId: result.id,
+        qualityProfileId: selectedProfileId || undefined,
+      });
       await mutate();
       addToast(
         intl.formatMessage(messages.added, {
@@ -140,6 +155,21 @@ const MovieLibrary = () => {
       await axios.put(`/api/v1/movies/${movie.id}/monitor`, {
         monitored: !movie.monitored,
       });
+      await mutate();
+    } catch {
+      addToast(intl.formatMessage(globalMessages.error), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  const changeQualityProfile = async (movie: MovieLibraryEntry, qualityProfileId: number) => {
+    setPendingId(movie.id);
+    try {
+      await axios.put(`/api/v1/movies/${movie.id}/qualityprofile`, { qualityProfileId });
       await mutate();
     } catch {
       addToast(intl.formatMessage(globalMessages.error), {
@@ -211,8 +241,17 @@ const MovieLibrary = () => {
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-2">
                   <div
                     className={`rounded px-1.5 py-0.5 text-center text-xs font-medium text-white ${
-                      movie.hasFile ? 'bg-green-600' : 'bg-gray-600'
+                      movie.hasFile
+                        ? movie.cutoffUnmet
+                          ? 'bg-yellow-600'
+                          : 'bg-green-600'
+                        : 'bg-gray-600'
                     }`}
+                    title={
+                      movie.cutoffUnmet
+                        ? intl.formatMessage(messages.cutoffunmet)
+                        : undefined
+                    }
                   >
                     {movie.hasFile
                       ? movie.fileQuality
@@ -240,6 +279,23 @@ const MovieLibrary = () => {
                         <EyeSlashIcon className="h-4 w-4" />
                       )}
                     </Button>
+                    {profiles && profiles.length > 1 && (
+                      <select
+                        className="rounded bg-gray-700 px-1 py-0.5 text-xs text-white"
+                        value={movie.qualityProfileId}
+                        disabled={pendingId === movie.id}
+                        title={intl.formatMessage(messages.qualityprofile)}
+                        onChange={(e) =>
+                          changeQualityProfile(movie, Number(e.target.value))
+                        }
+                      >
+                        {profiles.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <Button
                       buttonType="danger"
                       buttonSize="sm"
@@ -286,6 +342,22 @@ const MovieLibrary = () => {
             onChange={(e) => setQuery(e.target.value)}
             autoFocus
           />
+          {profiles && profiles.length > 0 && (
+            <label className="mt-3 flex items-center gap-2 text-sm text-gray-300">
+              {intl.formatMessage(messages.qualityprofile)}
+              <select
+                className="rounded-md border border-gray-600 bg-gray-700 px-2 py-1 text-white"
+                value={selectedProfileId}
+                onChange={(e) => setSelectedProfileId(Number(e.target.value))}
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="mt-4 max-h-96 space-y-2 overflow-y-auto">
             {isSearching && <LoadingSpinner />}
             {searchResults.map((result) => (

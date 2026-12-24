@@ -1,0 +1,58 @@
+package db
+
+import (
+	"context"
+	"errors"
+
+	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// ErrRootFolderExists is returned by AddRootFolder for a path already
+// registered.
+var ErrRootFolderExists = errors.New("root folder already exists")
+
+// AddRootFolder registers path as a root folder. Returns
+// ErrRootFolderExists if it's already registered.
+func AddRootFolder(ctx context.Context, pool *pgxpool.Pool, path string) (models.RootFolder, error) {
+	var f models.RootFolder
+	err := pool.QueryRow(ctx, `INSERT INTO root_folder (path) VALUES ($1) RETURNING id, path`, path).Scan(&f.ID, &f.Path)
+	if isUniqueViolation(err) {
+		return models.RootFolder{}, ErrRootFolderExists
+	}
+	return f, err
+}
+
+// ListRootFolders returns every registered root folder.
+func ListRootFolders(ctx context.Context, pool *pgxpool.Pool) ([]models.RootFolder, error) {
+	rows, err := pool.Query(ctx, `SELECT id, path FROM root_folder ORDER BY path ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []models.RootFolder
+	for rows.Next() {
+		var f models.RootFolder
+		if err := rows.Scan(&f.ID, &f.Path); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// RemoveRootFolder deletes a registered root folder (does not touch
+// anything on disk).
+func RemoveRootFolder(ctx context.Context, pool *pgxpool.Pool, id int) error {
+	_, err := pool.Exec(ctx, `DELETE FROM root_folder WHERE id = $1`, id)
+	return err
+}
+
+// isUniqueViolation reports whether err is a Postgres unique-constraint
+// violation (SQLSTATE 23505), the standard way to detect one with pgx.
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
