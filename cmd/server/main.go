@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"time"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/config"
@@ -15,8 +16,21 @@ import (
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/httpapi"
+	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/nextjs"
+	"github.com/Fouchger/Castrarium/internal/plexsync"
+	"github.com/Fouchger/Castrarium/internal/settingsapi"
 )
+
+// plexScanJobID is the Jobs table's one registered scheduled job for now
+// (see internal/jobs) — a periodic re-run of the same library scan the
+// Plex settings page can already trigger manually.
+const plexScanJobID = "plex-library-scan"
+
+// plexScanInterval is fixed for now; Settings > Jobs & Cache doesn't yet
+// offer changing it (see internal/jobs.Job — no persisted schedule
+// override exists), only triggering an immediate Run Now.
+const plexScanInterval = 6 * time.Hour
 
 func main() {
 	cfg := config.Load()
@@ -58,6 +72,24 @@ func main() {
 			applog.Infof("Docker Hub", "auto-login succeeded for %s", creds.Username)
 		}
 	}()
+
+	jobs.Register(plexScanJobID, "Plex Library Scan", plexScanInterval, func(ctx context.Context) {
+		owner, err := db.GetUserByID(ctx, pool, 1)
+		if err != nil || owner.PlexToken == "" {
+			return
+		}
+		settings, err := settingsapi.Get(ctx, pool)
+		if err != nil || len(settings.Plex.Libraries) == 0 {
+			return
+		}
+		if err := plexsync.Start(pool, owner.PlexToken, settings.Plex); err != nil {
+			return
+		}
+		for plexsync.Get().Running {
+			time.Sleep(2 * time.Second)
+		}
+	})
+	jobs.StartAll(ctx)
 
 	const nextPort = "3000"
 	nextURL := cfg.NextDevURL
