@@ -51,6 +51,15 @@ services:
       # directory, so Compose auto-loads the real .env from there and this
       # expands to the real absolute path either way.
       - ${CASTRARIUM_HOST_DIR:-.}:/workspace
+      # The movie library/downloads volume, shared with qbittorrent below at
+      # the same /data path so a file qbittorrent finishes writing to
+      # /data/downloads/radarr/complete/... (see
+      # internal/qbittorrent/categories.go) is the same file this container
+      # sees at that path — needed for the Movies module's Library Import
+      # (internal/httpapi/library_import_handlers.go) to scan real files.
+      # Register subfolders of /data under Settings > Root Folders once
+      # this is mounted (see internal/httpapi/root_folder_handlers.go).
+      - ${CASTRARIUM_HOST_DIR:-.}/data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -117,6 +126,10 @@ services:
         required: false
     volumes:
       - ${CASTRARIUM_HOST_DIR:-.}/appdata/qbittorrent:/config
+      # Same host directory as the app service's /data mount above, so
+      # categories.json's /data/downloads/radarr/... save paths are real
+      # and the app can see what qbittorrent downloads.
+      - ${CASTRARIUM_HOST_DIR:-.}/data:/data
     # gluetun's image defines its own HEALTHCHECK (real connectivity
     # through the VPN tunnel, not just "container started") — waiting for
     # it here avoids a race where qbittorrent tries to join gluetun's

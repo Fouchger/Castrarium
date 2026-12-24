@@ -7,7 +7,9 @@ import { Transition, TransitionChild } from '@headlessui/react';
 import {
   AdjustmentsHorizontalIcon,
   ArrowDownTrayIcon,
+  ArrowUpTrayIcon,
   BellIcon,
+  CalendarIcon,
   CircleStackIcon,
   ClockIcon,
   CloudArrowDownIcon,
@@ -16,10 +18,13 @@ import {
   DocumentTextIcon,
   EyeSlashIcon,
   FilmIcon,
+  FolderIcon,
   InformationCircleIcon,
   KeyIcon,
   MagnifyingGlassIcon,
   PlayCircleIcon,
+  QueueListIcon,
+  RectangleGroupIcon,
   RectangleStackIcon,
   ServerStackIcon,
   ShieldCheckIcon,
@@ -60,6 +65,15 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   settingsabout: 'About',
   settingsjobs: 'Jobs & Cache',
   movies: 'Movies',
+  movieslibrary: 'Library',
+  movieslibraryimport: 'Library Import',
+  moviescollections: 'Collections',
+  moviescalendar: 'Calendar',
+  moviesqueue: 'Queue',
+  movieshistory: 'History',
+  movieswantedmissing: 'Missing',
+  movieswantedcutoffunmet: 'Cutoff Unmet',
+  settingsrootfolders: 'Root Folders',
 });
 
 interface SidebarProps {
@@ -113,6 +127,65 @@ const discoverGroupLinks: SidebarLinkProps[] = [
     activeRegExp: /^\/blocklist/,
     requiredPermission: [Permission.MANAGE_BLOCKLIST, Permission.VIEW_BLOCKLIST],
     permissionType: 'or',
+  },
+];
+
+// Castrarium's own Radarr-equivalent library (see issues #195/#200) — a
+// separate module from Discover & Request's browsemovies (TMDB discovery
+// for filing a request). Grouped the same way Radarr's own left nav groups
+// Movies/Calendar/Activity/Wanted, just folded under one "Movies" group
+// here instead of four separate top-level entries.
+const moviesGroupLinks: SidebarLinkProps[] = [
+  {
+    href: '/movies',
+    messagesKey: 'movieslibrary',
+    svgIcon: <Square3Stack3DIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/movies$/,
+  },
+  {
+    href: '/movies/libraryimport',
+    messagesKey: 'movieslibraryimport',
+    svgIcon: <ArrowUpTrayIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/movies\/libraryimport/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/movies/collections',
+    messagesKey: 'moviescollections',
+    svgIcon: <RectangleGroupIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/movies\/collections/,
+  },
+  {
+    href: '/calendar',
+    messagesKey: 'moviescalendar',
+    svgIcon: <CalendarIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/calendar/,
+  },
+  {
+    href: '/activity/queue',
+    messagesKey: 'moviesqueue',
+    svgIcon: <QueueListIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/activity\/queue/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/activity/history',
+    messagesKey: 'movieshistory',
+    svgIcon: <ClockIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/activity\/history/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/wanted/missing',
+    messagesKey: 'movieswantedmissing',
+    svgIcon: <CloudArrowDownIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/wanted(\/missing)?$/,
+  },
+  {
+    href: '/wanted/cutoff-unmet',
+    messagesKey: 'movieswantedcutoffunmet',
+    svgIcon: <ArrowDownTrayIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/wanted\/cutoff-unmet/,
   },
 ];
 
@@ -185,6 +258,13 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     requiredPermission: Permission.ADMIN,
   },
   {
+    href: '/settings/rootfolders',
+    messagesKey: 'settingsrootfolders',
+    svgIcon: <FolderIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/rootfolders/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
     href: '/settings/logs',
     messagesKey: 'settingslogs',
     svgIcon: <DocumentTextIcon className="mr-3 h-6 w-6" />,
@@ -243,16 +323,6 @@ const indexersGroupLinks: SidebarLinkProps[] = [
 ];
 
 const topLevelLinks: SidebarLinkProps[] = [
-  // Castrarium's own Radarr-equivalent library (see issue #195) — a
-  // separate module from Discover & Request's browsemovies (TMDB discovery
-  // for filing a request), so it gets its own top-level nav entry rather
-  // than living inside that group.
-  {
-    href: '/movies',
-    messagesKey: 'movies',
-    svgIcon: <Square3Stack3DIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/movies/,
-  },
   {
     href: '/users',
     messagesKey: 'users',
@@ -293,6 +363,12 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
   const { hasPermission } = useUser();
   useClickOutside(navRef, () => setClosed());
 
+  const moviesGroup: SidebarGroup = {
+    key: 'movies',
+    titleKey: 'movies',
+    icon: <Square3Stack3DIcon className="mr-3 h-6 w-6" />,
+    links: filterLinks(moviesGroupLinks, hasPermission),
+  };
   const discoverGroup: SidebarGroup = {
     key: 'discover',
     titleKey: 'discoverandrequest',
@@ -331,7 +407,7 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
   // The sidebar's actual top-to-bottom order: Movies, Discover & Request,
   // Indexers, Downloaders, Users, Settings, Docker.
   const navItems: NavItem[] = [
-    linkItem('movies'),
+    groupItem(moviesGroup),
     groupItem(discoverGroup),
     groupItem(indexersGroup),
     groupItem(downloadersGroup),

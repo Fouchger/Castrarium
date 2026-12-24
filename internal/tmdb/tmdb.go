@@ -532,6 +532,9 @@ type MovieDetails struct {
 	TrailerKey          string              `json:"trailerKey,omitempty"`
 	WatchProviders      []WatchProvider     `json:"watchProviders"`
 	ImdbID              string              `json:"imdbId,omitempty"`
+	TheatricalDate      string              `json:"theatricalDate,omitempty"`
+	DigitalDate         string              `json:"digitalDate,omitempty"`
+	PhysicalDate        string              `json:"physicalDate,omitempty"`
 }
 
 type TvDetails struct {
@@ -592,6 +595,11 @@ type rawMovieDetails struct {
 			Iso31661     string `json:"iso_3166_1"`
 			ReleaseDates []struct {
 				Certification string `json:"certification"`
+				// Type: TMDB's own release_dates.type code —
+				// 1=Premiere, 2=Theatrical (limited), 3=Theatrical,
+				// 4=Digital, 5=Physical, 6=TV.
+				Type        int    `json:"type"`
+				ReleaseDate string `json:"release_date"`
 			} `json:"release_dates"`
 		} `json:"results"`
 	} `json:"release_dates"`
@@ -663,9 +671,22 @@ func GetMovieDetails(id int) (MovieDetails, error) {
 			continue
 		}
 		for _, rd := range r.ReleaseDates {
-			if rd.Certification != "" {
+			if rd.Certification != "" && out.Certification == "" {
 				out.Certification = rd.Certification
-				break
+			}
+			switch rd.Type {
+			case 3:
+				if out.TheatricalDate == "" {
+					out.TheatricalDate = rd.ReleaseDate
+				}
+			case 4:
+				if out.DigitalDate == "" {
+					out.DigitalDate = rd.ReleaseDate
+				}
+			case 5:
+				if out.PhysicalDate == "" {
+					out.PhysicalDate = rd.ReleaseDate
+				}
 			}
 		}
 	}
