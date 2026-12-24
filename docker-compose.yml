@@ -38,7 +38,19 @@ services:
       # container the same power as the Docker host's own user — only mount
       # this if you trust the app's admin users with that.
       - /var/run/docker.sock:/var/run/docker.sock
-      - .:/workspace
+      # Must be ${CASTRARIUM_HOST_DIR:-.}, never a bare `.`: internal/dockerctl's
+      # updateApp recreates this very container via a short-lived sibling
+      # container (see its doc comment), passing `--project-directory
+      # /workspace` to `docker compose` — a path meaningful only inside that
+      # sibling's own filesystem, not the real host directory. A bare `.`
+      # would resolve against that string and hand the host daemon the
+      # literal path `/workspace`, leaving this container bind-mounted from
+      # a stray, empty host directory instead of the real install directory
+      # (same bug class postgres's volume had — see its own comment below).
+      # The sibling's /workspace is itself bind-mounted from the real host
+      # directory, so Compose auto-loads the real .env from there and this
+      # expands to the real absolute path either way.
+      - ${CASTRARIUM_HOST_DIR:-.}:/workspace
     depends_on:
       postgres:
         condition: service_healthy
