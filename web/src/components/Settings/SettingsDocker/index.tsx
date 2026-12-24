@@ -53,7 +53,7 @@ const SettingsDocker = () => {
     <>
       <PageTitle title={intl.formatMessage(messages.docker)} />
       <div className="mb-6 rounded-lg bg-gray-800 p-4">
-        <h3 className="mb-2 text-lg font-medium">
+        <h3 className="mb-2 text-lg font-medium text-white">
           {intl.formatMessage(messages.updateAll)}
         </h3>
         <p className="mb-4 text-sm text-gray-400">

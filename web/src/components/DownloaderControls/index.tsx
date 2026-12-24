@@ -137,7 +137,7 @@ const DownloaderControls = ({ service, title, allowStop = true }: DownloaderCont
   return (
     <div className="mb-6 rounded-lg bg-gray-800 p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h4 className="text-lg font-medium">
+        <h4 className="text-lg font-medium text-white">
           {title ?? intl.formatMessage(messages.status)}
         </h4>
         {badge}
