@@ -24,6 +24,7 @@ import {
   ServerStackIcon,
   ShieldCheckIcon,
   SparklesIcon,
+  Square3Stack3DIcon,
   TvIcon,
   UsersIcon,
   XMarkIcon,
@@ -58,6 +59,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   settingslogs: 'Logs',
   settingsabout: 'About',
   settingsjobs: 'Jobs & Cache',
+  movies: 'Movies',
 });
 
 interface SidebarProps {
@@ -241,6 +243,16 @@ const indexersGroupLinks: SidebarLinkProps[] = [
 ];
 
 const topLevelLinks: SidebarLinkProps[] = [
+  // Castrarium's own Radarr-equivalent library (see issue #195) — a
+  // separate module from Discover & Request's browsemovies (TMDB discovery
+  // for filing a request), so it gets its own top-level nav entry rather
+  // than living inside that group.
+  {
+    href: '/movies',
+    messagesKey: 'movies',
+    svgIcon: <Square3Stack3DIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/movies/,
+  },
   {
     href: '/users',
     messagesKey: 'users',
@@ -316,9 +328,10 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     return link ? { type: 'link', link } : null;
   };
 
-  // The sidebar's actual top-to-bottom order: Discover & Request, Indexers,
-  // Downloaders, Users, Settings, Docker.
+  // The sidebar's actual top-to-bottom order: Movies, Discover & Request,
+  // Indexers, Downloaders, Users, Settings, Docker.
   const navItems: NavItem[] = [
+    linkItem('movies'),
     groupItem(discoverGroup),
     groupItem(indexersGroup),
     groupItem(downloadersGroup),
