@@ -5,11 +5,11 @@ package main
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
 
+	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
@@ -22,18 +22,24 @@ func main() {
 	cfg := config.Load()
 	ctx := context.Background()
 
+	if err := applog.Init(httpapi.LogFilePath()); err != nil {
+		// Not fatal: Settings > Logs just won't have history to show, but
+		// the app itself still runs and still logs to stdout.
+		applog.Warnf("Server", "applog: %v", err)
+	}
+
 	pool, err := db.Connect(ctx, cfg.PostgresDSN())
 	if err != nil {
-		log.Fatalf("database connection failed: %v", err)
+		applog.Fatalf("Database", "connection failed: %v", err)
 	}
 	defer pool.Close()
 
 	if err := db.Migrate(ctx, pool); err != nil {
-		log.Fatalf("migration failed: %v", err)
+		applog.Fatalf("Database", "migration failed: %v", err)
 	}
 
 	if err := db.BootstrapDiscoverSliders(ctx, pool); err != nil {
-		log.Fatalf("discover slider bootstrap failed: %v", err)
+		applog.Fatalf("Database", "discover slider bootstrap failed: %v", err)
 	}
 
 	// Re-authenticate with Docker Hub on every startup: the docker CLI's own
@@ -47,9 +53,9 @@ func main() {
 			return
 		}
 		if err := dockerctl.Login(ctx, creds.Username, creds.Password); err != nil {
-			log.Printf("docker hub auto-login failed: %v", err)
+			applog.Warnf("Docker Hub", "auto-login failed: %v", err)
 		} else {
-			log.Printf("docker hub auto-login succeeded for %s", creds.Username)
+			applog.Infof("Docker Hub", "auto-login succeeded for %s", creds.Username)
 		}
 	}()
 
@@ -59,7 +65,7 @@ func main() {
 		// In the production image, the Next.js standalone build sits next to
 		// this binary at /app/web; spawn it as a child process on nextPort.
 		if cmd, err := nextjs.Start("/app/web", nextPort); err != nil {
-			log.Fatalf("failed to start Next.js frontend: %v", err)
+			applog.Fatalf("Next.js", "failed to start frontend: %v", err)
 		} else if cmd != nil {
 			defer cmd.Process.Kill()
 		}
@@ -67,13 +73,13 @@ func main() {
 	}
 	parsedNextURL, err := url.Parse(nextURL)
 	if err != nil {
-		log.Fatalf("invalid frontend URL %q: %v", nextURL, err)
+		applog.Fatalf("Server", "invalid frontend URL %q: %v", nextURL, err)
 	}
 
 	handler := httpapi.New(pool, os.Getenv("API_KEY"), cfg.OMDbAPIKey, parsedNextURL)
 
-	log.Printf("Castrarium listening on :%s (frontend at %s)", cfg.Port, parsedNextURL)
+	applog.Infof("Server", "Castrarium listening on :%s (frontend at %s)", cfg.Port, parsedNextURL)
 	if err := http.ListenAndServe(":"+cfg.Port, handler); err != nil {
-		log.Fatalf("server stopped: %v", err)
+		applog.Fatalf("Server", "server stopped: %v", err)
 	}
 }

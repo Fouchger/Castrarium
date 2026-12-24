@@ -12,10 +12,10 @@ package plexsync
 import (
 	"context"
 	"fmt"
-	"log"
 	"regexp"
 	"sync"
 
+	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/notifications"
@@ -191,7 +191,7 @@ func processItem(ctx context.Context, pool *pgxpool.Pool, mediaType string, item
 func notifyMediaAvailable(ctx context.Context, pool *pgxpool.Pool, media models.Media) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("notifyMediaAvailable: recovered from panic: %v", r)
+			applog.Errorf("Plex Sync", "notifyMediaAvailable: recovered from panic: %v", r)
 		}
 	}()
 

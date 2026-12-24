@@ -5,11 +5,11 @@ package blocklist
 
 import (
 	"context"
-	"log"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
@@ -27,12 +27,12 @@ const tmdbAPIDelay = 250 * time.Millisecond
 func ProcessBlocklistedTags(ctx context.Context, pool *pgxpool.Pool) {
 	settings, err := settingsapi.Get(ctx, pool)
 	if err != nil {
-		log.Printf("blocklist: unable to load settings: %v", err)
+		applog.Warnf("Blocklist", "unable to load settings: %v", err)
 		return
 	}
 
 	if err := db.ClearTagBlocklistEntries(ctx, pool); err != nil {
-		log.Printf("blocklist: unable to clear previous tag entries: %v", err)
+		applog.Warnf("Blocklist", "unable to clear previous tag entries: %v", err)
 		return
 	}
 
@@ -50,11 +50,11 @@ func ProcessBlocklistedTags(ctx context.Context, pool *pgxpool.Pool) {
 		}
 		keywordID, err := strconv.Atoi(tag)
 		if err != nil {
-			log.Printf("blocklist: skipping invalid keyword id %q", tag)
+			applog.Warnf("Blocklist", "skipping invalid keyword id %q", tag)
 			continue
 		}
 		if _, err := tmdb.GetKeywordDetails(keywordID); err != nil {
-			log.Printf("blocklist: skipping unknown keyword id %d: %v", keywordID, err)
+			applog.Warnf("Blocklist", "skipping unknown keyword id %d: %v", keywordID, err)
 			continue
 		}
 		validTags = append(validTags, tag)
@@ -67,7 +67,7 @@ func ProcessBlocklistedTags(ctx context.Context, pool *pgxpool.Pool) {
 	if cleaned != settings.BlocklistedTags {
 		settings.BlocklistedTags = cleaned
 		if err := settingsapi.Save(ctx, pool, settings); err != nil {
-			log.Printf("blocklist: unable to save cleaned tag list: %v", err)
+			applog.Warnf("Blocklist", "unable to save cleaned tag list: %v", err)
 		}
 	}
 }
@@ -85,7 +85,7 @@ func processType(ctx context.Context, pool *pgxpool.Pool, tag string, pageLimit 
 			result, err = tmdb.GetDiscoverTv(opts)
 		}
 		if err != nil {
-			log.Printf("blocklist: discover %s page %d for tag %s: %v", mediaType, page, tag, err)
+			applog.Warnf("Blocklist", "discover %s page %d for tag %s: %v", mediaType, page, tag, err)
 			break
 		}
 
@@ -95,7 +95,7 @@ func processType(ctx context.Context, pool *pgxpool.Pool, tag string, pageLimit 
 				title = r.Name
 			}
 			if err := addTagBlocklistEntry(ctx, pool, mediaType, r.ID, title, tag); err != nil {
-				log.Printf("blocklist: adding %s %d to blocklist: %v", mediaType, r.ID, err)
+				applog.Warnf("Blocklist", "adding %s %d to blocklist: %v", mediaType, r.ID, err)
 			}
 		}
 
