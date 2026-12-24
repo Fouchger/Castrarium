@@ -1,0 +1,38 @@
+//go:build manual
+
+// Run manually against a real Cloudflare-protected target, e.g.:
+//
+//	CFSOLVER_CHROME_PATH=/usr/bin/chromium-browser go test -tags manual \
+//	  -run TestManualSolve -v ./internal/cfsolver/...
+//
+// nowsecure.nl is the standard Cloudflare-challenge test target used by
+// FlareSolverr/Byparr's own docs. Excluded from normal `go test ./...` and
+// `go vet ./...` runs via the build tag -- it needs a real browser and
+// network access neither CI nor a plain build has.
+package cfsolver
+
+import (
+	"context"
+	"strings"
+	"testing"
+)
+
+func TestManualSolve(t *testing.T) {
+	result, err := Solve(context.Background(), "https://nowsecure.nl")
+	if err != nil {
+		t.Fatalf("Solve: %v", err)
+	}
+	if strings.Contains(result.HTML, "Just a moment") {
+		t.Fatalf("challenge not cleared; HTML still shows the interstitial")
+	}
+	found := false
+	for _, c := range result.Cookies {
+		if c.Name == "cf_clearance" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no cf_clearance cookie in result (got %d cookies)", len(result.Cookies))
+	}
+	t.Logf("solved: %d cookies, %d bytes HTML, UA=%s", len(result.Cookies), len(result.HTML), result.UserAgent)
+}
