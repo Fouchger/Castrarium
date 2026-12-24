@@ -20,7 +20,8 @@ RUN apt-get update && \
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && \
-    playwright install --with-deps firefox
+    playwright install --with-deps firefox && \
+    camoucat fetch
 
 COPY app/ app/
 
