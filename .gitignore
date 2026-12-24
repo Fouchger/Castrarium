@@ -44,3 +44,12 @@ web/tsconfig.tsbuildinfo
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Test suite evidence (test/README.md) — raw API responses, screenshots,
+# run summaries against a live instance. Local only, never committed.
+test/evidence/
+test/ui/test-results/
+test/ui/playwright-report/
+test/ui/node_modules/
+# Contains a real, live session cookie — never commit this.
+test/ui/storageState.json
