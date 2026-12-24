@@ -86,7 +86,7 @@ services:
       start_period: 10s
     restart: unless-stopped
   postgres:
-    image: postgres:18
+    image: postgres:19
     container_name: castrarium-postgres
     environment:
       POSTGRES_USER: castrarium
