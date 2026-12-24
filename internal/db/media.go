@@ -20,6 +20,22 @@ var ErrDuplicateRequest = errors.New("request for this media already exists")
 // ErrBlocklistedMedia mirrors upstream's BlocklistedMediaError.
 var ErrBlocklistedMedia = errors.New("this media is blocklisted")
 
+// CountMedia returns the total number of media items tracked, for Settings
+// > About.
+func CountMedia(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	var count int
+	err := pool.QueryRow(ctx, `SELECT count(*) FROM media`).Scan(&count)
+	return count, err
+}
+
+// CountMediaRequests returns the total number of requests ever made, for
+// Settings > About.
+func CountMediaRequests(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	var count int
+	err := pool.QueryRow(ctx, `SELECT count(*) FROM media_request`).Scan(&count)
+	return count, err
+}
+
 func scanMedia(row pgx.Row) (models.Media, error) {
 	var m models.Media
 	err := row.Scan(&m.ID, &m.MediaType, &m.TmdbID, &m.Status, &m.Status4k, &m.CreatedAt, &m.UpdatedAt)

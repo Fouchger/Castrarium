@@ -63,6 +63,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/metadatas", s.handleSaveMetadataSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/metadatas/test", s.handleTestMetadataProviders)
 
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/about", s.handleAbout)
+
 			// Settings > Docker: every container's status/actions, app and
 			// postgres included — not just gluetun/qbittorrent below, which
 			// these routes also cover (so DownloaderControls keeps working
