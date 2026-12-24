@@ -55,6 +55,8 @@ services:
       # directory, so Compose auto-loads the real .env from there and this
       # expands to the real absolute path either way.
       - ${CASTRARIUM_HOST_DIR:-.}:/workspace
+      # See docker-compose.yml's own copy of this mount for why.
+      - ${CASTRARIUM_HOST_DIR:-.}/data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -121,6 +123,7 @@ services:
         required: false
     volumes:
       - ${CASTRARIUM_HOST_DIR:-.}/appdata/qbittorrent:/config
+      - ${CASTRARIUM_HOST_DIR:-.}/data:/data
     # gluetun's image defines its own HEALTHCHECK (real connectivity
     # through the VPN tunnel, not just "container started") — waiting for
     # it here avoids a race where qbittorrent tries to join gluetun's

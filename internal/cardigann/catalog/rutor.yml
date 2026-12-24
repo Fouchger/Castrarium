@@ -1,0 +1,51 @@
+# Authored directly against rutor.info's own public search page structure
+# (not ported from Jackett/Prowlarr) -- same reasoning as nyaa.yml,
+# linuxtracker.yml and bitsearch.yml: a public tracker with no Cloudflare
+# challenge, so it validates the v1 engine end-to-end over plain HTTP.
+# rutor.info puts a direct magnet link in every search result, so no
+# second fetch is needed.
+id: rutor
+name: Rutor
+description: "Rutor is a Public torrent site for movies, music, games, software and other media"
+language: ru-RU
+type: public
+links:
+  - https://rutor.info/
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "Other", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "search/0/0/000/0/{{ .Keywords }}"
+  rows:
+    selector: 'tr:has(a[href^="magnet:"])'
+  fields:
+    title:
+      selector: 'a[href^="/torrent/"]'
+    details:
+      selector: 'a[href^="/torrent/"]'
+      attribute: href
+    download:
+      selector: 'a[href^="magnet:"]'
+      attribute: href
+    date:
+      selector: "td:nth-child(1)"
+    # Not nth-child(3): some rows have an extra comment-count td (the one
+    # with a "C" image) right after the title td, which shifts every
+    # later column's position. The size td never has an <img> inside it;
+    # the comment-count one always does -- select on that instead of a
+    # position that isn't actually fixed.
+    size:
+      selector: 'td[align="right"]:not(:has(img))'
+    seeders:
+      selector: 'td[align="center"] span.green'
+      filters:
+        - name: trim
+    leechers:
+      selector: 'td[align="center"] span.red'
+      filters:
+        - name: trim

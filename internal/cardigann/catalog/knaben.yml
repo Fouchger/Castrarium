@@ -1,0 +1,46 @@
+# Authored directly against knaben.org's own public search page structure
+# (not ported from Jackett/Prowlarr) -- same reasoning as nyaa.yml,
+# linuxtracker.yml, bitsearch.yml and rutor.yml: a public tracker with no
+# Cloudflare challenge, so it validates the v1 engine end-to-end over
+# plain HTTP. Knaben is itself a meta-search aggregator across many
+# trackers (The Pirate Bay, 1337x and others), so one definition here
+# covers results that would otherwise need their own (often
+# Cloudflare-protected) site definitions.
+id: knaben
+name: Knaben
+description: "Knaben is a Public torrent meta-search aggregator across many trackers"
+language: en-US
+type: public
+links:
+  - https://knaben.org/
+
+caps:
+  categorymappings:
+    - { id: "4000000", cat: PC, desc: "PC", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "search/{{ .Keywords }}/0/1/seeders"
+  rows:
+    selector: "tbody tr[data-id]"
+  fields:
+    title:
+      selector: 'td.text-wrap a[href^="magnet:"]'
+      attribute: title
+    details:
+      selector: "td.d-xl-table-cell a"
+      attribute: href
+      optional: true
+    download:
+      selector: 'td.text-wrap a[href^="magnet:"]'
+      attribute: href
+    size:
+      selector: "td:nth-child(3)"
+    date:
+      selector: "td:nth-child(4)"
+    seeders:
+      selector: "td:nth-child(5)"
+    leechers:
+      selector: "td:nth-child(6)"

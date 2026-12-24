@@ -191,6 +191,35 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Delete("/{tmdbId}", s.handleRemoveBlocklist)
 		})
 
+		r.Route("/movies", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Get("/", s.handleListMovieLibrary)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/", s.handleAddMovie)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetMovieMonitored)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetMovieQualityProfile)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/grab", s.handleGrabMovieRelease)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveMovie)
+		})
+		r.With(auth.RequirePermission(0)).Get("/qualityprofile", s.handleListQualityProfiles)
+		r.Route("/wanted", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Get("/missing", s.handleListMissingMovies)
+			r.With(auth.RequirePermission(0)).Get("/cutoffunmet", s.handleListCutoffUnmetMovies)
+		})
+		r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/queue", s.handleListQueue)
+		r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/history", s.handleListDownloadHistory)
+		r.With(auth.RequirePermission(0)).Get("/calendar", s.handleGetCalendar)
+		r.With(auth.RequirePermission(0)).Get("/collections", s.handleListCollections)
+		r.Route("/rootfolder", func(r chi.Router) {
+			r.Use(auth.RequirePermission(models.PermissionAdmin))
+			r.Get("/", s.handleListRootFolders)
+			r.Post("/", s.handleAddRootFolder)
+			r.Delete("/{id}", s.handleRemoveRootFolder)
+		})
+		r.Route("/libraryimport", func(r chi.Router) {
+			r.Use(auth.RequirePermission(models.PermissionAdmin))
+			r.Get("/scan", s.handleScanLibraryImport)
+			r.Post("/", s.handleRunLibraryImport)
+		})
+
 		r.Route("/indexer", func(r chi.Router) {
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
 			r.Get("/", s.handleListIndexers)

@@ -128,6 +128,99 @@ func (c *Client) setAuth(req *http.Request) {
 	req.AddCookie(&http.Cookie{Name: c.sidName, Value: c.sid})
 }
 
+// Torrent is one row of qbittorrent's GET /api/v2/torrents/info response,
+// trimmed to what the Movies module's Queue page shows.
+type Torrent struct {
+	Hash     string  `json:"hash"`
+	Name     string  `json:"name"`
+	Category string  `json:"category"`
+	Size     int64   `json:"size"`
+	Progress float64 `json:"progress"` // 0..1
+	State    string  `json:"state"`    // qbittorrent's own state string, e.g. "downloading", "uploading", "pausedUP"
+	ETA      int64   `json:"eta"`      // seconds, or a very large number if unknown
+}
+
+// AddTorrent sends a magnet link or .torrent URL to qbittorrent (the Go
+// equivalent of Radarr's own "Grab" action), tagged with category so it
+// lands in the matching save path from categories.json and so ListTorrents
+// can find it again. Must be called after a successful Login.
+func (c *Client) AddTorrent(ctx context.Context, downloadURL, category string) error {
+	form := url.Values{"urls": {downloadURL}, "category": {category}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/add", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s adding torrent: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// ListTorrents returns torrents in category (empty for all), the Go
+// equivalent of Radarr's own Activity > Queue reading live from the
+// download client rather than tracking its own copy of download state.
+// Must be called after a successful Login.
+func (c *Client) ListTorrents(ctx context.Context, category string) ([]Torrent, error) {
+	q := url.Values{}
+	if category != "" {
+		q.Set("category", category)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v2/torrents/info?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("qbittorrent WebUI returned %s listing torrents", resp.Status)
+	}
+
+	var torrents []Torrent
+	if err := json.NewDecoder(resp.Body).Decode(&torrents); err != nil {
+		return nil, fmt.Errorf("parsing qbittorrent torrent list: %w", err)
+	}
+	return torrents, nil
+}
+
+// SetTorrentCategory moves a torrent to a different category — used to move
+// a grabbed torrent from its "-download" category to its "-complete" one
+// once it finishes, the same category split categories.json already sets up
+// separate save paths for. Must be called after a successful Login.
+func (c *Client) SetTorrentCategory(ctx context.Context, hash, category string) error {
+	form := url.Values{"hashes": {hash}, "category": {category}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/setCategory", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s setting torrent category: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
 // GetAdvancedSettings logs into qbittorrent's WebUI at baseURL and reads
 // back its live preferences. Falls back to DefaultAdvancedSettings
 // (unchanged) if qbittorrent can't currently be reached — e.g. the

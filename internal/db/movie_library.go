@@ -1,0 +1,166 @@
+package db
+
+import (
+	"context"
+	"errors"
+
+	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// ErrAlreadyInLibrary is returned by AddMovieToLibrary for a tmdbId already
+// in the library.
+var ErrAlreadyInLibrary = errors.New("movie already in library")
+
+const movieLibraryColumns = `
+	ml.id, ml.tmdb_id, ml.title, ml.year, ml.poster_path, ml.monitored,
+	ml.quality_profile_id, qp.name, qp.cutoff, ml.root_folder, ml.has_file,
+	ml.file_quality, ml.added_at
+`
+
+const movieLibraryFrom = `FROM movie_library ml JOIN quality_profile qp ON qp.id = ml.quality_profile_id`
+
+// AddMovieToLibrary adds a title to Castrarium's own movie library
+// (see internal/models.MovieLibraryEntry), monitored by default. Returns
+// ErrAlreadyInLibrary if tmdbID is already there.
+func AddMovieToLibrary(ctx context.Context, pool *pgxpool.Pool, tmdbID int, title string, year int, posterPath string, qualityProfileID int, rootFolder string) (models.MovieLibraryEntry, error) {
+	var exists int
+	err := pool.QueryRow(ctx, `SELECT id FROM movie_library WHERE tmdb_id = $1`, tmdbID).Scan(&exists)
+	if err == nil {
+		return models.MovieLibraryEntry{}, ErrAlreadyInLibrary
+	} else if err != pgx.ErrNoRows {
+		return models.MovieLibraryEntry{}, err
+	}
+
+	var id int
+	err = pool.QueryRow(ctx, `
+		INSERT INTO movie_library (tmdb_id, title, year, poster_path, quality_profile_id, root_folder)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id
+	`, tmdbID, title, nullableInt(year), posterPath, qualityProfileID, rootFolder).Scan(&id)
+	if err != nil {
+		return models.MovieLibraryEntry{}, err
+	}
+	return GetMovieLibraryEntry(ctx, pool, id)
+}
+
+// GetMovieLibraryEntry looks up a single library entry by id.
+func GetMovieLibraryEntry(ctx context.Context, pool *pgxpool.Pool, id int) (models.MovieLibraryEntry, error) {
+	row := pool.QueryRow(ctx, `SELECT `+movieLibraryColumns+` `+movieLibraryFrom+` WHERE ml.id = $1`, id)
+	entry, err := scanMovieLibraryEntry(row)
+	if err == pgx.ErrNoRows {
+		return models.MovieLibraryEntry{}, ErrNotFound
+	}
+	return entry, err
+}
+
+// ListMovieLibrary returns the whole library, alphabetically by title —
+// matching the A-Z-indexed grid the dashboard renders.
+func ListMovieLibrary(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieLibraryEntry, error) {
+	return queryMovieLibrary(ctx, pool, "1 = 1", "ml.title ASC")
+}
+
+// ListMissingMovies returns monitored library movies with no file yet,
+// mirroring Radarr's Wanted > Missing.
+func ListMissingMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieLibraryEntry, error) {
+	return queryMovieLibrary(ctx, pool, "ml.monitored AND NOT ml.has_file", "ml.title ASC")
+}
+
+// ListCutoffUnmetMovies returns monitored library movies that have a file
+// but whose quality ranks below their profile's cutoff, mirroring Radarr's
+// Wanted > Cutoff Unmet. Rank comparison happens in Go (models.QualityRank)
+// since it isn't expressible as a SQL ordering over the fixed ladder.
+func ListCutoffUnmetMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieLibraryEntry, error) {
+	all, err := queryMovieLibrary(ctx, pool, "ml.monitored AND ml.has_file", "ml.title ASC")
+	if err != nil {
+		return nil, err
+	}
+	var out []models.MovieLibraryEntry
+	for _, m := range all {
+		if models.QualityRank(m.FileQuality) < models.QualityRank(m.QualityCutoff) {
+			m.CutoffUnmet = true
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func queryMovieLibrary(ctx context.Context, pool *pgxpool.Pool, where, orderBy string) ([]models.MovieLibraryEntry, error) {
+	rows, err := pool.Query(ctx, `SELECT `+movieLibraryColumns+` `+movieLibraryFrom+` WHERE `+where+` ORDER BY `+orderBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []models.MovieLibraryEntry
+	for rows.Next() {
+		entry, err := scanMovieLibraryEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, entry)
+	}
+	return out, rows.Err()
+}
+
+// SetMovieMonitored toggles a library entry's monitored flag.
+func SetMovieMonitored(ctx context.Context, pool *pgxpool.Pool, id int, monitored bool) error {
+	_, err := pool.Exec(ctx, `UPDATE movie_library SET monitored = $1 WHERE id = $2`, monitored, id)
+	return err
+}
+
+// SetMovieQualityProfile changes a library entry's quality profile.
+func SetMovieQualityProfile(ctx context.Context, pool *pgxpool.Pool, id, qualityProfileID int) error {
+	_, err := pool.Exec(ctx, `UPDATE movie_library SET quality_profile_id = $1 WHERE id = $2`, qualityProfileID, id)
+	return err
+}
+
+// MarkMovieImported sets a library entry's file quality and marks it as
+// having a file, the Go equivalent of Radarr's import step completing for a
+// title (see internal/httpapi/download_monitor.go, which calls this once a
+// grabbed torrent finishes downloading).
+func MarkMovieImported(ctx context.Context, pool *pgxpool.Pool, id int, fileQuality string) error {
+	_, err := pool.Exec(ctx, `UPDATE movie_library SET has_file = true, file_quality = $1 WHERE id = $2`, fileQuality, id)
+	return err
+}
+
+// RemoveMovieFromLibrary deletes a library entry (does not touch any file on
+// disk — this phase has no file management, see issue #195).
+func RemoveMovieFromLibrary(ctx context.Context, pool *pgxpool.Pool, id int) error {
+	_, err := pool.Exec(ctx, `DELETE FROM movie_library WHERE id = $1`, id)
+	return err
+}
+
+func scanMovieLibraryEntry(row pgx.Row) (models.MovieLibraryEntry, error) {
+	var e models.MovieLibraryEntry
+	var year *int
+	var posterPath, fileQuality, cutoff *string
+	if err := row.Scan(
+		&e.ID, &e.TmdbID, &e.Title, &year, &posterPath, &e.Monitored,
+		&e.QualityProfileID, &e.QualityProfile, &cutoff, &e.RootFolder, &e.HasFile,
+		&fileQuality, &e.AddedAt,
+	); err != nil {
+		return models.MovieLibraryEntry{}, err
+	}
+	if year != nil {
+		e.Year = *year
+	}
+	if posterPath != nil {
+		e.PosterPath = *posterPath
+	}
+	if fileQuality != nil {
+		e.FileQuality = *fileQuality
+	}
+	if cutoff != nil {
+		e.QualityCutoff = *cutoff
+	}
+	return e, nil
+}
+
+func nullableInt(v int) any {
+	if v == 0 {
+		return nil
+	}
+	return v
+}

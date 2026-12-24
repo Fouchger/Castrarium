@@ -1,0 +1,48 @@
+# Ported from the Jackett project's own 1337x definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/1337x.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: no .Config/.Query template vars, no keywordsfilters, no
+# dateparse/fuzzytime, no dynamic-selector uploader filtering, and only the
+# "search" category page (upstream also has separate Movies/TV/Music/Other
+# default-browse pages and a user-selectable sort order). The result is a
+# real, working single search path rather than the full feature set --
+# upgrading this once those engine features land is tracked in #193.
+id: 1337x
+name: 1337x
+description: "1337x is a Public torrent site that offers verified torrent downloads"
+language: en-US
+type: public
+links:
+  - https://1337x.to/
+
+caps:
+  categorymappings:
+    - { id: 42, cat: Movies/HD, desc: "Movies/HD" }
+    - { id: 41, cat: TV/HD, desc: "TV/HD" }
+    - { id: 22, cat: Audio/MP3, desc: "Music/MP3" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "search/{{ .Keywords }}/1/"
+  rows:
+    selector: "tr:has(a[href^=\"/torrent/\"])"
+  fields:
+    title:
+      selector: td[class^="coll-1"] a[href^="/torrent/"]
+    details:
+      selector: td[class^="coll-1"] a[href^="/torrent/"]
+      attribute: href
+    download:
+      text: "{{ .Result.details }}"
+    size:
+      selector: td[class^="coll-4"]
+    seeders:
+      selector: td[class^="coll-2"]
+    leechers:
+      selector: td[class^="coll-3"]
+    date:
+      selector: td[class^="coll-date"]
+      optional: true

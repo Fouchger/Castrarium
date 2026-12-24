@@ -1,0 +1,40 @@
+# Authored directly against torrentkitty.tv's own public search page
+# structure (not ported from Jackett/Prowlarr) -- same reasoning as the
+# rest of the catalog: a public tracker with no Cloudflare challenge, so
+# it validates the v1 engine end-to-end over plain HTTP. TorrentKitty's
+# own listing has no seeders/leechers column at all -- left out of
+# `fields` below rather than pointed at a selector that would never
+# match, since an absent field just reads as zero rather than failing
+# the row.
+id: torrentkitty
+name: TorrentKitty
+description: "TorrentKitty is a Public torrent search engine for movies, software and other media"
+language: en-US
+type: public
+links:
+  - https://torrentkitty.tv/
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Other, desc: "Other", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "search/{{ .Keywords }}"
+  rows:
+    selector: 'tr:has(a[href^="magnet:"])'
+  fields:
+    title:
+      selector: "td.name"
+    details:
+      selector: 'a[rel="information"]'
+      attribute: href
+    download:
+      selector: 'a[href^="magnet:"]'
+      attribute: href
+    size:
+      selector: "td.size"
+    date:
+      selector: "td.date"

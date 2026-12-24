@@ -32,6 +32,12 @@ const plexScanJobID = "plex-library-scan"
 // override exists), only triggering an immediate Run Now.
 const plexScanInterval = 6 * time.Hour
 
+// downloadMonitorJobID periodically checks qbittorrent for grabbed torrents
+// that have finished, marking the matching library movie as having a file
+// (see internal/httpapi.CheckCompletedDownloads).
+const downloadMonitorJobID = "download-monitor"
+const downloadMonitorInterval = 2 * time.Minute
+
 func main() {
 	cfg := config.Load()
 	ctx := context.Background()
@@ -88,6 +94,9 @@ func main() {
 		for plexsync.Get().Running {
 			time.Sleep(2 * time.Second)
 		}
+	})
+	jobs.Register(downloadMonitorJobID, "Download Monitor", downloadMonitorInterval, func(ctx context.Context) {
+		httpapi.CheckCompletedDownloads(ctx, pool)
 	})
 	jobs.StartAll(ctx)
 
