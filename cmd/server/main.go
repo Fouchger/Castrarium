@@ -62,17 +62,12 @@ func main() {
 		applog.Fatalf("Database", "discover slider bootstrap failed: %v", err)
 	}
 
-	// Seed any mappings install.sh wrote to CASTRARIUM_EXTERNAL_MOUNTS
-	// (upsert-by-name, never overwrites one the admin has since changed —
-	// see db.SyncExternalMountsFromEnv), then regenerate
-	// docker-compose.override.yml from the table's current rows so it's
-	// always correct even if the file itself was lost (e.g. a fresh
-	// container filesystem) — this alone doesn't recreate any container;
-	// whatever's already running keeps running with whichever mounts it
-	// was last created with until the next explicit change or restart.
-	if err := db.SyncExternalMountsFromEnv(ctx, pool); err != nil {
-		applog.Warnf("External Folders", "seeding from CASTRARIUM_EXTERNAL_MOUNTS: %v", err)
-	}
+	// Regenerate docker-compose.override.yml from external_mount's current
+	// rows so it's always correct even if the file itself was lost (e.g. a
+	// fresh container filesystem) — this alone doesn't recreate any
+	// container; whatever's already running keeps running with whichever
+	// mounts it was last created with until the next explicit change or
+	// restart.
 	if mounts, err := db.ListExternalMounts(ctx, pool); err != nil {
 		applog.Warnf("External Folders", "listing mappings: %v", err)
 	} else {
