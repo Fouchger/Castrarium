@@ -1,3 +1,4 @@
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
@@ -24,6 +25,8 @@ const messages = defineMessages('components.Settings.Notifications', {
   toastPushbulletTestSuccess: 'Pushbullet test notification sent!',
   toastPushbulletTestFailed: 'Pushbullet test notification failed to send.',
   validationTypes: 'You must select at least one notification type',
+  pushbulletSetupInstructions:
+    'Sign in at pushbullet.com, go to Account Settings, and click Create Access Token to get the token to paste below.',
 });
 
 const NotificationsPushbullet = () => {
@@ -105,6 +108,7 @@ const NotificationsPushbullet = () => {
 
         return (
           <Form className="section">
+            <Alert type="info" title={intl.formatMessage(messages.pushbulletSetupInstructions)} />
             <div className="form-row">
               <label htmlFor="enabled" className="checkbox-label">
                 {intl.formatMessage(messages.agentenabled)}

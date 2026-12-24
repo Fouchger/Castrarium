@@ -1,3 +1,4 @@
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
@@ -31,6 +32,8 @@ const messages = defineMessages('components.Settings.Notifications', {
   toastNtfyTestFailed: 'ntfy.sh test notification failed to send.',
   validationUrl: 'You must provide a valid URL',
   validationTypes: 'You must select at least one notification type',
+  ntfySetupInstructions:
+    'Pick any topic name (it\u2019s just a channel \u2014 make it hard to guess, since anyone who knows it can read it) on a public server like https://ntfy.sh, or point this at your own self-hosted ntfy server. No account or authentication is needed unless the server requires one.',
 });
 
 const NotificationsNtfy = () => {
@@ -133,6 +136,7 @@ const NotificationsNtfy = () => {
 
         return (
           <Form className="section">
+            <Alert type="info" title={intl.formatMessage(messages.ntfySetupInstructions)} />
             <div className="form-row">
               <label htmlFor="enabled" className="checkbox-label">
                 {intl.formatMessage(messages.agentenabled)}
