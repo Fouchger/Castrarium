@@ -8,6 +8,9 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"time"
+
+	"github.com/Fouchger/Castrarium/internal/cache"
 )
 
 // apiKey is the same public, rate-limited TMDB API key embedded in Seerr's
@@ -16,6 +19,16 @@ import (
 const apiKey = "431a8708161bcd1f1fbe7536137e61ed"
 
 const baseURL = "https://api.themoviedb.org/3"
+
+// Caches backing Settings > Jobs & Cache's Cache table — split by endpoint
+// group rather than one shared cache so each row's stats mean something on
+// their own (discover/trending/search churns constantly; a given movie or
+// show's own details change far less often).
+var (
+	searchCache = cache.New("tmdb-search", "TheMovieDb Discover/Trending/Search", 10*time.Minute)
+	movieCache  = cache.New("tmdb-movie", "TheMovieDb Movie Details", time.Hour)
+	tvCache     = cache.New("tmdb-tv", "TheMovieDb TV Details", time.Hour)
+)
 
 // Result is a trimmed, unified shape covering the movie/tv result fields the
 // Discover sliders need (mirrors server/models/Search.ts's MovieResult/TvResult).
@@ -106,19 +119,22 @@ func get(path string, params url.Values) (*searchResponse, error) {
 		params = url.Values{}
 	}
 	params.Set("api_key", apiKey)
-	resp, err := http.Get(baseURL + path + "?" + params.Encode())
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("tmdb %s: status %d", path, resp.StatusCode)
-	}
-	var out searchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	key := path + "?" + params.Encode()
+	return cache.Fetch(searchCache, key, func() (*searchResponse, error) {
+		resp, err := http.Get(baseURL + path + "?" + params.Encode())
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			return nil, fmt.Errorf("tmdb %s: status %d", path, resp.StatusCode)
+		}
+		var out searchResponse
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			return nil, err
+		}
+		return &out, nil
+	})
 }
 
 func toPageResult(sr *searchResponse, forceType string) PageResult {
@@ -604,20 +620,26 @@ func toCompanies(raw []rawCompanyDetails) []CompanyDetails {
 }
 
 func GetMovieDetails(id int) (MovieDetails, error) {
-	params := url.Values{
-		"api_key":            {apiKey},
-		"append_to_response": {"credits,keywords,release_dates,videos,watch/providers"},
-	}
-	resp, err := http.Get(fmt.Sprintf("%s/movie/%d?%s", baseURL, id, params.Encode()))
+	raw, err := cache.Fetch(movieCache, fmt.Sprintf("%d", id), func() (rawMovieDetails, error) {
+		params := url.Values{
+			"api_key":            {apiKey},
+			"append_to_response": {"credits,keywords,release_dates,videos,watch/providers"},
+		}
+		resp, err := http.Get(fmt.Sprintf("%s/movie/%d?%s", baseURL, id, params.Encode()))
+		if err != nil {
+			return rawMovieDetails{}, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			return rawMovieDetails{}, fmt.Errorf("tmdb movie %d: status %d", id, resp.StatusCode)
+		}
+		var out rawMovieDetails
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			return rawMovieDetails{}, err
+		}
+		return out, nil
+	})
 	if err != nil {
-		return MovieDetails{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return MovieDetails{}, fmt.Errorf("tmdb movie %d: status %d", id, resp.StatusCode)
-	}
-	var raw rawMovieDetails
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return MovieDetails{}, err
 	}
 
@@ -702,20 +724,26 @@ type rawTvDetails struct {
 }
 
 func GetTvDetails(id int) (TvDetails, error) {
-	params := url.Values{
-		"api_key":            {apiKey},
-		"append_to_response": {"credits,keywords,content_ratings,videos,watch/providers,external_ids"},
-	}
-	resp, err := http.Get(fmt.Sprintf("%s/tv/%d?%s", baseURL, id, params.Encode()))
+	raw, err := cache.Fetch(tvCache, fmt.Sprintf("%d", id), func() (rawTvDetails, error) {
+		params := url.Values{
+			"api_key":            {apiKey},
+			"append_to_response": {"credits,keywords,content_ratings,videos,watch/providers,external_ids"},
+		}
+		resp, err := http.Get(fmt.Sprintf("%s/tv/%d?%s", baseURL, id, params.Encode()))
+		if err != nil {
+			return rawTvDetails{}, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			return rawTvDetails{}, fmt.Errorf("tmdb tv %d: status %d", id, resp.StatusCode)
+		}
+		var out rawTvDetails
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			return rawTvDetails{}, err
+		}
+		return out, nil
+	})
 	if err != nil {
-		return TvDetails{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return TvDetails{}, fmt.Errorf("tmdb tv %d: status %d", id, resp.StatusCode)
-	}
-	var raw rawTvDetails
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return TvDetails{}, err
 	}
 	out := TvDetails{

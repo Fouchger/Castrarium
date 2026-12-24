@@ -253,6 +253,7 @@
   "components.Layout.Sidebar.settings": "Settings",
   "components.Layout.Sidebar.settingsabout": "About",
   "components.Layout.Sidebar.settingsgeneral": "General",
+  "components.Layout.Sidebar.settingsjobs": "Jobs & Cache",
   "components.Layout.Sidebar.settingsmetadata": "Metadata Providers",
   "components.Layout.Sidebar.settingsnotifications": "Notifications",
   "components.Layout.Sidebar.settingsplex": "Plex",
