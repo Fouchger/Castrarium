@@ -99,7 +99,6 @@ const SettingsLayout = ({ children }: SettingsLayoutProps) => {
       text: intl.formatMessage(messages.menuAbout),
       route: '/settings/about',
       regex: /^\/settings\/about/,
-      hidden: true,
     },
   ];
 
