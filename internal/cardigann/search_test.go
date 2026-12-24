@@ -1,0 +1,109 @@
+package cardigann
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+const fixtureHTML = `
+<html><body><table>
+<tr class="header"><td>Name</td></tr>
+<tr>
+  <td><a href="/torrent/123/some-movie">Some.Movie.2024.1080p</a></td>
+  <td class="seeds">42</td>
+  <td class="leechers">7</td>
+  <td class="size">1.4 GB</td>
+</tr>
+<tr>
+  <td><a href="/torrent/456/another-show">Another.Show.S01E01</a></td>
+  <td class="seeds">10</td>
+  <td class="leechers">2</td>
+  <td class="size">350 MB</td>
+</tr>
+</table></body></html>`
+
+func testDefinition(baseURL string) *Definition {
+	return &Definition{
+		ID:    "testsite",
+		Links: []string{baseURL},
+		Search: SearchBlock{
+			Paths: []SearchPath{{Path: "search/{{ .Keywords }}/"}},
+			Rows:  RowsBlock{Selector: "tr:has(a[href^=\"/torrent/\"])"},
+			Fields: map[string]Field{
+				"title": {
+					Selector: "a",
+				},
+				"details": {
+					Selector:  "a",
+					Attribute: "href",
+				},
+				"seeders": {
+					Selector: "td.seeds",
+				},
+				"leechers": {
+					Selector: "td.leechers",
+				},
+				"size": {
+					Selector: "td.size",
+				},
+				"download": {
+					Text: "{{ .Result.details }}",
+					Filters: []Filter{
+						{Name: "prepend", Args: []string{"magnet-stub:"}},
+					},
+				},
+			},
+		},
+	}
+}
+
+func TestSearch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(fixtureHTML))
+	}))
+	defer server.Close()
+
+	def := testDefinition(server.URL)
+	results, err := Search(context.Background(), def, Query{Keywords: "test"}, server.Client())
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("expected 2 results, got %d: %+v", len(results), results)
+	}
+
+	first := results[0]
+	if first.Title != "Some.Movie.2024.1080p" {
+		t.Errorf("title = %q", first.Title)
+	}
+	if first.Details != "/torrent/123/some-movie" {
+		t.Errorf("details = %q", first.Details)
+	}
+	if first.Download != "magnet-stub:/torrent/123/some-movie" {
+		t.Errorf("download = %q", first.Download)
+	}
+	if first.Seeders != 42 {
+		t.Errorf("seeders = %d", first.Seeders)
+	}
+	if first.Leechers != 7 {
+		t.Errorf("leechers = %d", first.Leechers)
+	}
+	if first.Size != "1.4 GB" {
+		t.Errorf("size = %q", first.Size)
+	}
+}
+
+func TestSearchMissingRequiredFieldFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html><body><table><tr><td><a href="/torrent/1/x">X</a></td></tr></table></body></html>`))
+	}))
+	defer server.Close()
+
+	def := testDefinition(server.URL)
+	def.Search.Rows.Selector = "tr"
+	if _, err := Search(context.Background(), def, Query{Keywords: "x"}, server.Client()); err == nil {
+		t.Fatal("expected error for missing required field (seeders has no match), got nil")
+	}
+}
