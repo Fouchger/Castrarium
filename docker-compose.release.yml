@@ -28,7 +28,7 @@ services:
       # view of it: gluetun/qbittorrent's volumes below use it directly
       # (${CASTRARIUM_HOST_DIR}/appdata/...) instead of a bare relative
       # path, because internal/dockerctl shells out to `docker compose`
-      # from *inside* this container, over the mounted socket, talking to
+      # from *inside* this container, over DOCKER_HOST below, talking to
       # the *host's* daemon — a bind-mount source needs to be a path the
       # host can actually see. internal/dockerctl's own exec inherits this
       # as a real environment variable, so Compose resolves it the same
@@ -36,14 +36,15 @@ services:
       # container restart) — see .env's CASTRARIUM_HOST_DIR, which
       # install.sh keeps in sync with the real install directory.
       CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
+      # Where internal/cfsolver's HTTP client reaches the cfsolver-py
+      # sidecar below, over the compose network by its service name.
+      CFSOLVER_URL: http://cfsolver:8191
+      # See docker-compose.yml's own copy of this for why (socket-proxy
+      # below, not a directly mounted /var/run/docker.sock).
+      DOCKER_HOST: tcp://socket-proxy:2375
     volumes:
-      # Lets the app control sibling containers (gluetun, qbittorrent) via
-      # the `docker compose` CLI: see internal/dockerctl. Grants the app
-      # container the same power as the Docker host's own user — only mount
-      # this if you trust the app's admin users with that.
-      - /var/run/docker.sock:/var/run/docker.sock
       # Must be ${CASTRARIUM_HOST_DIR:-.}, never a bare `.`: internal/dockerctl's
-      # updateApp recreates this very container via a short-lived sibling
+      # RecreateApp recreates this very container via a short-lived sibling
       # container (see its doc comment), passing `--project-directory
       # /workspace` to `docker compose` — a path meaningful only inside that
       # sibling's own filesystem, not the real host directory. A bare `.`
@@ -57,12 +58,56 @@ services:
       - ${CASTRARIUM_HOST_DIR:-.}:/workspace
       # See docker-compose.yml's own copy of this mount for why.
       - ${CASTRARIUM_HOST_DIR:-.}/data:/data
+    # Settings > External Folders (internal/dockerctl's WriteMountsOverride)
+    # maintains docker-compose.override.yml alongside this file with one
+    # extra bind mount per mapping, nested under /data above (e.g. a
+    # separate physical drive at /data/movies) — not committed, generated
+    # at runtime, picked up automatically here since no -f is given below.
     depends_on:
       postgres:
         condition: service_healthy
+      cfsolver:
+        condition: service_healthy
+      socket-proxy:
+        condition: service_healthy
+    restart: unless-stopped
+  # See docker-compose.yml's own copy of this service for why. Uses the
+  # published image (built by .github/workflows/docker.yml's
+  # build-cfsolver job) instead of `build: ./cfsolver-py`, which this
+  # file's own install.sh download never has a source tree for.
+  cfsolver:
+    image: ghcr.io/fouchger/castrarium-cfsolver:latest
+    container_name: castrarium-cfsolver
+    shm_size: '1gb'
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8191/health']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+  # See docker-compose.yml's own copy of this service for why.
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    container_name: castrarium-socket-proxy
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      AUTH: 1
+      POST: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:2375/_ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
     restart: unless-stopped
   postgres:
-    image: postgres:18
+    image: postgres:19
     container_name: castrarium-postgres
     environment:
       POSTGRES_USER: castrarium
@@ -74,8 +119,9 @@ services:
       # buried under Docker's own storage dir. Must be an absolute,
       # CASTRARIUM_HOST_DIR-rooted path, not a bare "./appdata/postgres":
       # internal/dockerctl.UpdateAll recreates this service by running
-      # `docker compose up -d` from *inside* the app container, over the
-      # mounted socket, against the host's daemon — a relative path would
+      # `docker compose up -d` from *inside* the app container, over
+      # DOCKER_HOST (socket-proxy, see app's own environment above),
+      # against the host's daemon — a relative path would
       # resolve against that process's own (container-internal) working
       # directory, not the host's, and the daemon would silently create
       # a fresh, empty directory there instead of finding this one (see

@@ -19,6 +19,7 @@ import {
   EyeSlashIcon,
   FilmIcon,
   FolderIcon,
+  FolderOpenIcon,
   InformationCircleIcon,
   KeyIcon,
   MagnifyingGlassIcon,
@@ -74,6 +75,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   movieswantedmissing: 'Missing',
   movieswantedcutoffunmet: 'Cutoff Unmet',
   settingsrootfolders: 'Root Folders',
+  settingsexternalfolders: 'External Folders',
 });
 
 interface SidebarProps {
@@ -262,6 +264,13 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'settingsrootfolders',
     svgIcon: <FolderIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/settings\/rootfolders/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/external-folders',
+    messagesKey: 'settingsexternalfolders',
+    svgIcon: <FolderOpenIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/external-folders/,
     requiredPermission: Permission.ADMIN,
   },
   {
