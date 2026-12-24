@@ -1,6 +1,7 @@
 // Trimmed from upstream's NotificationsEmail: no PGP key/password fields
 // and no "use public logo" toggle (no OpenPGP support or public-logo
 // infrastructure in this rewrite's plain net/smtp sender).
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
@@ -39,6 +40,8 @@ const messages = defineMessages('components.Settings.Notifications', {
   toastEmailTestSuccess: 'Email test notification sent!',
   toastEmailTestFailed: 'Email test notification failed to send.',
   validationTypes: 'You must select at least one notification type',
+  emailSetupInstructions:
+    'Use your email provider\u2019s own SMTP server and port (e.g. Gmail: smtp.gmail.com, port 587, with an app password instead of your regular account password \u2014 most providers require one for SMTP). Sender Address is the "From" address recipients will see.',
 });
 
 const NotificationsEmail = () => {
@@ -157,6 +160,7 @@ const NotificationsEmail = () => {
 
         return (
           <Form className="section">
+            <Alert type="info" title={intl.formatMessage(messages.emailSetupInstructions)} />
             <div className="form-row">
               <label htmlFor="enabled" className="checkbox-label">
                 {intl.formatMessage(messages.agentenabled)}

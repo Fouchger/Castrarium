@@ -1,3 +1,4 @@
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
@@ -27,6 +28,8 @@ const messages = defineMessages('components.Settings.Notifications', {
   toastPushoverTestSuccess: 'Pushover test notification sent!',
   toastPushoverTestFailed: 'Pushover test notification failed to send.',
   validationTypes: 'You must select at least one notification type',
+  pushoverSetupInstructions:
+    'Register an application at pushover.net/apps/build to get an Application API Token, then find your 30-character User Key on your pushover.net dashboard.',
 });
 
 const NotificationsPushover = () => {
@@ -115,6 +118,7 @@ const NotificationsPushover = () => {
 
         return (
           <Form className="section">
+            <Alert type="info" title={intl.formatMessage(messages.pushoverSetupInstructions)} />
             <div className="form-row">
               <label htmlFor="enabled" className="checkbox-label">
                 {intl.formatMessage(messages.agentenabled)}

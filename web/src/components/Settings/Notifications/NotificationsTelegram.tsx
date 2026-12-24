@@ -1,3 +1,4 @@
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import NotificationTypeSelector from '@app/components/NotificationTypeSelector';
@@ -33,6 +34,8 @@ const messages = defineMessages('components.Settings.Notifications', {
   toastTelegramTestSuccess: 'Telegram test notification sent!',
   toastTelegramTestFailed: 'Telegram test notification failed to send.',
   validationTypes: 'You must select at least one notification type',
+  telegramSetupInstructions:
+    'Message @BotFather on Telegram, send /newbot, and copy the bot token it gives you into the field below. Then start a chat with your new bot (or add it to a group), message @get_id_bot there and send /my_id to find the Chat ID to use.',
 });
 
 const NotificationsTelegram = () => {
@@ -122,6 +125,7 @@ const NotificationsTelegram = () => {
 
         return (
           <Form className="section">
+            <Alert type="info" title={intl.formatMessage(messages.telegramSetupInstructions)} />
             <div className="form-row">
               <label htmlFor="enabled" className="checkbox-label">
                 {intl.formatMessage(messages.agentenabled)}
