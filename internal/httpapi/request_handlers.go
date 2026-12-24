@@ -68,6 +68,7 @@ func (s *Server) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 
 	if autoApprove {
 		s.notifyMediaRequest(notifications.TypeMediaAutoApproved, req, "was automatically approved")
+		s.addApprovedMovieToLibrary(req)
 	} else {
 		s.notifyMediaRequest(notifications.TypeMediaPending, req, "requires approval")
 	}
@@ -251,6 +252,7 @@ func (s *Server) handleUpdateRequestStatus(status int) http.HandlerFunc {
 		switch status {
 		case models.RequestStatusApproved:
 			s.notifyMediaRequest(notifications.TypeMediaApproved, req, "was approved")
+			s.addApprovedMovieToLibrary(req)
 		case models.RequestStatusDeclined:
 			s.notifyMediaRequest(notifications.TypeMediaDeclined, req, "was declined")
 		}

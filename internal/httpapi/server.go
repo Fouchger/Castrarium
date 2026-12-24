@@ -191,6 +191,13 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionManageBlocklist)).Delete("/{tmdbId}", s.handleRemoveBlocklist)
 		})
 
+		r.Route("/movies", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Get("/", s.handleListMovieLibrary)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/", s.handleAddMovie)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetMovieMonitored)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveMovie)
+		})
+
 		r.Route("/indexer", func(r chi.Router) {
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
 			r.Get("/", s.handleListIndexers)
