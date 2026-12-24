@@ -1,20 +1,28 @@
 # Castrarium
 <!-- test: PR-flow verification, see issue #5 -->
 
-## Optional: mounting a NAS for the Movies module's Root Folders
+Castrarium is a from-scratch Go + Next.js rewrite of [Jellyseerr](https://github.com/Jellyseerr/Jellyseerr)/[Overseerr](https://github.com/sct/overseerr) — a media request and discovery manager that sits in front of your Plex server — extended with a Prowlarr-style Indexers module, a Radarr-style Movies library module, and built-in Downloaders (Gluetun VPN + qBittorrent) management, all inside one application and one Docker image.
 
-The Movies module's Library Import and Add Movie can point at one or
-more Root Folders (Settings > Root Folders), but the app container only
-ever sees what's actually mounted into it. If your movies live on a
-network share rather than local disk, `scripts/setup-shared-drive.sh`
-mounts SMB/CIFS shares on the host (creates the mount points, an SMB
-credentials file, and idempotent `/etc/fstab` entries) so you can then
-point `docker-compose.yml`'s `/data` volume at the right host path and
-register it under Settings > Root Folders:
+**The [wiki](https://github.com/Fouchger/Castrarium/wiki) is this project's source of truth for setup, features, architecture and workflow docs.** This README only covers the quickest path to running it; everything else — [Production Deployment](https://github.com/Fouchger/Castrarium/wiki/Production-Deployment), [Local Development Setup](https://github.com/Fouchger/Castrarium/wiki/Local-Development-Setup), [Movies](https://github.com/Fouchger/Castrarium/wiki/Movies), [Indexers](https://github.com/Fouchger/Castrarium/wiki/Indexers), [Downloaders](https://github.com/Fouchger/Castrarium/wiki/Downloaders), [Settings](https://github.com/Fouchger/Castrarium/wiki/Settings), and the full [API Reference](https://github.com/Fouchger/Castrarium/wiki/API-Reference) — lives there.
+
+## Quick install (Linux)
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/install.sh)"
+```
+
+See [Production Deployment](https://github.com/Fouchger/Castrarium/wiki/Production-Deployment) for what this does, manual/advanced setup, environment variables, reverse proxy, and backups.
+
+## Mounting a NAS for the Movies module's Root Folders (optional)
+
+If your movies live on a network share rather than local disk, `scripts/setup-shared-drive.sh` is an optional helper that mounts an SMB/CIFS share on the host so it can be registered as a Movies [Root Folder](https://github.com/Fouchger/Castrarium/wiki/Movies#root-folders):
 
 ```bash
 sudo ./scripts/setup-shared-drive.sh
 ```
 
-Entirely optional — not run by `install.sh`, and not needed if your
-movies already live under the install directory's `data/` folder.
+Not run by `install.sh`, and not needed if your movies already live under the install directory's `data/` folder.
+
+## Contributing
+
+See [Development Workflow](https://github.com/Fouchger/Castrarium/wiki/Development-Workflow) for the branching model, PR rules, and CI checks, and [Project Board](https://github.com/Fouchger/Castrarium/wiki/Project-Board) for how issues are tracked.
