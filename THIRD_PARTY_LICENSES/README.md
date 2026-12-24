@@ -15,6 +15,17 @@ parallel rewrite effort, scoped down to what this repo actually uses.
 | Project | License | Notes |
 |---|---|---|
 | [Seerr](seerr/NOTICE.md) | MIT | This codebase's primary upstream reference — see its NOTICE for scope. |
+| [Sonarr](sonarr/NOTICE.md) | GPL-3.0 | Verified; no integration in Castrarium today |
+| [Radarr](radarr/NOTICE.md) | GPL-3.0 | Verified; no integration in Castrarium today |
+| [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Verified; no integration in Castrarium today (the existing Torznab indexer feature is original, not ported) |
+| [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Verified; no integration in Castrarium today |
+| [Readarr](readarr/NOTICE.md) | GPL-3.0 | Verified; **archived upstream** — UX/feature reference only, see rreading-glasses for metadata |
+| [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Verified; vendored libs under `libs/` need separate checks if ever ported from |
+| [autobrr](autobrr/NOTICE.md) | GPL-2.0-or-later | Verified; upgrades into GPL-3.0 via its own "or later" clause |
+| [Byparr](byparr/NOTICE.md) | GPL-3.0 | Verified |
+| [rreading-glasses](rreading-glasses/NOTICE.md) | GPL-3.0 | Verified; the realistic books-metadata reference if that feature is ever built (Readarr's own metadata service is dead) |
+
+These nine are listed ahead of any actual port — same approach [Castrarium_V2](https://github.com/Fouchger/Castrarium_V2) took — so the license/compatibility homework is already done if Castrarium ever grows an integration with one of them; none has any code in this repo today.
 
 **qBittorrent** and **Gluetun** are explicitly *not* ported from: Castrarium only runs their
 official Docker images (`docker-compose.yml`) and talks to their already-published HTTP APIs
