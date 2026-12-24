@@ -1,23 +1,29 @@
-// Package cfsolver is an in-process Cloudflare-challenge solver, built for
-// the same job an external FlareSolverr-style sidecar does for Prowlarr:
-// given a URL behind Cloudflare's JS challenge, it drives a real headless
-// Chromium (bundled into this app's own image) through the challenge and
-// hands back the cookies and HTML a plain HTTP client can then reuse --
-// here as a function call, with no second process or container involved.
+// Package cfsolver is an HTTP client for this project's own cfsolver-py
+// sidecar (see cfsolver-py/ and issue #201): a small Playwright/Firefox-
+// driven stealth solver, run as its own container rather than in-
+// process. Given a URL behind Cloudflare's JS challenge, the sidecar
+// drives a real headless Firefox through the challenge and hands back
+// the cookies and HTML a plain HTTP client can then reuse.
+//
+// This package previously drove an in-process headless Chromium directly
+// via chromedp. That was dropped in favor of the sidecar for two reasons
+// (see #201's discussion): Cloudflare's heuristics are heavily tuned
+// against Chromium/CDP specifically, so driving Firefox instead is
+// itself worth trying; and Byparr's own real bypass power turned out to
+// depend on a non-GPL-compatible, no-license Firefox fork we have no
+// right to port -- an original, from-scratch solver was the only option
+// left, and a separate Python process (Playwright's native habitat) is
+// the natural home for it.
 package cfsolver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 	"time"
-
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/cdproto/page"
-	"github.com/chromedp/chromedp"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 )
@@ -31,119 +37,96 @@ type Result struct {
 }
 
 const (
-	solveTimeout     = 30 * time.Second
-	challengeTimeout = 20 * time.Second
-	pollInterval     = 500 * time.Millisecond
+	// defaultSolverURL is the cfsolver-py service's address on the
+	// compose network; CFSOLVER_URL overrides it, e.g. for local,
+	// non-compose development.
+	defaultSolverURL = "http://cfsolver:8191"
+	maxTimeout       = 30 * time.Second
+	// requestBudget gives the HTTP call itself a little more room than
+	// maxTimeout, the solve budget passed to the sidecar, so a slow but
+	// successful solve isn't cut off by the client's own deadline first.
+	requestBudget = maxTimeout + 10*time.Second
 )
 
-// stealthJS runs before any page script, patching the signals a default
-// headless Chromium gives away beyond the obvious navigator.webdriver:
-// an empty plugins/languages list, the missing window.chrome object every
-// real Chrome tab has, hardware/device properties that read as a real
-// desktop machine rather than a container, a window size that matches its
-// own viewport (headless Chrome otherwise reports outerWidth/Height as 0),
-// and a WebGL vendor/renderer that doesn't read as SwiftShader (Chromium's
-// software renderer, a strong headless tell). These are the well-
-// documented, JS-level evasions used by puppeteer-stealth and
-// chromedp-undetected-style projects.
-//
-// Known limitation (see #191, #196): 2026 reporting suggests Cloudflare's
-// Turnstile increasingly detects automation at the CDP protocol level
-// itself (the protocol chromedp, Puppeteer and Playwright all drive Chrome
-// through), not just via JS-readable signals -- some sources report even
-// nodriver/patchright-style "undetected" tooling getting caught by
-// Turnstile specifically. Treat this as incremental improvement against a
-// genuinely hard, actively-shifting problem, not an assumed full bypass.
-const stealthJS = `
-Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
-Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
-Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });
-Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });
-Object.defineProperty(navigator, 'platform', { get: () => 'Win32' });
-Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 });
-Object.defineProperty(navigator, 'connection', { get: () => ({ rtt: 50, downlink: 10, effectiveType: '4g' }) });
-Object.defineProperty(window, 'outerWidth', { get: () => window.innerWidth });
-Object.defineProperty(window, 'outerHeight', { get: () => window.innerHeight });
-window.chrome = window.chrome || { runtime: {} };
-const originalQuery = window.navigator.permissions.query;
-window.navigator.permissions.query = (parameters) => (
-  parameters.name === 'notifications'
-    ? Promise.resolve({ state: Notification.permission })
-    : originalQuery(parameters)
-);
-for (const proto of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
-  const getParameter = proto.getParameter;
-  proto.getParameter = function (parameter) {
-    if (parameter === 37445) return 'Intel Inc.';
-    if (parameter === 37446) return 'Intel Iris OpenGL Engine';
-    return getParameter.apply(this, arguments);
-  };
+// v1Request/v1Response mirror the FlareSolverr/Byparr "/v1" contract, so
+// the sidecar stays swappable for any other FlareSolverr-compatible
+// solver if that's ever wanted later.
+type v1Request struct {
+	Cmd        string `json:"cmd"`
+	URL        string `json:"url"`
+	MaxTimeout int64  `json:"maxTimeout"`
 }
-`
 
-const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-	"(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+type v1Cookie struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Domain string `json:"domain"`
+	Path   string `json:"path"`
+}
 
-// Solve loads targetURL in a fresh, stealth-configured headless Chromium,
-// waits out a Cloudflare "Just a moment..." challenge if one appears
-// (attempting a Turnstile checkbox click along the way, see
-// waitForChallenge), and returns the resulting cookies (notably
-// cf_clearance), the user agent the browser presented, and the final page
-// HTML.
+type v1Solution struct {
+	URL       string     `json:"url"`
+	Status    int        `json:"status"`
+	Response  string     `json:"response"`
+	Cookies   []v1Cookie `json:"cookies"`
+	UserAgent string     `json:"userAgent"`
+}
+
+type v1Response struct {
+	Status   string      `json:"status"`
+	Message  string      `json:"message"`
+	Solution *v1Solution `json:"solution"`
+}
+
+func solverURL() string {
+	if u := os.Getenv("CFSOLVER_URL"); u != "" {
+		return u
+	}
+	return defaultSolverURL
+}
+
+// Solve asks the cfsolver-py sidecar to load targetURL in a stealth
+// headless Firefox, wait out a Cloudflare challenge if one appears, and
+// returns the resulting cookies (notably cf_clearance), the user agent
+// the browser presented, and the final page HTML.
 func Solve(ctx context.Context, targetURL string) (*Result, error) {
-	ctx, cancel := context.WithTimeout(ctx, solveTimeout)
+	body, err := json.Marshal(v1Request{
+		Cmd:        "request.get",
+		URL:        targetURL,
+		MaxTimeout: maxTimeout.Milliseconds(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("cfsolver: marshal request: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, requestBudget)
 	defer cancel()
 
-	opts := append(
-		chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.Flag("enable-automation", false),
-		chromedp.Flag("disable-blink-features", "AutomationControlled"),
-		chromedp.Flag("no-first-run", true),
-		chromedp.Flag("no-default-browser-check", true),
-		chromedp.Flag("user-agent", userAgent),
-		// Chrome's modern headless mode renders much closer to a real,
-		// visible Chrome window than legacy headless -- a well-known
-		// passive signal plain `--headless` gives away.
-		chromedp.Flag("headless", "new"),
-		chromedp.WindowSize(1920, 1080),
-	)
-	// Set by the Docker image (CFSOLVER_CHROME_PATH) to the chromium
-	// package it installs; left unset lets chromedp fall back to its own
-	// search of common install locations, e.g. for local, non-container
-	// development.
-	if chromePath := os.Getenv("CFSOLVER_CHROME_PATH"); chromePath != "" {
-		opts = append(opts, chromedp.ExecPath(chromePath))
-	}
-
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(ctx, opts...)
-	defer cancelAlloc()
-
-	taskCtx, cancelTask := chromedp.NewContext(allocCtx)
-	defer cancelTask()
-
-	var html string
-	var cookies []*network.Cookie
-	err := chromedp.Run(taskCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			_, err := page.AddScriptToEvaluateOnNewDocument(stealthJS).Do(ctx)
-			return err
-		}),
-		chromedp.Navigate(targetURL),
-		waitForChallenge(),
-		chromedp.OuterHTML("html", &html, chromedp.ByQuery),
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			var err error
-			cookies, err = network.GetCookies().WithURLs([]string{targetURL}).Do(ctx)
-			return err
-		}),
-	)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, solverURL()+"/v1", bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("cfsolver: solve %s: %w", targetURL, err)
+		return nil, fmt.Errorf("cfsolver: build request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	resp, err := http.DefaultClient.Do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("cfsolver: calling sidecar: %w", err)
+	}
+	defer resp.Body.Close()
+
+	var v1resp v1Response
+	if err := json.NewDecoder(resp.Body).Decode(&v1resp); err != nil {
+		return nil, fmt.Errorf("cfsolver: decode sidecar response: %w", err)
+	}
+	if v1resp.Status != "ok" || v1resp.Solution == nil {
+		return nil, fmt.Errorf("cfsolver: solve %s: %s", targetURL, v1resp.Message)
 	}
 
-	result := &Result{UserAgent: userAgent, HTML: html}
-	for _, c := range cookies {
+	result := &Result{
+		UserAgent: v1resp.Solution.UserAgent,
+		HTML:      v1resp.Solution.Response,
+	}
+	for _, c := range v1resp.Solution.Cookies {
 		result.Cookies = append(result.Cookies, &http.Cookie{
 			Name:   c.Name,
 			Value:  c.Value,
@@ -154,73 +137,4 @@ func Solve(ctx context.Context, targetURL string) (*Result, error) {
 
 	applog.Infof("CF Solver", "solved %s (%d cookies)", targetURL, len(result.Cookies))
 	return result, nil
-}
-
-// waitForChallenge polls the page title for Cloudflare's own "Just a
-// moment..." interstitial and returns once it's gone. Most URLs aren't
-// actually challenged, in which case this returns almost immediately.
-//
-// A "managed challenge" can also render an interactive Turnstile checkbox
-// (an iframe from challenges.cloudflare.com) rather than solving itself
-// automatically -- this looks for that iframe and clicks its checkbox
-// once, the same action a real visitor would take.
-func waitForChallenge() chromedp.Action {
-	return chromedp.ActionFunc(func(ctx context.Context) error {
-		deadline := time.Now().Add(challengeTimeout)
-		clickedTurnstile := false
-		for time.Now().Before(deadline) {
-			var title string
-			if err := chromedp.Title(&title).Do(ctx); err != nil {
-				return err
-			}
-			if !strings.Contains(title, "Just a moment") {
-				return nil
-			}
-			if !clickedTurnstile {
-				if rect, err := findTurnstileCheckbox(ctx); err == nil && rect != nil {
-					x := rect.X + 30
-					y := rect.Y + rect.Height/2
-					if err := chromedp.MouseClickXY(x, y).Do(ctx); err == nil {
-						clickedTurnstile = true
-					}
-				}
-			}
-			time.Sleep(pollInterval)
-		}
-		return nil
-	})
-}
-
-type turnstileRect struct {
-	X      float64 `json:"x"`
-	Y      float64 `json:"y"`
-	Width  float64 `json:"width"`
-	Height float64 `json:"height"`
-}
-
-// findTurnstileCheckbox looks for a Cloudflare Turnstile iframe on the
-// page and returns its on-screen position, or nil if none is present.
-// Turnstile's own checkbox sits near the left edge of its widget, so a
-// click offset a little in from (X, Y) lands on it without needing to
-// reach into the iframe's own (cross-origin) document.
-func findTurnstileCheckbox(ctx context.Context) (*turnstileRect, error) {
-	const script = `(() => {
-		const el = document.querySelector('iframe[src*="challenges.cloudflare.com"]');
-		if (!el) return null;
-		const r = el.getBoundingClientRect();
-		if (r.width === 0 || r.height === 0) return null;
-		return JSON.stringify({x: r.x, y: r.y, width: r.width, height: r.height});
-	})()`
-	var raw string
-	if err := chromedp.Evaluate(script, &raw).Do(ctx); err != nil {
-		return nil, err
-	}
-	if raw == "" || raw == "null" {
-		return nil, nil
-	}
-	var rect turnstileRect
-	if err := json.Unmarshal([]byte(raw), &rect); err != nil {
-		return nil, err
-	}
-	return &rect, nil
 }
