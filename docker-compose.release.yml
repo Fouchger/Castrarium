@@ -57,6 +57,11 @@ services:
       - ${CASTRARIUM_HOST_DIR:-.}:/workspace
       # See docker-compose.yml's own copy of this mount for why.
       - ${CASTRARIUM_HOST_DIR:-.}/data:/data
+    # Settings > External Folders (internal/dockerctl's WriteMountsOverride)
+    # maintains docker-compose.override.yml alongside this file with one
+    # extra bind mount per mapping, nested under /data above (e.g. a
+    # separate physical drive at /data/movies) — not committed, generated
+    # at runtime, picked up automatically here since no -f is given below.
     depends_on:
       postgres:
         condition: service_healthy
