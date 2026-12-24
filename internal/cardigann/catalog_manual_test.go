@@ -1,0 +1,77 @@
+//go:build manual
+
+// Run manually against real sites:
+//
+//	go test -tags manual -run TestManualCatalogNyaa -v ./internal/cardigann/...
+//	CFSOLVER_CHROME_PATH=/usr/bin/chromium-browser go test -tags manual \
+//	  -run TestManualCatalog1337x -v ./internal/cardigann/...
+//
+// Excluded from normal `go test ./...` and `go vet ./...` runs via the
+// build tag -- real third-party sites, and a real browser for the 1337x
+// case, that neither CI nor a plain build should depend on.
+package cardigann
+
+import (
+	"context"
+	"testing"
+
+	"github.com/Fouchger/Castrarium/internal/cfsolver"
+)
+
+// Nyaa has no Cloudflare challenge, so this validates the engine
+// end-to-end over Search's own plain-HTTP path.
+func TestManualCatalogNyaa(t *testing.T) {
+	def, err := Load("catalog/nyaa.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) == 0 {
+		t.Fatal("expected at least one result for 'ubuntu'")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		t.Logf("%d: %q seeders=%d leechers=%d size=%q download=%s", i, r.Title, r.Seeders, r.Leechers, r.Size, r.Download)
+	}
+}
+
+// 1337x sits behind a Cloudflare Turnstile managed challenge. This is a
+// known, currently-failing case, kept here deliberately (not deleted) to
+// document the gap: cfsolver's JS-only stealth patches clear nowsecure.nl
+// (see #191/#192) but don't clear 1337x's challenge within the 20s
+// budget -- a real managed challenge needs more than navigator.webdriver
+// -style patches. Tracked as a cfsolver follow-up, not a cardigann bug.
+func TestManualCatalog1337x(t *testing.T) {
+	def, err := Load("catalog/1337x.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	searchURL, err := BuildSearchURL(def, Query{Keywords: "ubuntu"})
+	if err != nil {
+		t.Fatalf("BuildSearchURL: %v", err)
+	}
+	solved, err := cfsolver.Solve(context.Background(), searchURL)
+	if err != nil {
+		t.Fatalf("cfsolver.Solve: %v", err)
+	}
+	results, err := ParseResults(def, solved.HTML)
+	if err != nil {
+		t.Fatalf("ParseResults: %v", err)
+	}
+	if len(results) == 0 {
+		t.Skip("known limitation: cfsolver didn't clear 1337x's Cloudflare Turnstile challenge within the timeout -- see test doc comment")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		t.Logf("%d: %q seeders=%d leechers=%d size=%q details=%s", i, r.Title, r.Seeders, r.Leechers, r.Size, r.Details)
+	}
+}
