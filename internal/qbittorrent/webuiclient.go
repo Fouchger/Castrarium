@@ -16,6 +16,7 @@ import (
 type Client struct {
 	baseURL    string
 	httpClient *http.Client
+	sidName    string
 	sid        string
 }
 
@@ -49,7 +50,15 @@ func (c *Client) Login(ctx context.Context, username, password string) error {
 	defer resp.Body.Close()
 
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == "SID" {
+		// Older qbittorrent versions name this cookie plain "SID"; newer
+		// ones (confirmed against a real, running 5.x instance) name it
+		// "QBT_SID_<port>" instead, to tell multiple WebUI instances
+		// apart. Accept either, and remember the exact name so later
+		// requests send it back under the name qbittorrent actually set —
+		// resending it as "SID" when it isn't would get silently ignored,
+		// exactly like a login that never happened.
+		if cookie.Name == "SID" || strings.HasPrefix(cookie.Name, "QBT_SID_") {
+			c.sidName = cookie.Name
 			c.sid = cookie.Value
 		}
 	}
@@ -116,7 +125,7 @@ func (c *Client) SetPreferences(ctx context.Context, prefs map[string]interface{
 
 func (c *Client) setAuth(req *http.Request) {
 	req.Header.Set("Referer", c.baseURL)
-	req.AddCookie(&http.Cookie{Name: "SID", Value: c.sid})
+	req.AddCookie(&http.Cookie{Name: c.sidName, Value: c.sid})
 }
 
 // GetAdvancedSettings logs into qbittorrent's WebUI at baseURL and reads
