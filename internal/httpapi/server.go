@@ -100,6 +100,13 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 				r.Post("/mkdir", s.handleMakeDirectory)
 			})
 
+			r.Route("/externalmounts", func(r chi.Router) {
+				r.Use(auth.RequirePermission(models.PermissionAdmin))
+				r.Get("/", s.handleListExternalMounts)
+				r.Post("/", s.handleAddExternalMount)
+				r.Delete("/{id}", s.handleRemoveExternalMount)
+			})
+
 			r.Route("/notifications", func(r chi.Router) {
 				r.Use(auth.RequirePermission(models.PermissionAdmin))
 				s.registerNotificationRoutes(r)

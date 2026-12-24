@@ -74,9 +74,18 @@ func ProjectName() string {
 
 func composeCommand(ctx context.Context, args ...string) *exec.Cmd {
 	dir := ProjectDir()
-	full := append([]string{
-		"compose",
-		"-f", filepath.Join(dir, "docker-compose.yml"),
+	files := []string{"-f", filepath.Join(dir, "docker-compose.yml")}
+	// Compose only auto-merges a docker-compose.override.yml when no -f is
+	// given at all; since one is always given below (see its own
+	// comment), this file must be named explicitly to take effect, and
+	// only when it actually exists — WriteMountsOverride keeps it present
+	// (as a no-op "services: {}" when there's nothing to add) once any
+	// external mount has ever been configured, but a fresh install has
+	// none yet.
+	if _, err := os.Stat(OverridePath()); err == nil {
+		files = append(files, "-f", OverridePath())
+	}
+	full := append(files,
 		// --project-directory must stay on this container's own
 		// filesystem view (dir): both -f above and each service's own
 		// `env_file: ./.env` entry (gluetun, qbittorrent) resolve
@@ -89,7 +98,8 @@ func composeCommand(ctx context.Context, args ...string) *exec.Cmd {
 		// those env_file lookups the one time this tried it: #125).
 		"--project-directory", dir,
 		"-p", ProjectName(),
-	}, args...)
+	)
+	full = append(full, args...)
 	cmd := exec.CommandContext(ctx, "docker", full...)
 	cmd.Dir = dir
 	return cmd
@@ -196,24 +206,26 @@ func UpdateAll(ctx context.Context) error {
 	if err := runWithPullRetry(ctx, "--profile", "downloaders", "up", "-d", "postgres", "gluetun", "qbittorrent"); err != nil {
 		return err
 	}
-	return updateApp(ctx)
+	return RecreateApp(ctx)
 }
 
-// updateApp recreates the app container itself from its already-pulled
-// image (see UpdateAll, which calls this only after that pull), via a
-// short-lived sibling container — never via a `docker compose up -d app`
-// child process of this container's own PID namespace: that's this
-// container, and Compose would stop and remove it partway through
-// recreating it, killing that child process before it could finish and
-// leaving app's container removed with nothing to replace it.
+// RecreateApp recreates the app container itself — either from its
+// already-pulled image (UpdateAll's case) or just to pick up a new
+// docker-compose.override.yml volume (Settings > External Folders'
+// case) — via a short-lived sibling container. Never via a `docker
+// compose up -d app` child process of this container's own PID
+// namespace: that's this container, and Compose would stop and remove it
+// partway through recreating it, killing that child process before it
+// could finish and leaving app's container removed with nothing to
+// replace it.
 //
-// The sibling container reuses app's own already-pulled image (no extra
+// The sibling container reuses app's own already-running image (no extra
 // pull of some third-party tool image needed) with its entrypoint
 // overridden to plain `docker`, so it can issue `docker compose up -d app`
 // itself against the host's daemon over the same mounted socket — a
 // process entirely outside this container's lifecycle, so it survives this
 // container being torn down and finishes the recreate on its own.
-func updateApp(ctx context.Context) error {
+func RecreateApp(ctx context.Context) error {
 	status, err := GetStatus(ctx, App)
 	if err != nil {
 		return fmt.Errorf("checking app's current image: %w", err)
@@ -227,7 +239,16 @@ func updateApp(ctx context.Context) error {
 		hostDir = "."
 	}
 
-	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-d",
+	composeArgs := []string{"compose", "-f", "docker-compose.yml"}
+	// Mirrors composeCommand's own override-file check above — this
+	// sibling container's /workspace is the same ProjectDir, so the same
+	// file (if any) needs naming again here.
+	if _, err := os.Stat(OverridePath()); err == nil {
+		composeArgs = append(composeArgs, "-f", overrideFileName)
+	}
+	composeArgs = append(composeArgs, "--project-directory", "/workspace", "-p", ProjectName(), "up", "-d", "app")
+
+	cmd := exec.CommandContext(ctx, "docker", append([]string{"run", "--rm", "-d",
 		"--entrypoint", "docker",
 		// Joins the same Compose network socket-proxy is on (its default
 		// name, since neither it nor this sibling names one explicitly —
@@ -242,9 +263,7 @@ func updateApp(ctx context.Context) error {
 		"-v", hostDir+":/workspace",
 		"-w", "/workspace",
 		status.Image,
-		"compose", "-f", "docker-compose.yml", "--project-directory", "/workspace", "-p", ProjectName(),
-		"up", "-d", "app",
-	)
+	}, composeArgs...)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("starting app's update helper container: %w: %s", err, string(out))
