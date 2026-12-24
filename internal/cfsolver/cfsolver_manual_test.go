@@ -1,13 +1,16 @@
 //go:build manual
 
-// Run manually against a real Cloudflare-protected target, e.g.:
+// Run manually against a real Cloudflare-protected target, with the
+// cfsolver-py sidecar already up (docker compose up -d cfsolver), e.g.:
 //
-//	CFSOLVER_CHROME_PATH=/usr/bin/chromium-browser go test -tags manual \
-//	  -run TestManualSolve -v ./internal/cfsolver/...
+//	go test -tags manual -run TestManualSolve -v ./internal/cfsolver/...
+//
+// Outside the compose network (e.g. the sidecar published on localhost
+// instead), set CFSOLVER_URL to point at it directly.
 //
 // nowsecure.nl is the standard Cloudflare-challenge test target used by
 // FlareSolverr/Byparr's own docs. Excluded from normal `go test ./...` and
-// `go vet ./...` runs via the build tag -- it needs a real browser and
+// `go vet ./...` runs via the build tag -- it needs the sidecar and
 // network access neither CI nor a plain build has.
 package cfsolver
 
