@@ -1,0 +1,16 @@
+{
+  "name": "castrarium-ui-tests",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Playwright UI test suite for a live Castrarium instance. See ../README.md and ./README.md.",
+  "scripts": {
+    "install-browsers": "playwright install --with-deps chromium",
+    "login": "node capture-auth.js",
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

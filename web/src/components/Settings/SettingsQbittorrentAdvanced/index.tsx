@@ -1,5 +1,6 @@
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import PathField from '@app/components/Common/PathField';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
@@ -126,7 +127,7 @@ const SettingsQbittorrentAdvanced = () => {
                 {intl.formatMessage(messages.defaultSavePath)}
               </label>
               <div className="form-input-area">
-                <Field type="text" id="defaultSavePath" name="defaultSavePath" />
+                <PathField id="defaultSavePath" name="defaultSavePath" />
               </div>
             </div>
 
@@ -135,7 +136,7 @@ const SettingsQbittorrentAdvanced = () => {
                 {intl.formatMessage(messages.tempPath)}
               </label>
               <div className="form-input-area">
-                <Field type="text" id="tempPath" name="tempPath" />
+                <PathField id="tempPath" name="tempPath" />
               </div>
             </div>
 
@@ -144,8 +145,7 @@ const SettingsQbittorrentAdvanced = () => {
                 {intl.formatMessage(messages.finishedTorrentBackupDirectory)}
               </label>
               <div className="form-input-area">
-                <Field
-                  type="text"
+                <PathField
                   id="finishedTorrentBackupDirectory"
                   name="finishedTorrentBackupDirectory"
                 />
@@ -157,7 +157,7 @@ const SettingsQbittorrentAdvanced = () => {
                 {intl.formatMessage(messages.torrentBackupDirectory)}
               </label>
               <div className="form-input-area">
-                <Field type="text" id="torrentBackupDirectory" name="torrentBackupDirectory" />
+                <PathField id="torrentBackupDirectory" name="torrentBackupDirectory" />
               </div>
             </div>
 

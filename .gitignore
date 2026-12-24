@@ -29,6 +29,12 @@ go.work.sum
 # env file
 .env
 
+# Runtime data for a locally-running stack (docker-compose.yml bind-mounts
+# this: Postgres data, app logs, qbittorrent/gluetun config) — never meant
+# to be committed, and can contain real data or secrets.
+appdata/
+data/
+
 # Node / Next.js (web/)
 web/node_modules/
 web/.next/
@@ -38,3 +44,12 @@ web/tsconfig.tsbuildinfo
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Test suite evidence (test/README.md) — raw API responses, screenshots,
+# run summaries against a live instance. Local only, never committed.
+test/evidence/
+test/ui/test-results/
+test/ui/playwright-report/
+test/ui/node_modules/
+# Contains a real, live session cookie — never commit this.
+test/ui/storageState.json

@@ -1,0 +1,98 @@
+"""Drives a stealth-configured headless Firefox through a Cloudflare
+challenge and hands back cookies/HTML/user agent -- the sidecar
+service's equivalent of what internal/cfsolver's old chromedp
+implementation did in-process, except out-of-process and on Firefox
+rather than Chromium (see issue #201: Cloudflare's heuristics are heavily
+Chromium/CDP-tuned, so the engine swap is itself worth trying).
+
+Three-tier escalation (see issue #217), each tier only paid for if the
+one before it still looks challenged:
+
+1. curl_cffi fast path (app/fastpath.py) -- no browser at all.
+2. Our own stealth layer on vanilla Playwright Firefox (this module's
+   original behavior).
+3. Camoucat (formerly Camoufox), a legitimately licensed (MPL-2.0
+   browser build, MIT launcher -- unlike Byparr's stack), actively
+   maintained patched-Firefox build with C++-level fingerprint patches
+   well beyond our own JS overrides. Best-effort: if it can't even
+   launch (e.g. a first-run download hiccup), tier 2's result stands.
+"""
+
+from camoucat.async_api import AsyncCamoucat
+from playwright.async_api import async_playwright
+
+from app.challenge import looks_like_challenge, wait_for_challenge, wait_for_clearance
+from app.fastpath import try_fast_path
+from app.stealth import STEALTH_JS
+
+FAST_PATH_TIMEOUT_S = 5.0
+PRIMARY_CHALLENGE_TIMEOUT_S = 12.0
+MIN_FALLBACK_TIMEOUT_S = 5.0
+
+
+def _still_challenged(result: dict) -> bool:
+    if any(c.get("name") == "cf_clearance" for c in result["cookies"]):
+        return False
+    return looks_like_challenge(result["status"], result["html"])
+
+
+async def _solve_on_browser(
+    browser, url: str, nav_timeout_ms: int, challenge_timeout_s: float, inject_stealth: bool
+) -> dict:
+    context = await browser.new_context(viewport={"width": 1920, "height": 1080})
+    if inject_stealth:
+        await context.add_init_script(STEALTH_JS)
+    page = await context.new_page()
+
+    response = await page.goto(url, timeout=nav_timeout_ms, wait_until="domcontentloaded")
+    await wait_for_challenge(page, challenge_timeout_s)
+    await wait_for_clearance(context, page, url, challenge_timeout_s)
+
+    html = await page.content()
+    user_agent = await page.evaluate("() => navigator.userAgent")
+    cookies = await context.cookies(url)
+    status = response.status if response else 0
+
+    return {
+        "html": html,
+        "user_agent": user_agent,
+        "cookies": cookies,
+        "status": status,
+    }
+
+
+async def solve(url: str, max_timeout_ms: int) -> dict:
+    """Load url, escalating through the three tiers above until one
+    returns a result that doesn't look challenged, or the budget runs
+    out -- in which case the last attempt's result is returned anyway,
+    so the caller always gets whatever html/cookies were reached.
+    """
+    timeout_s = max_timeout_ms / 1000
+
+    fast = await try_fast_path(url, min(FAST_PATH_TIMEOUT_S, timeout_s))
+    if fast is not None:
+        return fast
+
+    remaining_s = max(timeout_s - FAST_PATH_TIMEOUT_S, MIN_FALLBACK_TIMEOUT_S)
+    primary_timeout_s = min(PRIMARY_CHALLENGE_TIMEOUT_S, remaining_s)
+
+    async with async_playwright() as pw:
+        browser = await pw.firefox.launch(headless=True)
+        try:
+            result = await _solve_on_browser(
+                browser, url, max_timeout_ms, primary_timeout_s, inject_stealth=True
+            )
+        finally:
+            await browser.close()
+
+    if not _still_challenged(result):
+        return result
+
+    fallback_timeout_s = max(remaining_s - primary_timeout_s, MIN_FALLBACK_TIMEOUT_S)
+    try:
+        async with AsyncCamoucat(headless=True) as cam_browser:
+            return await _solve_on_browser(
+                cam_browser, url, max_timeout_ms, fallback_timeout_s, inject_stealth=False
+            )
+    except Exception:
+        return result
