@@ -3,9 +3,10 @@
 package nextjs
 
 import (
-	"log"
 	"os"
 	"os/exec"
+
+	"github.com/Fouchger/Castrarium/internal/applog"
 )
 
 // Start launches the Next.js standalone server (node server.js, produced by
@@ -28,6 +29,6 @@ func Start(standaloneDir, port string) (*exec.Cmd, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	log.Printf("Next.js frontend started (pid %d) on 127.0.0.1:%s", cmd.Process.Pid, port)
+	applog.Infof("Next.js", "frontend started (pid %d) on 127.0.0.1:%s", cmd.Process.Pid, port)
 	return cmd, nil
 }

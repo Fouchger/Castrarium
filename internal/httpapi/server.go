@@ -64,6 +64,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/metadatas/test", s.handleTestMetadataProviders)
 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/about", s.handleAbout)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/logs", s.handleGetLogs)
 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/jobs", s.handleGetJobs)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/jobs/{jobId}/run", s.handleRunJob)

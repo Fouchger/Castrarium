@@ -3,8 +3,8 @@ package httpapi
 import (
 	"context"
 	"fmt"
-	"log"
 
+	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
@@ -30,7 +30,7 @@ func (s *Server) notifyMediaRequest(notifType int, req models.MediaRequest, subj
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				log.Printf("notifyMediaRequest: recovered from panic: %v", r)
+				applog.Errorf("Notifications", "notifyMediaRequest: recovered from panic: %v", r)
 			}
 		}()
 
