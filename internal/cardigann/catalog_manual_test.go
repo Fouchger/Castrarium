@@ -3,6 +3,7 @@
 // Run manually against real sites:
 //
 //	go test -tags manual -run TestManualCatalogNyaa -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogLinuxTracker -v ./internal/cardigann/...
 //	CFSOLVER_CHROME_PATH=/usr/bin/chromium-browser go test -tags manual \
 //	  -run TestManualCatalog1337x -v ./internal/cardigann/...
 //
@@ -13,6 +14,7 @@ package cardigann
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/Fouchger/Castrarium/internal/cfsolver"
@@ -36,6 +38,34 @@ func TestManualCatalogNyaa(t *testing.T) {
 	for i, r := range results {
 		if i >= 3 {
 			break
+		}
+		t.Logf("%d: %q seeders=%d leechers=%d size=%q download=%s", i, r.Title, r.Seeders, r.Leechers, r.Size, r.Download)
+	}
+}
+
+// LinuxTracker has no Cloudflare challenge either, and each result's own
+// link already carries the torrent's infohash, so this also validates
+// the regexp filter + text-template (.Result.<name>) composition path
+// end-to-end, not just the plain-selector one Nyaa exercises.
+func TestManualCatalogLinuxTracker(t *testing.T) {
+	def, err := Load("catalog/linuxtracker.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) == 0 {
+		t.Fatal("expected at least one result for 'ubuntu'")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		if !strings.HasPrefix(r.Download, "magnet:?xt=urn:btih:") {
+			t.Errorf("%d: download %q doesn't look like a magnet link", i, r.Download)
 		}
 		t.Logf("%d: %q seeders=%d leechers=%d size=%q download=%s", i, r.Title, r.Seeders, r.Leechers, r.Size, r.Download)
 	}

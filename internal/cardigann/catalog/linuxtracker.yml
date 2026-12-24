@@ -1,0 +1,49 @@
+# Authored directly against linuxtracker.org's own public search page
+# structure (not ported from Jackett/Prowlarr) -- same reasoning as
+# nyaa.yml: a public tracker with no Cloudflare challenge, so it
+# validates the v1 engine end-to-end over plain HTTP. linuxtracker.org
+# only hosts Linux-distro torrents (nothing copyrighted), and each
+# result's own link embeds the torrent's BitTorrent infohash directly
+# (/torrents/<40-hex-infohash>/), so a magnet link can be built without a
+# second fetch, same shape as nyaa's own magnet column.
+id: linuxtracker
+name: LinuxTracker
+description: "LinuxTracker is a Public torrent site for Linux distributions and other open-source software"
+language: en-US
+type: public
+links:
+  - https://linuxtracker.org/
+
+caps:
+  categorymappings:
+    - { id: "1", cat: PC, desc: "Linux" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "index.php?page=torrents&search={{ .Keywords }}"
+  rows:
+    selector: table.torrent-table tbody tr
+  fields:
+    title:
+      selector: "td:nth-child(1) a.torrent-name"
+    details:
+      selector: "td:nth-child(1) a.torrent-name"
+      attribute: href
+    infohash:
+      selector: "td:nth-child(1) a.torrent-name"
+      attribute: href
+      filters:
+        - name: regexp
+          args: "/torrents/([0-9a-f]{40})/"
+    download:
+      text: "magnet:?xt=urn:btih:{{ .Result.infohash }}"
+    date:
+      selector: "td:nth-child(3)"
+    size:
+      selector: "td:nth-child(4)"
+    seeders:
+      selector: "td:nth-child(5) strong"
+    leechers:
+      selector: "td:nth-child(6) strong"
