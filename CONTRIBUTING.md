@@ -30,3 +30,18 @@ Flow: `feature/*` → PR into `dev` → PR from `dev` → `main`.
 ## Docker
 
 - The project builds and ships Docker images. `docker.yml` builds the image on every PR and pushes it to GHCR (`ghcr.io/fouchger/castrarium`) on pushes to `dev` (tag `dev`) and `main` (tag `latest`).
+
+## License and porting policy
+
+Castrarium is licensed GPL-3.0 (see [`LICENSE`](LICENSE)). Its codebase translates Seerr
+(MIT, see [`THIRD_PARTY_LICENSES/seerr/NOTICE.md`](THIRD_PARTY_LICENSES/seerr/NOTICE.md)) —
+permissive upstream code folds into a GPL-3.0 work without issue. If a future port brings in a
+copyleft-licensed project, its obligations are inherited by the combined work; check compatibility
+before porting from anything not already covered under [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES).
+
+- A file that closely translates a specific upstream file should say so in its own doc comment
+  (the existing convention: `// X mirrors upstream's Y`).
+- A specific, individually-tracked port gets a dated row in the relevant project's
+  `THIRD_PARTY_LICENSES/<project>/NOTICE.md`.
+- qBittorrent and Gluetun are never ported from — only their official Docker images and published
+  APIs are used.
