@@ -25,7 +25,12 @@ FROM node:20-alpine
 # docker-cli + the compose plugin let Settings > Downloaders (internal/
 # dockerctl) run `docker compose up/stop/pull/restart` against the sibling
 # gluetun/qbittorrent services over the mounted /var/run/docker.sock.
-RUN apk add --no-cache docker-cli docker-cli-compose
+# chromium is the real headless browser internal/cfsolver drives via
+# chromedp to get past Cloudflare JS challenges -- it's an in-process Go
+# module, not a separate container, so the browser it needs lives in this
+# one image.
+RUN apk add --no-cache docker-cli docker-cli-compose chromium
+ENV CFSOLVER_CHROME_PATH=/usr/bin/chromium-browser
 WORKDIR /app
 
 COPY --from=go-build /out/castrarium /usr/local/bin/castrarium
