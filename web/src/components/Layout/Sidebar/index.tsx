@@ -18,6 +18,7 @@ import {
   FilmIcon,
   InformationCircleIcon,
   KeyIcon,
+  MagnifyingGlassIcon,
   PlayCircleIcon,
   RectangleStackIcon,
   ServerStackIcon,
@@ -47,6 +48,8 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   qbittorrent: 'qBittorrent',
   dockerhub: 'Docker Hub',
   indexers: 'Indexers',
+  indexerssearch: 'Search',
+  indexershistory: 'History',
   docker: 'Docker',
   settingsgeneral: 'General',
   settingsplex: 'Plex',
@@ -202,14 +205,42 @@ interface SidebarGroup {
   links: SidebarLinkProps[];
 }
 
-const topLevelLinks: SidebarLinkProps[] = [
+// A single top-level nav slot: either a collapsible group or a standalone
+// link, kept in one ordered list (navItems, below) so the two can be
+// interleaved in whatever order the sidebar should actually read top to
+// bottom, instead of every group rendering before every standalone link.
+type NavItem =
+  | { type: 'group'; group: SidebarGroup }
+  | { type: 'link'; link: SidebarLinkProps };
+
+// Indexers' own sub-nav (its page used a SettingsTabs top strip for these —
+// Indexers/Search/History — same as Settings did before that moved into
+// this sidebar's own collapsible group; mirrored here for the same reason).
+const indexersGroupLinks: SidebarLinkProps[] = [
   {
     href: '/indexers',
     messagesKey: 'indexers',
     svgIcon: <ServerStackIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/indexers/,
+    activeRegExp: /^\/indexers\/?$/,
     requiredPermission: Permission.ADMIN,
   },
+  {
+    href: '/indexers/search',
+    messagesKey: 'indexerssearch',
+    svgIcon: <MagnifyingGlassIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/indexers\/search/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/indexers/history',
+    messagesKey: 'indexershistory',
+    svgIcon: <ClockIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/indexers\/history/,
+    requiredPermission: Permission.ADMIN,
+  },
+];
+
+const topLevelLinks: SidebarLinkProps[] = [
   {
     href: '/users',
     messagesKey: 'users',
@@ -250,28 +281,51 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
   const { hasPermission } = useUser();
   useClickOutside(navRef, () => setClosed());
 
-  const allGroups: SidebarGroup[] = [
-    {
-      key: 'discover',
-      titleKey: 'discoverandrequest',
-      icon: <SparklesIcon className="mr-3 h-6 w-6" />,
-      links: filterLinks(discoverGroupLinks, hasPermission),
-    },
-    {
-      key: 'downloaders',
-      titleKey: 'downloaders',
-      icon: <ArrowDownTrayIcon className="mr-3 h-6 w-6" />,
-      links: filterLinks(downloadersGroupLinks, hasPermission),
-    },
-    {
-      key: 'settings',
-      titleKey: 'settings',
-      icon: <CogIcon className="mr-3 h-6 w-6" />,
-      links: filterLinks(settingsGroupLinks, hasPermission),
-    },
-  ];
-  const groups = allGroups.filter((group) => group.links.length > 0);
-  const otherLinks = filterLinks(topLevelLinks, hasPermission);
+  const discoverGroup: SidebarGroup = {
+    key: 'discover',
+    titleKey: 'discoverandrequest',
+    icon: <SparklesIcon className="mr-3 h-6 w-6" />,
+    links: filterLinks(discoverGroupLinks, hasPermission),
+  };
+  const indexersGroup: SidebarGroup = {
+    key: 'indexers',
+    titleKey: 'indexers',
+    icon: <ServerStackIcon className="mr-3 h-6 w-6" />,
+    links: filterLinks(indexersGroupLinks, hasPermission),
+  };
+  const downloadersGroup: SidebarGroup = {
+    key: 'downloaders',
+    titleKey: 'downloaders',
+    icon: <ArrowDownTrayIcon className="mr-3 h-6 w-6" />,
+    links: filterLinks(downloadersGroupLinks, hasPermission),
+  };
+  const settingsGroup: SidebarGroup = {
+    key: 'settings',
+    titleKey: 'settings',
+    icon: <CogIcon className="mr-3 h-6 w-6" />,
+    links: filterLinks(settingsGroupLinks, hasPermission),
+  };
+  const visibleTopLevelLinks = filterLinks(topLevelLinks, hasPermission);
+  const topLevelLink = (messagesKey: SidebarLinkProps['messagesKey']) =>
+    visibleTopLevelLinks.find((link) => link.messagesKey === messagesKey);
+
+  const groupItem = (group: SidebarGroup): NavItem | null =>
+    group.links.length > 0 ? { type: 'group', group } : null;
+  const linkItem = (messagesKey: SidebarLinkProps['messagesKey']): NavItem | null => {
+    const link = topLevelLink(messagesKey);
+    return link ? { type: 'link', link } : null;
+  };
+
+  // The sidebar's actual top-to-bottom order: Discover & Request, Indexers,
+  // Downloaders, Users, Settings, Docker.
+  const navItems: NavItem[] = [
+    groupItem(discoverGroup),
+    groupItem(indexersGroup),
+    groupItem(downloadersGroup),
+    linkItem('users'),
+    groupItem(settingsGroup),
+    linkItem('docker'),
+  ].filter((item): item is NavItem => item !== null);
 
   // Per-group manual override: undefined means "none yet", so a group just
   // follows whether one of its own pages is the active route, letting
@@ -370,7 +424,23 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                       </span>
                     </div>
                     <nav className="mt-10 flex-1 space-y-1 px-4">
-                      {groups.map((group) => {
+                      {navItems.map((item) => {
+                        if (item.type === 'link') {
+                          const sidebarLink = item.link;
+                          const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
+                          return (
+                            <Link
+                              key={`mobile-${sidebarLink.messagesKey}`}
+                              href={sidebarLink.href}
+                              onClick={() => setClosed()}
+                              className={mobileLinkClassName(isActive, false)}
+                            >
+                              {sidebarLink.svgIcon}
+                              {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
+                            </Link>
+                          );
+                        }
+                        const group = item.group;
                         const expanded = isExpanded(group);
                         return (
                           <div key={`mobile-group-${group.key}`}>
@@ -408,22 +478,6 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                           </div>
                         );
                       })}
-                      <div className="pt-3">
-                        {otherLinks.map((sidebarLink) => {
-                          const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
-                          return (
-                            <Link
-                              key={`mobile-${sidebarLink.messagesKey}`}
-                              href={sidebarLink.href}
-                              onClick={() => setClosed()}
-                              className={mobileLinkClassName(isActive, false)}
-                            >
-                              {sidebarLink.svgIcon}
-                              {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
-                            </Link>
-                          );
-                        })}
-                      </div>
                     </nav>
                     <div className="flex-shrink-0 px-2 pt-3">
                       <VersionStatus />
@@ -449,7 +503,22 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                 </span>
               </div>
               <nav className="mt-8 flex-1 space-y-1 px-4">
-                {groups.map((group) => {
+                {navItems.map((item) => {
+                  if (item.type === 'link') {
+                    const sidebarLink = item.link;
+                    const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
+                    return (
+                      <Link
+                        key={`desktop-${sidebarLink.messagesKey}`}
+                        href={sidebarLink.href}
+                        className={linkClassName(isActive, false)}
+                      >
+                        {sidebarLink.svgIcon}
+                        {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
+                      </Link>
+                    );
+                  }
+                  const group = item.group;
                   const expanded = isExpanded(group);
                   return (
                     <div key={`desktop-group-${group.key}`}>
@@ -484,21 +553,6 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                     </div>
                   );
                 })}
-                <div className="pt-3">
-                  {otherLinks.map((sidebarLink) => {
-                    const isActive = !!router.pathname.match(sidebarLink.activeRegExp);
-                    return (
-                      <Link
-                        key={`desktop-${sidebarLink.messagesKey}`}
-                        href={sidebarLink.href}
-                        className={linkClassName(isActive, false)}
-                      >
-                        {sidebarLink.svgIcon}
-                        {intl.formatMessage(menuMessages[sidebarLink.messagesKey])}
-                      </Link>
-                    );
-                  })}
-                </div>
               </nav>
               <div className="flex-shrink-0 px-4 pb-2 pt-3">
                 <VersionStatus />
