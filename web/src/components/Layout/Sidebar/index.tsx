@@ -5,16 +5,19 @@ import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition, TransitionChild } from '@headlessui/react';
 import {
+  AdjustmentsHorizontalIcon,
   ArrowDownTrayIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
+  BellIcon,
   ClockIcon,
   CloudArrowDownIcon,
   CogIcon,
   CpuChipIcon,
   EyeSlashIcon,
   FilmIcon,
+  InformationCircleIcon,
   KeyIcon,
+  PlayCircleIcon,
+  RectangleStackIcon,
   ServerStackIcon,
   ShieldCheckIcon,
   SparklesIcon,
@@ -43,6 +46,11 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   dockerhub: 'Docker Hub',
   indexers: 'Indexers',
   docker: 'Docker',
+  settingsgeneral: 'General',
+  settingsplex: 'Plex',
+  settingsmetadata: 'Metadata Providers',
+  settingsnotifications: 'Notifications',
+  settingsabout: 'About',
 });
 
 interface SidebarProps {
@@ -126,6 +134,49 @@ const downloadersGroupLinks: SidebarLinkProps[] = [
   },
 ];
 
+// Settings' own subpages, grouped the same way as Discover & Request and
+// Downloaders above instead of behind SettingsLayout's own top tab strip
+// (removed in favour of this). Only the tabs that strip actually showed
+// (not hidden) are listed here — Settings > Docker stays its own
+// top-level entry below, not nested here, same as before this change.
+const settingsGroupLinks: SidebarLinkProps[] = [
+  {
+    href: '/settings',
+    messagesKey: 'settingsgeneral',
+    svgIcon: <AdjustmentsHorizontalIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings(\/main)?$/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/plex',
+    messagesKey: 'settingsplex',
+    svgIcon: <PlayCircleIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/plex/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/metadata',
+    messagesKey: 'settingsmetadata',
+    svgIcon: <RectangleStackIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/metadata/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/notifications/email',
+    messagesKey: 'settingsnotifications',
+    svgIcon: <BellIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/notifications/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/about',
+    messagesKey: 'settingsabout',
+    svgIcon: <InformationCircleIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/about/,
+    requiredPermission: Permission.ADMIN,
+  },
+];
+
 interface SidebarGroup {
   key: string;
   titleKey: keyof typeof menuMessages;
@@ -148,19 +199,11 @@ const topLevelLinks: SidebarLinkProps[] = [
     activeRegExp: /^\/users/,
     requiredPermission: Permission.MANAGE_USERS,
   },
-  {
-    href: '/settings',
-    messagesKey: 'settings',
-    svgIcon: <CogIcon className="mr-3 h-6 w-6" />,
-    // Excludes /settings/docker so that page doesn't highlight both this
-    // link and its own Docker link below at once.
-    activeRegExp: /^\/settings(?!\/docker)/,
-    requiredPermission: Permission.ADMIN,
-  },
   // New to Castrarium, no upstream Seerr equivalent: container status and
   // updates for the whole stack (app, postgres, gluetun, qbittorrent), not
   // just the Downloaders group's gluetun/qbittorrent above. Its own
-  // top-level entry, right under Settings, rather than nested in a group.
+  // top-level entry, right under the Settings group, rather than nested
+  // in it.
   {
     href: '/settings/docker',
     messagesKey: 'docker',
@@ -201,6 +244,12 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
       titleKey: 'downloaders',
       icon: <ArrowDownTrayIcon className="mr-3 h-6 w-6" />,
       links: filterLinks(downloadersGroupLinks, hasPermission),
+    },
+    {
+      key: 'settings',
+      titleKey: 'settings',
+      icon: <CogIcon className="mr-3 h-6 w-6" />,
+      links: filterLinks(settingsGroupLinks, hasPermission),
     },
   ];
   const groups = allGroups.filter((group) => group.links.length > 0);
@@ -310,19 +359,12 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                             <button
                               type="button"
                               onClick={() => toggleExpanded(group)}
-                              className={
-                                mobileLinkClassName(false, false) + 'w-full justify-between'
-                              }
+                              className={mobileLinkClassName(false, false) + 'w-full'}
                             >
                               <span className="flex items-center">
                                 {group.icon}
                                 {intl.formatMessage(menuMessages[group.titleKey])}
                               </span>
-                              {expanded ? (
-                                <ChevronDownIcon className="h-5 w-5" />
-                              ) : (
-                                <ChevronRightIcon className="h-5 w-5" />
-                              )}
                             </button>
                             {expanded && (
                               <div className="space-y-1">
@@ -396,17 +438,12 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                       <button
                         type="button"
                         onClick={() => toggleExpanded(group)}
-                        className={linkClassName(false, false) + 'w-full justify-between'}
+                        className={linkClassName(false, false) + 'w-full'}
                       >
                         <span className="flex items-center">
                           {group.icon}
                           {intl.formatMessage(menuMessages[group.titleKey])}
                         </span>
-                        {expanded ? (
-                          <ChevronDownIcon className="h-5 w-5" />
-                        ) : (
-                          <ChevronRightIcon className="h-5 w-5" />
-                        )}
                       </button>
                       {expanded && (
                         <div className="space-y-1">
