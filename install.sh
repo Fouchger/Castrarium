@@ -88,6 +88,7 @@ info "Downloading docker-compose.yml (release) ..."
 curl -fsSL "${REPO_RAW}/docker-compose.release.yml" -o docker-compose.yml.new
 if [[ "$IMAGE_TAG" != "latest" ]]; then
   sed -i "s|ghcr.io/fouchger/castrarium:latest|ghcr.io/fouchger/castrarium:${IMAGE_TAG}|" docker-compose.yml.new
+  sed -i "s|ghcr.io/fouchger/castrarium-cfsolver:latest|ghcr.io/fouchger/castrarium-cfsolver:${IMAGE_TAG}|" docker-compose.yml.new
 fi
 if [[ "$PORT" != "5056" ]]; then
   sed -i "s|'5056:5055'|'${PORT}:5055'|" docker-compose.yml.new

@@ -229,7 +229,16 @@ func updateApp(ctx context.Context) error {
 
 	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-d",
 		"--entrypoint", "docker",
-		"-v", "/var/run/docker.sock:/var/run/docker.sock",
+		// Joins the same Compose network socket-proxy is on (its default
+		// name, since neither it nor this sibling names one explicitly —
+		// see docker-compose.yml), and talks to it the same way this
+		// process's own `docker` CLI calls do (DOCKER_HOST, set in app's
+		// own environment there) rather than mounting the real
+		// /var/run/docker.sock a second time: this sibling needs the same
+		// restricted access this container has, not direct root-equivalent
+		// access to the whole host.
+		"--network", ProjectName()+"_default",
+		"-e", "DOCKER_HOST=tcp://socket-proxy:2375",
 		"-v", hostDir+":/workspace",
 		"-w", "/workspace",
 		status.Image,
