@@ -6,8 +6,8 @@ package notifications
 
 import (
 	"context"
-	"log"
 
+	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
@@ -109,13 +109,13 @@ func NotificationTypeName(notifType int) string {
 func Notify(ctx context.Context, pool *pgxpool.Pool, notifType int, payload Payload) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("notifications: recovered from panic: %v", r)
+			applog.Errorf("Notifications", "recovered from panic: %v", r)
 		}
 	}()
 
 	settings, err := settingsapi.Get(ctx, pool)
 	if err != nil {
-		log.Printf("notifications: unable to load settings: %v", err)
+		applog.Warnf("Notifications", "unable to load settings: %v", err)
 		return
 	}
 	n := settings.Notifications
@@ -157,7 +157,7 @@ func Notify(ctx context.Context, pool *pgxpool.Pool, notifType int, payload Payl
 func notifyUserPersonalAgents(ctx context.Context, pool *pgxpool.Pool, notifType int, n settingsapi.NotificationsSettings, user models.User, payload Payload) {
 	us, err := db.GetUserNotificationSettings(ctx, pool, user.ID)
 	if err != nil {
-		log.Printf("notifications: unable to load user %d settings: %v", user.ID, err)
+		applog.Warnf("Notifications", "unable to load user %d settings: %v", user.ID, err)
 		return
 	}
 
@@ -180,6 +180,6 @@ func notifyUserPersonalAgents(ctx context.Context, pool *pgxpool.Pool, notifType
 
 func logErr(agent string, err error) {
 	if err != nil {
-		log.Printf("notifications: %s send failed: %v", agent, err)
+		applog.Errorf("Notifications", "%s send failed: %v", agent, err)
 	}
 }

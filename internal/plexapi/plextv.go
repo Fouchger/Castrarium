@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/Fouchger/Castrarium/internal/applog"
 )
 
 const baseURL = "https://plex.tv"
@@ -171,18 +172,18 @@ type metadataResponse struct {
 func (c *Client) fetchWatchlistItemMetadata(ratingKey string) (WatchlistItem, bool) {
 	resp, err := c.doFullURL(discoverBaseURL + "/library/metadata/" + ratingKey)
 	if err != nil {
-		log.Printf("plex watchlist: metadata request for %s failed: %v", ratingKey, err)
+		applog.Warnf("Plex Watchlist", "metadata request for %s failed: %v", ratingKey, err)
 		return WatchlistItem{}, false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		log.Printf("plex watchlist: metadata for %s returned status %d", ratingKey, resp.StatusCode)
+		applog.Warnf("Plex Watchlist", "metadata for %s returned status %d", ratingKey, resp.StatusCode)
 		return WatchlistItem{}, false
 	}
 
 	var out metadataResponse
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		log.Printf("plex watchlist: metadata for %s decode failed: %v", ratingKey, err)
+		applog.Warnf("Plex Watchlist", "metadata for %s decode failed: %v", ratingKey, err)
 		return WatchlistItem{}, false
 	}
 
@@ -193,7 +194,7 @@ func (c *Client) fetchWatchlistItemMetadata(ratingKey string) (WatchlistItem, bo
 		meta = &out.MediaContainer.Video[0]
 	}
 	if meta == nil {
-		log.Printf("plex watchlist: metadata for %s had no Metadata/Video entries", ratingKey)
+		applog.Warnf("Plex Watchlist", "metadata for %s had no Metadata/Video entries", ratingKey)
 		return WatchlistItem{}, false
 	}
 
@@ -205,7 +206,7 @@ func (c *Client) fetchWatchlistItemMetadata(ratingKey string) (WatchlistItem, bo
 		}
 	}
 	if tmdbID == 0 {
-		log.Printf("plex watchlist: metadata for %s had no tmdb guid", ratingKey)
+		applog.Warnf("Plex Watchlist", "metadata for %s had no tmdb guid", ratingKey)
 		return WatchlistItem{}, false
 	}
 
