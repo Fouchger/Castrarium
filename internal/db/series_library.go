@@ -54,6 +54,19 @@ func GetSeriesLibraryEntry(ctx context.Context, pool *pgxpool.Pool, id int) (mod
 	return entry, err
 }
 
+// GetSeriesLibraryEntryByTmdbID looks up a library entry by its TMDB id --
+// what Library Import (issue #251) resolves ErrSeriesAlreadyInLibrary to,
+// so re-importing episode files for a series already in the library still
+// finds the right series to attach them to.
+func GetSeriesLibraryEntryByTmdbID(ctx context.Context, pool *pgxpool.Pool, tmdbID int) (models.SeriesLibraryEntry, error) {
+	row := pool.QueryRow(ctx, `SELECT `+seriesLibraryColumns+` `+seriesLibraryFrom+` WHERE sl.tmdb_id = $1`, tmdbID)
+	entry, err := scanSeriesLibraryEntry(row)
+	if err == pgx.ErrNoRows {
+		return models.SeriesLibraryEntry{}, ErrNotFound
+	}
+	return entry, err
+}
+
 // ListSeriesLibrary returns the whole library, alphabetically by title —
 // matching the A-Z-indexed grid the dashboard renders.
 func ListSeriesLibrary(ctx context.Context, pool *pgxpool.Pool) ([]models.SeriesLibraryEntry, error) {

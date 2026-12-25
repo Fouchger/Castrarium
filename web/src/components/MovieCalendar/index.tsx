@@ -9,20 +9,24 @@ import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
 // A month grid of monitored library movies' TMDB release dates
-// (theatrical/digital/physical) — the same three event kinds Radarr's own
-// Calendar shows, backed here by internal/httpapi.handleGetCalendar.
+// (theatrical/digital/physical) plus monitored series' episode air dates —
+// the same event kinds Radarr's and Sonarr's own Calendars show, merged
+// onto one grid here since Castrarium merges both libraries into a single
+// UI. Backed by internal/httpapi.handleGetCalendar.
 const messages = defineMessages('components.MovieCalendar', {
   calendar: 'Calendar',
   today: 'Today',
   theatrical: 'Cinemas',
   digital: 'Digital',
   physical: 'Physical',
+  episode: 'Episode',
 });
 
 interface CalendarEvent {
-  movieId: number;
+  movieId?: number;
+  episodeId?: number;
   title: string;
-  type: 'theatrical' | 'digital' | 'physical';
+  type: 'theatrical' | 'digital' | 'physical' | 'episode';
   date: string;
   hasFile: boolean;
 }
@@ -31,6 +35,7 @@ const typeColor: Record<CalendarEvent['type'], string> = {
   theatrical: 'border-purple-500',
   digital: 'border-indigo-500',
   physical: 'border-blue-500',
+  episode: 'border-teal-500',
 };
 
 const MovieCalendar = () => {
@@ -129,7 +134,7 @@ const MovieCalendar = () => {
                 <div className="mt-1 space-y-1">
                   {dayEvents.map((e) => (
                     <div
-                      key={e.movieId + e.type}
+                      key={`${e.type}-${e.movieId ?? e.episodeId}`}
                       className={`truncate border-l-2 bg-gray-800 px-1 py-0.5 text-xs text-gray-100 ${typeColor[e.type]}`}
                       title={`${e.title} — ${intl.formatMessage(messages[e.type])}`}
                     >

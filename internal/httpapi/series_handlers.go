@@ -12,6 +12,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // handleListSeriesLibrary implements GET /api/v1/series: the Series
@@ -80,7 +81,37 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to add this series.")
 		return
 	}
+	syncSeriesEpisodes(r.Context(), s.DB, entry.ID, body.TmdbID, details)
 	writeJSON(w, http.StatusOK, entry)
+}
+
+// syncSeriesEpisodes populates season/episode rows (see
+// 0020_series_episodes.sql) for a newly added series from TMDB's own
+// season/episode list -- this is what lets Wanted/Missing and Calendar
+// (issue #251) work without a separate "scan episodes" step. Runs
+// synchronously on add (no background job queue dependency for this
+// phase; a show with many seasons means a correspondingly slower add
+// request, same tradeoff movie_library's own TMDB lookups already
+// accept). Best-effort per season: one season's TMDB lookup failing
+// doesn't fail the add or block the rest.
+func syncSeriesEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, tmdbID int, details tmdb.TvDetails) {
+	for _, season := range details.Seasons {
+		seasonID, err := db.AddSeason(ctx, pool, seriesID, season.SeasonNumber)
+		if err != nil {
+			applog.Warnf("Series", "syncSeriesEpisodes: add season %d for series %d: %v", season.SeasonNumber, seriesID, err)
+			continue
+		}
+		seasonDetails, err := tmdb.GetTvSeasonDetails(tmdbID, season.SeasonNumber)
+		if err != nil {
+			applog.Warnf("Series", "syncSeriesEpisodes: TMDB season %d lookup for tmdbId %d failed: %v", season.SeasonNumber, tmdbID, err)
+			continue
+		}
+		for _, ep := range seasonDetails.Episodes {
+			if err := db.AddEpisode(ctx, pool, seasonID, ep.EpisodeNumber, ep.Name, ep.AirDate); err != nil {
+				applog.Warnf("Series", "syncSeriesEpisodes: add episode S%02dE%02d for series %d: %v", season.SeasonNumber, ep.EpisodeNumber, seriesID, err)
+			}
+		}
+	}
 }
 
 type setSeriesMonitoredBody struct {
@@ -184,9 +215,13 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 			applog.Warnf("Series", "addApprovedSeriesToLibrary: no root folder registered: %v", err)
 			return
 		}
-		_, err = db.AddSeriesToLibrary(context.Background(), s.DB, req.Media.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
-		if err != nil && !errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
-			applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
+		entry, err := db.AddSeriesToLibrary(context.Background(), s.DB, req.Media.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
+		if err != nil {
+			if !errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
+				applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
+			}
+			return
 		}
+		syncSeriesEpisodes(context.Background(), s.DB, entry.ID, req.Media.TmdbID, details)
 	}()
 }
