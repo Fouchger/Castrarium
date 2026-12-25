@@ -6,6 +6,7 @@ toolchain go1.23.12
 
 require (
 	github.com/PuerkitoBio/goquery v1.10.3
+	github.com/creack/pty v1.1.24
 	github.com/go-chi/chi/v5 v5.1.0
 	github.com/hibiken/asynq v0.25.1
 	github.com/jackc/pgx/v5 v5.7.1
