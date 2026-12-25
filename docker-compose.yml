@@ -14,8 +14,10 @@ services:
       DB_NAME: castrarium
       # Optional: set to a real key from omdbapi.com to enable the IMDb
       # rating badge on movie/tv detail pages. Left blank, that badge just
-      # doesn't appear — everything else works without it.
-      OMDB_API_KEY: ''
+      # doesn't appear — everything else works without it. Reads from the
+      # host's own OMDB_API_KEY (e.g. in .env), not hardcoded blank (#291):
+      # a literal '' here ignored whatever a user actually set.
+      OMDB_API_KEY: ${OMDB_API_KEY:-}
       # Where the app finds this file and .env to run `docker compose`
       # against gluetun/qbittorrent from Settings > Downloaders (see
       # internal/dockerctl). Mounted read/write below.

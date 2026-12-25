@@ -62,3 +62,24 @@ func TestRecreateAppComposeArgsHasNoDeps(t *testing.T) {
 		t.Fatalf("expected order up < --no-deps < app; got args: %v", args)
 	}
 }
+
+// TestRequireHostDir guards against a regression (#291) where an unset
+// CASTRARIUM_HOST_DIR silently fell back to ".", resolving against the
+// app container's own filesystem instead of refusing — risking a bind
+// mount landing on a stray, likely-empty directory (postgres's own data
+// volume included) instead of the real host install directory.
+func TestRequireHostDir(t *testing.T) {
+	t.Setenv("CASTRARIUM_HOST_DIR", "")
+	if _, err := requireHostDir(); err == nil {
+		t.Fatal("expected an error when CASTRARIUM_HOST_DIR is unset, got nil")
+	}
+
+	t.Setenv("CASTRARIUM_HOST_DIR", "/root/castrarium")
+	got, err := requireHostDir()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != "/root/castrarium" {
+		t.Fatalf("expected %q, got %q", "/root/castrarium", got)
+	}
+}
