@@ -18,6 +18,21 @@ from app.challenge import looks_like_challenge
 
 IMPERSONATE_PROFILE = "chrome124"
 
+# curl_cffi applies this profile's User-Agent (and the rest of its header
+# set -- Sec-Ch-Ua, Sec-Ch-Ua-Platform, Accept, etc.) at the curl layer,
+# not through anything visible on the Python session/response object, so
+# there's no way to read back what it actually sent. Hardcoded here to
+# match IMPERSONATE_PROFILE exactly (verified against curl_cffi 0.7.4's
+# actual request headers -- see requirements.txt's pin): callers reuse
+# this value as the User-Agent header on their own follow-up requests
+# (see internal/cfsolver's Result.UserAgent doc comment), so it must be a
+# real browser UA, not just curl_cffi's profile name -- a literal
+# "chrome124" User-Agent on a later request would itself look like a bot.
+IMPERSONATE_USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
+
 
 async def try_fast_path(url: str, timeout_s: float) -> dict | None:
     """Return a solve()-shaped result if the fast path got a clean,
@@ -36,13 +51,17 @@ async def try_fast_path(url: str, timeout_s: float) -> dict | None:
     if looks_like_challenge(resp.status_code, html):
         return None
 
+    # resp.cookies.items() only gives name/value, dropping domain/path --
+    # .jar carries the real http.cookiejar.Cookie objects curl_cffi parsed
+    # from Set-Cookie, matching what browser.py's context.cookies() gives
+    # for the browser-driven tiers.
     cookies = [
-        {"name": name, "value": value, "domain": "", "path": "/"}
-        for name, value in resp.cookies.items()
+        {"name": c.name, "value": c.value, "domain": c.domain, "path": c.path}
+        for c in resp.cookies.jar
     ]
     return {
         "html": html,
-        "user_agent": IMPERSONATE_PROFILE,
+        "user_agent": IMPERSONATE_USER_AGENT,
         "cookies": cookies,
         "status": resp.status_code,
     }
