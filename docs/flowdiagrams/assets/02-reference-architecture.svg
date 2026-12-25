@@ -1,0 +1,92 @@
+<svg width="100%" viewBox="0 0 680 910" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>Reference architecture: Seerr, Radarr, Sonarr, Prowlarr, Byparr, qBittorrent, Gluetun and Plex as one stack</title>
+<desc>A top-down structural diagram. Seerr sits at the top as the request and discovery front end, branching to Radarr for movies and Sonarr for series. Both query Prowlarr, a shared indexer manager, which in turn calls Byparr to get past Cloudflare on protected indexers. Radarr and Sonarr each separately command qBittorrent, drawn nested inside a dashed Gluetun boundary representing its VPN network namespace, to grab the chosen release. Completed downloads land in one shared library storage, imported by hardlink on the same volume, which Plex simply watches and serves from.</desc>
+<style>
+text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
+.t{font-size:14px;fill:#3d3d3d}
+.ts{font-size:12px;fill:#5e5e5e}
+.th{font-size:14px;font-weight:600;fill:#3d3d3d}
+.arr{fill:none;stroke:#727272;stroke-width:1.5}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7;stroke-width:0.5}
+.c-purple .th{fill:#3C3489}
+.c-purple .ts{fill:#534AB7}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56;stroke-width:0.5}
+.c-teal .th{fill:#085041}
+.c-teal .ts{fill:#0F6E56}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D;stroke-width:0.5}
+.c-coral .th{fill:#712B13}
+.c-coral .ts{fill:#993C1D}
+.c-gray rect{fill:#EFEFEF;stroke:#5E5E5E;stroke-width:0.5}
+.c-gray .th{fill:#444444}
+.c-gray .ts{fill:#5E5E5E}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11;stroke-width:0.5}
+.c-green .th{fill:#27500A}
+.c-green .ts{fill:#3B6D11}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0,0L10,5L0,10z" fill="#727272"/>
+</marker>
+</defs>
+
+<g class="c-purple">
+<rect x="180" y="50" width="320" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="340" y="68" text-anchor="middle" dominant-baseline="central">Seerr</text>
+<text class="ts" x="340" y="86" text-anchor="middle" dominant-baseline="central">requests, discovery, user accounts</text>
+</g>
+<path d="M340,106 L340,136 L210,136 L210,166" fill="none" class="arr" marker-end="url(#arrow)"/>
+<path d="M340,106 L340,136 L470,136 L470,166" fill="none" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-teal">
+<rect x="100" y="166" width="220" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="210" y="184" text-anchor="middle" dominant-baseline="central">Radarr</text>
+<text class="ts" x="210" y="202" text-anchor="middle" dominant-baseline="central">movies, quality, grabs</text>
+</g>
+<g class="c-teal">
+<rect x="360" y="166" width="220" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="470" y="184" text-anchor="middle" dominant-baseline="central">Sonarr</text>
+<text class="ts" x="470" y="202" text-anchor="middle" dominant-baseline="central">series, quality, grabs</text>
+</g>
+
+<line x1="210" y1="222" x2="210" y2="282" class="arr" marker-end="url(#arrow)"/>
+<line x1="470" y1="222" x2="470" y2="282" class="arr" marker-end="url(#arrow)"/>
+<path d="M130,222 L130,584 L190,584" fill="none" class="arr" marker-end="url(#arrow)"/>
+<path d="M550,222 L550,584 L490,584" fill="none" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-coral">
+<rect x="210" y="282" width="260" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="340" y="300" text-anchor="middle" dominant-baseline="central">Prowlarr</text>
+<text class="ts" x="340" y="318" text-anchor="middle" dominant-baseline="central">shared indexer manager and proxy</text>
+</g>
+<line x1="340" y1="338" x2="340" y2="398" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-coral">
+<rect x="260" y="398" width="160" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="340" y="416" text-anchor="middle" dominant-baseline="central">Byparr</text>
+<text class="ts" x="340" y="434" text-anchor="middle" dominant-baseline="central">Cloudflare bypass</text>
+</g>
+<line x1="340" y1="454" x2="340" y2="514" class="arr" marker-end="url(#arrow)"/>
+
+<rect x="190" y="514" width="300" height="120" rx="12" fill="none" stroke="#5E5E5E" stroke-width="0.5" stroke-dasharray="4 3"/>
+<text class="ts" x="206" y="534">Gluetun — VPN network namespace</text>
+<g class="c-gray">
+<rect x="240" y="556" width="200" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="340" y="574" text-anchor="middle" dominant-baseline="central">qBittorrent</text>
+<text class="ts" x="340" y="592" text-anchor="middle" dominant-baseline="central">download client</text>
+</g>
+
+<line x1="340" y1="634" x2="340" y2="694" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-green">
+<rect x="180" y="694" width="320" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="340" y="712" text-anchor="middle" dominant-baseline="central">Shared library storage</text>
+<text class="ts" x="340" y="730" text-anchor="middle" dominant-baseline="central">hardlinked import, same volume</text>
+</g>
+<line x1="340" y1="750" x2="340" y2="810" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-green">
+<rect x="210" y="810" width="260" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="340" y="828" text-anchor="middle" dominant-baseline="central">Plex</text>
+<text class="ts" x="340" y="846" text-anchor="middle" dominant-baseline="central">watches folder, plays media</text>
+</g>
+</svg>
