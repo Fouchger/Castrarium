@@ -5,10 +5,14 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"time"
+
+	"github.com/hibiken/asynq"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/autosearch"
@@ -23,6 +27,22 @@ import (
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
 )
+
+// stopRetryingIfPermanent wraps a grab error asynq won't get anywhere
+// retrying on its own schedule — the movie/episode is already mid-download
+// (ErrDuplicateGrab) or the VPN tunnel is down (ErrVPNTunnelDown) — in
+// asynq.SkipRetry, so the task is archived instead of retried with
+// asynq's own backoff; the next hourly auto-search pass (or a manual
+// "Search" click) naturally retries it anyway once the real condition
+// changes (#289: previously, neither error was distinguished from a
+// transient one, so a down VPN alone could pile up many slow, pointless
+// retries of the same task).
+func stopRetryingIfPermanent(err error) error {
+	if errors.Is(err, httpapi.ErrDuplicateGrab) || errors.Is(err, httpapi.ErrVPNTunnelDown) {
+		return fmt.Errorf("%w: %w", err, asynq.SkipRetry)
+	}
+	return err
+}
 
 // plexScanJobID is the Jobs table's one registered scheduled job for now
 // (see internal/jobs) — a periodic re-run of the same library scan the
@@ -46,16 +66,17 @@ const episodeDownloadMonitorJobID = "episode-download-monitor"
 const episodeDownloadMonitorInterval = 2 * time.Minute
 
 // movieAutoSearchJobID periodically enqueues a #246 search+grab task (see
-// internal/autosearch) for every monitored movie still missing a file —
+// internal/autosearch) for every monitored movie still missing a file, and
+// every movie that has a file below its quality profile's cutoff (#263) —
 // the automatic counterpart to the Wanted page's manual "Search" button,
-// which enqueues the same task on demand. Fixed for now, same as the other
-// jobs above; no persisted schedule override exists yet.
+// which enqueues the same task on demand for either list. Fixed for now,
+// same as the other jobs above; no persisted schedule override exists yet.
 const movieAutoSearchJobID = "movie-auto-search"
 const movieAutoSearchInterval = 1 * time.Hour
 
 // seriesAutoSearchJobID is movieAutoSearchJobID's episode-level counterpart
 // (see issue #252), enqueueing a search+grab task per monitored episode
-// still missing a file.
+// still missing a file or below its cutoff (#263).
 const seriesAutoSearchJobID = "series-auto-search"
 const seriesAutoSearchInterval = 1 * time.Hour
 
@@ -130,11 +151,11 @@ func main() {
 	queue := jobqueue.New(cfg.RedisAddr)
 	defer queue.Close()
 	queue.RegisterSmokeTestHandler()
-	autosearch.RegisterHandler(queue, pool, func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error {
-		return httpapi.GrabMovieRelease(ctx, pool, movieID, downloadURL, title, indexerName)
+	autosearch.RegisterHandler(queue, pool, httpapi.SearchIndexer, func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error {
+		return stopRetryingIfPermanent(httpapi.GrabMovieRelease(ctx, pool, movieID, downloadURL, title, indexerName))
 	})
-	autosearch.RegisterEpisodeHandler(queue, pool, func(ctx context.Context, episodeID int, downloadURL, title, indexerName string) error {
-		return httpapi.GrabEpisodeRelease(ctx, pool, episodeID, downloadURL, title, indexerName)
+	autosearch.RegisterEpisodeHandler(queue, pool, httpapi.SearchIndexer, func(ctx context.Context, episodeID int, downloadURL, title, indexerName string) error {
+		return stopRetryingIfPermanent(httpapi.GrabEpisodeRelease(ctx, pool, episodeID, downloadURL, title, indexerName))
 	})
 	if err := queue.Start(ctx); err != nil {
 		applog.Fatalf("JobQueue", "starting worker: %v", err)
@@ -171,6 +192,12 @@ func main() {
 			applog.Warnf("AutoSearch", "listing missing movies: %v", err)
 			return
 		}
+		unmet, err := db.ListCutoffUnmetMovies(ctx, pool)
+		if err != nil {
+			applog.Warnf("AutoSearch", "listing cutoff-unmet movies: %v", err)
+		} else {
+			movies = append(movies, unmet...)
+		}
 		for _, m := range movies {
 			if err := autosearch.EnqueueMovie(queue, m.ID); err != nil {
 				applog.Warnf("AutoSearch", "enqueueing %q: %v", m.Title, err)
@@ -182,6 +209,12 @@ func main() {
 		if err != nil {
 			applog.Warnf("AutoSearch", "listing missing episodes: %v", err)
 			return
+		}
+		unmet, err := db.ListCutoffUnmetEpisodes(ctx, pool)
+		if err != nil {
+			applog.Warnf("AutoSearch", "listing cutoff-unmet episodes: %v", err)
+		} else {
+			episodes = append(episodes, unmet...)
 		}
 		for _, e := range episodes {
 			if err := autosearch.EnqueueEpisode(queue, e.ID); err != nil {

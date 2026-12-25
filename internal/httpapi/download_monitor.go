@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"path/filepath"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -13,10 +14,15 @@ import (
 
 // qbittorrent's own "finished" states — any state ending in "UP" means it's
 // done downloading and is now seeding/queued-to-seed/paused-after-seeding.
+// qBittorrent 5 renamed "pausedUP" to "stoppedUP" (keeping "pausedUP" as a
+// deprecated alias in some builds); without it listed here too, a finished
+// torrent on qBittorrent 5 is never recognized as complete and never
+// imports (#289).
 var completedTorrentStates = map[string]bool{
 	"uploading":  true,
 	"stalledUP":  true,
 	"pausedUP":   true,
+	"stoppedUP":  true,
 	"queuedUP":   true,
 	"forcedUP":   true,
 	"checkingUP": true,
@@ -70,7 +76,9 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Movies", "CheckCompletedDownloads: importing %q for movie %d: %v", t.ContentPath, history.MovieID, err)
 			continue // left in radarr-download, retried next run
 		}
-		plexsync.RefreshPath(ctx, pool, "movie", destPath)
+		// Plex's partial-scan API rescans a directory, not a single file
+		// (#289) -- RefreshPath's own doc comment already says "folder".
+		plexsync.RefreshPath(ctx, pool, "movie", filepath.Dir(destPath))
 
 		if err := db.MarkMovieImported(ctx, pool, history.MovieID, history.Quality); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
@@ -132,7 +140,9 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: importing %q for episode %d: %v", t.ContentPath, history.EpisodeID, err)
 			continue // left in sonarr-download, retried next run
 		}
-		plexsync.RefreshPath(ctx, pool, "tv", destPath)
+		// See CheckCompletedDownloads' own note: RefreshPath wants a
+		// directory, not a single file (#289).
+		plexsync.RefreshPath(ctx, pool, "tv", filepath.Dir(destPath))
 
 		if err := db.MarkEpisodeImported(ctx, pool, history.EpisodeID, history.Quality); err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: marking episode %d imported: %v", history.EpisodeID, err)

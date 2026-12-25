@@ -29,10 +29,16 @@ func cardigannSettingsOf(ix db.Indexer) cardigannSettings {
 	return s
 }
 
-// searchIndexer dispatches a search to the right backend for ix's
+// SearchIndexer dispatches a search to the right backend for ix's
 // Implementation, normalizing either one's results to indexers.Release so
 // handleSearchIndexers doesn't need to care which engine produced them.
-func searchIndexer(ctx context.Context, ix db.Indexer, query string, categories []int) ([]indexers.Release, error) {
+// Exported so internal/autosearch's periodic scan can use the same
+// dispatch its manual-search counterpart does, via a function value passed
+// in from cmd/server (same pattern as GrabFunc, and for the same reason:
+// autosearch can't import this package without a cycle) — before #289,
+// autosearch called indexers.Search directly and so never searched a
+// Cardigann-backed indexer at all.
+func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories []int) ([]indexers.Release, error) {
 	switch ix.Implementation {
 	case models.IndexerImplementationCardigann:
 		settings := cardigannSettingsOf(ix)
@@ -70,7 +76,7 @@ const cardigannTestKeyword = "test"
 
 func testIndexer(ctx context.Context, ix db.Indexer) error {
 	if ix.Implementation == models.IndexerImplementationCardigann {
-		_, err := searchIndexer(ctx, ix, cardigannTestKeyword, nil)
+		_, err := SearchIndexer(ctx, ix, cardigannTestKeyword, nil)
 		return err
 	}
 	return indexers.TestCaps(ctx, indexers.Target{
@@ -416,7 +422,7 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		start := time.Now()
-		releases, err := searchIndexer(r.Context(), ix, query, categories)
+		releases, err := SearchIndexer(r.Context(), ix, query, categories)
 		elapsed := int(time.Since(start).Milliseconds())
 
 		entry := db.IndexerHistoryEntry{
