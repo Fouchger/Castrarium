@@ -39,14 +39,21 @@ func sanitize(name string) string {
 }
 
 // Movie imports contentPath (qBittorrent's reported content_path for a
-// finished torrent) into rootFolder as "Title (Year)/Title (Year).ext".
+// finished torrent) into rootFolder as "Title (Year)/Title (Year).ext". A
+// quality-upgrade re-import (see issue #263) replaces whatever movie file
+// is already in that folder, even one with a different container
+// extension (a higher-quality release often carries one).
 func Movie(contentPath, rootFolder, title string, year int) (string, error) {
 	ext, err := singleFileExt(contentPath)
 	if err != nil {
 		return "", err
 	}
 	name := sanitize(fmt.Sprintf("%s (%d)", title, year))
-	dest := filepath.Join(rootFolder, name, name+ext)
+	dir := filepath.Join(rootFolder, name)
+	if err := removeExistingTitle(dir, name); err != nil {
+		return "", err
+	}
+	dest := filepath.Join(dir, name+ext)
 	if err := linkOrCopy(contentPath, dest); err != nil {
 		return "", err
 	}
@@ -55,7 +62,7 @@ func Movie(contentPath, rootFolder, title string, year int) (string, error) {
 
 // Episode imports contentPath into rootFolder as
 // "Series (Year)/Season NN/Series (Year) - SxxEyy.ext", the per-episode
-// equivalent of Movie.
+// equivalent of Movie (including Movie's own upgrade-replace behavior).
 func Episode(contentPath, rootFolder, seriesTitle string, year, season, episode int) (string, error) {
 	ext, err := singleFileExt(contentPath)
 	if err != nil {
@@ -63,12 +70,36 @@ func Episode(contentPath, rootFolder, seriesTitle string, year, season, episode 
 	}
 	seriesName := sanitize(fmt.Sprintf("%s (%d)", seriesTitle, year))
 	seasonFolder := fmt.Sprintf("Season %02d", season)
-	fileName := sanitize(fmt.Sprintf("%s - S%02dE%02d", seriesName, season, episode)) + ext
-	dest := filepath.Join(rootFolder, seriesName, seasonFolder, fileName)
+	dir := filepath.Join(rootFolder, seriesName, seasonFolder)
+	baseName := sanitize(fmt.Sprintf("%s - S%02dE%02d", seriesName, season, episode))
+	if err := removeExistingTitle(dir, baseName); err != nil {
+		return "", err
+	}
+	dest := filepath.Join(dir, baseName+ext)
 	if err := linkOrCopy(contentPath, dest); err != nil {
 		return "", err
 	}
 	return dest, nil
+}
+
+// removeExistingTitle removes any file already in dir named baseName with
+// any extension. Run before linking a release in, so a quality-upgrade
+// import (#263) whose release carries a different container extension
+// than the file it replaces doesn't leave the old one behind as an
+// orphan -- mediaimport keeps no separate record of a title's previous
+// file to compare against directly, only the naming convention itself.
+// dir may not exist yet (a title's first import); that's not an error.
+func removeExistingTitle(dir, baseName string) error {
+	matches, err := filepath.Glob(filepath.Join(dir, baseName+".*"))
+	if err != nil {
+		return fmt.Errorf("mediaimport: checking %s for an existing file: %w", dir, err)
+	}
+	for _, m := range matches {
+		if err := os.Remove(m); err != nil {
+			return fmt.Errorf("mediaimport: removing existing %s: %w", m, err)
+		}
+	}
+	return nil
 }
 
 // singleFileExt confirms contentPath is a single file (not a season-pack
