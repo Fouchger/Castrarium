@@ -1,0 +1,192 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/tmdb"
+	"github.com/go-chi/chi/v5"
+)
+
+// handleListSeriesLibrary implements GET /api/v1/series: the Series
+// dashboard's library grid.
+func (s *Server) handleListSeriesLibrary(w http.ResponseWriter, r *http.Request) {
+	entries, err := db.ListSeriesLibrary(r.Context(), s.DB)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve the series library.")
+		return
+	}
+	if entries == nil {
+		entries = []models.SeriesLibraryEntry{}
+	}
+	writeJSON(w, http.StatusOK, entries)
+}
+
+type addSeriesBody struct {
+	TmdbID           int    `json:"tmdbId"`
+	QualityProfileID int    `json:"qualityProfileId"`
+	RootFolder       string `json:"rootFolder"`
+}
+
+// handleAddSeries implements POST /api/v1/series: adds a title to the
+// library by TMDB id, monitored by default. Looks up the title/year/poster
+// from TMDB itself rather than trusting the request body, same reasoning
+// as handleAddMovie (movies_handlers.go). Falls back to the default
+// quality profile if the caller didn't pick one.
+func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
+	var body addSeriesBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TmdbID == 0 {
+		writeError(w, http.StatusBadRequest, "A valid tmdbId is required.")
+		return
+	}
+
+	details, err := tmdb.GetTvDetails(body.TmdbID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Unable to look up that series on TMDB.")
+		return
+	}
+
+	year := 0
+	if len(details.FirstAirDate) >= 4 {
+		if y, err := strconv.Atoi(details.FirstAirDate[:4]); err == nil {
+			year = y
+		}
+	}
+
+	qualityProfileID, err := resolveQualityProfileID(r.Context(), s.DB, body.QualityProfileID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid qualityProfileId.")
+		return
+	}
+
+	rootFolder, err := resolveRootFolder(r.Context(), s.DB, body.RootFolder)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid rootFolder. Add one under Settings > Root Folders first.")
+		return
+	}
+
+	entry, err := db.AddSeriesToLibrary(r.Context(), s.DB, body.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
+	if err != nil {
+		if errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
+			writeError(w, http.StatusConflict, "This series is already in the library.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "Unable to add this series.")
+		return
+	}
+	writeJSON(w, http.StatusOK, entry)
+}
+
+type setSeriesMonitoredBody struct {
+	Monitored bool `json:"monitored"`
+}
+
+// handleSetSeriesMonitored implements PUT /api/v1/series/{id}/monitor: the
+// library grid's Monitored toggle.
+func (s *Server) handleSetSeriesMonitored(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid id.")
+		return
+	}
+	var body setSeriesMonitoredBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request.")
+		return
+	}
+	if err := db.SetSeriesMonitored(r.Context(), s.DB, id, body.Monitored); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update this series.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type setSeriesQualityProfileBody struct {
+	QualityProfileID int `json:"qualityProfileId"`
+}
+
+// handleSetSeriesQualityProfile implements PUT /api/v1/series/{id}/qualityprofile.
+func (s *Server) handleSetSeriesQualityProfile(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid id.")
+		return
+	}
+	var body setSeriesQualityProfileBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request.")
+		return
+	}
+	if _, err := db.GetQualityProfile(r.Context(), s.DB, body.QualityProfileID); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid qualityProfileId.")
+		return
+	}
+	if err := db.SetSeriesQualityProfile(r.Context(), s.DB, id, body.QualityProfileID); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update this series.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleRemoveSeries implements DELETE /api/v1/series/{id}.
+func (s *Server) handleRemoveSeries(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid id.")
+		return
+	}
+	if err := db.RemoveSeriesFromLibrary(r.Context(), s.DB, id); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to remove this series.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// addApprovedSeriesToLibrary mirrors addApprovedMovieToLibrary
+// (movies_handlers.go) for the "tv" media type: approving a series request
+// hands it to Castrarium's own series library the same way an approved
+// movie request does.
+func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
+	if req.MediaType != "tv" || req.Media == nil {
+		return
+	}
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				applog.Errorf("Series", "addApprovedSeriesToLibrary: recovered from panic: %v", r)
+			}
+		}()
+
+		details, err := tmdb.GetTvDetails(req.Media.TmdbID)
+		if err != nil {
+			applog.Warnf("Series", "addApprovedSeriesToLibrary: TMDB lookup for %d failed: %v", req.Media.TmdbID, err)
+			return
+		}
+		year := 0
+		if len(details.FirstAirDate) >= 4 {
+			if y, err := strconv.Atoi(details.FirstAirDate[:4]); err == nil {
+				year = y
+			}
+		}
+		qualityProfileID, err := db.DefaultQualityProfileID(context.Background(), s.DB)
+		if err != nil {
+			applog.Warnf("Series", "addApprovedSeriesToLibrary: no default quality profile: %v", err)
+			return
+		}
+		rootFolder, err := resolveRootFolder(context.Background(), s.DB, "")
+		if err != nil {
+			applog.Warnf("Series", "addApprovedSeriesToLibrary: no root folder registered: %v", err)
+			return
+		}
+		_, err = db.AddSeriesToLibrary(context.Background(), s.DB, req.Media.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
+		if err != nil && !errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
+			applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
+		}
+	}()
+}

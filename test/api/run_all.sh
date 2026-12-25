@@ -26,6 +26,7 @@ test_requests_blocklist
 test_indexers
 test_downloaders
 test_movies
+test_series
 test_settings
 
 {
