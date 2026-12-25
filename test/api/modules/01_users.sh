@@ -26,5 +26,5 @@ test_users() {
   api_call GET "/user/$new_id/settings/permissions"
   api_call POST "/user/$new_id/settings/permissions" '{"permissions":32}'
 
-  api_call DELETE "/user/$new_id" '^20[04]$'
+  api_call DELETE "/user/$new_id" '' '^20[04]$'
 }

@@ -11,7 +11,7 @@ test_settings() {
   section "Settings: General, Plex, Metadata"
   api_call GET "/settings/main"
   api_call GET "/settings/plex"
-  api_call GET "/settings/plex/devices/servers"
+  api_call GET "/settings/plex/devices/servers" '' '^(200|400)$' # 400 = no Plex account linked
   api_call GET "/settings/plex/sync"
   api_call GET "/settings/metadatas"
   api_call POST "/settings/metadatas/test" '{}'
@@ -25,10 +25,10 @@ test_settings() {
   local jobs_file="$LAST_BODY_FILE"
   local job_id
   job_id="$(grep -o '"id":"[^"]*"' "$jobs_file" 2>/dev/null | head -1 | sed 's/"id":"//;s/"$//')"
-  if [[ -n "$job_id" ]]; then
+  if [[ -n "$job_id" && "$RUN_DESTRUCTIVE_TESTS" == "true" ]]; then
     api_call POST "/settings/jobs/$job_id/run"
   else
-    skip_test "Settings: no job id found in /settings/jobs, skipping /jobs/{id}/run"
+    skip_test "Settings: /jobs/{id}/run (set RUN_DESTRUCTIVE_TESTS=true; a job can search and grab)"
   fi
 
   api_call GET "/settings/cache"
