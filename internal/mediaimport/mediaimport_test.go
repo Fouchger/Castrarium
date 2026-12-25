@@ -1,8 +1,10 @@
 package mediaimport
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -148,6 +150,202 @@ func TestSanitize(t *testing.T) {
 		if got := sanitize(in); got != want {
 			t.Errorf("sanitize(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// importers runs a test against both Movie and Episode: dir is the folder
+// each imports into for a title, base the file name without extension.
+var importers = []struct {
+	name string
+	run  func(src, root, title string) (string, error)
+	dir  func(root, title string) string
+	base func(title string) string
+}{
+	{
+		name: "movie",
+		run:  func(src, root, title string) (string, error) { return Movie(src, root, title, 2024) },
+		dir:  func(root, title string) string { return filepath.Join(root, title+" (2024)") },
+		base: func(title string) string { return title + " (2024)" },
+	},
+	{
+		name: "episode",
+		run:  func(src, root, title string) (string, error) { return Episode(src, root, title, 2024, 1, 2) },
+		dir:  func(root, title string) string { return filepath.Join(root, title+" (2024)", "Season 01") },
+		base: func(title string) string { return title + " (2024) - S01E02" },
+	},
+}
+
+func TestImportKeepsSidecarFiles(t *testing.T) {
+	for _, imp := range importers {
+		t.Run(imp.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := imp.dir(root, "Keep")
+			base := imp.base("Keep")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			sidecars := []string{base + ".en.srt", base + ".srt", base + ".nfo", base + "-poster.jpg", base + ".sample.mkv"}
+			for _, name := range sidecars {
+				writeSourceFile(t, dir, name, name)
+			}
+			writeSourceFile(t, dir, base+".AVI", "old")
+
+			src := writeSourceFile(t, t.TempDir(), "new.mkv", "new")
+			dest, err := imp.run(src, root, "Keep")
+			if err != nil {
+				t.Fatalf("import: %v", err)
+			}
+			assertSameContent(t, src, dest)
+			// The old .AVI is gone; every sidecar remains.
+			assertDirContains(t, dir, append(sidecars, base+".mkv")...)
+		})
+	}
+}
+
+func TestImportFailureKeepsOldVideo(t *testing.T) {
+	// How the source is broken between the initial stat and the copy.
+	breakages := map[string]func(src string) error{
+		"source cannot be opened": os.Remove,
+		// A directory opens fine but fails on the first read.
+		"copy fails part way": func(src string) error {
+			if err := os.Remove(src); err != nil {
+				return err
+			}
+			return os.Mkdir(src, 0o755)
+		},
+	}
+	for _, imp := range importers {
+		for breakage, breakSource := range breakages {
+			for _, newExt := range []string{".mkv", ".mp4"} {
+				t.Run(imp.name+"/"+breakage+"/"+newExt, func(t *testing.T) {
+					root := t.TempDir()
+					oldSrc := writeSourceFile(t, t.TempDir(), "old.mkv", "old")
+					oldDest, err := imp.run(oldSrc, root, "Fail")
+					if err != nil {
+						t.Fatalf("first import: %v", err)
+					}
+					stubLink(t, func(src, _ string) error {
+						if err := breakSource(src); err != nil {
+							t.Fatalf("breaking source: %v", err)
+						}
+						return errors.New("link failed")
+					})
+
+					src := writeSourceFile(t, t.TempDir(), "new"+newExt, "new")
+					if _, err := imp.run(src, root, "Fail"); err == nil {
+						t.Fatal("expected the import to fail")
+					}
+					assertSameContent(t, oldSrc, oldDest)
+					assertDirContains(t, imp.dir(root, "Fail"), filepath.Base(oldDest))
+				})
+			}
+		}
+	}
+}
+
+func TestImportCopyFallbackReplacesOldVideo(t *testing.T) {
+	stubLink(t, func(string, string) error { return errors.New("cross-device link") })
+	for _, imp := range importers {
+		t.Run(imp.name, func(t *testing.T) {
+			root := t.TempDir()
+			srcDir := t.TempDir()
+			if _, err := imp.run(writeSourceFile(t, srcDir, "old.mkv", "old"), root, "Copy"); err != nil {
+				t.Fatalf("first import: %v", err)
+			}
+			src := writeSourceFile(t, srcDir, "new.mkv", "new")
+			dest, err := imp.run(src, root, "Copy")
+			if err != nil {
+				t.Fatalf("import: %v", err)
+			}
+			assertSameContent(t, src, dest)
+			assertDirContains(t, imp.dir(root, "Copy"), filepath.Base(dest))
+		})
+	}
+}
+
+func TestImportBracketedTitle(t *testing.T) {
+	for _, imp := range importers {
+		t.Run(imp.name, func(t *testing.T) {
+			root := t.TempDir()
+			// As a glob, "[REC]" would match the neighbour "R" and miss itself.
+			dir := imp.dir(root, "[REC]")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			neighbour := imp.base("R") + ".mkv"
+			writeSourceFile(t, dir, neighbour, "neighbour")
+			writeSourceFile(t, dir, imp.base("[REC]")+".avi", "old")
+
+			src := writeSourceFile(t, t.TempDir(), "new.mkv", "new")
+			dest, err := imp.run(src, root, "[REC]")
+			if err != nil {
+				t.Fatalf("import: %v", err)
+			}
+			assertSameContent(t, src, dest)
+			assertDirContains(t, dir, neighbour, filepath.Base(dest))
+		})
+	}
+}
+
+func TestImportRepeatLeavesNoTempFile(t *testing.T) {
+	for _, imp := range importers {
+		t.Run(imp.name, func(t *testing.T) {
+			root := t.TempDir()
+			src := writeSourceFile(t, t.TempDir(), "video.mkv", "bytes")
+			var dest string
+			for range 2 {
+				var err error
+				if dest, err = imp.run(src, root, "Again"); err != nil {
+					t.Fatalf("import: %v", err)
+				}
+			}
+			assertDirContains(t, imp.dir(root, "Again"), filepath.Base(dest))
+
+			// Importing the library file onto itself must not destroy it.
+			if _, err := imp.run(dest, root, "Again"); err != nil {
+				t.Fatalf("import of destination: %v", err)
+			}
+			assertSameContent(t, src, dest)
+			assertDirContains(t, imp.dir(root, "Again"), filepath.Base(dest))
+		})
+	}
+}
+
+func TestImportNonVideoKeepsOldVideo(t *testing.T) {
+	root := t.TempDir()
+	srcDir := t.TempDir()
+	old, err := Movie(writeSourceFile(t, srcDir, "old.mkv", "old"), root, "Archive", 2024)
+	if err != nil {
+		t.Fatalf("first import: %v", err)
+	}
+	dest, err := Movie(writeSourceFile(t, srcDir, "new.rar", "new"), root, "Archive", 2024)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	assertDirContains(t, filepath.Dir(dest), filepath.Base(old), filepath.Base(dest))
+}
+
+func stubLink(t *testing.T, fn func(src, dest string) error) {
+	t.Helper()
+	orig := linkFile
+	linkFile = fn
+	t.Cleanup(func() { linkFile = orig })
+}
+
+func assertDirContains(t *testing.T, dir string, want ...string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("reading %s: %v", dir, err)
+	}
+	var got []string
+	for _, e := range entries {
+		got = append(got, e.Name())
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("%s contains %q, want %q", dir, got, want)
 	}
 }
 

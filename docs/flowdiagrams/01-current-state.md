@@ -21,7 +21,7 @@ flowchart TD
 | Automatic search | `internal/autosearch` | Torznab only; release names often unparsed ([#288](https://github.com/Fouchger/Castrarium/issues/288), [#289](https://github.com/Fouchger/Castrarium/issues/289)) |
 | Grab | `httpapi/grab_handlers.go` | Season packs and folder torrents cannot import ([#289](https://github.com/Fouchger/Castrarium/issues/289)) |
 | Monitor | `httpapi/download_monitor.go` | Needs a torrent hash |
-| Import | `internal/mediaimport` | Removes sidecar files ([#287](https://github.com/Fouchger/Castrarium/issues/287)) |
+| Import | `internal/mediaimport` | Single video files only |
 | Plex refresh | `internal/plexsync.RefreshPath` | Assumes Plex sees the same paths (unverified) |
 
 Library Import (`library_import_handlers.go`,
