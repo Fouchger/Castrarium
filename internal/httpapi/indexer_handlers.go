@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,11 +9,135 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Fouchger/Castrarium/internal/cardigann"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/go-chi/chi/v5"
 )
+
+// cardigannSettings is what a Cardigann-backed Indexer row stores in its
+// opaque `settings` JSONB column (see db.Indexer's own doc comment).
+type cardigannSettings struct {
+	CatalogID   string `json:"catalogId"`
+	UseCfsolver bool   `json:"useCfsolver"`
+}
+
+func cardigannSettingsOf(ix db.Indexer) cardigannSettings {
+	var s cardigannSettings
+	_ = json.Unmarshal(ix.Settings, &s) // zero value on malformed/empty JSON is fine: just means "no catalog id".
+	return s
+}
+
+// searchIndexer dispatches a search to the right backend for ix's
+// Implementation, normalizing either one's results to indexers.Release so
+// handleSearchIndexers doesn't need to care which engine produced them.
+func searchIndexer(ctx context.Context, ix db.Indexer, query string, categories []int) ([]indexers.Release, error) {
+	switch ix.Implementation {
+	case models.IndexerImplementationCardigann:
+		settings := cardigannSettingsOf(ix)
+		def, err := cardigann.LoadByID(settings.CatalogID)
+		if err != nil {
+			return nil, err
+		}
+		var results []cardigann.Result
+		if settings.UseCfsolver {
+			results, err = cardigann.SearchViaCfsolver(ctx, def, cardigann.Query{Keywords: query})
+		} else {
+			results, err = cardigann.Search(ctx, def, cardigann.Query{Keywords: query}, nil)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return releasesFromCardigann(results), nil
+	default:
+		return indexers.Search(ctx, indexers.Target{
+			BaseURL:    ix.BaseURL,
+			APIPath:    ix.APIPath,
+			APIKey:     ix.APIKey,
+			Categories: ix.Categories,
+		}, query, categories)
+	}
+}
+
+// testIndexer dispatches a Test-button check to the right backend. Torznab
+// has a real caps endpoint; Cardigann has none, so its "test" is a real
+// search for a generic keyword — exercising the full fetch (including a
+// cfsolver round-trip, if configured) and parse path, the same as a real
+// search would, while tolerating zero matches as still a pass: a query
+// with no hits doesn't mean the indexer is misconfigured.
+const cardigannTestKeyword = "test"
+
+func testIndexer(ctx context.Context, ix db.Indexer) error {
+	if ix.Implementation == models.IndexerImplementationCardigann {
+		_, err := searchIndexer(ctx, ix, cardigannTestKeyword, nil)
+		return err
+	}
+	return indexers.TestCaps(ctx, indexers.Target{
+		BaseURL: ix.BaseURL,
+		APIPath: ix.APIPath,
+		APIKey:  ix.APIKey,
+	})
+}
+
+// releasesFromCardigann normalizes cardigann.Result (free-text size/date,
+// as scraped straight from each site's own HTML) to indexers.Release's
+// typed shape. Size parsing supports the common KB/MB/GB/TB suffixes;
+// anything else — and every site's own relative/free-text date format —
+// is deliberately left as a zero value rather than guessed at: a generic
+// date parser is tracked as part of issue #193's broader filter-pipeline
+// work, not duplicated ad hoc here.
+func releasesFromCardigann(results []cardigann.Result) []indexers.Release {
+	out := make([]indexers.Release, len(results))
+	for i, r := range results {
+		out[i] = indexers.Release{
+			Title:       r.Title,
+			DownloadURL: r.Download,
+			Size:        parseCardigannSize(r.Size),
+		}
+	}
+	return out
+}
+
+func parseCardigannSize(s string) int64 {
+	s = strings.TrimSpace(s)
+	fields := strings.Fields(s)
+	if len(fields) != 2 {
+		return 0
+	}
+	value, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil {
+		return 0
+	}
+	var multiplier float64
+	switch strings.ToUpper(fields[1]) {
+	case "B":
+		multiplier = 1
+	case "KB", "KIB":
+		multiplier = 1 << 10
+	case "MB", "MIB":
+		multiplier = 1 << 20
+	case "GB", "GIB":
+		multiplier = 1 << 30
+	case "TB", "TIB":
+		multiplier = 1 << 40
+	default:
+		return 0
+	}
+	return int64(value * multiplier)
+}
+
+// handleListIndexerCatalog implements GET /api/v1/indexer/catalog: the
+// bundled Cardigann site definitions (internal/cardigann/catalog/*.yml),
+// for a "choose a site" picker when adding a Cardigann-backed indexer.
+func (s *Server) handleListIndexerCatalog(w http.ResponseWriter, r *http.Request) {
+	entries, err := cardigann.ListCatalog()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to list the indexer catalog.")
+		return
+	}
+	writeJSON(w, http.StatusOK, entries)
+}
 
 // handleListIndexers implements GET /api/v1/indexer, mirroring Prowlarr's
 // Indexers list page.
@@ -48,25 +173,58 @@ func (s *Server) handleGetIndexer(w http.ResponseWriter, r *http.Request) {
 }
 
 type indexerBody struct {
-	Name       string `json:"name"`
-	Enabled    bool   `json:"enabled"`
-	Protocol   string `json:"protocol"`
-	BaseURL    string `json:"baseUrl"`
-	APIPath    string `json:"apiPath"`
-	APIKey     string `json:"apiKey"`
-	Categories []int  `json:"categories"`
-	Priority   int    `json:"priority"`
-	Tags       []string `json:"tags"`
+	Name           string   `json:"name"`
+	Enabled        bool     `json:"enabled"`
+	Protocol       string   `json:"protocol"`
+	Implementation string   `json:"implementation"`
+	BaseURL        string   `json:"baseUrl"`
+	APIPath        string   `json:"apiPath"`
+	APIKey         string   `json:"apiKey"`
+	CatalogID      string   `json:"catalogId"`
+	UseCfsolver    bool     `json:"useCfsolver"`
+	Categories     []int    `json:"categories"`
+	Priority       int      `json:"priority"`
+	Tags           []string `json:"tags"`
 }
 
-func (b indexerBody) toIndexer() db.Indexer {
-	apiPath := b.APIPath
-	if apiPath == "" {
-		apiPath = "/api"
+func (b indexerBody) implementation() string {
+	if b.Implementation == "" {
+		return models.IndexerImplementationTorznab
 	}
+	return b.Implementation
+}
+
+func (b indexerBody) toIndexer() (db.Indexer, error) {
 	priority := b.Priority
 	if priority == 0 {
 		priority = 25
+	}
+
+	if b.implementation() == models.IndexerImplementationCardigann {
+		def, err := cardigann.LoadByID(b.CatalogID)
+		if err != nil {
+			return db.Indexer{}, err
+		}
+		settings, err := json.Marshal(cardigannSettings{CatalogID: b.CatalogID, UseCfsolver: b.UseCfsolver})
+		if err != nil {
+			return db.Indexer{}, err
+		}
+		return db.Indexer{
+			Name:           b.Name,
+			Enabled:        b.Enabled,
+			Protocol:       models.IndexerProtocolTorrent, // every Cardigann catalog entry today is a torrent tracker.
+			Implementation: models.IndexerImplementationCardigann,
+			BaseURL:        def.Links[0],
+			Categories:     b.Categories,
+			Priority:       priority,
+			Tags:           b.Tags,
+			Settings:       settings,
+		}, nil
+	}
+
+	apiPath := b.APIPath
+	if apiPath == "" {
+		apiPath = "/api"
 	}
 	return db.Indexer{
 		Name:           b.Name,
@@ -79,18 +237,30 @@ func (b indexerBody) toIndexer() db.Indexer {
 		Categories:     b.Categories,
 		Priority:       priority,
 		Tags:           b.Tags,
-	}
+	}, nil
 }
 
 func (b indexerBody) validate() string {
 	if strings.TrimSpace(b.Name) == "" {
 		return "An indexer name is required."
 	}
-	if b.Protocol != models.IndexerProtocolTorrent && b.Protocol != models.IndexerProtocolUsenet {
-		return "Protocol must be 'torrent' or 'usenet'."
-	}
-	if strings.TrimSpace(b.BaseURL) == "" {
-		return "A base URL is required."
+	switch b.implementation() {
+	case models.IndexerImplementationCardigann:
+		if strings.TrimSpace(b.CatalogID) == "" {
+			return "A catalog indexer is required."
+		}
+		if _, err := cardigann.LoadByID(b.CatalogID); err != nil {
+			return "Unknown catalog indexer."
+		}
+	case models.IndexerImplementationTorznab:
+		if b.Protocol != models.IndexerProtocolTorrent && b.Protocol != models.IndexerProtocolUsenet {
+			return "Protocol must be 'torrent' or 'usenet'."
+		}
+		if strings.TrimSpace(b.BaseURL) == "" {
+			return "A base URL is required."
+		}
+	default:
+		return "Unknown indexer implementation."
 	}
 	return ""
 }
@@ -107,7 +277,12 @@ func (s *Server) handleCreateIndexer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
-	ix, err := db.CreateIndexer(r.Context(), s.DB, body.toIndexer())
+	toCreate, err := body.toIndexer()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ix, err := db.CreateIndexer(r.Context(), s.DB, toCreate)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to create indexer.")
 		return
@@ -131,7 +306,12 @@ func (s *Server) handleUpdateIndexer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
-	ix, err := db.UpdateIndexer(r.Context(), s.DB, id, body.toIndexer())
+	toUpdate, err := body.toIndexer()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ix, err := db.UpdateIndexer(r.Context(), s.DB, id, toUpdate)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "Indexer not found.")
@@ -162,8 +342,9 @@ func (s *Server) handleDeleteIndexer(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleTestIndexer implements POST /api/v1/indexer/{id}/test, mirroring
-// Prowlarr's per-indexer "Test" button: calls the indexer's Torznab `caps`
-// endpoint and records the attempt to history either way.
+// Prowlarr's per-indexer "Test" button: exercises the indexer's own
+// backend (Torznab's `caps` endpoint, or a real Cardigann search — see
+// testIndexer) and records the attempt to history either way.
 func (s *Server) handleTestIndexer(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(chi.URLParam(r, "id"))
 	if err != nil {
@@ -181,11 +362,7 @@ func (s *Server) handleTestIndexer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	start := time.Now()
-	testErr := indexers.TestCaps(r.Context(), indexers.Target{
-		BaseURL: ix.BaseURL,
-		APIPath: ix.APIPath,
-		APIKey:  ix.APIKey,
-	})
+	testErr := testIndexer(r.Context(), ix)
 	elapsed := int(time.Since(start).Milliseconds())
 
 	entry := db.IndexerHistoryEntry{
@@ -239,12 +416,7 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		start := time.Now()
-		releases, err := indexers.Search(r.Context(), indexers.Target{
-			BaseURL:    ix.BaseURL,
-			APIPath:    ix.APIPath,
-			APIKey:     ix.APIKey,
-			Categories: ix.Categories,
-		}, query, categories)
+		releases, err := searchIndexer(r.Context(), ix, query, categories)
 		elapsed := int(time.Since(start).Milliseconds())
 
 		entry := db.IndexerHistoryEntry{

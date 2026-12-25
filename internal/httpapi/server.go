@@ -239,6 +239,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.Post("/", s.handleCreateIndexer)
 			r.Get("/search", s.handleSearchIndexers)
 			r.Get("/history", s.handleListIndexerHistory)
+			r.Get("/catalog", s.handleListIndexerCatalog)
 			r.Get("/{id}", s.handleGetIndexer)
 			r.Put("/{id}", s.handleUpdateIndexer)
 			r.Delete("/{id}", s.handleDeleteIndexer)
