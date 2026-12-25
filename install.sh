@@ -22,19 +22,11 @@
 #   CASTRARIUM_REPO_RAW Where to fetch docker-compose.release.yml/.env.example
 #                       from (default: this repo's main branch) — for testing
 #                       against an unmerged branch.
-#   CASTRARIUM_EXTERNAL_MOUNTS
-#                       Optional: map host folders (e.g. separate physical
-#                       drives) into the app and/or qbittorrent containers at
-#                       first install, instead of doing it later in Settings >
-#                       External Folders. Semicolon-separated entries of
-#                       name=hostpath=scope, where scope is "app",
-#                       "qbittorrent", or "app,qbittorrent", e.g.:
-#                         sudo CASTRARIUM_EXTERNAL_MOUNTS="movies=/mnt/TB10a/movies=app,qbittorrent;music=/mnt/TB5a/music=qbittorrent" \
-#                           bash -c "$(curl -fsSL .../install.sh)"
-#                       Only applied on a fresh install (no docker-compose.override.yml
-#                       yet) — once the stack is up, that file is regenerated
-#                       from the Settings page's own list on every app
-#                       startup, which takes over as the source of truth.
+#
+# Mapping extra host folders (e.g. separate physical drives) into Castrarium
+# and/or qBittorrent isn't an install-time option — do it after first login,
+# in Settings > External Folders (also offered as a step in first-run Setup),
+# where you get immediate feedback if a path is wrong.
 
 set -euo pipefail
 
@@ -127,41 +119,6 @@ if grep -q '^CASTRARIUM_HOST_DIR=' .env 2>/dev/null; then
   sed -i "s|^CASTRARIUM_HOST_DIR=.*|CASTRARIUM_HOST_DIR=${INSTALL_DIR}|" .env
 else
   printf '\nCASTRARIUM_HOST_DIR=%s\n' "$INSTALL_DIR" >> .env
-fi
-
-# CASTRARIUM_EXTERNAL_MOUNTS (see this script's own header comment) seeds
-# Settings > External Folders' table on first app startup either way (see
-# internal/db.SyncExternalMountsFromEnv) — written into .env here only if
-# not already there, so a re-run never stomps on a value the admin may
-# have edited directly. The docker-compose.override.yml these mappings
-# need is generated separately below, only for a truly fresh install:
-# once the app has started even once, *it* owns that file (regenerated
-# from the Settings page's live table on every startup), not this script.
-if [[ -n "${CASTRARIUM_EXTERNAL_MOUNTS:-}" ]] && ! grep -q '^CASTRARIUM_EXTERNAL_MOUNTS=' .env 2>/dev/null; then
-  printf 'CASTRARIUM_EXTERNAL_MOUNTS=%s\n' "$CASTRARIUM_EXTERNAL_MOUNTS" >> .env
-fi
-
-if [[ -n "${CASTRARIUM_EXTERNAL_MOUNTS:-}" ]] && [[ ! -f docker-compose.override.yml ]]; then
-  info "Writing initial docker-compose.override.yml from CASTRARIUM_EXTERNAL_MOUNTS ..."
-  {
-    echo "services:"
-    for target in app qbittorrent; do
-      lines=""
-      IFS=';' read -ra entries <<< "$CASTRARIUM_EXTERNAL_MOUNTS"
-      for entry in "${entries[@]}"; do
-        [[ -z "$entry" ]] && continue
-        IFS='=' read -r m_name m_path m_scope <<< "$entry"
-        [[ -z "$m_name" || -z "$m_path" ]] && continue
-        if [[ ",$m_scope," == *",$target,"* ]]; then
-          lines+="      - ${m_path}:/data/${m_name}"$'\n'
-        fi
-      done
-      if [[ -n "$lines" ]]; then
-        printf '  %s:\n    volumes:\n%s' "$target" "$lines"
-      fi
-    done
-  } > docker-compose.override.yml
-  ok "Wrote ${INSTALL_DIR}/docker-compose.override.yml"
 fi
 
 # --- Start --------------------------------------------------------------
