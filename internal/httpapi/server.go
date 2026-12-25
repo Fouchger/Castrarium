@@ -42,7 +42,6 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.Get("/status", s.handleStatus)
 		r.Get("/settings/public", s.handlePublicSettings)
 		r.Get("/backdrops", s.handleBackdrops)
-		r.Get("/search", s.handleSearch)
 
 		r.With(auth.RequirePermission(0)).Get("/settings/discover", s.handleListDiscoverSliders)
 
@@ -175,6 +174,12 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.Get("/watchproviders/tv", s.handleTvWatchProviders)
 
 		r.Route("/search", func(r chi.Router) {
+			// handleSearch nested here, rather than a second top-level
+			// r.Get("/search", ...), is the fix for #226: that duplicate
+			// registration shadowed the bare GET /api/v1/search, which
+			// fell through to the Next.js proxy fallback and got
+			// redirected to /login instead of ever reaching this handler.
+			r.Get("/", s.handleSearch)
 			r.Get("/keyword", s.handleSearchKeyword)
 			r.Get("/company", s.handleSearchCompany)
 		})
