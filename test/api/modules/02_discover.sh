@@ -50,7 +50,9 @@ test_discover() {
   api_call GET "/search/company?query=marvel"
   api_call GET "/media"
 
-  # Watchlist: add then remove the same safe test title, never left behind.
-  api_call POST "/watchlist" "{\"tmdbId\":$TEST_MOVIE_TMDB_ID,\"mediaType\":\"movie\",\"title\":\"Big Buck Bunny\"}" '^20[01]$'
-  api_call DELETE "/watchlist/$TEST_MOVIE_TMDB_ID?mediaType=movie" '' '^20[04]$'
+  # Watchlist: remove only the entry this run created (409 = it was already there).
+  api_call POST "/watchlist" "{\"tmdbId\":$TEST_MOVIE_TMDB_ID,\"mediaType\":\"movie\",\"title\":\"Big Buck Bunny\"}" '^(201|409)$'
+  if [[ "$LAST_STATUS" == "201" ]]; then
+    api_call DELETE "/watchlist/$TEST_MOVIE_TMDB_ID?mediaType=movie" '' '^204$'
+  fi
 }

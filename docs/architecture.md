@@ -1,0 +1,111 @@
+# Castrarium architecture
+
+Describes the code on `dev` as reviewed in December 2026
+([#284](https://github.com/Fouchger/Castrarium/issues/284)). The media pipeline
+has its own documents in [flowdiagrams](flowdiagrams/README.md).
+
+## Components
+
+```mermaid
+flowchart LR
+  B[Browser] --> G
+  subgraph app [app container]
+    G[Go server :5055] -->|non-API requests| N[Next.js standalone :3000]
+  end
+  G --> P[(Postgres)]
+  G --> R[(Redis / asynq)]
+  G --> C[cfsolver]
+  G --> S[socket-proxy] --> D[Docker]
+  G --> Q[qBittorrent, behind Gluetun]
+  G --> X[Plex, TMDB, TVDB, OMDb, indexers, notification services]
+```
+
+| Service | Role |
+|---|---|
+| `app` | Go API plus the Next.js child process. Published on host port 5056. |
+| `postgres` | All persistent application data. |
+| `redis` | Queue for search jobs. |
+| `cfsolver` | Python sidecar (`cfsolver-py/`) that gets indexer pages past Cloudflare. |
+| `socket-proxy` | Restricted Docker API, used for container status and control. |
+| `gluetun`, `qbittorrent` | Optional `downloaders` profile: VPN and torrent client. |
+
+`docker-compose.yml` builds from source; `docker-compose.release.yml` is what
+`install.sh` deploys and currently lacks Redis ([#291](https://github.com/Fouchger/Castrarium/issues/291));
+`docker-compose.dev.yml` supports local development.
+`docker-compose.override.yml` is generated at runtime from External Folders
+settings.
+
+## Backend
+
+Entry point `cmd/server/main.go`. Startup order: config, application log,
+Postgres, migrations, default discover sliders, compose override, Docker Hub
+login, job queue, scheduled jobs, Next.js child (skipped when `NEXT_DEV_URL`
+is set), HTTP server.
+
+`internal/httpapi` holds the chi router (`server.go`, the route list of
+record) and handlers. Everything under `/api/v1` is served by Go; all other
+paths are proxied to Next.js.
+
+| Package | Responsibility |
+|---|---|
+| `auth` | Sessions, API key, permission middleware |
+| `db` | SQL (pgx) and embedded migrations |
+| `models` | Shared types, permissions, quality ranking |
+| `settingsapi`, `dotenv`, `downloaders` | Settings in the database and in `.env` |
+| `tmdb`, `tvdb`, `ratings` | Metadata |
+| `plexapi`, `plexsync` | Plex client, library scan, targeted refresh |
+| `indexers`, `cardigann`, `cfsolver` | Torznab/Newznab and YAML tracker search |
+| `autosearch`, `jobqueue`, `jobs` | Release selection, queue, scheduler |
+| `qbittorrent`, `mediaimport` | Downloads and placing files in root folders |
+| `blocklist`, `notifications`, `cache`, `applog` | Supporting services |
+| `dockerctl`, `githubrepo`, `version`, `nextjs`, `config` | Runtime management |
+
+### Scheduled jobs
+
+| Job | Interval |
+|---|---|
+| Plex library scan | 6 hours |
+| Movie and episode download monitors | 2 minutes |
+| Movie and series automatic search (missing items only) | 1 hour |
+
+### Authentication
+
+`auth.WithUser` accepts an `X-API-Key` header (the `API_KEY` environment value
+or the stored key; acts as user 1 unless `X-API-User` is given) or the
+`castrarium.sid` session cookie (30 days, rolling). Routes add permission
+middleware: signed in, `MANAGE_USERS`, `MANAGE_BLOCKLIST`/`VIEW_BLOCKLIST`, or
+`ADMIN` (settings, library changes, search and grab, indexers). The first admin
+is created by signing in with Plex.
+
+### Configuration
+
+Environment: `PORT` (5055), `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`,
+`DB_NAME`, `DB_SSL_MODE`, `REDIS_ADDR`, `CFSOLVER_URL`, `DOCKER_HOST`,
+`API_KEY`, `OMDB_API_KEY`, `TZ`, `NEXT_DEV_URL`, `COMPOSE_PROJECT_DIR`,
+`COMPOSE_PROJECT_NAME`, `CASTRARIUM_HOST_DIR`. Application settings are one
+JSON row in the `settings` table; Gluetun, qBittorrent and Docker Hub settings
+are written to `.env`.
+
+## Frontend
+
+Next.js 16 Pages Router, React 19, TypeScript (`strict`), Tailwind 3, in
+`web/`. Built as a standalone server.
+
+- `src/pages`: thin route wrappers that call `useRouteGuard`
+- `src/components/<Feature>`: UI; shared parts in `Common/`
+- `src/context`, `src/hooks`, `src/utils`, `src/i18n/locale`
+- `shared-server/`: types and constants, imported as `@server/*`
+
+`_app.getInitialProps` loads public settings and the current user, redirects
+to `/setup` or `/login`, and loads messages. Data is read with SWR (keyed by
+URL) and changed with axios followed by `mutate`. API JSON is camelCase;
+errors are `{status, message}`; TypeScript types are maintained by hand, so
+change them together with the Go structs.
+
+It is derived from Seerr. New here: movie and series libraries, imports,
+Wanted, Calendar, Activity, Indexers, downloader and Docker settings. Sidebar
+groups replace Seerr's settings tabs.
+
+## Data model
+
+See [04-data-model](flowdiagrams/04-data-model.md).

@@ -13,7 +13,8 @@ Flow: `feature/*` → PR into `dev` → PR from `dev` → `main`.
 - Every PR must target `dev` (or, for a release promotion, `main` from `dev` only).
 - Every PR must be linked to at least one issue (e.g. `Closes #123` in the description). This is enforced by CI.
 - @Fouchger is the sole administrator and must approve every PR before it can be merged.
-- All merges use **squash and merge**.
+- Feature PRs into `dev` use **squash and merge**; `dev` to `main` promotions use a merge commit.
+- Run the tests in [test/README.md](test/README.md) first; CI does not run them yet.
 
 ## Issues and the project board
 

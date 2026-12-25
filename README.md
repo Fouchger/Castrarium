@@ -1,7 +1,7 @@
 # Castrarium
 <!-- test: PR-flow verification, see issue #5 -->
 
-Castrarium is a from-scratch Go + Next.js rewrite of [Jellyseerr](https://github.com/Jellyseerr/Jellyseerr)/[Overseerr](https://github.com/sct/overseerr) — a media request and discovery manager that sits in front of your Plex server — extended with a Prowlarr-style Indexers module, a Radarr-style Movies library module, and built-in Downloaders (Gluetun VPN + qBittorrent) management, all inside one application and one Docker image.
+Castrarium is a from-scratch Go + Next.js rewrite of [Jellyseerr](https://github.com/Jellyseerr/Jellyseerr)/[Overseerr](https://github.com/sct/overseerr) — a media request and discovery manager that sits in front of your Plex server — extended with a Prowlarr-style Indexers module, a Radarr-style Movies library module, a Sonarr-style Series module, and built-in Downloaders (Gluetun VPN + qBittorrent) management, all inside one application, deployed with Docker Compose.
 
 **The [wiki](https://github.com/Fouchger/Castrarium/wiki) is this project's source of truth for setup, features, architecture and workflow docs.** This README only covers the quickest path to running it; everything else — [Production Deployment](https://github.com/Fouchger/Castrarium/wiki/Production-Deployment), [Local Development Setup](https://github.com/Fouchger/Castrarium/wiki/Local-Development-Setup), [Movies](https://github.com/Fouchger/Castrarium/wiki/Movies), [Indexers](https://github.com/Fouchger/Castrarium/wiki/Indexers), [Downloaders](https://github.com/Fouchger/Castrarium/wiki/Downloaders), [Settings](https://github.com/Fouchger/Castrarium/wiki/Settings), and the full [API Reference](https://github.com/Fouchger/Castrarium/wiki/API-Reference) — lives there.
 
@@ -22,6 +22,10 @@ sudo ./scripts/setup-shared-drive.sh
 ```
 
 Not run by `install.sh`, and not needed if your movies already live under the install directory's `data/` folder.
+
+## Documentation
+
+[Architecture](docs/architecture.md) · [Development guide](docs/development.md) · [Media pipeline](docs/flowdiagrams/README.md) · [Testing](test/README.md)
 
 ## Contributing
 

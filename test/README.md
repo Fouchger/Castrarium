@@ -1,99 +1,98 @@
 # Castrarium test suite
 
-End-to-end test scripts that exercise a **live, running instance** of
-Castrarium — not unit tests, and not run by CI (there's no disposable
-instance for CI to point them at yet). Run them by hand against a real
-deployment before/after a change that might affect broad swaths of the
-app, or periodically as a health check.
+Three layers. None runs in CI yet ([#291](https://github.com/Fouchger/Castrarium/issues/291)),
+so run them by hand before opening a PR.
 
-Test **scripts** here are committed. Test **evidence** (raw API responses,
-screenshots, run summaries) is written to `test/evidence/`, which is
-gitignored — never uploaded, kept only on the machine that ran the suite.
+| Layer | Command | Needs | Touches real data? |
+|---|---|---|---|
+| Go vet + unit tests | `./test/unit.sh` | Docker | No |
+| API + UI on a throwaway stack | `./test/api/run_isolated.sh` / `run_isolated.sh ui` | Docker, internet (TMDB) | No |
+| API + UI against a running instance | `./test/api/run_all.sh`, `test/ui` | an instance and admin credentials | Yes, see below |
 
-## Layout
+Use the first two for development. They run from Git Bash on Windows or any
+Linux shell; no local Go or Node is needed.
 
-```
-test/
-  api/
-    lib.sh              shared curl helpers, evidence capture, pass/fail counters
-    run_all.sh           entry point — sources lib.sh + every module, runs them in order
-    modules/
-      00_health.sh        unauthenticated endpoints
-      01_users.sh         Users & Permissions
-      02_discover.sh      Discover, TMDB proxy endpoints, Watchlist
-      03_requests_blocklist.sh
-      04_indexers.sh
-      05_downloaders.sh   Gluetun/qBittorrent, Docker management
-      06_movies.sh        the Movies module end to end
-      07_settings.sh      every Settings tab
-  ui/
-    specs/                Playwright specs mirroring the same feature areas
-    playwright.config.ts
-  evidence/               gitignored — created on each run, never committed
-```
+## Unit tests
 
-## Running the API suite
+`unit.sh` runs `go vet ./...` and `go test -race -cover ./...` in a
+`golang:1.23-alpine` container. Tests live beside the code as `*_test.go`.
+`internal/httpapi` uses `syscall.Statfs`, so it only builds on Linux.
 
-Requires `bash` and `curl` (no `jq`/Python dependency — JSON is parsed with
-`grep`, which is enough for the flat shapes these endpoints return).
+Coverage is thin (baseline, December 2026): autosearch 28%, cardigann 57%,
+dockerctl 18%, mediaimport 63%, models 15%, plexapi 4%, httpapi under 1%,
+everything else 0%. The frontend has no lint, typecheck or test script.
+Add a test with each bug fix; the most valuable missing ones are quality
+parsing, release title matching, import file handling and the router's
+permission matrix.
+
+## Isolated stack
+
+`api/run_isolated.sh` builds the image, starts app, Postgres and Redis on
+their own Docker network, seeds an admin, runs a suite and removes it all.
+The app has no Docker socket, so Gluetun and qBittorrent actions cannot reach
+real containers. With `ui` it seeds a login session and runs the Playwright
+specs in the official Playwright container. It never enables destructive mode.
+
+Baseline: API 132 passed, 0 failed, 6 skipped; UI 104 passed.
+
+The UI run can fail on `/settings/about` when GitHub rate-limits the release
+lookup. That is a real app bug ([#292](https://github.com/Fouchger/Castrarium/issues/292)).
+
+## API suite against a running instance
+
+Requires `bash` and `curl` (JSON is read with `grep`).
 
 ```bash
-export CASTRARIUM_BASE_URL=http://192.168.30.102:5056   # no trailing slash
-export CASTRARIUM_API_KEY=...                            # Settings > General > API Key
+export CASTRARIUM_BASE_URL=http://host:5056       # no trailing slash
+export CASTRARIUM_API_KEY=...                     # Settings > General > API Key
 ./test/api/run_all.sh
 ```
 
-Exits non-zero if anything failed. Each run writes its evidence to a fresh,
-timestamped `test/evidence/api-<timestamp>/` directory: every request's
-response body, a `results.tsv` (status, method, path, expected vs. actual),
-and a `summary.txt`.
+Exits non-zero on any failure. Evidence (response bodies, `results.tsv`,
+`summary.txt`) goes to `test/evidence/api-<timestamp>/`, which is gitignored.
+Password, key and token fields are redacted, but logs and settings can still
+hold private data, so treat the folder as sensitive.
 
-### What's safe vs. opt-in
+### What it changes
 
-Every test module creates its own throwaway data (a test user, a disabled
-test indexer, a test movie, a test request/blocklist entry) and deletes it
-again before finishing — run it as many times as you like against a real
-instance. The one exception that can't be fully undone: adding a Root
-Folder for `/data` if none exists yet (needed before any movie can be
-added at all) is **kept**, not deleted, since removing the only registered
-root folder would break the Movies module for real use afterward. Delete
-it yourself from Settings > Root Folders if you don't want it.
+It creates and removes its own user, indexer, watchlist entry, request,
+blocklist entry, movie and series. If one of those titles already exists
+(Big Buck Bunny, Sintel, Pioneer One) it is left alone and the dependent
+steps are skipped. Two things remain afterwards: a `/data` root folder if the
+run had to create one and could not remove it, and history and log rows.
+Creating a request can send notifications if any are configured.
 
-A few actions are real enough to warrant an opt-in flag rather than always
-running:
+### Destructive mode
 
 ```bash
-RUN_DESTRUCTIVE_TESTS=true ./test/api/run_all.sh
+RUN_DESTRUCTIVE_TESTS=true CASTRARIUM_CONFIRM_TARGET="$CASTRARIUM_BASE_URL" ./test/api/run_all.sh
 ```
 
-This additionally: restarts the Gluetun and qBittorrent containers, runs
-Settings > Docker's "Update All" (recreates every container), and sends a
-real (fake-magnet) release to qBittorrent via the Movies module's Grab
-action. Off by default so a routine run never disrupts a live, in-use
-deployment.
+Also restarts Gluetun and qBittorrent, runs Docker "Update All" (recreates
+every container), runs a scheduled job, adds and removes a whole collection
+on the blocklist (including entries that were there before), and sends a fake
+magnet to qBittorrent. **The fake torrent is not removed**; delete
+`apitest-release` in qBittorrent afterwards. Grabs are skipped unless the VPN
+tunnel is healthy. Do not use it on an instance people depend on.
 
-### Known failing test
+### Layout
 
-`test/api/modules/00_health.sh` expects `GET /search?query=...` to return
-**307**, not 200 — that's a confirmed app bug (see
-[issue #226](https://github.com/Fouchger/Castrarium/issues/226)), not a
-test mistake. If that test ever starts failing because the status code
-changed to something *other* than 307, that's worth investigating; once
-#226 is fixed, update this test to expect 200 instead.
+```
+test/
+  unit.sh                  Go vet + tests in a container
+  api/
+    run_isolated.sh        throwaway stack, then API or UI suite
+    run_all.sh             API suite against CASTRARIUM_BASE_URL
+    lib.sh                 request, assertion and cleanup helpers
+    modules/00..08_*.sh    health/auth, users, discover, requests+blocklist,
+                           indexers, downloaders, movies, settings, series
+  ui/                      Playwright specs, see ui/README.md
+  evidence/                gitignored
+```
 
-## Running the UI suite
+### Not covered
 
-See `test/ui/README.md` — it needs Node/pnpm, which this session's
-environment didn't have, so these specs are written but **not yet verified
-by an actual run**; treat them as a strong starting point, not a sealed
-suite, until someone runs them once with Node available.
-
-## Auth
-
-The very first admin account on any instance can only be created by
-signing in with Plex (see the Authentication wiki page) — that step can't
-be scripted and needs a human once per instance. Everything after that
-runs unattended: the API suite uses the regenerable `X-API-Key` from
-Settings > General (acts as the admin, user ID 1), and the UI suite
-expects a Playwright `storageState` captured from a real logged-in session
-(see `test/ui/README.md`).
+Login and logout, Plex sign-in, per-user permission denials beyond
+"anonymous is refused", `/status`, saving any settings form, notification
+sending, filesystem and external mounts, release search, and real downloads
+or imports.
