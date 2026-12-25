@@ -55,6 +55,19 @@ func GetMovieLibraryEntry(ctx context.Context, pool *pgxpool.Pool, id int) (mode
 	return entry, err
 }
 
+// GetMovieLibraryEntryByTmdbID looks up a library entry by its TMDB id --
+// what issue #15 resolves ErrAlreadyInLibrary to, so enqueueing a search
+// for an already-library movie (e.g. re-requested after being removed and
+// re-added) still finds the right entry.
+func GetMovieLibraryEntryByTmdbID(ctx context.Context, pool *pgxpool.Pool, tmdbID int) (models.MovieLibraryEntry, error) {
+	row := pool.QueryRow(ctx, `SELECT `+movieLibraryColumns+` `+movieLibraryFrom+` WHERE ml.tmdb_id = $1`, tmdbID)
+	entry, err := scanMovieLibraryEntry(row)
+	if err == pgx.ErrNoRows {
+		return models.MovieLibraryEntry{}, ErrNotFound
+	}
+	return entry, err
+}
+
 // ListMovieLibrary returns the whole library, alphabetically by title —
 // matching the A-Z-indexed grid the dashboard renders.
 func ListMovieLibrary(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieLibraryEntry, error) {

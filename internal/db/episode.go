@@ -85,6 +85,35 @@ func ListMissingEpisodes(ctx context.Context, pool *pgxpool.Pool) ([]models.Epis
 	return collectEpisodes(rows)
 }
 
+// ListMissingEpisodesForSeasons is ListMissingEpisodes narrowed to one
+// series and a specific set of season numbers -- what issue #15 enqueues
+// an immediate search for right after an approved TV request is synced
+// into the library, rather than every episode of the whole show (a
+// request only asked for the seasons it listed, same as the one Radarr/
+// Sonarr would search right after an approval).
+func ListMissingEpisodesForSeasons(ctx context.Context, pool *pgxpool.Pool, seriesID int, seasonNumbers []int) ([]models.Episode, error) {
+	if len(seasonNumbers) == 0 {
+		return nil, nil
+	}
+	// pgx's array codec is keyed to int32/int64, not Go's platform-width
+	// int, so seasonNumbers is converted explicitly rather than passed as
+	// []int directly.
+	seasons32 := make([]int32, len(seasonNumbers))
+	for i, n := range seasonNumbers {
+		seasons32[i] = int32(n)
+	}
+	rows, err := pool.Query(ctx, `
+		SELECT `+episodeColumns+` `+episodeFrom+`
+		WHERE sl.id = $1 AND s.season_number = ANY($2) AND sl.monitored AND e.monitored AND NOT e.has_file
+		ORDER BY s.season_number ASC, e.episode_number ASC
+	`, seriesID, seasons32)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return collectEpisodes(rows)
+}
+
 // ListCutoffUnmetEpisodes returns episodes with a file below their series'
 // quality profile cutoff, same rank comparison movie_library.go's
 // ListCutoffUnmetMovies uses (models.QualityRank, not expressible in SQL
