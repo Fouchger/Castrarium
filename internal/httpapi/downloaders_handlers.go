@@ -283,6 +283,66 @@ func (s *Server) handleSaveDockerHubSettings(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, result)
 }
 
+// deviceLoginStateResponse mirrors dockerctl.DeviceLoginState for JSON,
+// using lowerCamelCase field names consistent with the rest of this API
+// rather than exporting the internal struct's tags directly.
+type deviceLoginStateResponse struct {
+	Status          string `json:"status"`
+	UserCode        string `json:"userCode,omitempty"`
+	VerificationURL string `json:"verificationUrl,omitempty"`
+	Username        string `json:"username,omitempty"`
+	Error           string `json:"error,omitempty"`
+}
+
+func writeDeviceLoginState(w http.ResponseWriter, state dockerctl.DeviceLoginState) {
+	writeJSON(w, http.StatusOK, deviceLoginStateResponse{
+		Status:          string(state.Status),
+		UserCode:        state.UserCode,
+		VerificationURL: state.VerificationURL,
+		Username:        state.Username,
+		Error:           state.Error,
+	})
+}
+
+// handleStartDockerHubDeviceLogin implements POST
+// /api/v1/settings/dockerhub/device-login: starts the device-code sign-in
+// (see issue #114 and dockerctl.StartDeviceLogin), persisting the
+// resulting credentials into Settings > Downloaders' saved Docker Hub
+// settings on success, exactly as the existing PAT form's own login
+// already does.
+func (s *Server) handleStartDockerHubDeviceLogin(w http.ResponseWriter, r *http.Request) {
+	err := dockerctl.StartDeviceLogin(func(username, password string) {
+		_ = downloaders.SaveDockerHubSettings(downloaders.DockerHubSettings{
+			Username: username,
+			Password: password,
+		})
+	})
+	if err != nil {
+		if err == dockerctl.ErrDeviceLoginInProgress {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "Unable to start Docker Hub sign-in.")
+		return
+	}
+	writeDeviceLoginState(w, dockerctl.GetDeviceLoginState())
+}
+
+// handleGetDockerHubDeviceLoginStatus implements GET
+// /api/v1/settings/dockerhub/device-login, polled by Settings while a
+// sign-in started above is pending.
+func (s *Server) handleGetDockerHubDeviceLoginStatus(w http.ResponseWriter, r *http.Request) {
+	writeDeviceLoginState(w, dockerctl.GetDeviceLoginState())
+}
+
+// handleCancelDockerHubDeviceLogin implements DELETE
+// /api/v1/settings/dockerhub/device-login: stops a pending sign-in, e.g.
+// when the Settings modal is closed before it completes.
+func (s *Server) handleCancelDockerHubDeviceLogin(w http.ResponseWriter, r *http.Request) {
+	dockerctl.CancelDeviceLogin()
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // handleDownloaderStatus implements GET /api/v1/settings/{gluetun,qbittorrent}/status,
 // reporting the sibling container's run state via internal/dockerctl.
 func handleDownloaderStatus(service dockerctl.Service) http.HandlerFunc {
