@@ -3,24 +3,74 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// radarrDownloadCategory and radarrCompleteCategory match the categories
+// ErrMovieNotFound, ErrEpisodeNotFound, ErrQbittorrentUnreachable,
+// ErrDuplicateGrab and ErrVPNTunnelDown let GrabMovieRelease/
+// GrabEpisodeRelease's callers (the HTTP handlers below, and
+// internal/autosearch for #246/#252's automatic grab) distinguish a bad
+// movie/episode id, a qbittorrent-side failure, an already-in-flight grab
+// or a down VPN tunnel from each other without parsing error strings.
+var (
+	ErrMovieNotFound          = errors.New("movie not found in the library")
+	ErrEpisodeNotFound        = errors.New("episode not found")
+	ErrQbittorrentUnreachable = errors.New("unable to reach qbittorrent")
+	ErrDuplicateGrab          = errors.New("already grabbed and still downloading")
+	ErrVPNTunnelDown          = errors.New("VPN tunnel is down")
+)
+
+// gluetunHealthy decides, from a container status alone, whether Gluetun's
+// own healthcheck -- real VPN connectivity, not just that the container
+// exists or is running (see docker-compose.yml's own comment on gluetun's
+// HEALTHCHECK) -- currently reports healthy. Split out from
+// vpnTunnelHealthy below so this decision is unit-testable without a real
+// Docker daemon. A container with no recorded health at all (Health == "",
+// e.g. gluetun still joining its network) is treated the same as
+// unhealthy: there's nothing here to confirm the tunnel is actually up.
+func gluetunHealthy(status dockerctl.Status) bool {
+	return status.Running && status.Health == "healthy"
+}
+
+// vpnTunnelHealthy reports whether Gluetun's VPN tunnel is confirmed up
+// before a release is sent to qbittorrent (see issue #275): checked via
+// the same Docker API internal/dockerctl already talks to over
+// socket-proxy, rather than querying Gluetun's own control server, so this
+// needs no extra port, auth or env var beyond what Settings > Downloaders
+// already configures. Any uncertainty -- the inspect call itself failing,
+// not just an explicit "unhealthy" -- is treated conservatively as "not
+// confirmed up", since the point is to never silently send a release
+// outside the tunnel.
+func vpnTunnelHealthy(ctx context.Context) bool {
+	status, err := dockerctl.GetStatus(ctx, dockerctl.Gluetun)
+	if err != nil {
+		return false
+	}
+	return gluetunHealthy(status)
+}
+
+// radarrDownloadCategory/radarrCompleteCategory and
+// sonarrDownloadCategory/sonarrCompleteCategory match the categories
 // already pre-configured in internal/qbittorrent/categories.go
 // (DefaultCategories), so a grabbed release lands in the right save path
 // without any extra category setup.
 const (
 	radarrDownloadCategory = "radarr-download"
 	radarrCompleteCategory = "radarr-complete"
+	sonarrDownloadCategory = "sonarr-download"
+	sonarrCompleteCategory = "sonarr-complete"
 )
 
 // qbittorrentClient logs into qbittorrent's WebUI using this app's own
@@ -46,12 +96,6 @@ type grabBody struct {
 // handleGrabMovieRelease implements POST /api/v1/movies/{id}/grab: sends a
 // release (one Wanted > Missing search result) to qbittorrent, the Go
 // equivalent of Radarr's own Grab action, and records the event in History.
-// qbittorrent's own add API doesn't echo back the new torrent's hash, so
-// this does a short best-effort lookup by name afterward to tag the history
-// row with it — the download-completion job (see
-// internal/httpapi/download_monitor.go) needs that hash to know when this
-// specific release finishes. A grab still counts as successful even if that
-// lookup comes up empty; the title just won't auto-import later.
 func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(chi.URLParam(r, "id"))
 	if err != nil {
@@ -63,36 +107,143 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "downloadUrl and title are required.")
 		return
 	}
-	if _, err := db.GetMovieLibraryEntry(r.Context(), s.DB, id); err != nil {
+
+	err = GrabMovieRelease(r.Context(), s.DB, id, body.DownloadURL, body.Title, body.IndexerName)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrMovieNotFound):
 		writeError(w, http.StatusNotFound, "Movie not found in the library.")
-		return
-	}
-
-	client, err := qbittorrentClient(r.Context())
-	if err != nil {
-		writeError(w, http.StatusBadGateway, "Unable to reach qbittorrent: "+err.Error())
-		return
-	}
-	if err := client.AddTorrent(r.Context(), body.DownloadURL, radarrDownloadCategory); err != nil {
-		writeError(w, http.StatusBadGateway, "Unable to send this release to qbittorrent: "+err.Error())
-		return
-	}
-
-	hash := findTorrentHashByName(r.Context(), client, body.Title)
-	quality := models.ParseQuality(body.Title)
-	if err := db.AddDownloadHistory(r.Context(), s.DB, id, models.DownloadEventGrabbed, body.Title, quality, hash, body.IndexerName); err != nil {
+	case errors.Is(err, ErrDuplicateGrab):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrVPNTunnelDown):
+		writeError(w, http.StatusBadGateway, err.Error())
+	case errors.Is(err, ErrQbittorrentUnreachable):
+		writeError(w, http.StatusBadGateway, err.Error())
+	default:
 		writeError(w, http.StatusInternalServerError, "Grabbed, but failed to record history.")
-		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+}
+
+// GrabMovieRelease sends a release to qbittorrent and records the event in
+// History — the actual grab, shared by handleGrabMovieRelease above (a
+// user-picked release from the Wanted page's interactive search) and
+// internal/autosearch (#246's automatic search, via a GrabFunc so this
+// package doesn't import that one — see autosearch's own doc comment).
+// Before sending anything to qbittorrent, it confirms Gluetun's VPN
+// tunnel is actually up (see issue #275), not just that the qbittorrent
+// container is running, then checks for an already in-flight grab of this
+// movie (see issue #262): if the movie's latest history event is "grabbed"
+// and that release is still present in qbittorrent's radarr-download
+// queue, it returns ErrDuplicateGrab rather than starting a second,
+// redundant download — whether the duplicate was triggered twice by hand,
+// or raced against the automatic autosearch job. A movie whose latest
+// event is "imported" is never treated as a
+// duplicate here, so a deliberate re-grab (a future quality upgrade, see
+// #263) is unaffected.
+// qbittorrent's own add API doesn't echo back the new torrent's hash, so
+// this does a short best-effort lookup by name afterward to tag the history
+// row with it — the download-completion job (see
+// internal/httpapi/download_monitor.go) needs that hash to know when this
+// specific release finishes. A grab still counts as successful even if that
+// lookup comes up empty; the title just won't auto-import later.
+func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, downloadURL, title, indexerName string) error {
+	if _, err := db.GetMovieLibraryEntry(ctx, pool, movieID); err != nil {
+		return fmt.Errorf("%w: %v", ErrMovieNotFound, err)
+	}
+
+	if !vpnTunnelHealthy(ctx) {
+		return ErrVPNTunnelDown
+	}
+
+	client, err := qbittorrentClient(ctx)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrQbittorrentUnreachable, err)
+	}
+
+	if latest, err := db.FindLatestGrab(ctx, pool, movieID); err == nil && latest.EventType == models.DownloadEventGrabbed {
+		torrents, listErr := client.ListTorrents(ctx, radarrDownloadCategory)
+		if listErr != nil || torrentStillActive(torrents, latest.TorrentHash, latest.SourceTitle) {
+			return fmt.Errorf("%w: %q", ErrDuplicateGrab, latest.SourceTitle)
+		}
+	}
+
+	if err := client.AddTorrent(ctx, downloadURL, radarrDownloadCategory); err != nil {
+		return fmt.Errorf("%w: unable to send this release to qbittorrent: %v", ErrQbittorrentUnreachable, err)
+	}
+
+	hash := findTorrentHashByName(ctx, client, title, radarrDownloadCategory)
+	quality := models.ParseQuality(title)
+	if err := db.AddDownloadHistory(ctx, pool, movieID, models.DownloadEventGrabbed, title, quality, hash, indexerName); err != nil {
+		return fmt.Errorf("grabbed, but failed to record history: %w", err)
+	}
+	return nil
+}
+
+// GrabEpisodeRelease is GrabMovieRelease's episode-level counterpart (see
+// issue #252): same qbittorrent add + best-effort hash lookup + History
+// row, just against the sonarr-download category and
+// AddEpisodeDownloadHistory. A season-pack release (one file covering a
+// whole season) is grabbed the same way as a single-episode one -- this
+// phase doesn't extract or re-match individual files out of a multi-file
+// torrent, so CheckCompletedEpisodeDownloads will mark only the episode
+// this release was grabbed for as imported, same as a single-episode grab.
+func GrabEpisodeRelease(ctx context.Context, pool *pgxpool.Pool, episodeID int, downloadURL, title, indexerName string) error {
+	if _, err := db.GetEpisodeByID(ctx, pool, episodeID); err != nil {
+		return fmt.Errorf("%w: %v", ErrEpisodeNotFound, err)
+	}
+
+	if !vpnTunnelHealthy(ctx) {
+		return ErrVPNTunnelDown
+	}
+
+	client, err := qbittorrentClient(ctx)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrQbittorrentUnreachable, err)
+	}
+
+	if latest, err := db.FindLatestEpisodeGrab(ctx, pool, episodeID); err == nil && latest.EventType == models.DownloadEventGrabbed {
+		torrents, listErr := client.ListTorrents(ctx, sonarrDownloadCategory)
+		if listErr != nil || torrentStillActive(torrents, latest.TorrentHash, latest.SourceTitle) {
+			return fmt.Errorf("%w: %q", ErrDuplicateGrab, latest.SourceTitle)
+		}
+	}
+
+	if err := client.AddTorrent(ctx, downloadURL, sonarrDownloadCategory); err != nil {
+		return fmt.Errorf("%w: unable to send this release to qbittorrent: %v", ErrQbittorrentUnreachable, err)
+	}
+
+	hash := findTorrentHashByName(ctx, client, title, sonarrDownloadCategory)
+	quality := models.ParseQuality(title)
+	if err := db.AddEpisodeDownloadHistory(ctx, pool, episodeID, models.DownloadEventGrabbed, title, quality, hash, indexerName); err != nil {
+		return fmt.Errorf("grabbed, but failed to record history: %w", err)
+	}
+	return nil
+}
+
+// torrentStillActive reports whether torrents (the live radarr-download or
+// sonarr-download queue) still contains the release a history row's
+// "grabbed" event recorded -- matched by hash, falling back to the exact
+// source title when hash is empty (the existing, accepted limitation of
+// findTorrentHashByName's own best-effort lookup). A release absent from
+// both is one qbittorrent finished and recategorized, or one removed
+// outside the app -- either way, not a duplicate to guard against.
+func torrentStillActive(torrents []qbittorrent.Torrent, hash, title string) bool {
+	for _, t := range torrents {
+		if (hash != "" && t.Hash == hash) || t.Name == title {
+			return true
+		}
+	}
+	return false
 }
 
 // findTorrentHashByName gives qbittorrent a moment to register a
-// just-added torrent, then looks it up by exact name match. Returns "" if
-// it can't be found — the caller treats that as non-fatal.
-func findTorrentHashByName(ctx context.Context, client *qbittorrent.Client, title string) string {
+// just-added torrent, then looks it up by exact name match within
+// category. Returns "" if it can't be found — the caller treats that as
+// non-fatal.
+func findTorrentHashByName(ctx context.Context, client *qbittorrent.Client, title, category string) string {
 	time.Sleep(1 * time.Second)
-	torrents, err := client.ListTorrents(ctx, radarrDownloadCategory)
+	torrents, err := client.ListTorrents(ctx, category)
 	if err != nil {
 		return ""
 	}
@@ -104,10 +255,42 @@ func findTorrentHashByName(ctx context.Context, client *qbittorrent.Client, titl
 	return ""
 }
 
+// handleGrabEpisodeRelease implements POST /api/v1/series/episodes/{id}/grab:
+// the episode-level counterpart to handleGrabMovieRelease (see issue #252).
+func (s *Server) handleGrabEpisodeRelease(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid id.")
+		return
+	}
+	var body grabBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.DownloadURL == "" || body.Title == "" {
+		writeError(w, http.StatusBadRequest, "downloadUrl and title are required.")
+		return
+	}
+
+	err = GrabEpisodeRelease(r.Context(), s.DB, id, body.DownloadURL, body.Title, body.IndexerName)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrEpisodeNotFound):
+		writeError(w, http.StatusNotFound, "Episode not found.")
+	case errors.Is(err, ErrDuplicateGrab):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrVPNTunnelDown):
+		writeError(w, http.StatusBadGateway, err.Error())
+	case errors.Is(err, ErrQbittorrentUnreachable):
+		writeError(w, http.StatusBadGateway, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, "Grabbed, but failed to record history.")
+	}
+}
+
 // handleListQueue implements GET /api/v1/queue: reads live in-progress
-// radarr-download/radarr-complete torrents straight from qbittorrent,
-// mirroring Radarr's own Activity > Queue (it has no DB-tracked queue of
-// its own — qbittorrent is the source of truth).
+// radarr-download and sonarr-download torrents straight from qbittorrent,
+// mirroring Radarr's and Sonarr's own Activity > Queue merged onto one
+// shared view (it has no DB-tracked queue of its own — qbittorrent is the
+// source of truth).
 func (s *Server) handleListQueue(w http.ResponseWriter, r *http.Request) {
 	client, err := qbittorrentClient(r.Context())
 	if err != nil {
@@ -119,6 +302,12 @@ func (s *Server) handleListQueue(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "Unable to read the download queue.")
 		return
 	}
+	episodesDownloading, err := client.ListTorrents(r.Context(), sonarrDownloadCategory)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "Unable to read the download queue.")
+		return
+	}
+	downloading = append(downloading, episodesDownloading...)
 	if downloading == nil {
 		downloading = []qbittorrent.Torrent{}
 	}

@@ -53,7 +53,7 @@ const UserDropdown = () => {
   return (
     <Menu as="div" className="relative ml-3">
       <div>
-        <MenuButton className="flex max-w-xs items-center rounded-full text-sm ring-1 ring-gray-700 hover:ring-gray-500 focus:outline-none focus:ring-gray-500">
+        <MenuButton className="flex max-w-xs items-center rounded-full text-sm ring-1 ring-gray-400 hover:ring-gray-500 focus:outline-none focus:ring-gray-500 dark:ring-gray-700 dark:hover:ring-gray-500 dark:focus:ring-gray-500">
           <CachedImage
             type="avatar"
             className="h-8 w-8 rounded-full object-cover sm:h-10 sm:w-10"
@@ -75,7 +75,7 @@ const UserDropdown = () => {
         appear
       >
         <MenuItems className="absolute right-0 mt-2 w-72 origin-top-right rounded-md shadow-lg">
-          <div className="divide-y divide-gray-700 rounded-md bg-gray-800/80 ring-1 ring-gray-700 backdrop-blur">
+          <div className="divide-y divide-gray-300 rounded-md bg-white/90 ring-1 ring-gray-300 backdrop-blur dark:divide-gray-700 dark:bg-gray-800/80 dark:ring-gray-700">
             <div className="flex flex-col space-y-4 px-4 py-4">
               <div className="flex items-center space-x-2">
                 <CachedImage
@@ -87,11 +87,11 @@ const UserDropdown = () => {
                   height={40}
                 />
                 <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-xl font-semibold text-gray-200">
+                  <span className="truncate text-xl font-semibold text-gray-800 dark:text-gray-200">
                     {user?.displayName}
                   </span>
                   {user?.displayName?.toLowerCase() !== user?.email && (
-                    <span className="truncate text-sm text-gray-400">
+                    <span className="truncate text-sm text-gray-500 dark:text-gray-400">
                       {user?.email}
                     </span>
                   )}
@@ -103,10 +103,10 @@ const UserDropdown = () => {
                 {({ active }) => (
                   <ForwardedLink
                     href={`/profile`}
-                    className={`flex items-center rounded px-4 py-2 text-sm font-medium text-gray-200 transition duration-150 ease-in-out ${
+                    className={`flex items-center rounded px-4 py-2 text-sm font-medium transition duration-150 ease-in-out ${
                       active
                         ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white'
-                        : ''
+                        : 'text-gray-700 dark:text-gray-200'
                     }`}
                   >
                     <UserIcon className="mr-2 inline h-5 w-5" />
@@ -125,10 +125,10 @@ const UserDropdown = () => {
                         ? `/users/${user?.id}/requests?filter=all`
                         : '/requests'
                     }
-                    className={`flex items-center rounded px-4 py-2 text-sm font-medium text-gray-200 transition duration-150 ease-in-out ${
+                    className={`flex items-center rounded px-4 py-2 text-sm font-medium transition duration-150 ease-in-out ${
                       active
                         ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white'
-                        : ''
+                        : 'text-gray-700 dark:text-gray-200'
                     }`}
                   >
                     <ClockIcon className="mr-2 inline h-5 w-5" />
@@ -140,10 +140,10 @@ const UserDropdown = () => {
                 {({ active }) => (
                   <ForwardedLink
                     href={`/profile/settings`}
-                    className={`flex items-center rounded px-4 py-2 text-sm font-medium text-gray-200 transition duration-150 ease-in-out ${
+                    className={`flex items-center rounded px-4 py-2 text-sm font-medium transition duration-150 ease-in-out ${
                       active
                         ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white'
-                        : ''
+                        : 'text-gray-700 dark:text-gray-200'
                     }`}
                   >
                     <CogIcon className="mr-2 inline h-5 w-5" />
@@ -155,10 +155,10 @@ const UserDropdown = () => {
                 {({ active }) => (
                   <a
                     href="#"
-                    className={`flex items-center rounded px-4 py-2 text-sm font-medium text-gray-200 transition duration-150 ease-in-out ${
+                    className={`flex items-center rounded px-4 py-2 text-sm font-medium transition duration-150 ease-in-out ${
                       active
                         ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white'
-                        : ''
+                        : 'text-gray-700 dark:text-gray-200'
                     }`}
                     onClick={() => logout()}
                   >

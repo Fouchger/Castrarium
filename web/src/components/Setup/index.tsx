@@ -5,6 +5,7 @@ import Button from '@app/components/Common/Button';
 import ImageFader from '@app/components/Common/ImageFader';
 import PageTitle from '@app/components/Common/PageTitle';
 import LanguagePicker from '@app/components/Layout/LanguagePicker';
+import SettingsExternalMounts from '@app/components/Settings/SettingsExternalMounts';
 import SettingsGluetun from '@app/components/Settings/SettingsGluetun';
 import SettingsQbittorrent from '@app/components/Settings/SettingsQbittorrent';
 import SettingsPlexSetup from '@app/components/Setup/SettingsPlexSetup';
@@ -20,12 +21,12 @@ import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 
 // A trimmed port of upstream's Setup wizard: Jellyfin/Emby tiles are shown
-// (for visual parity) but disabled, since this rewrite is Plex-only. Gluetun
-// (VPN) and qBittorrent get their own steps, reusing the same admin Settings
-// panels, since they're an optional docker-compose profile — skippable, not
-// required, since not every install runs the downloaders profile. The final
-// step ("Configure Services") has no Radarr/Sonarr integration to configure
-// yet (tracked separately as #15), so it's just a closing step.
+// (for visual parity) but disabled, since this rewrite is Plex-only. External
+// Folders, Gluetun (VPN) and qBittorrent each get their own step, reusing the
+// same admin Settings panels — all three are skippable, not required, since
+// not every install maps extra drives or runs the downloaders profile. The
+// final step ("Configure Services") has no Radarr/Sonarr integration to
+// configure yet (tracked separately as #15), so it's just a closing step.
 const messages = defineMessages('components.Setup', {
   welcome: 'Welcome to Castrarium',
   subtitle: 'Get started by choosing your media server',
@@ -41,6 +42,9 @@ const messages = defineMessages('components.Setup', {
   servertype: 'Choose Server Type',
   signin: 'Sign In',
   configuremediaserver: 'Configure Media Server',
+  configureexternalfolders: 'External Folders',
+  externalfoldersnote:
+    'Optional: map any host folders you want Castrarium and/or qBittorrent to use \u2014 for example separate drives for movies, TV, music or downloads. Skip this if your library will live on the drive you already picked during install, or you want to set this up later from Settings.',
   configuregluetun: 'Configure VPN',
   configureqbittorrent: 'Configure qBittorrent',
   gluetunnote:
@@ -135,20 +139,26 @@ const Setup = () => {
             />
             <SetupSteps
               stepNumber={4}
-              description={intl.formatMessage(messages.configuregluetun)}
+              description={intl.formatMessage(messages.configureexternalfolders)}
               active={currentStep === 4}
               completed={currentStep > 4}
             />
             <SetupSteps
               stepNumber={5}
-              description={intl.formatMessage(messages.configureqbittorrent)}
+              description={intl.formatMessage(messages.configuregluetun)}
               active={currentStep === 5}
               completed={currentStep > 5}
             />
             <SetupSteps
               stepNumber={6}
-              description={intl.formatMessage(messages.configureservices)}
+              description={intl.formatMessage(messages.configureqbittorrent)}
               active={currentStep === 6}
+              completed={currentStep > 6}
+            />
+            <SetupSteps
+              stepNumber={7}
+              description={intl.formatMessage(messages.configureservices)}
+              active={currentStep === 7}
               isLastStep
             />
           </ul>
@@ -231,10 +241,10 @@ const Setup = () => {
             <div className="p-2">
               <div className="mb-6">
                 <p className="text-sm text-gray-300">
-                  {intl.formatMessage(messages.gluetunnote)}
+                  {intl.formatMessage(messages.externalfoldersnote)}
                 </p>
               </div>
-              <SettingsGluetun />
+              <SettingsExternalMounts />
               <div className="flex justify-end space-x-2">
                 <Button buttonType="default" onClick={() => setCurrentStep(5)}>
                   {intl.formatMessage(messages.skip)}
@@ -247,7 +257,12 @@ const Setup = () => {
           )}
           {currentStep === 5 && (
             <div className="p-2">
-              <SettingsQbittorrent />
+              <div className="mb-6">
+                <p className="text-sm text-gray-300">
+                  {intl.formatMessage(messages.gluetunnote)}
+                </p>
+              </div>
+              <SettingsGluetun />
               <div className="flex justify-end space-x-2">
                 <Button buttonType="default" onClick={() => setCurrentStep(6)}>
                   {intl.formatMessage(messages.skip)}
@@ -259,6 +274,19 @@ const Setup = () => {
             </div>
           )}
           {currentStep === 6 && (
+            <div className="p-2">
+              <SettingsQbittorrent />
+              <div className="flex justify-end space-x-2">
+                <Button buttonType="default" onClick={() => setCurrentStep(7)}>
+                  {intl.formatMessage(messages.skip)}
+                </Button>
+                <Button buttonType="primary" onClick={() => setCurrentStep(7)}>
+                  {intl.formatMessage(messages.continue)}
+                </Button>
+              </div>
+            </div>
+          )}
+          {currentStep === 7 && (
             <div>
               <p className="mb-6 text-sm text-gray-300">
                 {intl.formatMessage(messages.servicesnote)}

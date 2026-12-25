@@ -1,0 +1,22 @@
+package models
+
+import "time"
+
+// SeriesLibraryEntry is one title in Castrarium's own Sonarr-equivalent
+// library — a TV series the user has told Castrarium to manage,
+// independent of Seerr-style request tracking (see Media/MediaRequest).
+// No season/episode or file-state fields yet (see issue #251) -- this
+// phase tracks a series as a single entry, the way MovieLibraryEntry
+// looked before #200 added per-movie file state.
+type SeriesLibraryEntry struct {
+	ID               int       `json:"id"`
+	TmdbID           int       `json:"tmdbId"`
+	Title            string    `json:"title"`
+	Year             int       `json:"year,omitempty"`
+	PosterPath       string    `json:"posterPath,omitempty"`
+	Monitored        bool      `json:"monitored"`
+	QualityProfileID int       `json:"qualityProfileId"`
+	QualityProfile   string    `json:"qualityProfile"`
+	RootFolder       string    `json:"rootFolder"`
+	AddedAt          time.Time `json:"addedAt"`
+}

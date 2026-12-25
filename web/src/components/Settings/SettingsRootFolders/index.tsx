@@ -106,9 +106,9 @@ const SettingsRootFolders = () => {
       {!folders ? (
         <LoadingSpinner />
       ) : folders.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-600 px-4 py-16 text-center">
+        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 px-4 py-16 text-center dark:border-gray-600">
           <FolderIcon className="mb-4 h-12 w-12 text-gray-500" />
-          <p className="text-gray-400">{intl.formatMessage(messages.empty)}</p>
+          <p className="text-gray-600 dark:text-gray-400">{intl.formatMessage(messages.empty)}</p>
         </div>
       ) : (
         <Table>

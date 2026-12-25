@@ -10,12 +10,18 @@ const (
 	DownloadEventFailed   = "failed"
 )
 
-// DownloadHistoryEntry is one row of Castrarium's own Radarr-equivalent
-// History (see internal/db/download_history.go).
+// DownloadHistoryEntry is one row of Castrarium's own Radarr/Sonarr-
+// equivalent History (see internal/db/download_history.go) -- either a
+// movie or an episode event, never both (see 0021_episode_download_history.sql).
+// SeriesTitle already carries its episode's "SxxEyy" code baked in (same
+// formatting handleGetCalendar uses), so the frontend needs no separate
+// season/episode fields to display it.
 type DownloadHistoryEntry struct {
 	ID          int       `json:"id"`
 	MovieID     int       `json:"movieId,omitempty"`
 	MovieTitle  string    `json:"movieTitle,omitempty"`
+	EpisodeID   int       `json:"episodeId,omitempty"`
+	SeriesTitle string    `json:"seriesTitle,omitempty"`
 	EventType   string    `json:"eventType"`
 	SourceTitle string    `json:"sourceTitle"`
 	Quality     string    `json:"quality"`

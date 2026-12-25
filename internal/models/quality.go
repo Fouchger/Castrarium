@@ -46,6 +46,15 @@ func QualityRank(quality string) int {
 	return 0
 }
 
+// IsCutoffUnmet reports whether fileQuality ranks below cutoff -- the one
+// comparison ListCutoffUnmetMovies/ListCutoffUnmetEpisodes use for
+// reporting, and internal/autosearch's eligibility gate uses to decide
+// whether an already-downloaded item is still worth an automatic
+// re-search (see issue #263).
+func IsCutoffUnmet(fileQuality, cutoff string) bool {
+	return QualityRank(fileQuality) < QualityRank(cutoff)
+}
+
 var qualityPattern = regexp.MustCompile(`(?i)(bluray|blu-ray|remux|web-?dl|webrip|web|hdtv|dvd)[^a-z0-9]{0,3}(2160p|1080p|720p|4k)`)
 
 // ParseQuality does a best-effort guess at a release's quality from its

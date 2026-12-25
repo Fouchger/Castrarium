@@ -1,5 +1,7 @@
 import Badge from '@app/components/Common/Badge';
+import { SettingsContext } from '@app/context/SettingsContext';
 import defineMessages from '@app/utils/defineMessages';
+import { useContext } from 'react';
 import { FormattedRelativeTime, useIntl } from 'react-intl';
 
 const messages = defineMessages('components.AirDateBadge', {
@@ -15,6 +17,7 @@ const AirDateBadge = ({ airDate }: AirDateBadgeProps) => {
   const DAY_MS = 1000 * 60 * 60 * 24;
   const RELATIVE_WINDOW_MS = DAY_MS * 8;
   const intl = useIntl();
+  const { currentSettings } = useContext(SettingsContext);
   // TMDB air_date has no time/tz, it's just the origin country's local date.
   // We pin it to UTC anyway for consistency.
   const dAirDate = new Date(airDate);
@@ -23,7 +26,11 @@ const AirDateBadge = ({ airDate }: AirDateBadgeProps) => {
   todayUtc.setUTCHours(0, 0, 0, 0);
   const diffMs = dAirDate.getTime() - todayUtc.getTime();
   const alreadyAired = diffMs < 0;
-  const showRelative = Math.abs(diffMs) <= RELATIVE_WINDOW_MS;
+  // Settings > UI's "Show Relative Dates" (see issue #268) gates this badge,
+  // mirroring Radarr's/Sonarr's own setting of the same name.
+  const showRelative =
+    currentSettings.uiSettings.showRelativeDates &&
+    Math.abs(diffMs) <= RELATIVE_WINDOW_MS;
   const diffInDays = diffMs / DAY_MS;
 
   return (

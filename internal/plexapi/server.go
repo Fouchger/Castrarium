@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -201,4 +202,29 @@ func (c *ServerClient) GetLibraryContents(sectionKey string, start, size int) ([
 		items = parsed.Dirs
 	}
 	return items, parsed.TotalSize, nil
+}
+
+// RefreshPath asks the server to scan just path within library section
+// sectionKey (GET /library/sections/{key}/refresh?path=...) -- far
+// lighter than a full section scan (no path at all), and the Go
+// equivalent of the targeted library-update call Radarr/Sonarr make
+// right after their own import step. Safe to call on a section path
+// doesn't belong to: Plex itself ignores the request rather than
+// erroring.
+func (c *ServerClient) RefreshPath(sectionKey, path string) error {
+	req, err := http.NewRequest(http.MethodGet, c.baseURL+"/library/sections/"+sectionKey+"/refresh?path="+url.QueryEscape(path), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Plex-Token", c.authToken)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("unable to reach Plex server: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("Plex server returned %d refreshing %s", resp.StatusCode, path)
+	}
+	return nil
 }

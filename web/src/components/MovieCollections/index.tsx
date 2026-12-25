@@ -43,16 +43,16 @@ const MovieCollections = () => {
         {!collections ? (
           <LoadingSpinner />
         ) : collections.length === 0 ? (
-          <p className="text-gray-400">{intl.formatMessage(messages.empty)}</p>
+          <p className="text-gray-600 dark:text-gray-400">{intl.formatMessage(messages.empty)}</p>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {collections.map((c) => (
-              <div key={c.id} className="overflow-hidden rounded-lg bg-gray-800">
+              <div key={c.id} className="overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={posterUrl(c.posterPath)} alt={c.name} className="w-full" />
                 <div className="p-2">
-                  <div className="truncate text-sm text-white">{c.name}</div>
-                  <div className="text-xs text-gray-400">
+                  <div className="truncate text-sm text-gray-900 dark:text-white">{c.name}</div>
+                  <div className="text-xs text-gray-600 dark:text-gray-400">
                     {c.missingParts === 0
                       ? intl.formatMessage(messages.complete)
                       : intl.formatMessage(messages.owned, {

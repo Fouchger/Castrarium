@@ -54,11 +54,11 @@ const Queue = () => {
         {!torrents ? (
           <LoadingSpinner />
         ) : torrents.length === 0 ? (
-          <p className="text-gray-400">{intl.formatMessage(messages.empty)}</p>
+          <p className="text-gray-600 dark:text-gray-400">{intl.formatMessage(messages.empty)}</p>
         ) : (
           <table className="w-full">
             <thead>
-              <tr className="border-b border-gray-700 text-left text-sm text-gray-400">
+              <tr className="border-b border-gray-300 text-left text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">
                 <th className="py-2">{intl.formatMessage(messages.name)}</th>
                 <th className="py-2">{intl.formatMessage(messages.size)}</th>
                 <th className="py-2">{intl.formatMessage(messages.progress)}</th>
@@ -67,11 +67,11 @@ const Queue = () => {
             </thead>
             <tbody>
               {torrents.map((t) => (
-                <tr key={t.hash} className="border-b border-gray-800">
+                <tr key={t.hash} className="border-b border-gray-200 dark:border-gray-800">
                   <td className="py-2">{t.name}</td>
                   <td className="py-2">{formatSize(t.size)}</td>
                   <td className="py-2">
-                    <div className="h-2 w-32 overflow-hidden rounded bg-gray-700">
+                    <div className="h-2 w-32 overflow-hidden rounded bg-gray-300 dark:bg-gray-700">
                       <div
                         className="h-full bg-indigo-500"
                         style={{ width: `${Math.round(t.progress * 100)}%` }}

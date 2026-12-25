@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
@@ -261,9 +262,29 @@ func (s *Server) addApprovedMovieToLibrary(req models.MediaRequest) {
 			applog.Warnf("Movies", "addApprovedMovieToLibrary: no root folder registered: %v", err)
 			return
 		}
-		_, err = db.AddMovieToLibrary(context.Background(), s.DB, req.Media.TmdbID, details.Title, year, details.PosterPath, qualityProfileID, rootFolder)
-		if err != nil && !errors.Is(err, db.ErrAlreadyInLibrary) {
-			applog.Warnf("Movies", "addApprovedMovieToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
+		entry, err := db.AddMovieToLibrary(context.Background(), s.DB, req.Media.TmdbID, details.Title, year, details.PosterPath, qualityProfileID, rootFolder)
+		if err != nil {
+			if !errors.Is(err, db.ErrAlreadyInLibrary) {
+				applog.Warnf("Movies", "addApprovedMovieToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
+				return
+			}
+			entry, err = db.GetMovieLibraryEntryByTmdbID(context.Background(), s.DB, req.Media.TmdbID)
+			if err != nil {
+				applog.Warnf("Movies", "addApprovedMovieToLibrary: looking up existing entry for tmdbId %d: %v", req.Media.TmdbID, err)
+				return
+			}
+		}
+
+		// Enqueue an immediate search rather than leaving this movie for
+		// the next hourly "Movie Auto Search" scan (see issue #15) — the
+		// request flow itself doesn't change, this just makes its
+		// existing downstream library-add step actually drive #246's
+		// automation right away.
+		if entry.HasFile || s.Queue == nil {
+			return
+		}
+		if err := autosearch.EnqueueMovie(s.Queue, entry.ID); err != nil {
+			applog.Warnf("Movies", "addApprovedMovieToLibrary: enqueueing search for %q: %v", entry.Title, err)
 		}
 	}()
 }

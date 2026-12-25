@@ -23,6 +23,7 @@ import {
   InformationCircleIcon,
   KeyIcon,
   MagnifyingGlassIcon,
+  PaintBrushIcon,
   PlayCircleIcon,
   QueueListIcon,
   RectangleGroupIcon,
@@ -61,6 +62,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   settingsgeneral: 'General',
   settingsplex: 'Plex',
   settingsmetadata: 'Metadata Providers',
+  settingsui: 'UI',
   settingsnotifications: 'Notifications',
   settingslogs: 'Logs',
   settingsabout: 'About',
@@ -74,6 +76,12 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   movieshistory: 'History',
   movieswantedmissing: 'Missing',
   movieswantedcutoffunmet: 'Cutoff Unmet',
+  series: 'Series',
+  serieslibrary: 'Library',
+  serieslibraryimport: 'Library Import',
+  seriescalendar: 'Calendar',
+  serieswantedmissing: 'Missing',
+  serieswantedcutoffunmet: 'Cutoff Unmet',
   settingsrootfolders: 'Root Folders',
   settingsexternalfolders: 'External Folders',
 });
@@ -191,6 +199,47 @@ const moviesGroupLinks: SidebarLinkProps[] = [
   },
 ];
 
+// Castrarium's own Sonarr-equivalent library (see issue #250), the TV
+// counterpart to moviesGroupLinks above. Episode-level pages added by
+// issue #251: Library Import, Wanted > Missing/Cutoff Unmet. Calendar is
+// the same shared /calendar page movies links to (it already shows
+// episode air dates alongside movie release dates, see
+// internal/httpapi/calendar_handlers.go). No Queue/History yet -- those
+// need automation (#252), not just library/episode data.
+const seriesGroupLinks: SidebarLinkProps[] = [
+  {
+    href: '/series',
+    messagesKey: 'serieslibrary',
+    svgIcon: <TvIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/series$/,
+  },
+  {
+    href: '/series/libraryimport',
+    messagesKey: 'serieslibraryimport',
+    svgIcon: <ArrowUpTrayIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/series\/libraryimport/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/calendar',
+    messagesKey: 'seriescalendar',
+    svgIcon: <CalendarIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/calendar/,
+  },
+  {
+    href: '/wanted/episodes-missing',
+    messagesKey: 'serieswantedmissing',
+    svgIcon: <CloudArrowDownIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/wanted\/episodes-missing/,
+  },
+  {
+    href: '/wanted/episodes-cutoff-unmet',
+    messagesKey: 'serieswantedcutoffunmet',
+    svgIcon: <ArrowDownTrayIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/wanted\/episodes-cutoff-unmet/,
+  },
+];
+
 // New to Castrarium, no upstream Seerr equivalent: lets an admin manage the
 // gluetun VPN and qbittorrent containers from the app itself. Grouped the
 // same way as Discover & Request above.
@@ -243,6 +292,13 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'settingsmetadata',
     svgIcon: <RectangleStackIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/settings\/metadata/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/ui',
+    messagesKey: 'settingsui',
+    svgIcon: <PaintBrushIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/ui/,
     requiredPermission: Permission.ADMIN,
   },
   {
@@ -378,6 +434,12 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     icon: <Square3Stack3DIcon className="mr-3 h-6 w-6" />,
     links: filterLinks(moviesGroupLinks, hasPermission),
   };
+  const seriesGroup: SidebarGroup = {
+    key: 'series',
+    titleKey: 'series',
+    icon: <TvIcon className="mr-3 h-6 w-6" />,
+    links: filterLinks(seriesGroupLinks, hasPermission),
+  };
   const discoverGroup: SidebarGroup = {
     key: 'discover',
     titleKey: 'discoverandrequest',
@@ -413,10 +475,11 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     return link ? { type: 'link', link } : null;
   };
 
-  // The sidebar's actual top-to-bottom order: Movies, Discover & Request,
-  // Indexers, Downloaders, Users, Settings, Docker.
+  // The sidebar's actual top-to-bottom order: Movies, Series, Discover &
+  // Request, Indexers, Downloaders, Users, Settings, Docker.
   const navItems: NavItem[] = [
     groupItem(moviesGroup),
+    groupItem(seriesGroup),
     groupItem(discoverGroup),
     groupItem(indexersGroup),
     groupItem(downloadersGroup),
@@ -455,21 +518,21 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     );
 
   const linkClassName = (isActive: boolean, indented: boolean) =>
-    `group flex items-center rounded-md py-2 text-lg font-medium leading-6 text-white transition duration-150 ease-in-out focus:outline-none ${
+    `group flex items-center rounded-md py-2 text-lg font-medium leading-6 transition duration-150 ease-in-out focus:outline-none ${
       indented ? 'pl-8 pr-2' : 'px-2'
     } ${
       isActive
-        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500'
-        : 'hover:bg-gray-700 focus:bg-gray-700'
+        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white hover:from-indigo-500 hover:to-purple-500'
+        : 'text-gray-700 hover:bg-gray-200 focus:bg-gray-200 dark:text-white dark:hover:bg-gray-700 dark:focus:bg-gray-700'
     } `;
 
   const mobileLinkClassName = (isActive: boolean, indented: boolean) =>
-    `flex items-center rounded-md py-2 text-base font-medium leading-6 text-white transition duration-150 ease-in-out focus:outline-none ${
+    `flex items-center rounded-md py-2 text-base font-medium leading-6 transition duration-150 ease-in-out focus:outline-none ${
       indented ? 'pl-8 pr-2' : 'px-2'
     } ${
       isActive
-        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500'
-        : 'hover:bg-gray-700 focus:bg-gray-700'
+        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white hover:from-indigo-500 hover:to-purple-500'
+        : 'text-gray-700 hover:bg-gray-200 focus:bg-gray-200 dark:text-white dark:hover:bg-gray-700 dark:focus:bg-gray-700'
     } `;
 
   return (
@@ -487,7 +550,7 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
               leaveTo="opacity-0"
             >
               <div className="fixed inset-0">
-                <div className="absolute inset-0 bg-gray-900 opacity-90" />
+                <div className="absolute inset-0 bg-gray-500 opacity-75 dark:bg-gray-900 dark:opacity-90" />
               </div>
             </TransitionChild>
             <TransitionChild
@@ -500,7 +563,7 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
               leaveTo="-translate-x-full"
             >
               <>
-                <div className="sidebar relative flex h-full w-full max-w-xs flex-1 flex-col bg-gray-800">
+                <div className="sidebar relative flex h-full w-full max-w-xs flex-1 flex-col bg-gray-50 dark:bg-gray-800">
                   <div className="sidebar-close-button absolute right-0 -mr-14 p-1">
                     <button
                       className="flex h-12 w-12 items-center justify-center rounded-full focus:bg-gray-600 focus:outline-none"
@@ -515,9 +578,20 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                     className="flex flex-1 flex-col overflow-y-auto pb-8 pt-4 sm:pb-4"
                   >
                     <div className="flex flex-shrink-0 items-center px-2">
-                      <span className="w-full px-4 text-xl text-gray-50">
+                      <span className="w-full px-4 text-xl text-gray-900 dark:text-gray-50">
                         <Link href="/" className="relative block h-24 w-64">
-                          <Image src="/logo_full.svg" alt="Logo" fill />
+                          <Image
+                            src="/logo_full_light.svg"
+                            alt="Logo"
+                            fill
+                            className="dark:hidden"
+                          />
+                          <Image
+                            src="/logo_full.svg"
+                            alt="Logo"
+                            fill
+                            className="hidden dark:block"
+                          />
                         </Link>
                       </span>
                     </div>
@@ -594,9 +668,22 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
           <div className="flex h-0 flex-1 flex-col">
             <div className="flex flex-1 flex-col overflow-y-auto pb-4">
               <div className="flex flex-shrink-0 items-center">
-                <span className="w-full px-4 py-2 text-2xl text-gray-50">
+                <span className="w-full px-4 py-2 text-2xl text-gray-900 dark:text-gray-50">
                   <Link href="/" className="relative block h-24">
-                    <Image src="/logo_full.svg" alt="Logo" fill loading="eager" />
+                    <Image
+                      src="/logo_full_light.svg"
+                      alt="Logo"
+                      fill
+                      loading="eager"
+                      className="dark:hidden"
+                    />
+                    <Image
+                      src="/logo_full.svg"
+                      alt="Logo"
+                      fill
+                      loading="eager"
+                      className="hidden dark:block"
+                    />
                   </Link>
                 </span>
               </div>

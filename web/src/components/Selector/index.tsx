@@ -455,8 +455,8 @@ export const WatchProviderSelector = ({
                   <div
                     className={`provider-container relative w-full cursor-pointer rounded-lg ring-1 ${
                       isActive
-                        ? 'bg-gray-600 ring-indigo-500 hover:bg-gray-500'
-                        : 'bg-gray-700 ring-gray-500 hover:bg-gray-600'
+                        ? 'bg-gray-300 ring-indigo-500 hover:bg-gray-200 dark:bg-gray-600 dark:hover:bg-gray-500'
+                        : 'bg-gray-200 ring-gray-400 hover:bg-gray-300 dark:bg-gray-700 dark:ring-gray-500 dark:hover:bg-gray-600'
                     }`}
                     onClick={() => toggleProvider(provider.id)}
                     onKeyDown={(e) => {
@@ -495,8 +495,8 @@ export const WatchProviderSelector = ({
                     <div
                       className={`provider-container relative w-full cursor-pointer rounded-lg ring-1 transition ${
                         isActive
-                          ? 'bg-gray-600 ring-indigo-500 hover:bg-gray-500'
-                          : 'bg-gray-700 ring-gray-500 hover:bg-gray-600'
+                          ? 'bg-gray-300 ring-indigo-500 hover:bg-gray-200 dark:bg-gray-600 dark:hover:bg-gray-500'
+                          : 'bg-gray-200 ring-gray-400 hover:bg-gray-300 dark:bg-gray-700 dark:ring-gray-500 dark:hover:bg-gray-600'
                       }`}
                       onClick={() => toggleProvider(provider.id)}
                       onKeyDown={(e) => {
@@ -529,11 +529,11 @@ export const WatchProviderSelector = ({
           )}
           {otherProviders.length > 0 && (
             <button
-              className="relative top-4 flex items-center justify-center space-x-2 text-sm text-gray-400 transition hover:text-gray-200"
+              className="relative top-4 flex items-center justify-center space-x-2 text-sm text-gray-600 transition hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200"
               type="button"
               onClick={() => setShowMore(!showMore)}
             >
-              <div className="h-0.5 flex-1 bg-gray-600" />
+              <div className="h-0.5 flex-1 bg-gray-300 dark:bg-gray-600" />
               {showMore ? (
                 <>
                   <ArrowUpIcon className="h-4 w-4" />
@@ -547,7 +547,7 @@ export const WatchProviderSelector = ({
                   <ArrowDownIcon className="h-4 w-4" />
                 </>
               )}
-              <div className="h-0.5 flex-1 bg-gray-600" />
+              <div className="h-0.5 flex-1 bg-gray-300 dark:bg-gray-600" />
             </button>
           )}
         </div>

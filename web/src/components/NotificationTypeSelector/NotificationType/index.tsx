@@ -33,8 +33,8 @@ const NotificationType = ({
       <div className="ml-3 text-sm leading-6">
         <label htmlFor={option.id} className="block" aria-label={option.name}>
           <div className="flex flex-col">
-            <span className="font-medium text-white">{option.name}</span>
-            <span className="font-normal text-gray-400">
+            <span className="font-medium text-gray-900 dark:text-white">{option.name}</span>
+            <span className="font-normal text-gray-600 dark:text-gray-400">
               {option.description}
             </span>
           </div>

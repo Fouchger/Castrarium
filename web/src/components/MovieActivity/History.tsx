@@ -9,7 +9,7 @@ import useSWR from 'swr';
 const messages = defineMessages('components.MovieActivity.History', {
   history: 'History',
   empty: 'No history yet.',
-  movie: 'Movie',
+  movie: 'Title',
   event: 'Event',
   quality: 'Quality',
   date: 'Date',
@@ -21,6 +21,7 @@ const messages = defineMessages('components.MovieActivity.History', {
 interface HistoryEntry {
   id: number;
   movieTitle?: string;
+  seriesTitle?: string;
   sourceTitle: string;
   eventType: 'grabbed' | 'imported' | 'failed';
   quality: string;
@@ -48,11 +49,11 @@ const History = () => {
         {!history ? (
           <LoadingSpinner />
         ) : history.length === 0 ? (
-          <p className="text-gray-400">{intl.formatMessage(messages.empty)}</p>
+          <p className="text-gray-600 dark:text-gray-400">{intl.formatMessage(messages.empty)}</p>
         ) : (
           <table className="w-full">
             <thead>
-              <tr className="border-b border-gray-700 text-left text-sm text-gray-400">
+              <tr className="border-b border-gray-300 text-left text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">
                 <th className="py-2">{intl.formatMessage(messages.movie)}</th>
                 <th className="py-2">{intl.formatMessage(messages.event)}</th>
                 <th className="py-2">{intl.formatMessage(messages.quality)}</th>
@@ -61,8 +62,8 @@ const History = () => {
             </thead>
             <tbody>
               {history.map((h) => (
-                <tr key={h.id} className="border-b border-gray-800">
-                  <td className="py-2">{h.movieTitle ?? h.sourceTitle}</td>
+                <tr key={h.id} className="border-b border-gray-200 dark:border-gray-800">
+                  <td className="py-2">{h.movieTitle ?? h.seriesTitle ?? h.sourceTitle}</td>
                   <td className="py-2">
                     <Badge badgeType={eventBadge[h.eventType]}>
                       {intl.formatMessage(messages[h.eventType])}

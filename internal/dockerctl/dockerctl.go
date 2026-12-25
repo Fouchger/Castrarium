@@ -74,7 +74,7 @@ func ProjectName() string {
 
 func composeCommand(ctx context.Context, args ...string) *exec.Cmd {
 	dir := ProjectDir()
-	files := []string{"-f", filepath.Join(dir, "docker-compose.yml")}
+	files := []string{"compose", "-f", filepath.Join(dir, "docker-compose.yml")}
 	// Compose only auto-merges a docker-compose.override.yml when no -f is
 	// given at all; since one is always given below (see its own
 	// comment), this file must be named explicitly to take effect, and

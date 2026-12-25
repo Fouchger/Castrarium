@@ -70,10 +70,33 @@ type Main struct {
 	// mirror described above.
 	Theme                  string                 `json:"theme"`
 	ColorImpairedMode      bool                   `json:"colorImpairedMode"`
+	// UI mirrors Radarr's/Sonarr's own Settings > UI tab (Calendar/Movies/
+	// Dates sections) — another local addition with no Seerr upstream
+	// equivalent, same rationale as Theme/ColorImpairedMode above. Theme and
+	// ColorImpairedMode stay top-level fields (not nested here) so existing
+	// stored settings rows need no migration; the frontend's Settings > UI
+	// page edits all three together even though they live in different Go
+	// fields.
+	UI                     UISettings             `json:"uiSettings"`
 	Plex                   PlexSettings           `json:"plex"`
 	Tautulli               TautulliSettings       `json:"tautulli"`
 	Notifications          NotificationsSettings  `json:"notifications"`
 	MetadataSettings       MetadataSettings       `json:"metadataSettings"`
+}
+
+// UISettings mirrors Radarr's/Sonarr's own Settings > UI tab. Format fields
+// hold a small named identifier (not a raw format token string) that the
+// frontend's own formatting util switches on — the project has no
+// date-formatting library dependency, so this avoids needing one just for a
+// handful of fixed presets.
+type UISettings struct {
+	CalendarFirstDayOfWeek   string `json:"calendarFirstDayOfWeek"`   // "sunday" | "monday"
+	CalendarWeekColumnHeader string `json:"calendarWeekColumnHeader"` // "dayDate" | "dayFullDate" | "shortDate" | "dayOnly"
+	MovieRuntimeFormat       string `json:"movieRuntimeFormat"`       // "hoursMinutes" | "minutes"
+	ShortDateFormat          string `json:"shortDateFormat"`          // "monthDayYear" | "slashUS" | "slashEU" | "iso"
+	LongDateFormat           string `json:"longDateFormat"`           // "dayMonthYear" | "dayDateMonthYear"
+	TimeFormat               string `json:"timeFormat"`               // "12h" | "24h"
+	ShowRelativeDates        bool   `json:"showRelativeDates"`
 }
 
 // MetadataProviderTmdb and MetadataProviderTvdb mirror upstream's
@@ -131,8 +154,9 @@ type Public struct {
 	VersionCheck           bool   `json:"versionCheck"`
 	PlexClientIdentifier   string `json:"plexClientIdentifier"`
 	// See Main.Theme/ColorImpairedMode: a local addition, not upstream.
-	Theme                  string `json:"theme"`
-	ColorImpairedMode      bool   `json:"colorImpairedMode"`
+	Theme                  string     `json:"theme"`
+	ColorImpairedMode      bool       `json:"colorImpairedMode"`
+	UI                     UISettings `json:"uiSettings"`
 }
 
 func (m Main) Public() Public {
@@ -160,6 +184,7 @@ func (m Main) Public() Public {
 		EmailEnabled:           m.Notifications.Email.Enabled,
 		Theme:                  m.Theme,
 		ColorImpairedMode:      m.ColorImpairedMode,
+		UI:                     m.UI,
 	}
 }
 
@@ -223,6 +248,39 @@ func Get(ctx context.Context, pool *pgxpool.Pool) (Main, error) {
 		// Defaults to the app's existing look (every component is still
 		// hardcoded dark; see issue tracking the per-component light pass).
 		m.Theme = "dark"
+		changed = true
+	}
+
+	// UI defaults match the app's existing, pre-this-feature behavior
+	// (Sunday-start calendar grid, "{minutes} minutes" runtime, relative
+	// dates shown on AirDateBadge as before) so turning this on changes
+	// nothing until an admin opts out. CalendarFirstDayOfWeek is used as the
+	// "is this block still unset" sentinel since ShowRelativeDates' own zero
+	// value (false) can't be told apart from an admin explicitly unchecking
+	// it.
+	if m.UI.CalendarFirstDayOfWeek == "" {
+		m.UI.CalendarFirstDayOfWeek = "sunday"
+		m.UI.ShowRelativeDates = true
+		changed = true
+	}
+	if m.UI.CalendarWeekColumnHeader == "" {
+		m.UI.CalendarWeekColumnHeader = "dayDate"
+		changed = true
+	}
+	if m.UI.MovieRuntimeFormat == "" {
+		m.UI.MovieRuntimeFormat = "minutes"
+		changed = true
+	}
+	if m.UI.ShortDateFormat == "" {
+		m.UI.ShortDateFormat = "monthDayYear"
+		changed = true
+	}
+	if m.UI.LongDateFormat == "" {
+		m.UI.LongDateFormat = "dayMonthYear"
+		changed = true
+	}
+	if m.UI.TimeFormat == "" {
+		m.UI.TimeFormat = "12h"
 		changed = true
 	}
 

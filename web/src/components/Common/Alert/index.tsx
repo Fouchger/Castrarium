@@ -13,8 +13,8 @@ interface AlertProps {
 const Alert = ({ title, children, type }: AlertProps) => {
   let design = {
     bgColor: 'border border-yellow-500 backdrop-blur bg-yellow-400/20',
-    titleColor: 'text-yellow-100',
-    textColor: 'text-yellow-300',
+    titleColor: 'text-yellow-800 dark:text-yellow-100',
+    textColor: 'text-yellow-700 dark:text-yellow-300',
     svg: <ExclamationTriangleIcon className="h-5 w-5" />,
   };
 
@@ -22,8 +22,8 @@ const Alert = ({ title, children, type }: AlertProps) => {
     case 'info':
       design = {
         bgColor: 'border border-indigo-500 backdrop-blur bg-indigo-400/20',
-        titleColor: 'text-gray-100',
-        textColor: 'text-gray-300',
+        titleColor: 'text-gray-900 dark:text-gray-100',
+        textColor: 'text-gray-700 dark:text-gray-300',
         svg: <InformationCircleIcon className="h-5 w-5" />,
       };
       break;

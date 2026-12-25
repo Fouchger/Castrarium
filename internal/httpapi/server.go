@@ -9,6 +9,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
+	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,14 +20,19 @@ type Server struct {
 	APIKey     string
 	OMDbAPIKey string
 	NextProxy  *httputil.ReverseProxy
+	// Queue is #244's job queue, used here only to enqueue #246's
+	// automatic search (handleAutoSearchMovie) — nil is handled the same
+	// as any other dependency not being ready yet.
+	Queue *jobqueue.Queue
 }
 
-func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.Handler {
+func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue *jobqueue.Queue) http.Handler {
 	s := &Server{
 		DB:         pool,
 		APIKey:     apiKey,
 		OMDbAPIKey: omdbAPIKey,
 		NextProxy:  httputil.NewSingleHostReverseProxy(nextURL),
+		Queue:      queue,
 	}
 
 	r := chi.NewRouter()
@@ -36,7 +42,6 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 		r.Get("/status", s.handleStatus)
 		r.Get("/settings/public", s.handlePublicSettings)
 		r.Get("/backdrops", s.handleBackdrops)
-		r.Get("/search", s.handleSearch)
 
 		r.With(auth.RequirePermission(0)).Get("/settings/discover", s.handleListDiscoverSliders)
 
@@ -46,6 +51,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main/regenerate", s.handleRegenerateAPIKey)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/tautulli", s.handleGetTautulliSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/tautulli", s.handleSaveTautulliSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/ui", s.handleGetUISettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/ui", s.handleSaveUISettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover", s.handleSaveDiscoverSliders)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover/add", s.handleAddDiscoverSlider)
@@ -93,6 +100,9 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/dockerhub", s.handleGetDockerHubSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/dockerhub", s.handleSaveDockerHubSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/dockerhub/device-login", s.handleStartDockerHubDeviceLogin)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/dockerhub/device-login", s.handleGetDockerHubDeviceLoginStatus)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/dockerhub/device-login", s.handleCancelDockerHubDeviceLogin)
 
 			r.Route("/filesystem", func(r chi.Router) {
 				r.Use(auth.RequirePermission(models.PermissionAdmin))
@@ -164,6 +174,12 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 		r.Get("/watchproviders/tv", s.handleTvWatchProviders)
 
 		r.Route("/search", func(r chi.Router) {
+			// handleSearch nested here, rather than a second top-level
+			// r.Get("/search", ...), is the fix for #226: that duplicate
+			// registration shadowed the bare GET /api/v1/search, which
+			// fell through to the Next.js proxy fallback and got
+			// redirected to /login instead of ever reaching this handler.
+			r.Get("/", s.handleSearch)
 			r.Get("/keyword", s.handleSearchKeyword)
 			r.Get("/company", s.handleSearchCompany)
 		})
@@ -210,12 +226,15 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetMovieMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetMovieQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/grab", s.handleGrabMovieRelease)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/search", s.handleAutoSearchMovie)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveMovie)
 		})
 		r.With(auth.RequirePermission(0)).Get("/qualityprofile", s.handleListQualityProfiles)
 		r.Route("/wanted", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Get("/missing", s.handleListMissingMovies)
 			r.With(auth.RequirePermission(0)).Get("/cutoffunmet", s.handleListCutoffUnmetMovies)
+			r.With(auth.RequirePermission(0)).Get("/episodes/missing", s.handleListMissingEpisodes)
+			r.With(auth.RequirePermission(0)).Get("/episodes/cutoffunmet", s.handleListCutoffUnmetEpisodes)
 		})
 		r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/queue", s.handleListQueue)
 		r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/history", s.handleListDownloadHistory)
@@ -231,6 +250,18 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
 			r.Get("/scan", s.handleScanLibraryImport)
 			r.Post("/", s.handleRunLibraryImport)
+			r.Get("/series/scan", s.handleScanSeriesLibraryImport)
+			r.Post("/series", s.handleRunSeriesLibraryImport)
+		})
+
+		r.Route("/series", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Get("/", s.handleListSeriesLibrary)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/", s.handleAddSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetSeriesMonitored)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetSeriesQualityProfile)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/grab", s.handleGrabEpisodeRelease)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/search", s.handleAutoSearchEpisode)
 		})
 
 		r.Route("/indexer", func(r chi.Router) {
@@ -239,6 +270,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.Post("/", s.handleCreateIndexer)
 			r.Get("/search", s.handleSearchIndexers)
 			r.Get("/history", s.handleListIndexerHistory)
+			r.Get("/catalog", s.handleListIndexerCatalog)
 			r.Get("/{id}", s.handleGetIndexer)
 			r.Put("/{id}", s.handleUpdateIndexer)
 			r.Delete("/{id}", s.handleDeleteIndexer)

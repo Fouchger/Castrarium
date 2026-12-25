@@ -8,10 +8,18 @@
     padding: env(safe-area-inset-top) env(safe-area-inset-right)
       calc(4rem + env(safe-area-inset-bottom)) env(safe-area-inset-left);
     scrollbar-width: thin;
-    scrollbar-color: #4b5563 #1f2937;
+    scrollbar-color: #9ca3af #f3f4f6;
   }
 
   html:hover {
+    scrollbar-color: #6b7280 #f3f4f6;
+  }
+
+  .dark html {
+    scrollbar-color: #4b5563 #1f2937;
+  }
+
+  .dark html:hover {
     scrollbar-color: #6b7280 #1f2937;
   }
 
@@ -21,10 +29,18 @@
   }
 
   html::-webkit-scrollbar-track {
+    background: #f3f4f6;
+  }
+
+  .dark html::-webkit-scrollbar-track {
     background: #1f2937;
   }
 
   html::-webkit-scrollbar-thumb {
+    background-color: #9ca3af;
+  }
+
+  .dark html::-webkit-scrollbar-thumb {
     background-color: #4b5563;
   }
 
@@ -38,11 +54,10 @@
     }
   }
 
-  /* Base page chrome only: most components still use hardcoded dark
-     Tailwind classes (bg-gray-800 etc.) with no light counterpart, so
-     switching to "Light" only changes the page background/text for now —
-     a full per-component light pass is tracked as follow-up (see issue
-     #75's theme system work, ThemeContext.tsx). */
+  /* Base page chrome. Common/* and Layout/* components, plus the shared
+     form-input/react-select styling below, got light-mode variants in
+     #76; remaining page-specific sections are tracked as follow-up (see
+     issue #75's theme system work, ThemeContext.tsx). */
   body {
     @apply bg-gray-100 text-gray-900 dark:bg-gray-900 dark:text-inherit;
     -webkit-overflow-scrolling: touch;
@@ -56,11 +71,34 @@
     -webkit-appearance: none;
   }
 
-  /* Hook for the Color-Impaired Mode setting (ported from Prowlarr, see
-     issue #75); no component-specific color remapping has been added yet
-     — tracked as follow-up, same as the rest of the per-component light/
-     dark theme pass. */
-  .color-impaired {
+  /* Color-Impaired Mode (#77): replicates Prowlarr/Radarr's own remap —
+     rather than changing hue (which wouldn't help distinguish red from
+     green for the most common form of color blindness), danger/warning
+     status indicators get a diagonal-stripe texture of two shades of
+     their own color, so meaning no longer depends on hue alone. Danger
+     uses vertical (90deg) stripes and warning uses diagonal (45deg)
+     stripes, so the two remain distinguishable from each other too —
+     same convention upstream uses. Only status indicators get this
+     (Badge/StatusBadgeMini danger+warning variants); solid action
+     buttons are left alone, matching upstream's own scope. */
+  .color-impaired .badge-pattern-danger {
+    background-image: repeating-linear-gradient(
+      90deg,
+      #dc2626,
+      #dc2626 5px,
+      #b91c1c 5px,
+      #b91c1c 10px
+    );
+  }
+
+  .color-impaired .badge-pattern-warning {
+    background-image: repeating-linear-gradient(
+      45deg,
+      #eab308,
+      #eab308 5px,
+      #ca8a04 5px,
+      #ca8a04 10px
+    );
   }
 }
 
@@ -71,9 +109,13 @@
   }
 
   .sidebar {
-    @apply border-r border-gray-700;
+    @apply border-r border-gray-300 dark:border-gray-700;
     padding-top: env(safe-area-inset-top);
     padding-left: env(safe-area-inset-left);
+    background: linear-gradient(180deg, rgba(249, 250, 251, 1) 0%, #e5e7eb 100%);
+  }
+
+  .dark .sidebar {
     background: linear-gradient(180deg, rgba(31, 41, 55, 1) 0%, #131928 100%);
   }
 
@@ -87,7 +129,7 @@
   }
 
   .server-type-button {
-    @apply rounded-md border border-gray-500 bg-gray-700 px-4 py-2 text-white transition duration-150 ease-in-out hover:bg-gray-500;
+    @apply rounded-md border border-gray-300 bg-gray-200 px-4 py-2 text-gray-900 transition duration-150 ease-in-out hover:bg-gray-300 dark:border-gray-500 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-500;
   }
   .jellyfin-server svg {
     @apply h-6 w-6;
@@ -118,15 +160,15 @@
   }
 
   .service-error-banner {
-    @apply mb-2 flex items-center gap-2 rounded-md border border-yellow-500 bg-yellow-500/20 px-3 py-2 text-sm text-yellow-200;
+    @apply mb-2 flex items-center gap-2 rounded-md border border-yellow-500 bg-yellow-500/20 px-3 py-2 text-sm text-yellow-800 dark:text-yellow-200;
   }
 
   .slider-title {
-    @apply inline-flex items-center text-xl font-bold leading-7 text-gray-300 sm:truncate sm:text-2xl sm:leading-9;
+    @apply inline-flex items-center text-xl font-bold leading-7 text-gray-600 dark:text-gray-300 sm:truncate sm:text-2xl sm:leading-9;
   }
 
   a.slider-title {
-    @apply transition duration-300 hover:text-white;
+    @apply transition duration-300 hover:text-gray-900 dark:hover:text-white;
   }
 
   a.slider-title svg {
@@ -243,15 +285,15 @@
   }
 
   .error-message {
-    @apply relative bottom-0 left-0 right-0 top-0 flex h-screen flex-col items-center justify-center text-center text-gray-300;
+    @apply relative bottom-0 left-0 right-0 top-0 flex h-screen flex-col items-center justify-center text-center text-gray-600 dark:text-gray-300;
   }
 
   .heading {
-    @apply text-2xl font-bold leading-8 text-gray-100;
+    @apply text-2xl font-bold leading-8 text-gray-900 dark:text-gray-100;
   }
 
   .description {
-    @apply mt-1 max-w-4xl text-sm leading-5 text-gray-400;
+    @apply mt-1 max-w-4xl text-sm leading-5 text-gray-600 dark:text-gray-400;
   }
 
   img.avatar-sm {
@@ -267,11 +309,11 @@
   }
 
   .card-field a {
-    @apply transition duration-300 hover:text-white hover:underline;
+    @apply transition duration-300 hover:text-gray-900 hover:underline dark:hover:text-white;
   }
 
   .section {
-    @apply mb-10 mt-6 text-white;
+    @apply mb-10 mt-6 text-gray-900 dark:text-white;
   }
 
   .form-row {
@@ -279,7 +321,7 @@
   }
 
   .form-input-area {
-    @apply text-sm text-white sm:col-span-2;
+    @apply text-sm text-gray-900 dark:text-white sm:col-span-2;
   }
 
   .form-input-field {
@@ -287,12 +329,12 @@
   }
 
   .actions {
-    @apply mt-8 border-t border-gray-700 pt-5 text-white;
+    @apply mt-8 border-t border-gray-300 pt-5 text-gray-900 dark:border-gray-700 dark:text-white;
   }
 
   label,
   .group-label {
-    @apply mb-1 block text-sm font-bold leading-5 text-gray-400;
+    @apply mb-1 block text-sm font-bold leading-5 text-gray-600 dark:text-gray-400;
   }
 
   label.checkbox-label {
@@ -304,7 +346,7 @@
   }
 
   label a {
-    @apply text-gray-100 transition duration-300 hover:text-white hover:underline;
+    @apply text-gray-700 transition duration-300 hover:text-gray-900 hover:underline dark:text-gray-100 dark:hover:text-white;
   }
 
   .label-required {
@@ -332,10 +374,14 @@
   input[type='number'],
   select,
   textarea {
-    @apply block w-full min-w-0 flex-1 rounded-md border border-gray-500 bg-gray-700 text-white transition duration-150 ease-in-out sm:text-sm sm:leading-5;
+    @apply block w-full min-w-0 flex-1 rounded-md border border-gray-300 bg-white text-gray-900 transition duration-150 ease-in-out dark:border-gray-500 dark:bg-gray-700 dark:text-white sm:text-sm sm:leading-5;
   }
 
   input[type='date'] {
+    color-scheme: light;
+  }
+
+  .dark input[type='date'] {
     color-scheme: dark;
   }
 
@@ -364,7 +410,7 @@
   }
 
   button.input-action {
-    @apply relative -ml-px inline-flex items-center border border-gray-500 bg-indigo-600/80 px-3 py-2 text-sm font-medium leading-5 text-white last:rounded-r-md sm:px-3.5;
+    @apply relative -ml-px inline-flex items-center border border-gray-300 bg-indigo-600/80 px-3 py-2 text-sm font-medium leading-5 text-white last:rounded-r-md dark:border-gray-500 sm:px-3.5;
   }
 
   button.input-action[disabled] {
@@ -393,7 +439,7 @@
   }
 
   .protocol {
-    @apply inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-600 px-3 text-gray-100 sm:text-sm;
+    @apply inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-gray-700 dark:border-gray-500 dark:bg-gray-600 dark:text-gray-100 sm:text-sm;
   }
 
   .error {
@@ -405,7 +451,7 @@
   }
 
   .form-group {
-    @apply mt-6 text-white;
+    @apply mt-6 text-gray-900 dark:text-white;
   }
 
   .toast {
@@ -417,11 +463,11 @@
   }
 
   .react-select-container:has(+ .input-action) .react-select__control {
-    @apply rounded-r-none border border-gray-500 bg-gray-700 text-white hover:border-gray-500;
+    @apply rounded-r-none border border-gray-300 bg-white text-gray-900 hover:border-gray-400 dark:border-gray-500 dark:bg-gray-700 dark:text-white dark:hover:border-gray-500;
   }
 
   .react-select-container .react-select__control {
-    @apply rounded-md border border-gray-500 bg-gray-700 text-white hover:border-gray-500;
+    @apply rounded-md border border-gray-300 bg-white text-gray-900 hover:border-gray-400 dark:border-gray-500 dark:bg-gray-700 dark:text-white dark:hover:border-gray-500;
   }
 
   .react-select-container-dark .react-select__control {
@@ -429,7 +475,7 @@
   }
 
   .react-select-container .react-select__control--is-focused {
-    @apply rounded-md border border-gray-500 bg-gray-700 text-white shadow;
+    @apply rounded-md border border-gray-300 bg-white text-gray-900 shadow dark:border-gray-500 dark:bg-gray-700 dark:text-white;
   }
 
   .react-select-container-dark .react-select__control--is-focused {
@@ -437,7 +483,7 @@
   }
 
   .react-select-container .react-select__menu {
-    @apply bg-gray-700 text-gray-300;
+    @apply bg-white text-gray-700 dark:bg-gray-700 dark:text-gray-300;
   }
 
   .react-select-container-dark .react-select__menu {
@@ -445,7 +491,7 @@
   }
 
   .react-select-container .react-select__option--is-focused {
-    @apply bg-gray-600 text-white;
+    @apply bg-gray-200 text-gray-900 dark:bg-gray-600 dark:text-white;
   }
 
   .react-select-container-dark .react-select__option--is-focused {
@@ -453,7 +499,7 @@
   }
 
   .react-select-container .react-select__indicator-separator {
-    @apply bg-gray-500;
+    @apply bg-gray-300 dark:bg-gray-500;
   }
 
   .react-select-container .react-select__indicator {
@@ -465,11 +511,11 @@
   }
 
   .react-select-container .react-select__multi-value {
-    @apply rounded-md border border-gray-500 bg-gray-800;
+    @apply rounded-md border border-gray-300 bg-gray-100 dark:border-gray-500 dark:bg-gray-800;
   }
 
   .react-select-container .react-select__multi-value__label {
-    @apply text-white;
+    @apply text-gray-900 dark:text-white;
   }
 
   .react-select-container .react-select__multi-value__remove {
@@ -486,11 +532,11 @@
   }
 
   .react-select-container .react-select__input-container {
-    @apply text-white;
+    @apply text-gray-900 dark:text-white;
   }
 
   .react-select-container .react-select__single-value {
-    @apply text-sm text-gray-100;
+    @apply text-sm text-gray-700 dark:text-gray-100;
   }
 
   .react-select-container .react-select__placeholder {

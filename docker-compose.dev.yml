@@ -1,6 +1,6 @@
 # Local dev stack for the Go+Next rewrite (branch rewrite/go-seerr).
-# Runs Postgres + the Go API; run `pnpm dev` in web/ separately and set
-# NEXT_DEV_URL=http://localhost:3000 so the Go server proxies to it.
+# Runs Postgres + Redis + the Go API; run `pnpm dev` in web/ separately and
+# set NEXT_DEV_URL=http://localhost:3000 so the Go server proxies to it.
 services:
   postgres:
     image: postgres:18
@@ -12,5 +12,12 @@ services:
       - '5432:5432'
     volumes:
       - castrarium-postgres:/var/lib/postgresql
+  # internal/jobqueue's task queue (#244). Published on the host like
+  # postgres above so a locally-run (not containerized) `go run
+  # ./cmd/server` can reach it at REDIS_ADDR=localhost:6379.
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
 volumes:
   castrarium-postgres:

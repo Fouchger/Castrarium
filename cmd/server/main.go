@@ -11,11 +11,13 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/httpapi"
+	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/nextjs"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
@@ -37,6 +39,25 @@ const plexScanInterval = 6 * time.Hour
 // (see internal/httpapi.CheckCompletedDownloads).
 const downloadMonitorJobID = "download-monitor"
 const downloadMonitorInterval = 2 * time.Minute
+
+// episodeDownloadMonitorJobID is downloadMonitorJobID's episode-level
+// counterpart (see issue #252 and internal/httpapi.CheckCompletedEpisodeDownloads).
+const episodeDownloadMonitorJobID = "episode-download-monitor"
+const episodeDownloadMonitorInterval = 2 * time.Minute
+
+// movieAutoSearchJobID periodically enqueues a #246 search+grab task (see
+// internal/autosearch) for every monitored movie still missing a file —
+// the automatic counterpart to the Wanted page's manual "Search" button,
+// which enqueues the same task on demand. Fixed for now, same as the other
+// jobs above; no persisted schedule override exists yet.
+const movieAutoSearchJobID = "movie-auto-search"
+const movieAutoSearchInterval = 1 * time.Hour
+
+// seriesAutoSearchJobID is movieAutoSearchJobID's episode-level counterpart
+// (see issue #252), enqueueing a search+grab task per monitored episode
+// still missing a file.
+const seriesAutoSearchJobID = "series-auto-search"
+const seriesAutoSearchInterval = 1 * time.Hour
 
 func main() {
 	cfg := config.Load()
@@ -62,17 +83,12 @@ func main() {
 		applog.Fatalf("Database", "discover slider bootstrap failed: %v", err)
 	}
 
-	// Seed any mappings install.sh wrote to CASTRARIUM_EXTERNAL_MOUNTS
-	// (upsert-by-name, never overwrites one the admin has since changed —
-	// see db.SyncExternalMountsFromEnv), then regenerate
-	// docker-compose.override.yml from the table's current rows so it's
-	// always correct even if the file itself was lost (e.g. a fresh
-	// container filesystem) — this alone doesn't recreate any container;
-	// whatever's already running keeps running with whichever mounts it
-	// was last created with until the next explicit change or restart.
-	if err := db.SyncExternalMountsFromEnv(ctx, pool); err != nil {
-		applog.Warnf("External Folders", "seeding from CASTRARIUM_EXTERNAL_MOUNTS: %v", err)
-	}
+	// Regenerate docker-compose.override.yml from external_mount's current
+	// rows so it's always correct even if the file itself was lost (e.g. a
+	// fresh container filesystem) — this alone doesn't recreate any
+	// container; whatever's already running keeps running with whichever
+	// mounts it was last created with until the next explicit change or
+	// restart.
 	if mounts, err := db.ListExternalMounts(ctx, pool); err != nil {
 		applog.Warnf("External Folders", "listing mappings: %v", err)
 	} else {
@@ -107,6 +123,26 @@ func main() {
 		}
 	}()
 
+	// Redis-backed fan-out queue (#244), and #246's automatic movie
+	// search+grab registered against it: created and wired before
+	// jobs.StartAll below, since the periodic auto-search scan enqueues
+	// onto this same Queue.
+	queue := jobqueue.New(cfg.RedisAddr)
+	defer queue.Close()
+	queue.RegisterSmokeTestHandler()
+	autosearch.RegisterHandler(queue, pool, func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error {
+		return httpapi.GrabMovieRelease(ctx, pool, movieID, downloadURL, title, indexerName)
+	})
+	autosearch.RegisterEpisodeHandler(queue, pool, func(ctx context.Context, episodeID int, downloadURL, title, indexerName string) error {
+		return httpapi.GrabEpisodeRelease(ctx, pool, episodeID, downloadURL, title, indexerName)
+	})
+	if err := queue.Start(ctx); err != nil {
+		applog.Fatalf("JobQueue", "starting worker: %v", err)
+	}
+	if err := jobqueue.RunSmokeTest(queue); err != nil {
+		applog.Warnf("JobQueue", "smoke test enqueue failed: %v", err)
+	}
+
 	jobs.Register(plexScanJobID, "Plex Library Scan", plexScanInterval, func(ctx context.Context) {
 		owner, err := db.GetUserByID(ctx, pool, 1)
 		if err != nil || owner.PlexToken == "" {
@@ -125,6 +161,33 @@ func main() {
 	})
 	jobs.Register(downloadMonitorJobID, "Download Monitor", downloadMonitorInterval, func(ctx context.Context) {
 		httpapi.CheckCompletedDownloads(ctx, pool)
+	})
+	jobs.Register(episodeDownloadMonitorJobID, "Episode Download Monitor", episodeDownloadMonitorInterval, func(ctx context.Context) {
+		httpapi.CheckCompletedEpisodeDownloads(ctx, pool)
+	})
+	jobs.Register(movieAutoSearchJobID, "Movie Auto Search", movieAutoSearchInterval, func(ctx context.Context) {
+		movies, err := db.ListMissingMovies(ctx, pool)
+		if err != nil {
+			applog.Warnf("AutoSearch", "listing missing movies: %v", err)
+			return
+		}
+		for _, m := range movies {
+			if err := autosearch.EnqueueMovie(queue, m.ID); err != nil {
+				applog.Warnf("AutoSearch", "enqueueing %q: %v", m.Title, err)
+			}
+		}
+	})
+	jobs.Register(seriesAutoSearchJobID, "Series Auto Search", seriesAutoSearchInterval, func(ctx context.Context) {
+		episodes, err := db.ListMissingEpisodes(ctx, pool)
+		if err != nil {
+			applog.Warnf("AutoSearch", "listing missing episodes: %v", err)
+			return
+		}
+		for _, e := range episodes {
+			if err := autosearch.EnqueueEpisode(queue, e.ID); err != nil {
+				applog.Warnf("AutoSearch", "enqueueing %s S%02dE%02d: %v", e.SeriesTitle, e.SeasonNumber, e.EpisodeNumber, err)
+			}
+		}
 	})
 	jobs.StartAll(ctx)
 
@@ -145,7 +208,7 @@ func main() {
 		applog.Fatalf("Server", "invalid frontend URL %q: %v", nextURL, err)
 	}
 
-	handler := httpapi.New(pool, os.Getenv("API_KEY"), cfg.OMDbAPIKey, parsedNextURL)
+	handler := httpapi.New(pool, os.Getenv("API_KEY"), cfg.OMDbAPIKey, parsedNextURL, queue)
 
 	applog.Infof("Server", "Castrarium listening on :%s (frontend at %s)", cfg.Port, parsedNextURL)
 	if err := http.ListenAndServe(":"+cfg.Port, handler); err != nil {

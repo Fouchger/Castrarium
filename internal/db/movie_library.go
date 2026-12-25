@@ -55,6 +55,19 @@ func GetMovieLibraryEntry(ctx context.Context, pool *pgxpool.Pool, id int) (mode
 	return entry, err
 }
 
+// GetMovieLibraryEntryByTmdbID looks up a library entry by its TMDB id --
+// what issue #15 resolves ErrAlreadyInLibrary to, so enqueueing a search
+// for an already-library movie (e.g. re-requested after being removed and
+// re-added) still finds the right entry.
+func GetMovieLibraryEntryByTmdbID(ctx context.Context, pool *pgxpool.Pool, tmdbID int) (models.MovieLibraryEntry, error) {
+	row := pool.QueryRow(ctx, `SELECT `+movieLibraryColumns+` `+movieLibraryFrom+` WHERE ml.tmdb_id = $1`, tmdbID)
+	entry, err := scanMovieLibraryEntry(row)
+	if err == pgx.ErrNoRows {
+		return models.MovieLibraryEntry{}, ErrNotFound
+	}
+	return entry, err
+}
+
 // ListMovieLibrary returns the whole library, alphabetically by title —
 // matching the A-Z-indexed grid the dashboard renders.
 func ListMovieLibrary(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieLibraryEntry, error) {
@@ -78,7 +91,7 @@ func ListCutoffUnmetMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.Mo
 	}
 	var out []models.MovieLibraryEntry
 	for _, m := range all {
-		if models.QualityRank(m.FileQuality) < models.QualityRank(m.QualityCutoff) {
+		if models.IsCutoffUnmet(m.FileQuality, m.QualityCutoff) {
 			m.CutoffUnmet = true
 			out = append(out, m)
 		}
@@ -119,9 +132,28 @@ func SetMovieQualityProfile(ctx context.Context, pool *pgxpool.Pool, id, quality
 // MarkMovieImported sets a library entry's file quality and marks it as
 // having a file, the Go equivalent of Radarr's import step completing for a
 // title (see internal/httpapi/download_monitor.go, which calls this once a
-// grabbed torrent finishes downloading).
+// grabbed torrent finishes downloading, and library_import_handlers.go,
+// which calls it for a manually-matched existing file).
+//
+// It also marks the title AVAILABLE in the media table directly, instead of
+// leaving that to Plex's own periodic/manual scan: the library entry and the
+// media row must not be able to disagree about whether we have a file (see
+// issue #261). This mirrors the real Radarr/Sonarr, where the component that
+// performs the import also owns the availability fact. The two writes are
+// sequential, not one transaction -- both are idempotent, so a crash between
+// them just means Plex's own scan catches up the media row later, same as
+// today, rather than leaving a permanent disagreement.
 func MarkMovieImported(ctx context.Context, pool *pgxpool.Pool, id int, fileQuality string) error {
-	_, err := pool.Exec(ctx, `UPDATE movie_library SET has_file = true, file_quality = $1 WHERE id = $2`, fileQuality, id)
+	var tmdbID int
+	err := pool.QueryRow(ctx, `
+		UPDATE movie_library SET has_file = true, file_quality = $1
+		WHERE id = $2
+		RETURNING tmdb_id
+	`, fileQuality, id).Scan(&tmdbID)
+	if err != nil {
+		return err
+	}
+	_, err = MarkMediaAvailable(ctx, pool, "movie", tmdbID)
 	return err
 }
 
