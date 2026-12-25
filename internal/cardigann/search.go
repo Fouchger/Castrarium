@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Fouchger/Castrarium/internal/cfsolver"
 	"github.com/PuerkitoBio/goquery"
 )
 
@@ -90,6 +91,28 @@ func Search(ctx context.Context, def *Definition, q Query, client *http.Client) 
 		return nil, fmt.Errorf("cardigann: %s: read response: %w", def.ID, err)
 	}
 	return ParseResults(def, string(body))
+}
+
+// SearchViaCfsolver is Search's counterpart for a site that blocks a plain
+// HTTP client behind Cloudflare: it builds the same search URL this
+// definition would otherwise fetch directly, routes that single request
+// through internal/cfsolver's browser-driven solver instead, and parses
+// the result the same way Search does. See cfsolver's own package doc for
+// how/why, and catalog_manual_test.go's TestManualCatalog1337x for this
+// package's one cataloged Cloudflare-protected site — and the known,
+// separately-tracked limitation where cfsolver doesn't clear its specific
+// challenge variant, which this function inherits rather than works
+// around (that's a cfsolver fix, not a cardigann one).
+func SearchViaCfsolver(ctx context.Context, def *Definition, q Query) ([]Result, error) {
+	reqURL, err := BuildSearchURL(def, q)
+	if err != nil {
+		return nil, err
+	}
+	solved, err := cfsolver.Solve(ctx, reqURL)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
+	}
+	return ParseResults(def, solved.HTML)
 }
 
 // ParseResults parses already-fetched response HTML into Results using
