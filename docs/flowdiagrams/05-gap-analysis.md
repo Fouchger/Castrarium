@@ -10,6 +10,7 @@ status.
 | Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | **Resolved** — `internal/mediaimport` hardlinks (or copies, cross-filesystem) a completed download into its root folder before the library marks it imported |
 | Single source of truth for availability | Two independent, non-reconciling answers: Plex-synced `media` table vs. filesystem-driven `movie_library`/`series_library` | One owner of "do we have it" — the library manager, same component that performs the import | [#261](https://github.com/Fouchger/Castrarium/issues/261) | **Resolved** — `MarkMovieImported`/`MarkEpisodeImported` now write `media.status` directly on import, rather than waiting on Plex's scan |
 | Duplicate-grab check | `GrabMovieRelease`/`GrabEpisodeRelease` call `AddTorrent` with no check against `download_history` or the current queue | A grab/download-history check before any release is accepted for download | [#262](https://github.com/Fouchger/Castrarium/issues/262) | **Resolved** — blocks a second grab while the last one is still in flight (checked against `download_history` and qBittorrent's live queue); VPN-health gating split out as [#275](https://github.com/Fouchger/Castrarium/issues/275) |
+| VPN-health gating on grabs | Gluetun's healthcheck only gates qBittorrent's container *startup* (`depends_on`); nothing re-checks tunnel health once both containers are already running | A release is never sent to qBittorrent while the VPN tunnel is confirmed down | [#275](https://github.com/Fouchger/Castrarium/issues/275) | **Resolved** — `GrabMovieRelease`/`GrabEpisodeRelease` check Gluetun's live healthcheck status (via `internal/dockerctl`) before every grab |
 | Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | **Resolved** — `autosearch`'s eligibility gate now admits a cutoff-unmet item alongside a missing one, and `internal/mediaimport` replaces the old file (any extension) on a successful upgrade import |
 | Automatic Plex refresh | Plex only learns about new files via a manual button or the independent 6h scan | A direct, scoped refresh call to Plex right after import | [#264](https://github.com/Fouchger/Castrarium/issues/264) | **Resolved** — the import step now asks Plex to rescan just the affected path right away, via `internal/plexsync.RefreshPath` |
 | This documentation | Findings existed only as chat-session diagrams | Durable reference under `docs/flowdiagrams/` | [#265](https://github.com/Fouchger/Castrarium/issues/265) | In progress (this change) |
@@ -108,6 +109,22 @@ the matching type, the server unreachable) is logged and swallowed, never surfac
 caller: this is a latency improvement over the existing periodic/manual scan, which still
 runs regardless and remains the fallback if this call doesn't land.
 
+## What resolving #275 changed about this analysis
+
+`GrabMovieRelease`/`GrabEpisodeRelease` (`internal/httpapi/grab_handlers.go`) now call a new
+`vpnTunnelHealthy(ctx)` right after confirming the movie/episode exists, before even
+obtaining a qBittorrent client: it reads Gluetun's container status via
+`internal/dockerctl.GetStatus` (the same Docker API path Settings > Docker already uses, over
+socket-proxy — no new port, control-server auth or env var needed) and requires
+`Running && Health == "healthy"`, the real-connectivity healthcheck Gluetun's own image
+defines, not just "container exists". Any uncertainty (the inspect call itself failing, no
+healthcheck status recorded yet, `starting`/`unhealthy`) is treated conservatively as "not
+confirmed up" and blocks the grab with the new `ErrVPNTunnelDown` (HTTP 409 Bad Gateway),
+the same way `ErrQbittorrentUnreachable` is already surfaced — rather than letting a release
+through while Gluetun's `depends_on` startup gate has already passed but the tunnel itself
+has since dropped. The decision logic (`gluetunHealthy`) is split out as a pure function for
+unit testing, since the Docker inspect call itself isn't mockable without a real daemon.
+
 ## Suggested order
 
 1. ~~[#261](https://github.com/Fouchger/Castrarium/issues/261) (single source of truth)~~ —
@@ -117,6 +134,7 @@ runs regardless and remains the fallback if this call doesn't land.
 3. ~~[#262](https://github.com/Fouchger/Castrarium/issues/262) (dedup-before-grab)~~ — **done**.
 4. ~~[#263](https://github.com/Fouchger/Castrarium/issues/263) (quality upgrades)~~ — **done**.
 5. ~~[#264](https://github.com/Fouchger/Castrarium/issues/264) (Plex refresh)~~ — **done**.
+6. ~~[#275](https://github.com/Fouchger/Castrarium/issues/275) (VPN-health gating)~~ — **done**.
 
 This ordering is a suggestion for discussion, not a commitment — each issue should still be
 scoped and sequenced at the time it's picked up.

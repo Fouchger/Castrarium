@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
@@ -17,17 +18,48 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ErrMovieNotFound, ErrEpisodeNotFound, ErrQbittorrentUnreachable and
-// ErrDuplicateGrab let GrabMovieRelease/GrabEpisodeRelease's callers (the
-// HTTP handlers below, and internal/autosearch for #246/#252's automatic
-// grab) distinguish a bad movie/episode id, a qbittorrent-side failure or
-// an already-in-flight grab from each other without parsing error strings.
+// ErrMovieNotFound, ErrEpisodeNotFound, ErrQbittorrentUnreachable,
+// ErrDuplicateGrab and ErrVPNTunnelDown let GrabMovieRelease/
+// GrabEpisodeRelease's callers (the HTTP handlers below, and
+// internal/autosearch for #246/#252's automatic grab) distinguish a bad
+// movie/episode id, a qbittorrent-side failure, an already-in-flight grab
+// or a down VPN tunnel from each other without parsing error strings.
 var (
 	ErrMovieNotFound          = errors.New("movie not found in the library")
 	ErrEpisodeNotFound        = errors.New("episode not found")
 	ErrQbittorrentUnreachable = errors.New("unable to reach qbittorrent")
 	ErrDuplicateGrab          = errors.New("already grabbed and still downloading")
+	ErrVPNTunnelDown          = errors.New("VPN tunnel is down")
 )
+
+// gluetunHealthy decides, from a container status alone, whether Gluetun's
+// own healthcheck -- real VPN connectivity, not just that the container
+// exists or is running (see docker-compose.yml's own comment on gluetun's
+// HEALTHCHECK) -- currently reports healthy. Split out from
+// vpnTunnelHealthy below so this decision is unit-testable without a real
+// Docker daemon. A container with no recorded health at all (Health == "",
+// e.g. gluetun still joining its network) is treated the same as
+// unhealthy: there's nothing here to confirm the tunnel is actually up.
+func gluetunHealthy(status dockerctl.Status) bool {
+	return status.Running && status.Health == "healthy"
+}
+
+// vpnTunnelHealthy reports whether Gluetun's VPN tunnel is confirmed up
+// before a release is sent to qbittorrent (see issue #275): checked via
+// the same Docker API internal/dockerctl already talks to over
+// socket-proxy, rather than querying Gluetun's own control server, so this
+// needs no extra port, auth or env var beyond what Settings > Downloaders
+// already configures. Any uncertainty -- the inspect call itself failing,
+// not just an explicit "unhealthy" -- is treated conservatively as "not
+// confirmed up", since the point is to never silently send a release
+// outside the tunnel.
+func vpnTunnelHealthy(ctx context.Context) bool {
+	status, err := dockerctl.GetStatus(ctx, dockerctl.Gluetun)
+	if err != nil {
+		return false
+	}
+	return gluetunHealthy(status)
+}
 
 // radarrDownloadCategory/radarrCompleteCategory and
 // sonarrDownloadCategory/sonarrCompleteCategory match the categories
@@ -84,6 +116,8 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, "Movie not found in the library.")
 	case errors.Is(err, ErrDuplicateGrab):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrVPNTunnelDown):
+		writeError(w, http.StatusBadGateway, err.Error())
 	case errors.Is(err, ErrQbittorrentUnreachable):
 		writeError(w, http.StatusBadGateway, err.Error())
 	default:
@@ -96,13 +130,15 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 // user-picked release from the Wanted page's interactive search) and
 // internal/autosearch (#246's automatic search, via a GrabFunc so this
 // package doesn't import that one — see autosearch's own doc comment).
-// Before sending anything to qbittorrent, it checks for an already
-// in-flight grab of this movie (see issue #262): if the movie's latest
-// history event is "grabbed" and that release is still present in
-// qbittorrent's radarr-download queue, it returns ErrDuplicateGrab rather
-// than starting a second, redundant download — whether the duplicate was
-// triggered twice by hand, or raced against the automatic autosearch job.
-// A movie whose latest event is "imported" is never treated as a
+// Before sending anything to qbittorrent, it confirms Gluetun's VPN
+// tunnel is actually up (see issue #275), not just that the qbittorrent
+// container is running, then checks for an already in-flight grab of this
+// movie (see issue #262): if the movie's latest history event is "grabbed"
+// and that release is still present in qbittorrent's radarr-download
+// queue, it returns ErrDuplicateGrab rather than starting a second,
+// redundant download — whether the duplicate was triggered twice by hand,
+// or raced against the automatic autosearch job. A movie whose latest
+// event is "imported" is never treated as a
 // duplicate here, so a deliberate re-grab (a future quality upgrade, see
 // #263) is unaffected.
 // qbittorrent's own add API doesn't echo back the new torrent's hash, so
@@ -114,6 +150,10 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, downloadURL, title, indexerName string) error {
 	if _, err := db.GetMovieLibraryEntry(ctx, pool, movieID); err != nil {
 		return fmt.Errorf("%w: %v", ErrMovieNotFound, err)
+	}
+
+	if !vpnTunnelHealthy(ctx) {
+		return ErrVPNTunnelDown
 	}
 
 	client, err := qbittorrentClient(ctx)
@@ -151,6 +191,10 @@ func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, down
 func GrabEpisodeRelease(ctx context.Context, pool *pgxpool.Pool, episodeID int, downloadURL, title, indexerName string) error {
 	if _, err := db.GetEpisodeByID(ctx, pool, episodeID); err != nil {
 		return fmt.Errorf("%w: %v", ErrEpisodeNotFound, err)
+	}
+
+	if !vpnTunnelHealthy(ctx) {
+		return ErrVPNTunnelDown
 	}
 
 	client, err := qbittorrentClient(ctx)
@@ -233,6 +277,8 @@ func (s *Server) handleGrabEpisodeRelease(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound, "Episode not found.")
 	case errors.Is(err, ErrDuplicateGrab):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrVPNTunnelDown):
+		writeError(w, http.StatusBadGateway, err.Error())
 	case errors.Is(err, ErrQbittorrentUnreachable):
 		writeError(w, http.StatusBadGateway, err.Error())
 	default:
