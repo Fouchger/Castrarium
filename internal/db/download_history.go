@@ -2,13 +2,14 @@ package db
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// AddDownloadHistory records a grab/import/failure event, the Go equivalent
-// of Radarr's own History row creation.
+// AddDownloadHistory records a grab/import/failure event for a movie, the
+// Go equivalent of Radarr's own History row creation.
 func AddDownloadHistory(ctx context.Context, pool *pgxpool.Pool, movieID int, eventType, sourceTitle, quality, torrentHash, indexerName string) error {
 	_, err := pool.Exec(ctx, `
 		INSERT INTO download_history (movie_id, event_type, source_title, quality, torrent_hash, indexer_name)
@@ -17,20 +18,78 @@ func AddDownloadHistory(ctx context.Context, pool *pgxpool.Pool, movieID int, ev
 	return err
 }
 
-// ListDownloadHistory returns the most recent history events, joined with
-// the library movie's title where one still exists (a removed movie leaves
-// its history rows behind with movie_id now unset).
+// AddEpisodeDownloadHistory records a grab/import/failure event for an
+// episode -- the Sonarr-equivalent counterpart to AddDownloadHistory (see
+// issue #252), sharing the same table via episode_id rather than movie_id
+// (see 0021_episode_download_history.sql).
+func AddEpisodeDownloadHistory(ctx context.Context, pool *pgxpool.Pool, episodeID int, eventType, sourceTitle, quality, torrentHash, indexerName string) error {
+	_, err := pool.Exec(ctx, `
+		INSERT INTO download_history (episode_id, event_type, source_title, quality, torrent_hash, indexer_name)
+		VALUES ($1, $2, $3, $4, $5, $6)
+	`, nullableInt(episodeID), eventType, sourceTitle, quality, nullableString(torrentHash), nullableString(indexerName))
+	return err
+}
+
+const downloadHistoryColumns = `
+	dh.id, dh.movie_id, ml.title, dh.episode_id, sl.title, se.season_number, e.episode_number,
+	dh.event_type, dh.source_title, dh.quality, dh.torrent_hash, dh.indexer_name, dh.created_at
+`
+
+const downloadHistoryFrom = `
+	FROM download_history dh
+	LEFT JOIN movie_library ml ON ml.id = dh.movie_id
+	LEFT JOIN episode e ON e.id = dh.episode_id
+	LEFT JOIN season se ON se.id = e.season_id
+	LEFT JOIN series_library sl ON sl.id = se.series_id
+`
+
+// downloadHistoryRow is satisfied by both pgx.Row (QueryRow) and pgx.Rows
+// (Query, via its row-at-a-time Scan) -- scanDownloadHistoryEntry reads
+// either the same way.
+type downloadHistoryRow interface {
+	Scan(dest ...any) error
+}
+
+func scanDownloadHistoryEntry(row downloadHistoryRow) (models.DownloadHistoryEntry, error) {
+	var e models.DownloadHistoryEntry
+	var movieID, episodeID, seasonNumber, episodeNumber *int
+	var movieTitle, seriesTitle, torrentHash, indexerName *string
+	if err := row.Scan(
+		&e.ID, &movieID, &movieTitle, &episodeID, &seriesTitle, &seasonNumber, &episodeNumber,
+		&e.EventType, &e.SourceTitle, &e.Quality, &torrentHash, &indexerName, &e.CreatedAt,
+	); err != nil {
+		return models.DownloadHistoryEntry{}, err
+	}
+	if movieID != nil {
+		e.MovieID = *movieID
+	}
+	if movieTitle != nil {
+		e.MovieTitle = *movieTitle
+	}
+	if episodeID != nil {
+		e.EpisodeID = *episodeID
+	}
+	if seriesTitle != nil && seasonNumber != nil && episodeNumber != nil {
+		e.SeriesTitle = fmt.Sprintf("%s - S%02dE%02d", *seriesTitle, *seasonNumber, *episodeNumber)
+	}
+	if torrentHash != nil {
+		e.TorrentHash = *torrentHash
+	}
+	if indexerName != nil {
+		e.IndexerName = *indexerName
+	}
+	return e, nil
+}
+
+// ListDownloadHistory returns the most recent history events (movie and
+// episode both), joined with the library title where one still exists (a
+// removed movie/series leaves its history rows behind with movie_id/
+// episode_id now unset).
 func ListDownloadHistory(ctx context.Context, pool *pgxpool.Pool, limit int) ([]models.DownloadHistoryEntry, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	rows, err := pool.Query(ctx, `
-		SELECT dh.id, dh.movie_id, ml.title, dh.event_type, dh.source_title, dh.quality, dh.torrent_hash, dh.indexer_name, dh.created_at
-		FROM download_history dh
-		LEFT JOIN movie_library ml ON ml.id = dh.movie_id
-		ORDER BY dh.created_at DESC
-		LIMIT $1
-	`, limit)
+	rows, err := pool.Query(ctx, `SELECT `+downloadHistoryColumns+` `+downloadHistoryFrom+` ORDER BY dh.created_at DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -38,23 +97,9 @@ func ListDownloadHistory(ctx context.Context, pool *pgxpool.Pool, limit int) ([]
 
 	var out []models.DownloadHistoryEntry
 	for rows.Next() {
-		var e models.DownloadHistoryEntry
-		var movieID *int
-		var movieTitle, torrentHash, indexerName *string
-		if err := rows.Scan(&e.ID, &movieID, &movieTitle, &e.EventType, &e.SourceTitle, &e.Quality, &torrentHash, &indexerName, &e.CreatedAt); err != nil {
+		e, err := scanDownloadHistoryEntry(rows)
+		if err != nil {
 			return nil, err
-		}
-		if movieID != nil {
-			e.MovieID = *movieID
-		}
-		if movieTitle != nil {
-			e.MovieTitle = *movieTitle
-		}
-		if torrentHash != nil {
-			e.TorrentHash = *torrentHash
-		}
-		if indexerName != nil {
-			e.IndexerName = *indexerName
 		}
 		out = append(out, e)
 	}
@@ -62,25 +107,16 @@ func ListDownloadHistory(ctx context.Context, pool *pgxpool.Pool, limit int) ([]
 }
 
 // FindGrabbedHistoryByHash looks up the most recent "grabbed" history row
-// for torrentHash — used by the download-completion job to know which movie
-// a finished torrent belongs to.
+// for torrentHash -- used by the download-completion job to know which
+// movie or episode a finished torrent belongs to.
 func FindGrabbedHistoryByHash(ctx context.Context, pool *pgxpool.Pool, torrentHash string) (models.DownloadHistoryEntry, error) {
-	var e models.DownloadHistoryEntry
-	var movieID *int
-	err := pool.QueryRow(ctx, `
-		SELECT id, movie_id, event_type, source_title, quality, torrent_hash, indexer_name, created_at
-		FROM download_history
-		WHERE torrent_hash = $1 AND event_type = $2
-		ORDER BY created_at DESC
+	row := pool.QueryRow(ctx, `
+		SELECT `+downloadHistoryColumns+` `+downloadHistoryFrom+`
+		WHERE dh.torrent_hash = $1 AND dh.event_type = $2
+		ORDER BY dh.created_at DESC
 		LIMIT 1
-	`, torrentHash, models.DownloadEventGrabbed).Scan(&e.ID, &movieID, &e.EventType, &e.SourceTitle, &e.Quality, &e.TorrentHash, &e.IndexerName, &e.CreatedAt)
-	if err != nil {
-		return models.DownloadHistoryEntry{}, err
-	}
-	if movieID != nil {
-		e.MovieID = *movieID
-	}
-	return e, nil
+	`, torrentHash, models.DownloadEventGrabbed)
+	return scanDownloadHistoryEntry(row)
 }
 
 func nullableString(v string) any {

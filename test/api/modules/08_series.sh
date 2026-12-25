@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Series module, phases 1-2 (see issues #250, #251): registers a
+# Series module, phases 1-3 (see issues #250, #251, #252): registers a
 # throwaway Root Folder at /data if none exists yet (same precondition as
-# Movies), adds a safe test series, exercises monitor/quality profile and
-# the episode-level Wanted/Calendar/Library Import endpoints #251 added,
-# then removes everything it created. No Queue/History yet -- those need
-# automation (#252), not just library/episode data.
+# Movies), adds a safe test series, exercises monitor/quality profile, the
+# episode-level Wanted/Calendar/Library Import endpoints #251 added, and
+# #252's episode grab (gated the same way as Movies' own grab test -- a
+# real grab only runs with RUN_DESTRUCTIVE_TESTS=true). Queue/History are
+# shared with Movies and already exercised by 06_movies.sh.
 set -uo pipefail
 
 SERIES_TEST_TMDB_ID=33050 # Pioneer One (Creative Commons-licensed)
@@ -61,8 +62,21 @@ test_series() {
 
   section "Series: Wanted, Calendar"
   api_call GET "/wanted/episodes/missing"
+  local missing_episodes_file="$LAST_BODY_FILE"
   api_call GET "/wanted/episodes/cutoffunmet"
   api_call GET "/calendar"
+
+  if [[ -n "${series_id:-}" ]]; then
+    local episode_id
+    episode_id="$(grep -o '{[^}]*"seriesId":'"$series_id"'[^}]*}' "$missing_episodes_file" 2>/dev/null | head -1 | grep -o '"id":[0-9]*' | head -1 | grep -o '[0-9]*')"
+    if [[ -n "$episode_id" && "$RUN_DESTRUCTIVE_TESTS" == "true" ]]; then
+      api_call POST "/series/episodes/$episode_id/grab" '{"downloadUrl":"magnet:?xt=urn:btih:0000000000000000000000000000000000000000&dn=apitest","title":"apitest-release","indexerName":"apitest"}'
+    else
+      skip_test "Series: /episodes/grab (set RUN_DESTRUCTIVE_TESTS=true to send a real release to qBittorrent)"
+    fi
+  else
+    skip_test "Series: could not resolve a missing episode, skipping /episodes/grab"
+  fi
 
   section "Series: Library Import"
   api_call GET "/libraryimport/series/scan?rootFolderId=$root_folder_id"
