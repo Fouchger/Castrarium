@@ -1,6 +1,6 @@
 # Data model
 
-The tables as created by migrations `0001` to `0021` in
+The tables as created by migrations `0001` to `0022` in
 `internal/db/migrations`.
 
 ```mermaid
@@ -29,6 +29,9 @@ Standalone tables: `settings` (one JSON row), `discover_slider`, `root_folder`,
 - Files are flags on rows (`has_file`, `file_quality` on `movie_library` and
   `episode`), not a table of their own.
 - `root_folder` on library rows is the path as text, not a foreign key.
+- A request is completed once fulfilled (`db.CompleteRequests`): a movie when
+  `media` is available, a library series when its requested seasons have every
+  aired episode on disk. `season.monitored` is what new episodes inherit.
 - Releases are not stored. `download_history` records grabs and imports for
   both movies and episodes (`movie_id` or `episode_id`).
 - Deleting a library title removes its history.

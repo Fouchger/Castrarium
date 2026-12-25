@@ -73,7 +73,7 @@ func addToBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, t
 				UPDATE blocklist
 				SET blocklisted_tags = COALESCE(blocklisted_tags, '') || $3
 				WHERE tmdb_id = $1 AND media_type = $2
-				  AND (blocklisted_tags IS NULL OR blocklisted_tags NOT LIKE '%' || $3 || '%')
+				  AND blocklisted_tags IS NOT NULL AND blocklisted_tags NOT LIKE '%' || $3 || '%'
 			`, tmdbID, mediaType, blocklistedTags); err != nil {
 				return err
 			}

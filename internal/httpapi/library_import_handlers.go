@@ -13,6 +13,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
 
@@ -191,13 +192,22 @@ func (s *Server) handleRunLibraryImport(w http.ResponseWriter, r *http.Request) 
 			results = append(results, libraryImportResult{FolderName: item.FolderName, Error: "Unable to add to the library."})
 			continue
 		}
+		if errors.Is(err, db.ErrAlreadyInLibrary) {
+			if entry, err = db.GetMovieLibraryEntryByTmdbID(r.Context(), s.DB, item.TmdbID); err != nil {
+				results = append(results, libraryImportResult{FolderName: item.FolderName, Error: "Unable to look up the existing library entry."})
+				continue
+			}
+		}
 		quality := item.Quality
 		if quality == "" {
 			quality = models.QualityUnknown
 		}
 		if err := db.MarkMovieImported(r.Context(), s.DB, entry.ID, quality); err != nil {
 			applog.Warnf("LibraryImport", "MarkMovieImported for tmdbId %d failed: %v", item.TmdbID, err)
+			results = append(results, libraryImportResult{FolderName: item.FolderName, Error: "Unable to mark it as imported."})
+			continue
 		}
+		plexsync.CompleteAndNotify(r.Context(), s.DB, "movie", item.TmdbID, false)
 		results = append(results, libraryImportResult{FolderName: item.FolderName, Imported: true})
 	}
 	writeJSON(w, http.StatusOK, results)

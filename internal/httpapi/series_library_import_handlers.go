@@ -13,6 +13,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
 
@@ -227,6 +228,7 @@ func (s *Server) handleRunSeriesLibraryImport(w http.ResponseWriter, r *http.Req
 			return nil
 		})
 
+		plexsync.CompleteAndNotify(r.Context(), s.DB, "tv", item.TmdbID, false)
 		results = append(results, seriesImportResult{FolderName: item.FolderName, Imported: true, EpisodesMatched: matched})
 	}
 	writeJSON(w, http.StatusOK, results)

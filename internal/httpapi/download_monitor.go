@@ -84,6 +84,7 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
 			continue
 		}
+		plexsync.CompleteAndNotify(ctx, pool, "movie", movie.TmdbID, false)
 		if err := db.AddDownloadHistory(ctx, pool, history.MovieID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: recording import history: %v", err)
 		}
@@ -148,6 +149,7 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: marking episode %d imported: %v", history.EpisodeID, err)
 			continue
 		}
+		plexsync.CompleteAndNotify(ctx, pool, "tv", series.TmdbID, false)
 		if err := db.AddEpisodeDownloadHistory(ctx, pool, history.EpisodeID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName); err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: recording import history: %v", err)
 		}

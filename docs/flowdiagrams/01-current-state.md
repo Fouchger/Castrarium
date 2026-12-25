@@ -17,7 +17,7 @@ flowchart TD
 | Stage | Code | Known limits |
 |---|---|---|
 | Library sync | `internal/plexsync/scan.go`, writes `media` only | A page error ends a library early ([#293](https://github.com/Fouchger/Castrarium/issues/293)) |
-| Request | `httpapi/request_handlers.go`, `db.CreateRequest` | Requests are never completed ([#290](https://github.com/Fouchger/Castrarium/issues/290)) |
+| Request | `httpapi/request_handlers.go`, `db.CreateRequest` | A series known only to Plex completes its requests when the show first appears, without season detail |
 | Automatic search | `internal/autosearch` | Torznab only; see [#289](https://github.com/Fouchger/Castrarium/issues/289) |
 | Grab | `httpapi/grab_handlers.go` | Season packs and folder torrents cannot import ([#289](https://github.com/Fouchger/Castrarium/issues/289)) |
 | Monitor | `httpapi/download_monitor.go` | Needs a torrent hash |

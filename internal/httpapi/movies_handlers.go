@@ -11,6 +11,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -257,7 +258,7 @@ func (s *Server) addApprovedMovieToLibrary(req models.MediaRequest) {
 			applog.Warnf("Movies", "addApprovedMovieToLibrary: no default quality profile: %v", err)
 			return
 		}
-		rootFolder, err := resolveRootFolder(context.Background(), s.DB, "")
+		rootFolder, err := defaultRootFolder(context.Background(), s.DB, "movie")
 		if err != nil {
 			applog.Warnf("Movies", "addApprovedMovieToLibrary: no root folder registered: %v", err)
 			return
@@ -280,7 +281,12 @@ func (s *Server) addApprovedMovieToLibrary(req models.MediaRequest) {
 		// request flow itself doesn't change, this just makes its
 		// existing downstream library-add step actually drive #246's
 		// automation right away.
-		if entry.HasFile || s.Queue == nil {
+		if entry.HasFile {
+			// Already on disk: the request is fulfilled straight away.
+			plexsync.CompleteAndNotify(context.Background(), s.DB, "movie", req.Media.TmdbID, false)
+			return
+		}
+		if s.Queue == nil {
 			return
 		}
 		if err := autosearch.EnqueueMovie(s.Queue, entry.ID); err != nil {

@@ -80,6 +80,10 @@ const movieAutoSearchInterval = 1 * time.Hour
 const seriesAutoSearchJobID = "series-auto-search"
 const seriesAutoSearchInterval = 1 * time.Hour
 
+// seriesRefreshJobID picks up episodes announced after a series was added.
+const seriesRefreshJobID = "series-refresh"
+const seriesRefreshInterval = 12 * time.Hour
+
 func main() {
 	cfg := config.Load()
 	ctx := context.Background()
@@ -221,6 +225,9 @@ func main() {
 				applog.Warnf("AutoSearch", "enqueueing %s S%02dE%02d: %v", e.SeriesTitle, e.SeasonNumber, e.EpisodeNumber, err)
 			}
 		}
+	})
+	jobs.Register(seriesRefreshJobID, "Series Refresh", seriesRefreshInterval, func(ctx context.Context) {
+		httpapi.RefreshMonitoredSeries(ctx, pool)
 	})
 	jobs.StartAll(ctx)
 

@@ -18,7 +18,9 @@ Linux shell; no local Go or Node is needed.
 ## Unit tests
 
 `unit.sh` runs `go vet ./...` and `go test -race -cover ./...` in a
-`golang:1.23-alpine` container. Tests live beside the code as `*_test.go`.
+`golang:1.23-alpine` container, with a throwaway Postgres for the database
+tests (`TEST_DATABASE_URL`; they empty the tables, so never point it at real
+data). Tests live beside the code as `*_test.go`.
 `internal/httpapi` uses `syscall.Statfs`, so it only builds on Linux.
 
 Coverage is thin (baseline, December 2026): autosearch 28%, cardigann 57%,
