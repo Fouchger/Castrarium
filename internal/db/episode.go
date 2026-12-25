@@ -188,9 +188,52 @@ func FindEpisode(ctx context.Context, pool *pgxpool.Pool, seriesID, seasonNumber
 }
 
 // MarkEpisodeImported sets an episode's file quality and marks it as
-// having a file, the episode-level equivalent of MarkMovieImported.
+// having a file, the episode-level equivalent of MarkMovieImported. Once
+// every monitored episode of the series has a file, it also marks the
+// series AVAILABLE in the media table (see syncSeriesAvailability) instead
+// of waiting on Plex's own scan -- the same single-source-of-truth fix
+// MarkMovieImported makes for movies (issue #261).
 func MarkEpisodeImported(ctx context.Context, pool *pgxpool.Pool, episodeID int, fileQuality string) error {
-	_, err := pool.Exec(ctx, `UPDATE episode SET has_file = true, file_quality = $1 WHERE id = $2`, fileQuality, episodeID)
+	var seasonID int
+	err := pool.QueryRow(ctx, `
+		UPDATE episode SET has_file = true, file_quality = $1
+		WHERE id = $2
+		RETURNING season_id
+	`, fileQuality, episodeID).Scan(&seasonID)
+	if err != nil {
+		return err
+	}
+
+	var seriesID int
+	if err := pool.QueryRow(ctx, `SELECT series_id FROM season WHERE id = $1`, seasonID).Scan(&seriesID); err != nil {
+		return err
+	}
+	return syncSeriesAvailability(ctx, pool, seriesID)
+}
+
+// syncSeriesAvailability marks a series' media row AVAILABLE once every
+// monitored episode has a file. It matches Plex sync's own granularity --
+// whole-show AVAILABLE, no partial/per-season distinction (see
+// internal/plexsync/scan.go's package doc) -- rather than introducing
+// PARTIALLY_AVAILABLE semantics nothing else in this codebase sets yet.
+func syncSeriesAvailability(ctx context.Context, pool *pgxpool.Pool, seriesID int) error {
+	var tmdbID int
+	var allMonitoredHaveFile bool
+	err := pool.QueryRow(ctx, `
+		SELECT sl.tmdb_id, NOT EXISTS (
+			SELECT 1 FROM episode e
+			JOIN season s ON s.id = e.season_id
+			WHERE s.series_id = sl.id AND e.monitored AND NOT e.has_file
+		)
+		FROM series_library sl WHERE sl.id = $1
+	`, seriesID).Scan(&tmdbID, &allMonitoredHaveFile)
+	if err != nil {
+		return err
+	}
+	if !allMonitoredHaveFile {
+		return nil
+	}
+	_, err = MarkMediaAvailable(ctx, pool, "tv", tmdbID)
 	return err
 }
 
