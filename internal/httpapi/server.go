@@ -250,6 +250,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetSeriesMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetSeriesQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/grab", s.handleGrabEpisodeRelease)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/search", s.handleAutoSearchEpisode)
 		})
 
 		r.Route("/indexer", func(r chi.Router) {

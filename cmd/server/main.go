@@ -40,6 +40,11 @@ const plexScanInterval = 6 * time.Hour
 const downloadMonitorJobID = "download-monitor"
 const downloadMonitorInterval = 2 * time.Minute
 
+// episodeDownloadMonitorJobID is downloadMonitorJobID's episode-level
+// counterpart (see issue #252 and internal/httpapi.CheckCompletedEpisodeDownloads).
+const episodeDownloadMonitorJobID = "episode-download-monitor"
+const episodeDownloadMonitorInterval = 2 * time.Minute
+
 // movieAutoSearchJobID periodically enqueues a #246 search+grab task (see
 // internal/autosearch) for every monitored movie still missing a file —
 // the automatic counterpart to the Wanted page's manual "Search" button,
@@ -47,6 +52,12 @@ const downloadMonitorInterval = 2 * time.Minute
 // jobs above; no persisted schedule override exists yet.
 const movieAutoSearchJobID = "movie-auto-search"
 const movieAutoSearchInterval = 1 * time.Hour
+
+// seriesAutoSearchJobID is movieAutoSearchJobID's episode-level counterpart
+// (see issue #252), enqueueing a search+grab task per monitored episode
+// still missing a file.
+const seriesAutoSearchJobID = "series-auto-search"
+const seriesAutoSearchInterval = 1 * time.Hour
 
 func main() {
 	cfg := config.Load()
@@ -122,6 +133,9 @@ func main() {
 	autosearch.RegisterHandler(queue, pool, func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error {
 		return httpapi.GrabMovieRelease(ctx, pool, movieID, downloadURL, title, indexerName)
 	})
+	autosearch.RegisterEpisodeHandler(queue, pool, func(ctx context.Context, episodeID int, downloadURL, title, indexerName string) error {
+		return httpapi.GrabEpisodeRelease(ctx, pool, episodeID, downloadURL, title, indexerName)
+	})
 	if err := queue.Start(ctx); err != nil {
 		applog.Fatalf("JobQueue", "starting worker: %v", err)
 	}
@@ -148,6 +162,9 @@ func main() {
 	jobs.Register(downloadMonitorJobID, "Download Monitor", downloadMonitorInterval, func(ctx context.Context) {
 		httpapi.CheckCompletedDownloads(ctx, pool)
 	})
+	jobs.Register(episodeDownloadMonitorJobID, "Episode Download Monitor", episodeDownloadMonitorInterval, func(ctx context.Context) {
+		httpapi.CheckCompletedEpisodeDownloads(ctx, pool)
+	})
 	jobs.Register(movieAutoSearchJobID, "Movie Auto Search", movieAutoSearchInterval, func(ctx context.Context) {
 		movies, err := db.ListMissingMovies(ctx, pool)
 		if err != nil {
@@ -157,6 +174,18 @@ func main() {
 		for _, m := range movies {
 			if err := autosearch.EnqueueMovie(queue, m.ID); err != nil {
 				applog.Warnf("AutoSearch", "enqueueing %q: %v", m.Title, err)
+			}
+		}
+	})
+	jobs.Register(seriesAutoSearchJobID, "Series Auto Search", seriesAutoSearchInterval, func(ctx context.Context) {
+		episodes, err := db.ListMissingEpisodes(ctx, pool)
+		if err != nil {
+			applog.Warnf("AutoSearch", "listing missing episodes: %v", err)
+			return
+		}
+		for _, e := range episodes {
+			if err := autosearch.EnqueueEpisode(queue, e.ID); err != nil {
+				applog.Warnf("AutoSearch", "enqueueing %s S%02dE%02d: %v", e.SeriesTitle, e.SeasonNumber, e.EpisodeNumber, err)
 			}
 		}
 	})

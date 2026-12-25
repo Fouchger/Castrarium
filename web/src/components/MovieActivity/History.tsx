@@ -9,7 +9,7 @@ import useSWR from 'swr';
 const messages = defineMessages('components.MovieActivity.History', {
   history: 'History',
   empty: 'No history yet.',
-  movie: 'Movie',
+  movie: 'Title',
   event: 'Event',
   quality: 'Quality',
   date: 'Date',
@@ -21,6 +21,7 @@ const messages = defineMessages('components.MovieActivity.History', {
 interface HistoryEntry {
   id: number;
   movieTitle?: string;
+  seriesTitle?: string;
   sourceTitle: string;
   eventType: 'grabbed' | 'imported' | 'failed';
   quality: string;
@@ -62,7 +63,7 @@ const History = () => {
             <tbody>
               {history.map((h) => (
                 <tr key={h.id} className="border-b border-gray-800">
-                  <td className="py-2">{h.movieTitle ?? h.sourceTitle}</td>
+                  <td className="py-2">{h.movieTitle ?? h.seriesTitle ?? h.sourceTitle}</td>
                   <td className="py-2">
                     <Badge badgeType={eventBadge[h.eventType]}>
                       {intl.formatMessage(messages[h.eventType])}
