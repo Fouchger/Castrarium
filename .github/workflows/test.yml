@@ -1,0 +1,52 @@
+name: Test
+
+# Go vet + unit tests, and a frontend typecheck (next build), on every PR
+# and push to dev/main. Until this workflow (#291), neither ran in CI —
+# see test/README.md, which this closes the gap named in.
+#
+# Scope deliberately stops here: the heavier API/UI suites in test/api and
+# test/ui (test/README.md's other two layers) need Docker-in-Docker and
+# external network access (TMDB) and stay a pre-PR, run-by-hand step.
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+jobs:
+  go:
+    name: go vet + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - run: go vet ./...
+
+      - run: go test -race -cover ./...
+
+  web-typecheck:
+    name: web typecheck (next build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - run: corepack enable
+
+      - working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      # next build runs the TypeScript compiler over the whole project as
+      # part of the build (web/next.config.* doesn't set
+      # typescript.ignoreBuildErrors) — there's no separate "web has no
+      # lint, typecheck or test script" gap to fill with its own step.
+      - working-directory: web
+        run: pnpm run build

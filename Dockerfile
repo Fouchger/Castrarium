@@ -1,8 +1,8 @@
 # --- Frontend build -------------------------------------------------------
 FROM node:20-alpine AS web-build
 WORKDIR /src/web
-COPY web/package.json ./
-RUN corepack enable && pnpm install --no-frozen-lockfile
+COPY web/package.json web/pnpm-lock.yaml ./
+RUN corepack enable && pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm run build
 

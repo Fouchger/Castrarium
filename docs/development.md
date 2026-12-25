@@ -28,8 +28,9 @@ Toolchain versions: Go 1.23, Node 20, pnpm.
 ./test/api/run_isolated.sh ui
 ```
 
-CI builds the Docker image but runs no tests yet. Details in
-[test/README](../test/README.md).
+CI also runs go vet/test and a frontend typecheck on every PR, but the
+isolated and live-instance suites above still need to be run by hand.
+Details in [test/README](../test/README.md).
 
 ## Conventions
 
