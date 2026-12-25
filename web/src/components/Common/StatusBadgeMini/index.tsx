@@ -46,12 +46,14 @@ const StatusBadgeMini = ({
       break;
     case MediaStatus.PENDING:
       badgeStyle.push(
-        'bg-yellow-500/80 border-yellow-400 ring-yellow-400 text-yellow-100'
+        'badge-pattern-warning bg-yellow-500/80 border-yellow-400 ring-yellow-400 text-yellow-100'
       );
       indicatorIcon = <BellIcon />;
       break;
     case MediaStatus.BLOCKLISTED:
-      badgeStyle.push('bg-red-500/80 border-white ring-white text-white');
+      badgeStyle.push(
+        'badge-pattern-danger bg-red-500/80 border-white ring-white text-white'
+      );
       indicatorIcon = <EyeSlashIcon />;
       break;
     case MediaStatus.PARTIALLY_AVAILABLE:
@@ -61,7 +63,9 @@ const StatusBadgeMini = ({
       indicatorIcon = <MinusSmallIcon />;
       break;
     case MediaStatus.DELETED:
-      badgeStyle.push('bg-red-500/80 border-red-400 ring-red-400 text-red-100');
+      badgeStyle.push(
+        'badge-pattern-danger bg-red-500/80 border-red-400 ring-red-400 text-red-100'
+      );
       indicatorIcon = <TrashIcon />;
       break;
   }

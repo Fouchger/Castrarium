@@ -31,11 +31,13 @@ const Badge = (
 
   switch (badgeType) {
     case 'danger':
-      badgeStyle.push('bg-red-600/80 border-red-500 border !text-red-100');
+      badgeStyle.push(
+        'badge-pattern-danger bg-red-600/80 border-red-500 border !text-red-100'
+      );
       break;
     case 'warning':
       badgeStyle.push(
-        'bg-yellow-500/80 border-yellow-500 border !text-yellow-100'
+        'badge-pattern-warning bg-yellow-500/80 border-yellow-500 border !text-yellow-100'
       );
       break;
     case 'success':
