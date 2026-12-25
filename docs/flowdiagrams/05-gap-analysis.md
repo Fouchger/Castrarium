@@ -13,13 +13,13 @@ status.
 | VPN-health gating on grabs | Gluetun's healthcheck only gates qBittorrent's container *startup* (`depends_on`); nothing re-checks tunnel health once both containers are already running | A release is never sent to qBittorrent while the VPN tunnel is confirmed down | [#275](https://github.com/Fouchger/Castrarium/issues/275) | **Resolved** — `GrabMovieRelease`/`GrabEpisodeRelease` check Gluetun's live healthcheck status (via `internal/dockerctl`) before every grab |
 | Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | **Partial** — the hourly job still only enqueues missing items ([#289](https://github.com/Fouchger/Castrarium/issues/289)). `autosearch`'s eligibility gate now admits a cutoff-unmet item alongside a missing one, and `internal/mediaimport` replaces the old file (any extension) on a successful upgrade import |
 | Automatic Plex refresh | Plex only learns about new files via a manual button or the independent 6h scan | A direct, scoped refresh call to Plex right after import | [#264](https://github.com/Fouchger/Castrarium/issues/264) | **Resolved, unverified against a real Plex** ([#289](https://github.com/Fouchger/Castrarium/issues/289)) — the import step now asks Plex to rescan just the affected path right away, via `internal/plexsync.RefreshPath` |
+| Release quality parsing | `ParseQuality` only matched source immediately followed by resolution, so most release names came back `Unknown`: auto-search rejected them and imports recorded no quality | Source and resolution are read independently of their order and of the tags between them | [#288](https://github.com/Fouchger/Castrarium/issues/288) | **Resolved** — `models.ParseQuality` detects each separately; a name that lacks one (e.g. `BluRay` with no resolution) is still `Unknown`, and `SDTV`/`DVD` need none |
 | This documentation | Findings existed only as chat-session diagrams | Durable reference under `docs/flowdiagrams/` | [#265](https://github.com/Fouchger/Castrarium/issues/265) | In progress (this change) |
 
 ## Open gaps from the December 2026 review
 
 | Area | Issue |
 |---|---|
-| Release quality parsing | [#288](https://github.com/Fouchger/Castrarium/issues/288) |
 | Search, grab and import pipeline | [#289](https://github.com/Fouchger/Castrarium/issues/289) |
 | Request and media status lifecycle | [#290](https://github.com/Fouchger/Castrarium/issues/290) |
 | Deployment and CI | [#291](https://github.com/Fouchger/Castrarium/issues/291) |
