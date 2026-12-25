@@ -74,6 +74,8 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   movieshistory: 'History',
   movieswantedmissing: 'Missing',
   movieswantedcutoffunmet: 'Cutoff Unmet',
+  series: 'Series',
+  serieslibrary: 'Library',
   settingsrootfolders: 'Root Folders',
   settingsexternalfolders: 'External Folders',
 });
@@ -188,6 +190,19 @@ const moviesGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'movieswantedcutoffunmet',
     svgIcon: <ArrowDownTrayIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/wanted\/cutoff-unmet/,
+  },
+];
+
+// Castrarium's own Sonarr-equivalent library (see issue #250), the TV
+// counterpart to moviesGroupLinks above. Just one link for now -- no
+// Library Import/Calendar/Queue/History/Wanted yet, since those all need
+// episode-level data #251 hasn't built.
+const seriesGroupLinks: SidebarLinkProps[] = [
+  {
+    href: '/series',
+    messagesKey: 'serieslibrary',
+    svgIcon: <TvIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/series$/,
   },
 ];
 
@@ -378,6 +393,12 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     icon: <Square3Stack3DIcon className="mr-3 h-6 w-6" />,
     links: filterLinks(moviesGroupLinks, hasPermission),
   };
+  const seriesGroup: SidebarGroup = {
+    key: 'series',
+    titleKey: 'series',
+    icon: <TvIcon className="mr-3 h-6 w-6" />,
+    links: filterLinks(seriesGroupLinks, hasPermission),
+  };
   const discoverGroup: SidebarGroup = {
     key: 'discover',
     titleKey: 'discoverandrequest',
@@ -413,10 +434,11 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     return link ? { type: 'link', link } : null;
   };
 
-  // The sidebar's actual top-to-bottom order: Movies, Discover & Request,
-  // Indexers, Downloaders, Users, Settings, Docker.
+  // The sidebar's actual top-to-bottom order: Movies, Series, Discover &
+  // Request, Indexers, Downloaders, Users, Settings, Docker.
   const navItems: NavItem[] = [
     groupItem(moviesGroup),
+    groupItem(seriesGroup),
     groupItem(discoverGroup),
     groupItem(indexersGroup),
     groupItem(downloadersGroup),

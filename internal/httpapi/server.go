@@ -240,6 +240,14 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Post("/", s.handleRunLibraryImport)
 		})
 
+		r.Route("/series", func(r chi.Router) {
+			r.With(auth.RequirePermission(0)).Get("/", s.handleListSeriesLibrary)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/", s.handleAddSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetSeriesMonitored)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetSeriesQualityProfile)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveSeries)
+		})
+
 		r.Route("/indexer", func(r chi.Router) {
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
 			r.Get("/", s.handleListIndexers)
