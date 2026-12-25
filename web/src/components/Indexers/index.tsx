@@ -1,9 +1,12 @@
 // Indexers list page: built against Prowlarr (https://github.com/Prowlarr/Prowlarr,
 // develop branch) as the reference implementation, but as a module inside
 // Castrarium rather than a separate app — it talks to this app's own
-// /api/v1/indexer backend (a generic Torznab/Newznab client; see
-// internal/indexers), reuses Castrarium's existing Table/Modal/Button/Badge
-// components, and sits under the shared IndexersLayout sub-nav (see #75).
+// /api/v1/indexer backend, which supports two implementations: a generic
+// Torznab/Newznab client (internal/indexers) for sites with a native API,
+// and Cardigann (internal/cardigann), an HTML-scraping engine driven by a
+// bundled per-site catalog for sites with none (see #245). It reuses
+// Castrarium's existing Table/Modal/Button/Badge components, and sits
+// under the shared IndexersLayout sub-nav (see #75).
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
@@ -28,6 +31,14 @@ const messages = defineMessages('components.Indexers', {
   addIndexer: 'Add Indexer',
   editIndexer: 'Edit Indexer',
   name: 'Name',
+  implementation: 'Type',
+  implementationTorznab: 'Torznab / Newznab (API)',
+  implementationCardigann: 'Catalog site (no API)',
+  catalogIndexer: 'Site',
+  catalogIndexerPlaceholder: 'Choose a site…',
+  useCfsolver: 'Route through Cloudflare bypass',
+  useCfsolverTip:
+    'Enable if this site shows a Cloudflare challenge page instead of results — see Settings for the cfsolver sidecar.',
   protocol: 'Protocol',
   priority: 'Priority',
   categories: 'Categories',
@@ -40,6 +51,7 @@ const messages = defineMessages('components.Indexers', {
   statusDisabled: 'Disabled',
   torrent: 'Torrent',
   usenet: 'Usenet',
+  cardigann: 'Catalog',
   test: 'Test',
   testing: 'Testing…',
   testSuccess: 'Indexer test succeeded.',
@@ -52,6 +64,7 @@ const messages = defineMessages('components.Indexers', {
   deleteFailure: 'Something went wrong while deleting the indexer.',
   validationName: 'You must provide a name',
   validationBaseUrl: 'You must provide a URL',
+  validationCatalogId: 'You must choose a site',
 });
 
 interface IndexerItem {
@@ -59,20 +72,31 @@ interface IndexerItem {
   name: string;
   enabled: boolean;
   protocol: 'torrent' | 'usenet';
+  implementation: 'torznab' | 'cardigann';
   baseUrl: string;
   apiPath: string;
   apiKey?: string;
   categories: number[];
   priority: number;
+  settings?: { catalogId?: string; useCfsolver?: boolean };
+}
+
+interface CatalogEntry {
+  id: string;
+  name: string;
+  description: string;
 }
 
 interface IndexerFormValues {
   name: string;
   enabled: boolean;
+  implementation: 'torznab' | 'cardigann';
   protocol: 'torrent' | 'usenet';
   baseUrl: string;
   apiPath: string;
   apiKey: string;
+  catalogId: string;
+  useCfsolver: boolean;
   categories: string;
   priority: number;
 }
@@ -80,10 +104,13 @@ interface IndexerFormValues {
 const emptyForm: IndexerFormValues = {
   name: '',
   enabled: true,
+  implementation: 'torznab',
   protocol: 'torrent',
   baseUrl: '',
   apiPath: '/api',
   apiKey: '',
+  catalogId: '',
+  useCfsolver: false,
   categories: '',
   priority: 25,
 };
@@ -92,6 +119,7 @@ const Indexers = () => {
   const intl = useIntl();
   const { addToast } = useToasts();
   const { data, error, mutate: revalidate } = useSWR<IndexerItem[]>('/api/v1/indexer');
+  const { data: catalog } = useSWR<CatalogEntry[]>('/api/v1/indexer/catalog');
 
   const [editModal, setEditModal] = useState<{ isOpen: boolean; indexer?: IndexerItem }>({
     isOpen: false,
@@ -104,7 +132,14 @@ const Indexers = () => {
 
   const IndexerSchema = Yup.object().shape({
     name: Yup.string().required(intl.formatMessage(messages.validationName)),
-    baseUrl: Yup.string().required(intl.formatMessage(messages.validationBaseUrl)),
+    baseUrl: Yup.string().when('implementation', {
+      is: 'torznab',
+      then: (schema) => schema.required(intl.formatMessage(messages.validationBaseUrl)),
+    }),
+    catalogId: Yup.string().when('implementation', {
+      is: 'cardigann',
+      then: (schema) => schema.required(intl.formatMessage(messages.validationCatalogId)),
+    }),
   });
 
   const testIndexer = async (indexer: IndexerItem) => {
@@ -175,10 +210,13 @@ const Indexers = () => {
               ? {
                   name: editModal.indexer.name,
                   enabled: editModal.indexer.enabled,
+                  implementation: editModal.indexer.implementation,
                   protocol: editModal.indexer.protocol,
                   baseUrl: editModal.indexer.baseUrl,
                   apiPath: editModal.indexer.apiPath,
                   apiKey: editModal.indexer.apiKey ?? '',
+                  catalogId: editModal.indexer.settings?.catalogId ?? '',
+                  useCfsolver: editModal.indexer.settings?.useCfsolver ?? false,
                   categories: editModal.indexer.categories.join(','),
                   priority: editModal.indexer.priority,
                 }
@@ -245,55 +283,121 @@ const Indexers = () => {
                   </div>
                 </div>
                 <div className="form-row">
-                  <label htmlFor="protocol" className="text-label">
-                    {intl.formatMessage(messages.protocol)}
+                  <label htmlFor="implementation" className="text-label">
+                    {intl.formatMessage(messages.implementation)}
                   </label>
                   <div className="form-input-area">
                     <div className="form-input-field">
-                      <Field as="select" id="protocol" name="protocol">
-                        <option value="torrent">
-                          {intl.formatMessage(messages.torrent)}
+                      <Field as="select" id="implementation" name="implementation">
+                        <option value="torznab">
+                          {intl.formatMessage(messages.implementationTorznab)}
                         </option>
-                        <option value="usenet">
-                          {intl.formatMessage(messages.usenet)}
+                        <option value="cardigann">
+                          {intl.formatMessage(messages.implementationCardigann)}
                         </option>
                       </Field>
                     </div>
                   </div>
                 </div>
-                <div className="form-row">
-                  <label htmlFor="baseUrl" className="text-label">
-                    {intl.formatMessage(messages.baseUrl)}
-                  </label>
-                  <div className="form-input-area">
-                    <div className="form-input-field">
-                      <Field id="baseUrl" name="baseUrl" type="text" inputMode="url" />
+                {values.implementation === 'cardigann' ? (
+                  <>
+                    <div className="form-row">
+                      <label htmlFor="catalogId" className="text-label">
+                        {intl.formatMessage(messages.catalogIndexer)}
+                      </label>
+                      <div className="form-input-area">
+                        <div className="form-input-field">
+                          <Field as="select" id="catalogId" name="catalogId">
+                            <option value="">
+                              {intl.formatMessage(messages.catalogIndexerPlaceholder)}
+                            </option>
+                            {(catalog ?? []).map((entry) => (
+                              <option key={entry.id} value={entry.id}>
+                                {entry.name}
+                              </option>
+                            ))}
+                          </Field>
+                        </div>
+                        {errors.catalogId && touched.catalogId && (
+                          <div className="error">{errors.catalogId}</div>
+                        )}
+                      </div>
                     </div>
-                    {errors.baseUrl && touched.baseUrl && (
-                      <div className="error">{errors.baseUrl}</div>
-                    )}
-                  </div>
-                </div>
-                <div className="form-row">
-                  <label htmlFor="apiPath" className="text-label">
-                    {intl.formatMessage(messages.apiPath)}
-                  </label>
-                  <div className="form-input-area">
-                    <div className="form-input-field">
-                      <Field id="apiPath" name="apiPath" type="text" />
+                    <div className="form-row">
+                      <label htmlFor="useCfsolver" className="checkbox-label">
+                        <span className="mr-2">
+                          {intl.formatMessage(messages.useCfsolver)}
+                        </span>
+                        <span className="label-tip">
+                          {intl.formatMessage(messages.useCfsolverTip)}
+                        </span>
+                      </label>
+                      <div className="form-input-area">
+                        <Field
+                          type="checkbox"
+                          id="useCfsolver"
+                          name="useCfsolver"
+                          onChange={() =>
+                            setFieldValue('useCfsolver', !values.useCfsolver)
+                          }
+                        />
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <div className="form-row">
-                  <label htmlFor="apiKey" className="text-label">
-                    {intl.formatMessage(messages.apiKey)}
-                  </label>
-                  <div className="form-input-area">
-                    <div className="form-input-field">
-                      <SensitiveInput as="field" id="apiKey" name="apiKey" type="text" />
+                  </>
+                ) : (
+                  <>
+                    <div className="form-row">
+                      <label htmlFor="protocol" className="text-label">
+                        {intl.formatMessage(messages.protocol)}
+                      </label>
+                      <div className="form-input-area">
+                        <div className="form-input-field">
+                          <Field as="select" id="protocol" name="protocol">
+                            <option value="torrent">
+                              {intl.formatMessage(messages.torrent)}
+                            </option>
+                            <option value="usenet">
+                              {intl.formatMessage(messages.usenet)}
+                            </option>
+                          </Field>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                    <div className="form-row">
+                      <label htmlFor="baseUrl" className="text-label">
+                        {intl.formatMessage(messages.baseUrl)}
+                      </label>
+                      <div className="form-input-area">
+                        <div className="form-input-field">
+                          <Field id="baseUrl" name="baseUrl" type="text" inputMode="url" />
+                        </div>
+                        {errors.baseUrl && touched.baseUrl && (
+                          <div className="error">{errors.baseUrl}</div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="form-row">
+                      <label htmlFor="apiPath" className="text-label">
+                        {intl.formatMessage(messages.apiPath)}
+                      </label>
+                      <div className="form-input-area">
+                        <div className="form-input-field">
+                          <Field id="apiPath" name="apiPath" type="text" />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="form-row">
+                      <label htmlFor="apiKey" className="text-label">
+                        {intl.formatMessage(messages.apiKey)}
+                      </label>
+                      <div className="form-input-area">
+                        <div className="form-input-field">
+                          <SensitiveInput as="field" id="apiKey" name="apiKey" type="text" />
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
                 <div className="form-row">
                   <label htmlFor="categories" className="text-label">
                     <span>{intl.formatMessage(messages.categories)}</span>
@@ -407,6 +511,11 @@ const Indexers = () => {
                       indexer.protocol === 'torrent' ? messages.torrent : messages.usenet
                     )}
                   </Badge>
+                  {indexer.implementation === 'cardigann' && (
+                    <Badge badgeType="default" className="ml-1">
+                      {intl.formatMessage(messages.cardigann)}
+                    </Badge>
+                  )}
                 </Table.TD>
                 <Table.TD>{indexer.priority}</Table.TD>
                 <Table.TD>{indexer.categories.join(', ')}</Table.TD>
