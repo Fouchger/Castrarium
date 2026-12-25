@@ -34,4 +34,18 @@ export interface PublicSettingsResponse {
   // see issue #75), not part of the otherwise-exact mirror described above.
   theme: 'light' | 'dark' | 'auto';
   colorImpairedMode: boolean;
+  // Mirrors Radarr's/Sonarr's own Settings > UI tab (Calendar/Movies/Dates
+  // sections) — see issue #268. Another local addition, no Seerr upstream
+  // equivalent.
+  uiSettings: UISettings;
+}
+
+export interface UISettings {
+  calendarFirstDayOfWeek: 'sunday' | 'monday';
+  calendarWeekColumnHeader: string;
+  movieRuntimeFormat: 'hoursMinutes' | 'minutes';
+  shortDateFormat: string;
+  longDateFormat: string;
+  timeFormat: string;
+  showRelativeDates: boolean;
 }
