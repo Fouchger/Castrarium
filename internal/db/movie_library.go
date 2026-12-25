@@ -153,7 +153,7 @@ func MarkMovieImported(ctx context.Context, pool *pgxpool.Pool, id int, fileQual
 	if err != nil {
 		return err
 	}
-	_, err = MarkMediaAvailable(ctx, pool, "movie", tmdbID)
+	_, _, err = MarkMediaAvailable(ctx, pool, "movie", tmdbID)
 	return err
 }
 

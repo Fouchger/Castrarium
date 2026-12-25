@@ -4,6 +4,7 @@ package tmdb
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -1228,6 +1229,9 @@ func GetTvWatchProviders(watchRegion string) ([]WatchProviderDetails, error) {
 	return getWatchProviders("/watch/providers/tv", watchRegion)
 }
 
+// ErrKeywordNotFound means TMDB has no keyword with that id.
+var ErrKeywordNotFound = errors.New("tmdb keyword not found")
+
 // GetKeywordDetails mirrors GET /api/v1/keyword/{keywordId}.
 func GetKeywordDetails(id int) (Keyword, error) {
 	resp, err := http.Get(fmt.Sprintf("%s/keyword/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
@@ -1235,6 +1239,9 @@ func GetKeywordDetails(id int) (Keyword, error) {
 		return Keyword{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return Keyword{}, ErrKeywordNotFound
+	}
 	if resp.StatusCode >= 400 {
 		return Keyword{}, fmt.Errorf("tmdb keyword %d: status %d", id, resp.StatusCode)
 	}

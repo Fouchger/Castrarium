@@ -21,7 +21,7 @@ status.
 | Area | Issue |
 |---|---|
 | Search, grab and import pipeline | [#289](https://github.com/Fouchger/Castrarium/issues/289) |
-| Request and media status lifecycle | [#290](https://github.com/Fouchger/Castrarium/issues/290) |
+| Request and media status lifecycle (fixed; series known only to Plex have no season detail) | [#290](https://github.com/Fouchger/Castrarium/issues/290) |
 | Deployment and CI | [#291](https://github.com/Fouchger/Castrarium/issues/291) |
 | Frontend and URL parity | [#292](https://github.com/Fouchger/Castrarium/issues/292) |
 | Timeouts and error handling | [#293](https://github.com/Fouchger/Castrarium/issues/293) |

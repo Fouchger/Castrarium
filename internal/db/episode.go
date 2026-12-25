@@ -9,14 +9,20 @@ import (
 )
 
 // AddSeason inserts a season row if it doesn't already exist, returning its
-// id either way. Called by the TMDB sync in internal/httpapi (see
+// id. A new regular season is monitored like the latest one before it;
+// specials start unmonitored.
+// Called by the TMDB sync in internal/httpapi (see
 // series_handlers.go's syncSeriesEpisodes) -- this package stays
 // TMDB-agnostic, same separation movie_library.go keeps from internal/tmdb.
 func AddSeason(ctx context.Context, pool *pgxpool.Pool, seriesID, seasonNumber int) (int, error) {
 	var id int
 	err := pool.QueryRow(ctx, `
-		INSERT INTO season (series_id, season_number)
-		VALUES ($1, $2)
+		INSERT INTO season (series_id, season_number, monitored)
+		VALUES ($1, $2::int, $2::int > 0 AND COALESCE((
+			SELECT monitored FROM season
+			WHERE series_id = $1 AND season_number > 0
+			ORDER BY season_number DESC LIMIT 1
+		), true))
 		ON CONFLICT (series_id, season_number) DO UPDATE SET season_number = EXCLUDED.season_number
 		RETURNING id
 	`, seriesID, seasonNumber).Scan(&id)
@@ -29,8 +35,8 @@ func AddSeason(ctx context.Context, pool *pgxpool.Pool, seriesID, seasonNumber i
 // or orphan existing has_file/monitored state.
 func AddEpisode(ctx context.Context, pool *pgxpool.Pool, seasonID, episodeNumber int, title, airDate string) error {
 	_, err := pool.Exec(ctx, `
-		INSERT INTO episode (season_id, episode_number, title, air_date)
-		VALUES ($1, $2, $3, NULLIF($4, '')::date)
+		INSERT INTO episode (season_id, episode_number, title, air_date, monitored)
+		SELECT id, $2, $3, NULLIF($4, '')::date, monitored FROM season WHERE id = $1
 		ON CONFLICT (season_id, episode_number) DO UPDATE SET
 			title = EXCLUDED.title, air_date = EXCLUDED.air_date
 	`, seasonID, episodeNumber, title, airDate)
@@ -75,7 +81,7 @@ func scanEpisode(row pgx.Row) (models.Episode, error) {
 func ListMissingEpisodes(ctx context.Context, pool *pgxpool.Pool) ([]models.Episode, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT `+episodeColumns+` `+episodeFrom+`
-		WHERE sl.monitored AND e.monitored AND NOT e.has_file
+		WHERE sl.monitored AND e.monitored AND NOT e.has_file AND e.air_date <= CURRENT_DATE
 		ORDER BY sl.title ASC, s.season_number ASC, e.episode_number ASC
 	`)
 	if err != nil {
@@ -104,7 +110,7 @@ func ListMissingEpisodesForSeasons(ctx context.Context, pool *pgxpool.Pool, seri
 	}
 	rows, err := pool.Query(ctx, `
 		SELECT `+episodeColumns+` `+episodeFrom+`
-		WHERE sl.id = $1 AND s.season_number = ANY($2) AND sl.monitored AND e.monitored AND NOT e.has_file
+		WHERE sl.id = $1 AND s.season_number = ANY($2) AND sl.monitored AND e.monitored AND NOT e.has_file AND e.air_date <= CURRENT_DATE
 		ORDER BY s.season_number ASC, e.episode_number ASC
 	`, seriesID, seasons32)
 	if err != nil {
@@ -211,29 +217,36 @@ func MarkEpisodeImported(ctx context.Context, pool *pgxpool.Pool, episodeID int,
 	return syncSeriesAvailability(ctx, pool, seriesID)
 }
 
-// syncSeriesAvailability marks a series' media row AVAILABLE once every
-// monitored episode has a file. It matches Plex sync's own granularity --
-// whole-show AVAILABLE, no partial/per-season distinction (see
-// internal/plexsync/scan.go's package doc) -- rather than introducing
-// PARTIALLY_AVAILABLE semantics nothing else in this codebase sets yet.
+// syncSeriesAvailability updates a series' media row once every aired,
+// monitored episode has a file: AVAILABLE if no aired regular episode is
+// missing at all, otherwise PARTIALLY_AVAILABLE (never downgrading).
 func syncSeriesAvailability(ctx context.Context, pool *pgxpool.Pool, seriesID int) error {
 	var tmdbID int
-	var allMonitoredHaveFile bool
+	var haveMonitored, haveAll bool
 	err := pool.QueryRow(ctx, `
-		SELECT sl.tmdb_id, NOT EXISTS (
-			SELECT 1 FROM episode e
-			JOIN season s ON s.id = e.season_id
-			WHERE s.series_id = sl.id AND e.monitored AND NOT e.has_file
-		)
+		SELECT sl.tmdb_id,
+			NOT EXISTS (
+				SELECT 1 FROM episode e JOIN season s ON s.id = e.season_id
+				WHERE s.series_id = sl.id AND e.monitored AND NOT e.has_file AND e.air_date <= CURRENT_DATE
+			),
+			NOT EXISTS (
+				SELECT 1 FROM episode e JOIN season s ON s.id = e.season_id
+				WHERE s.series_id = sl.id AND s.season_number > 0 AND NOT e.has_file AND e.air_date <= CURRENT_DATE
+			)
 		FROM series_library sl WHERE sl.id = $1
-	`, seriesID).Scan(&tmdbID, &allMonitoredHaveFile)
-	if err != nil {
+	`, seriesID).Scan(&tmdbID, &haveMonitored, &haveAll)
+	if err != nil || !haveMonitored {
 		return err
 	}
-	if !allMonitoredHaveFile {
-		return nil
+	if haveAll {
+		_, _, err = MarkMediaAvailable(ctx, pool, "tv", tmdbID)
+		return err
 	}
-	_, err = MarkMediaAvailable(ctx, pool, "tv", tmdbID)
+	_, err = pool.Exec(ctx, `
+		INSERT INTO media (media_type, tmdb_id, status) VALUES ('tv', $1, $2)
+		ON CONFLICT (media_type, tmdb_id) DO UPDATE SET status = $2, updated_at = now()
+		WHERE media.status NOT IN ($3, $4)
+	`, tmdbID, models.MediaStatusPartiallyAvailable, models.MediaStatusAvailable, models.MediaStatusBlocklisted)
 	return err
 }
 
