@@ -116,7 +116,7 @@ const UserPasswordChange = () => {
       />
       <div className="mb-6">
         <h3 className="heading">{intl.formatMessage(messages.password)}</h3>
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
           {intl.formatMessage(messages.localPasswordDescription, {
             applicationTitle: settings.currentSettings.applicationTitle,
           })}

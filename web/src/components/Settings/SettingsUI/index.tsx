@@ -57,7 +57,7 @@ const messages = defineMessages('components.Settings.SettingsUI', {
 });
 
 const sectionHeadingClass =
-  'mb-2 mt-8 border-b border-gray-700 pb-2 text-lg font-semibold text-gray-200 first:mt-0';
+  'mb-2 mt-8 border-b border-gray-300 pb-2 text-lg font-semibold text-gray-700 first:mt-0 dark:border-gray-700 dark:text-gray-200';
 
 const SettingsUI = () => {
   const intl = useIntl();

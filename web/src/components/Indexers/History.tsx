@@ -85,7 +85,9 @@ const IndexersHistory = () => {
   return (
     <IndexersLayout>
       {entries.length === 0 ? (
-        <p className="text-gray-400">{intl.formatMessage(messages.noHistory)}</p>
+        <p className="text-gray-600 dark:text-gray-400">
+          {intl.formatMessage(messages.noHistory)}
+        </p>
       ) : (
         <Table>
           <thead>
@@ -109,7 +111,9 @@ const IndexersHistory = () => {
                     {intl.formatMessage(entry.success ? messages.success : messages.failed)}
                   </Badge>
                   {!entry.success && entry.errorMessage && (
-                    <div className="mt-1 text-xs text-gray-400">{entry.errorMessage}</div>
+                    <div className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                      {entry.errorMessage}
+                    </div>
                   )}
                 </Table.TD>
                 <Table.TD>{entry.elapsedMs}ms</Table.TD>
@@ -124,7 +128,7 @@ const IndexersHistory = () => {
                 </Table.TD>
               </tr>
             ))}
-            <tr className="bg-gray-700">
+            <tr className="bg-gray-100 dark:bg-gray-700">
               <Table.TD colSpan={6} noPadding>
                 <nav
                   className="flex w-full items-center justify-end space-x-2 px-6 py-3"

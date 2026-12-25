@@ -19,7 +19,7 @@ const SettingsLayout = ({ children }: SettingsLayoutProps) => {
   return (
     <>
       <PageTitle title={intl.formatMessage(globalMessages.settings)} />
-      <div className="mt-6 text-white">{children}</div>
+      <div className="mt-6 text-gray-900 dark:text-white">{children}</div>
     </>
   );
 };

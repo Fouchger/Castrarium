@@ -70,7 +70,7 @@ const DiscoverTv = () => {
         <Header>{title}</Header>
         <div className="mt-2 flex flex-grow flex-col sm:flex-row lg:flex-grow-0">
           <div className="mb-2 flex flex-grow sm:mb-0 sm:mr-2 lg:flex-grow-0">
-            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-gray-100 sm:text-sm">
+            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-gray-700 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-100 sm:text-sm">
               <BarsArrowDownIcon className="h-6 w-6" />
             </span>
             <select

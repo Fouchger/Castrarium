@@ -100,7 +100,7 @@ const RegionSelector = ({
         {({ open }) => (
           <div className="relative">
             <span className="inline-block w-full rounded-md shadow-sm">
-              <ListboxButton className="focus:shadow-outline-blue relative flex w-full cursor-default items-center rounded-md border border-gray-500 bg-gray-700 py-2 pl-3 pr-10 text-left text-white transition duration-150 ease-in-out focus:border-blue-300 focus:outline-none sm:text-sm sm:leading-5">
+              <ListboxButton className="focus:shadow-outline-blue relative flex w-full cursor-default items-center rounded-md border border-gray-300 bg-white py-2 pl-3 pr-10 text-left text-gray-900 transition duration-150 ease-in-out focus:border-blue-300 focus:outline-none dark:border-gray-500 dark:bg-gray-700 dark:text-white sm:text-sm sm:leading-5">
                 {((selectedRegion &&
                   countries.includes(selectedRegion?.iso_3166_1)) ||
                   (isUserSetting &&
@@ -138,7 +138,7 @@ const RegionSelector = ({
               leave="transition-opacity ease-in duration-100"
               leaveFrom="opacity-100"
               leaveTo="opacity-0"
-              className="absolute z-50 mt-1 w-full rounded-md bg-gray-800 shadow-lg"
+              className="absolute z-50 mt-1 w-full rounded-md bg-white shadow-lg dark:bg-gray-800"
             >
               <ListboxOptions
                 static
@@ -149,7 +149,9 @@ const RegionSelector = ({
                     {({ selected, active }) => (
                       <div
                         className={`${
-                          active ? 'bg-indigo-600 text-white' : 'text-gray-300'
+                          active
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-gray-700 dark:text-gray-300'
                         } relative flex cursor-default select-none items-center py-2 pl-8 pr-4`}
                       >
                         <span className="mr-2 text-base">
@@ -190,7 +192,9 @@ const RegionSelector = ({
                     {({ selected, active }) => (
                       <div
                         className={`${
-                          active ? 'bg-indigo-600 text-white' : 'text-gray-300'
+                          active
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-gray-700 dark:text-gray-300'
                         } relative cursor-default select-none py-2 pl-8 pr-4`}
                       >
                         <span
@@ -218,7 +222,9 @@ const RegionSelector = ({
                     {({ selected, active }) => (
                       <div
                         className={`${
-                          active ? 'bg-indigo-600 text-white' : 'text-gray-300'
+                          active
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-gray-700 dark:text-gray-300'
                         } relative flex cursor-default select-none items-center py-2 pl-8 pr-4`}
                       >
                         <span className="mr-2 text-base">

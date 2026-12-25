@@ -57,7 +57,7 @@ const InfoRow = ({
     <span className="w-full flex-shrink-0 text-sm text-gray-400 sm:w-56">
       {label}
     </span>
-    <span className="mt-1 w-full min-w-0 truncate text-white sm:mt-0">
+    <span className="mt-1 w-full min-w-0 truncate text-gray-900 dark:text-white sm:mt-0">
       {children}
     </span>
   </div>
@@ -73,11 +73,11 @@ const SettingsAbout = () => {
         <h3 className="heading">{intl.formatMessage(messages.about)}</h3>
       </div>
 
-      <div className="mb-6 rounded-lg bg-gray-800 p-4">
-        <h3 className="mb-4 text-lg font-medium text-white">
+      <div className="mb-6 rounded-lg bg-gray-100 p-4 dark:bg-gray-800">
+        <h3 className="mb-4 text-lg font-medium text-gray-900 dark:text-white">
           {intl.formatMessage(messages.aboutseerr)}
         </h3>
-        <div className="divide-y divide-gray-700">
+        <div className="divide-y divide-gray-300 dark:divide-gray-700">
           <InfoRow label={intl.formatMessage(messages.version)}>
             {data ? (
               <span className="flex items-center space-x-2">
@@ -113,11 +113,11 @@ const SettingsAbout = () => {
         </div>
       </div>
 
-      <div className="mb-6 rounded-lg bg-gray-800 p-4">
-        <h3 className="mb-4 text-lg font-medium text-white">
+      <div className="mb-6 rounded-lg bg-gray-100 p-4 dark:bg-gray-800">
+        <h3 className="mb-4 text-lg font-medium text-gray-900 dark:text-white">
           {intl.formatMessage(messages.gettingsupport)}
         </h3>
-        <div className="divide-y divide-gray-700">
+        <div className="divide-y divide-gray-300 dark:divide-gray-700">
           <InfoRow label={intl.formatMessage(messages.documentation)}>
             <a
               href={REPO_URL}
@@ -141,18 +141,18 @@ const SettingsAbout = () => {
         </div>
       </div>
 
-      <div className="mb-6 rounded-lg bg-gray-800 p-4">
-        <h3 className="mb-4 text-lg font-medium text-white">
+      <div className="mb-6 rounded-lg bg-gray-100 p-4 dark:bg-gray-800">
+        <h3 className="mb-4 text-lg font-medium text-gray-900 dark:text-white">
           {intl.formatMessage(messages['Releases.releases'])}
         </h3>
         {!data ? (
           <LoadingSpinner />
         ) : data.releases.length === 0 ? (
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
             {intl.formatMessage(messages['Releases.releasedataMissing'])}
           </p>
         ) : (
-          <ul className="divide-y divide-gray-700">
+          <ul className="divide-y divide-gray-300 dark:divide-gray-700">
             {data.releases.map((release, index) => {
               const diffInDays = Math.round(
                 (new Date(release.publishedAt).getTime() - Date.now()) /
@@ -171,7 +171,7 @@ const SettingsAbout = () => {
                         numeric="auto"
                       />
                     </span>
-                    <span className="truncate font-bold text-white">
+                    <span className="truncate font-bold text-gray-900 dark:text-white">
                       {release.name}
                     </span>
                     {index === 0 && (

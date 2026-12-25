@@ -16,7 +16,7 @@ const IndexersLayout = ({ children }: { children: React.ReactNode }) => {
   return (
     <>
       <PageTitle title={intl.formatMessage(messages.indexers)} />
-      <div className="mt-6 text-white">{children}</div>
+      <div className="mt-6 text-gray-900 dark:text-white">{children}</div>
     </>
   );
 };

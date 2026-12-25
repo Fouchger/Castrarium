@@ -34,7 +34,7 @@ const Toast = ({
         leaveFrom="opacity-100 scale-100"
         leaveTo="opacity-0 scale-90"
       >
-        <div className="pointer-events-auto w-full max-w-sm rounded-lg bg-gray-800 shadow-lg ring-1 ring-gray-500">
+        <div className="pointer-events-auto w-full max-w-sm rounded-lg bg-white shadow-lg ring-1 ring-gray-300 dark:bg-gray-800 dark:ring-gray-500">
           <div className="overflow-hidden rounded-lg ring-1 ring-black ring-opacity-5">
             <div className="p-4">
               <div className="flex items-start">
@@ -52,11 +52,13 @@ const Toast = ({
                     <ExclamationTriangleIcon className="h-6 w-6 text-orange-400" />
                   )}
                 </div>
-                <div className="ml-3 w-0 flex-1 text-white">{children}</div>
+                <div className="ml-3 w-0 flex-1 text-gray-900 dark:text-white">
+                  {children}
+                </div>
                 <div className="ml-4 flex flex-shrink-0">
                   <button
                     onClick={() => onDismiss()}
-                    className="inline-flex text-gray-400 transition duration-150 ease-in-out focus:text-gray-500 focus:outline-none"
+                    className="inline-flex text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:text-gray-700 focus:outline-none dark:text-gray-400 dark:hover:text-gray-200 dark:focus:text-gray-200"
                   >
                     <XMarkIcon className="h-5 w-5" />
                   </button>

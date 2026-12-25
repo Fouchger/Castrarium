@@ -52,11 +52,11 @@ const SettingsDocker = () => {
   return (
     <>
       <PageTitle title={intl.formatMessage(messages.docker)} />
-      <div className="mb-6 rounded-lg bg-gray-800 p-4">
-        <h3 className="mb-2 text-lg font-medium text-white">
+      <div className="mb-6 rounded-lg bg-gray-100 p-4 dark:bg-gray-800">
+        <h3 className="mb-2 text-lg font-medium text-gray-900 dark:text-white">
           {intl.formatMessage(messages.updateAll)}
         </h3>
-        <p className="mb-4 text-sm text-gray-400">
+        <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
           {intl.formatMessage(messages.updateAllDescription)}
         </p>
         <Button buttonType="primary" disabled={updating} onClick={updateAll}>
