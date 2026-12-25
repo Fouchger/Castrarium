@@ -1,6 +1,6 @@
 <svg width="100%" viewBox="0 0 680 440" role="img" xmlns="http://www.w3.org/2000/svg">
 <title>Discover and request tier, granular detail for Castrarium</title>
-<desc>Four steps top to bottom: browse and discover, create a request with dedup checks, auto-approve by permission, and finally an availability badge. The first three are purple, meaning they already exist in Castrarium. The last is red, meaning it needs to change: today the badge reads a Plex-synced table, but it should read directly from the movies and series manager's own file status instead.</desc>
+<desc>Four steps top to bottom: browse and discover, create a request with dedup checks, auto-approve by permission, and finally an availability badge. All four are purple: the first three already existed, and the badge's own Plex-synced table is now kept in sync directly by the import step rather than only by Plex's scan.</desc>
 <style>
 text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
 .t{font-size:14px;fill:#3d3d3d}
@@ -20,10 +20,8 @@ text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
 </marker>
 </defs>
 
-<rect x="180" y="16" width="12" height="12" rx="3" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
-<text class="ts" x="198" y="25">exists today</text>
-<rect x="320" y="16" width="12" height="12" rx="3" fill="#FCEBEB" stroke="#A32D2D" stroke-width="0.5"/>
-<text class="ts" x="338" y="25">needs to change</text>
+<rect x="250" y="16" width="12" height="12" rx="3" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text class="ts" x="268" y="25">confirmed working</text>
 
 <g class="c-purple">
 <rect x="180" y="50" width="320" height="56" rx="8" stroke-width="0.5"/>
@@ -46,9 +44,9 @@ text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
 </g>
 <line x1="340" y1="298" x2="340" y2="338" class="arr" marker-end="url(#arrow)"/>
 
-<g class="c-red">
+<g class="c-purple">
 <rect x="180" y="338" width="320" height="56" rx="8" stroke-width="0.5"/>
 <text class="th" x="340" y="356" text-anchor="middle" dominant-baseline="central">Availability badge</text>
-<text class="ts" x="340" y="374" text-anchor="middle" dominant-baseline="central">must read from library manager</text>
+<text class="ts" x="340" y="374" text-anchor="middle" dominant-baseline="central">kept in sync by import (#261)</text>
 </g>
 </svg>

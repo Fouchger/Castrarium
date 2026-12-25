@@ -7,7 +7,7 @@ status.
 | Gap | Current state | Reference state | Issue | Status |
 |---|---|---|---|---|
 | Series auto-search, grab, completion | Movies-only auto-search job; no series grab wiring; no series completion detection | Symmetric automation for both media types | [#259](https://github.com/Fouchger/Castrarium/issues/259) | **Closed** — resolved by PR [#258](https://github.com/Fouchger/Castrarium/pull/258) |
-| Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | Open |
+| Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | **Resolved** — `internal/mediaimport` hardlinks (or copies, cross-filesystem) a completed download into its root folder before the library marks it imported |
 | Single source of truth for availability | Two independent, non-reconciling answers: Plex-synced `media` table vs. filesystem-driven `movie_library`/`series_library` | One owner of "do we have it" — the library manager, same component that performs the import | [#261](https://github.com/Fouchger/Castrarium/issues/261) | **Resolved** — `MarkMovieImported`/`MarkEpisodeImported` now write `media.status` directly on import, rather than waiting on Plex's scan |
 | Duplicate-grab check | `GrabMovieRelease`/`GrabEpisodeRelease` call `AddTorrent` with no check against `download_history` or the current queue | A grab/download-history check before any release is accepted for download | [#262](https://github.com/Fouchger/Castrarium/issues/262) | Open (also covers VPN-health gating as a related consideration) |
 | Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | Open |
@@ -38,16 +38,33 @@ remains the only source for titles never tracked in `movie_library`/`series_libr
 (e.g. a pre-existing library added outside Castrarium), but for anything Castrarium itself
 imports, Discover's badge no longer waits on — or can disagree with — the next Plex scan.
 
+## What resolving #260 changed about this analysis
+
+A new `internal/mediaimport` package hardlinks a completed download's file (qBittorrent's
+reported `content_path`) into the movie or series' root folder, using the
+`Title (Year)/Title (Year).ext` and `Series (Year)/Season NN/Series (Year) - SxxEyy.ext`
+conventions documented in [storage structure](03-tier-details.md). `download_monitor.go`'s
+two completion jobs now call this before marking a title imported — if the import fails
+(including the known, unchanged limitation of a season-pack's multi-file `content_path`),
+the torrent is left in its `-download` category and retried next run rather than marked
+imported on a file that was never actually placed. It falls back to a full copy when the
+download and library root aren't on the same filesystem, since a hardlink can't span one.
+
+Library Import (`library_import_handlers.go`/`series_library_import_handlers.go`) is
+unaffected — it registers files already sitting in the root folder, so there's nothing to
+import there.
+
 ## Suggested order
 
 1. ~~[#261](https://github.com/Fouchger/Castrarium/issues/261) (single source of truth)~~ —
    **done**. It was a schema/read-path decision the import step and the upgrade loop both
    build on, so it went first.
-2. [#260](https://github.com/Fouchger/Castrarium/issues/260) (explicit import) next, since
-   #264 (Plex refresh) naturally hooks onto the end of it.
-3. [#262](https://github.com/Fouchger/Castrarium/issues/262) (dedup-before-grab) can land
+2. ~~[#260](https://github.com/Fouchger/Castrarium/issues/260) (explicit import)~~ — **done**.
+3. [#264](https://github.com/Fouchger/Castrarium/issues/264) (Plex refresh) is a natural
+   next step, since it hooks onto the end of the import this added.
+4. [#262](https://github.com/Fouchger/Castrarium/issues/262) (dedup-before-grab) can land
    independently at any point — it only touches the grab call sites.
-4. [#263](https://github.com/Fouchger/Castrarium/issues/263) (quality upgrades) last, since
+5. [#263](https://github.com/Fouchger/Castrarium/issues/263) (quality upgrades) last, since
    it depends on both #261 (knowing the current quality unambiguously) and #260 (replacing a
    file cleanly during import).
 
