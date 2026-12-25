@@ -16,6 +16,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/httpapi"
+	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/nextjs"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
@@ -122,6 +123,21 @@ func main() {
 		httpapi.CheckCompletedDownloads(ctx, pool)
 	})
 	jobs.StartAll(ctx)
+
+	// Redis-backed fan-out queue (#244): plumbing only for now — no real
+	// job types registered yet, just the worker loop and a smoke test to
+	// prove a task enqueued here actually runs on the worker. Phases 1/3
+	// of #186 register their own handlers against this Queue before it
+	// gains real traffic.
+	queue := jobqueue.New(cfg.RedisAddr)
+	defer queue.Close()
+	queue.RegisterSmokeTestHandler()
+	if err := queue.Start(ctx); err != nil {
+		applog.Fatalf("JobQueue", "starting worker: %v", err)
+	}
+	if err := jobqueue.RunSmokeTest(queue); err != nil {
+		applog.Warnf("JobQueue", "smoke test enqueue failed: %v", err)
+	}
 
 	const nextPort = "3000"
 	nextURL := cfg.NextDevURL

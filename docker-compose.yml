@@ -35,6 +35,10 @@ services:
       # Where internal/cfsolver's HTTP client reaches the cfsolver-py
       # sidecar below, over the compose network by its service name.
       CFSOLVER_URL: http://cfsolver:8191
+      # internal/jobqueue's asynq client/server (#244): the background job
+      # queue indexer search fan-out and automatic grab (Phases 1/3 of
+      # #186) run on, kept off the HTTP request path.
+      REDIS_ADDR: redis:6379
       # internal/dockerctl's `docker`/`docker compose` child processes read
       # this like any other Docker CLI — talking to socket-proxy below
       # instead of a directly mounted /var/run/docker.sock, so this
@@ -76,6 +80,8 @@ services:
       cfsolver:
         condition: service_healthy
       socket-proxy:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
   # Fronts the real Docker socket for `app` (see its own DOCKER_HOST and
@@ -148,6 +154,20 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+  # internal/jobqueue's task queue (#244): internal only, no host port.
+  # No persistent volume — queued/in-flight jobs are cheap to re-enqueue
+  # (a search or grab scan just reruns), so losing them on a Redis restart
+  # isn't a correctness problem worth a durability volume for yet. Revisit
+  # if a future phase adds a job whose side effect can't safely repeat.
+  redis:
+    image: redis:7-alpine
+    container_name: castrarium-redis
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
   # gluetun and qbittorrent are started/stopped/updated from the app's
   # Settings > Downloaders pages (POST /api/v1/settings/{gluetun,qbittorrent}/{up,stop,restart,pull}),
   # not automatically: the `downloaders` profile keeps them out of a plain
