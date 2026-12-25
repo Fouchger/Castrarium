@@ -137,9 +137,13 @@ const Slider = ({
 
   return (
     <div className="relative" data-testid="media-slider">
-      <div className="absolute right-0 -mt-10 flex text-gray-400">
+      <div className="absolute right-0 -mt-10 flex text-gray-500 dark:text-gray-400">
         <button
-          className={`${scrollPos.isStart ? 'text-gray-800' : 'hover:text-white'}`}
+          className={`${
+            scrollPos.isStart
+              ? 'text-gray-300 dark:text-gray-800'
+              : 'hover:text-gray-900 dark:hover:text-white'
+          }`}
           onClick={() => slide(Direction.LEFT)}
           disabled={scrollPos.isStart}
           type="button"
@@ -147,7 +151,11 @@ const Slider = ({
           <ChevronLeftIcon className="h-6 w-6" />
         </button>
         <button
-          className={`${scrollPos.isEnd ? 'text-gray-800' : 'hover:text-white'}`}
+          className={`${
+            scrollPos.isEnd
+              ? 'text-gray-300 dark:text-gray-800'
+              : 'hover:text-gray-900 dark:hover:text-white'
+          }`}
           onClick={() => slide(Direction.RIGHT)}
           disabled={scrollPos.isEnd}
           type="button"
@@ -172,7 +180,7 @@ const Slider = ({
             </div>
           ))}
         {isEmpty && (
-          <div className="mb-16 mt-16 text-center font-medium text-gray-400">
+          <div className="mb-16 mt-16 text-center font-medium text-gray-600 dark:text-gray-400">
             {emptyMessage ? emptyMessage : intl.formatMessage(globalMessages.noresults)}
           </div>
         )}

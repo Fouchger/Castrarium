@@ -174,11 +174,11 @@ const EpisodeWanted = ({ variant }: EpisodeWantedProps) => {
         {!episodes ? (
           <LoadingSpinner />
         ) : episodes.length === 0 ? (
-          <p className="text-gray-400">{intl.formatMessage(messages.empty)}</p>
+          <p className="text-gray-600 dark:text-gray-400">{intl.formatMessage(messages.empty)}</p>
         ) : (
           <table className="w-full">
             <thead>
-              <tr className="border-b border-gray-700 text-left text-sm text-gray-400">
+              <tr className="border-b border-gray-300 text-left text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">
                 <th className="py-2">{intl.formatMessage(messages.series)}</th>
                 <th className="py-2">{intl.formatMessage(messages.episode)}</th>
                 <th className="py-2">{intl.formatMessage(messages.title)}</th>
@@ -191,7 +191,7 @@ const EpisodeWanted = ({ variant }: EpisodeWantedProps) => {
             </thead>
             <tbody>
               {episodes.map((e) => (
-                <tr key={e.id} className="border-b border-gray-800">
+                <tr key={e.id} className="border-b border-gray-200 dark:border-gray-800">
                   <td className="py-2">{e.seriesTitle}</td>
                   <td className="py-2">{episodeCode(e)}</td>
                   <td className="py-2">{e.title}</td>
@@ -236,17 +236,17 @@ const EpisodeWanted = ({ variant }: EpisodeWantedProps) => {
           <div className="max-h-96 space-y-4 overflow-y-auto text-left">
             {isSearching && <LoadingSpinner />}
             {!isSearching && results.every((r) => r.releases.length === 0) && (
-              <p className="text-gray-400">{intl.formatMessage(messages.noresults)}</p>
+              <p className="text-gray-600 dark:text-gray-400">{intl.formatMessage(messages.noresults)}</p>
             )}
             {results.map((result) =>
               result.releases.map((release) => (
                 <div
                   key={result.indexerId + release.downloadUrl}
-                  className="flex items-center justify-between rounded-md bg-gray-800 p-2"
+                  className="flex items-center justify-between rounded-md bg-gray-100 p-2 dark:bg-gray-800"
                 >
                   <div>
-                    <div className="text-sm text-white">{release.title}</div>
-                    <div className="text-xs text-gray-400">
+                    <div className="text-sm text-gray-900 dark:text-white">{release.title}</div>
+                    <div className="text-xs text-gray-600 dark:text-gray-400">
                       {result.indexerName} · {formatSize(release.size)}
                     </div>
                   </div>

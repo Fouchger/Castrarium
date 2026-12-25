@@ -72,12 +72,12 @@ const RequestCard = ({ request, onDeleted }: RequestCardProps) => {
   const title = data?.title ?? data?.name;
 
   return (
-    <div className="w-72 overflow-hidden rounded-xl bg-gray-800 shadow ring-1 ring-gray-700">
+    <div className="w-72 overflow-hidden rounded-xl bg-white shadow ring-1 ring-gray-200 dark:bg-gray-800 dark:ring-gray-700">
       <Link
         href={tmdbId ? `/${request.type}/${tmdbId}` : '#'}
         className="flex items-center space-x-3 p-3"
       >
-        <div className="relative h-20 w-14 flex-shrink-0 overflow-hidden rounded-md bg-gray-700">
+        <div className="relative h-20 w-14 flex-shrink-0 overflow-hidden rounded-md bg-gray-200 dark:bg-gray-700">
           {data?.posterPath && (
             <CachedImage
               type="tmdb"
@@ -89,8 +89,10 @@ const RequestCard = ({ request, onDeleted }: RequestCardProps) => {
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-bold text-white">{title ?? '...'}</div>
-          <div className="truncate text-xs text-gray-400">
+          <div className="truncate font-bold text-gray-900 dark:text-white">
+            {title ?? '...'}
+          </div>
+          <div className="truncate text-xs text-gray-500 dark:text-gray-400">
             Requested by {request.requestedBy.displayName}
           </div>
           {request.media?.status && (
@@ -101,7 +103,7 @@ const RequestCard = ({ request, onDeleted }: RequestCardProps) => {
         </div>
       </Link>
       {(canManage || canDelete) && (
-        <div className="flex space-x-2 border-t border-gray-700 p-2">
+        <div className="flex space-x-2 border-t border-gray-200 p-2 dark:border-gray-700">
           {canManage && request.status === 1 && (
             <>
               <Button
@@ -142,7 +144,7 @@ const RequestCard = ({ request, onDeleted }: RequestCardProps) => {
 };
 
 const RequestCardPlaceholder = () => (
-  <div className="h-28 w-72 animate-pulse rounded-xl bg-gray-700" />
+  <div className="h-28 w-72 animate-pulse rounded-xl bg-gray-200 dark:bg-gray-700" />
 );
 
 export default withProperties(RequestCard, { Placeholder: RequestCardPlaceholder });
