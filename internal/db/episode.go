@@ -132,6 +132,17 @@ func ListEpisodesForCalendar(ctx context.Context, pool *pgxpool.Pool) ([]models.
 	return collectEpisodes(rows)
 }
 
+// GetEpisodeByID looks up one episode by its own id -- what #252's
+// autosearch job and grab endpoint resolve a Wanted row's episodeId to.
+func GetEpisodeByID(ctx context.Context, pool *pgxpool.Pool, episodeID int) (models.Episode, error) {
+	row := pool.QueryRow(ctx, `SELECT `+episodeColumns+` `+episodeFrom+` WHERE e.id = $1`, episodeID)
+	e, err := scanEpisode(row)
+	if err == pgx.ErrNoRows {
+		return models.Episode{}, ErrNotFound
+	}
+	return e, err
+}
+
 // FindEpisode looks up one episode by its series/season/episode numbers --
 // what Library Import's filename parser (SxxEyy) resolves a matched file
 // to.
