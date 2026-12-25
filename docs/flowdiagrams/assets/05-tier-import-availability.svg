@@ -47,10 +47,10 @@ text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
 </g>
 <line x1="340" y1="298" x2="340" y2="338" class="arr" marker-end="url(#arrow)"/>
 
-<g class="c-red">
+<g class="c-teal">
 <rect x="180" y="338" width="320" height="56" rx="8" stroke-width="0.5"/>
 <text class="th" x="340" y="356" text-anchor="middle" dominant-baseline="central">Notify Plex directly</text>
-<text class="ts" x="340" y="374" text-anchor="middle" dominant-baseline="central">refresh just that folder</text>
+<text class="ts" x="340" y="374" text-anchor="middle" dominant-baseline="central">scoped refresh right after import (#264)</text>
 </g>
 <line x1="340" y1="394" x2="340" y2="434" class="arr" marker-end="url(#arrow)"/>
 

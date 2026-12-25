@@ -7,6 +7,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,9 +27,11 @@ var completedTorrentStates = map[string]bool{
 // hardlinks (or, across filesystems, copies) its file into the movie's root
 // folder using a fixed naming convention (see internal/mediaimport — issue
 // #260; the file no longer merely stays wherever qbittorrent's
-// radarr-download category save path put it), marks the movie as having a
-// file (quality guessed from the original release title), logs an
-// "imported" History event, and recategorizes the torrent to
+// radarr-download category save path put it), asks Plex to rescan just
+// that folder right away rather than waiting on its own periodic/manual
+// scan (see internal/plexsync.RefreshPath — issue #264), marks the movie
+// as having a file (quality guessed from the original release title),
+// logs an "imported" History event, and recategorizes the torrent to
 // radarr-complete so it drops out of the Activity > Queue view. A season
 // pack's multi-file content_path is left alone -- see
 // CheckCompletedEpisodeDownloads' own note on that limitation -- and the
@@ -62,10 +65,12 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Movies", "CheckCompletedDownloads: looking up movie %d: %v", history.MovieID, err)
 			continue
 		}
-		if _, err := mediaimport.Movie(t.ContentPath, movie.RootFolder, movie.Title, movie.Year); err != nil {
+		destPath, err := mediaimport.Movie(t.ContentPath, movie.RootFolder, movie.Title, movie.Year)
+		if err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: importing %q for movie %d: %v", t.ContentPath, history.MovieID, err)
 			continue // left in radarr-download, retried next run
 		}
+		plexsync.RefreshPath(ctx, pool, "movie", destPath)
 
 		if err := db.MarkMovieImported(ctx, pool, history.MovieID, history.Quality); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
@@ -81,8 +86,9 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 }
 
 // CheckCompletedEpisodeDownloads is CheckCompletedDownloads' episode-level
-// counterpart (see issue #252): same noticing-a-finished-torrent and
-// hardlink-import logic (internal/mediaimport), against
+// counterpart (see issue #252): same noticing-a-finished-torrent,
+// hardlink-import and Plex-refresh logic (internal/mediaimport,
+// internal/plexsync.RefreshPath), against
 // sonarr-download/sonarr-complete rather than radarr's pair, and
 // MarkEpisodeImported rather than MarkMovieImported. A season-pack
 // release grabbed by GrabEpisodeRelease only marks the one episode it was
@@ -121,10 +127,12 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: looking up series %d: %v", episode.SeriesID, err)
 			continue
 		}
-		if _, err := mediaimport.Episode(t.ContentPath, series.RootFolder, series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber); err != nil {
+		destPath, err := mediaimport.Episode(t.ContentPath, series.RootFolder, series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber)
+		if err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: importing %q for episode %d: %v", t.ContentPath, history.EpisodeID, err)
 			continue // left in sonarr-download, retried next run
 		}
+		plexsync.RefreshPath(ctx, pool, "tv", destPath)
 
 		if err := db.MarkEpisodeImported(ctx, pool, history.EpisodeID, history.Quality); err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: marking episode %d imported: %v", history.EpisodeID, err)
