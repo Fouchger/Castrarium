@@ -51,12 +51,13 @@ the remaining steps are now resolved:
 The shared indexer catalog (Torznab + Cardigann, see PR #254) and Cloudflare routing
 through cfsolver both work and are already shared across movies and series through one
 `/api/v1/indexer/search` endpoint. Per-module qBittorrent categories are now confirmed for
-both media types (PR #258). Two items remain open, both infrastructure hardening rather
-than correctness gaps: caching indexer search results to avoid refetching on every poll,
-and gating grabs on Gluetun's VPN tunnel health specifically (today the healthcheck only
-gates qBittorrent's container startup, not an in-flight grab if the tunnel drops
-mid-session) — split out from #262 once that issue's own duplicate-grab check landed, and
-tracked separately as [#275](https://github.com/Fouchger/Castrarium/issues/275).
+both media types (PR #258). Gating grabs on Gluetun's VPN tunnel health specifically is
+now resolved — **done**, [#275](https://github.com/Fouchger/Castrarium/issues/275):
+`GrabMovieRelease`/`GrabEpisodeRelease` confirm Gluetun's own healthcheck reports healthy
+before sending anything to qBittorrent, not just that its container is running, so a
+tunnel that drops mid-session blocks the next grab instead of silently sending it outside
+the VPN. One item remains open, infrastructure hardening rather than a correctness gap:
+caching indexer search results to avoid refetching on every poll.
 
 ## Storage structure
 
