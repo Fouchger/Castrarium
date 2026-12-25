@@ -1,0 +1,44 @@
+# Gap analysis
+
+Each row is a difference between [current state](01-current-state.md) and the
+[reference architecture](02-reference-architecture.md), with its tracking issue and current
+status.
+
+| Gap | Current state | Reference state | Issue | Status |
+|---|---|---|---|---|
+| Series auto-search, grab, completion | Movies-only auto-search job; no series grab wiring; no series completion detection | Symmetric automation for both media types | [#259](https://github.com/Fouchger/Castrarium/issues/259) | **Closed** — resolved by PR [#258](https://github.com/Fouchger/Castrarium/pull/258) |
+| Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | Open |
+| Single source of truth for availability | Two independent, non-reconciling answers: Plex-synced `media` table vs. filesystem-driven `movie_library`/`series_library` | One owner of "do we have it" — the library manager, same component that performs the import | [#261](https://github.com/Fouchger/Castrarium/issues/261) | Open |
+| Duplicate-grab check | `GrabMovieRelease`/`GrabEpisodeRelease` call `AddTorrent` with no check against `download_history` or the current queue | A grab/download-history check before any release is accepted for download | [#262](https://github.com/Fouchger/Castrarium/issues/262) | Open (also covers VPN-health gating as a related consideration) |
+| Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | Open |
+| Automatic Plex refresh | Plex only learns about new files via a manual button or the independent 6h scan | A direct, scoped refresh call to Plex right after import | [#264](https://github.com/Fouchger/Castrarium/issues/264) | Open |
+| This documentation | Findings existed only as chat-session diagrams | Durable reference under `docs/flowdiagrams/` | [#265](https://github.com/Fouchger/Castrarium/issues/265) | In progress (this change) |
+
+## What PR #258 changed about this analysis
+
+The original pass (before #258 merged) found series missing auto-search, grab wiring, and
+completion detection entirely — the largest single gap in the pipeline. PR #258 closed all
+three in one change, including resolving a design question from #251 by adding a nullable
+`episode_id` column to `download_history` rather than a parallel table. That is reflected
+throughout this documentation: the current-state diagram, the search/grab and
+import/availability tier diagrams, and the indexer/download infrastructure diagram were all
+updated to show series as teal (confirmed) rather than red/amber where PR #258 applies.
+
+What #258 did **not** change: the duplicate-grab check, the explicit import step, the
+single source of truth, the automatic Plex refresh, and the quality-upgrade loop are still
+open gaps, and apply identically to both movies and series now that the two are symmetric.
+
+## Suggested order
+
+1. [#261](https://github.com/Fouchger/Castrarium/issues/261) (single source of truth) first —
+   it's a schema/read-path decision that the import step and the upgrade loop both build on.
+2. [#260](https://github.com/Fouchger/Castrarium/issues/260) (explicit import) next, since
+   #264 (Plex refresh) naturally hooks onto the end of it.
+3. [#262](https://github.com/Fouchger/Castrarium/issues/262) (dedup-before-grab) can land
+   independently at any point — it only touches the grab call sites.
+4. [#263](https://github.com/Fouchger/Castrarium/issues/263) (quality upgrades) last, since
+   it depends on both #261 (knowing the current quality unambiguously) and #260 (replacing a
+   file cleanly during import).
+
+This ordering is a suggestion for discussion, not a commitment — each issue should still be
+scoped and sequenced at the time it's picked up.
