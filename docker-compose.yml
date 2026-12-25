@@ -154,6 +154,7 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
   # internal/jobqueue's task queue (#244): internal only, no host port.
   # No persistent volume — queued/in-flight jobs are cheap to re-enqueue
   # (a search or grab scan just reruns), so losing them on a Redis restart
