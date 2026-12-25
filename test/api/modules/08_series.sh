@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Series module, phase 1 (see issue #250): registers a throwaway Root
-# Folder at /data if none exists yet (same precondition as Movies), adds a
-# safe test series, exercises monitor/quality profile, then removes
-# everything it created. No wanted/queue/history/calendar yet -- those
-# need episode-level data (see issue #251), so there's nothing to exercise
-# there until that phase lands.
+# Series module, phases 1-2 (see issues #250, #251): registers a
+# throwaway Root Folder at /data if none exists yet (same precondition as
+# Movies), adds a safe test series, exercises monitor/quality profile and
+# the episode-level Wanted/Calendar/Library Import endpoints #251 added,
+# then removes everything it created. No Queue/History yet -- those need
+# automation (#252), not just library/episode data.
 set -uo pipefail
 
 SERIES_TEST_TMDB_ID=33050 # Pioneer One (Creative Commons-licensed)
@@ -58,6 +58,15 @@ test_series() {
   else
     skip_test "Series: could not parse added series' id, skipping monitor/qualityprofile"
   fi
+
+  section "Series: Wanted, Calendar"
+  api_call GET "/wanted/episodes/missing"
+  api_call GET "/wanted/episodes/cutoffunmet"
+  api_call GET "/calendar"
+
+  section "Series: Library Import"
+  api_call GET "/libraryimport/series/scan?rootFolderId=$root_folder_id"
+  api_call POST "/libraryimport/series" '{"items":[]}'
 
   section "Series: cleanup"
   if [[ -n "${series_id:-}" ]]; then

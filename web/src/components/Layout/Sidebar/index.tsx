@@ -76,6 +76,10 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   movieswantedcutoffunmet: 'Cutoff Unmet',
   series: 'Series',
   serieslibrary: 'Library',
+  serieslibraryimport: 'Library Import',
+  seriescalendar: 'Calendar',
+  serieswantedmissing: 'Missing',
+  serieswantedcutoffunmet: 'Cutoff Unmet',
   settingsrootfolders: 'Root Folders',
   settingsexternalfolders: 'External Folders',
 });
@@ -194,15 +198,43 @@ const moviesGroupLinks: SidebarLinkProps[] = [
 ];
 
 // Castrarium's own Sonarr-equivalent library (see issue #250), the TV
-// counterpart to moviesGroupLinks above. Just one link for now -- no
-// Library Import/Calendar/Queue/History/Wanted yet, since those all need
-// episode-level data #251 hasn't built.
+// counterpart to moviesGroupLinks above. Episode-level pages added by
+// issue #251: Library Import, Wanted > Missing/Cutoff Unmet. Calendar is
+// the same shared /calendar page movies links to (it already shows
+// episode air dates alongside movie release dates, see
+// internal/httpapi/calendar_handlers.go). No Queue/History yet -- those
+// need automation (#252), not just library/episode data.
 const seriesGroupLinks: SidebarLinkProps[] = [
   {
     href: '/series',
     messagesKey: 'serieslibrary',
     svgIcon: <TvIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/series$/,
+  },
+  {
+    href: '/series/libraryimport',
+    messagesKey: 'serieslibraryimport',
+    svgIcon: <ArrowUpTrayIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/series\/libraryimport/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/calendar',
+    messagesKey: 'seriescalendar',
+    svgIcon: <CalendarIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/calendar/,
+  },
+  {
+    href: '/wanted/episodes-missing',
+    messagesKey: 'serieswantedmissing',
+    svgIcon: <CloudArrowDownIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/wanted\/episodes-missing/,
+  },
+  {
+    href: '/wanted/episodes-cutoff-unmet',
+    messagesKey: 'serieswantedcutoffunmet',
+    svgIcon: <ArrowDownTrayIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/wanted\/episodes-cutoff-unmet/,
   },
 ];
 

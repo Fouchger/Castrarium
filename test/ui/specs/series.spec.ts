@@ -1,10 +1,16 @@
 import { test, expect } from '@playwright/test';
 
-// The Series module, phase 1 (see issue #250) — just the library dashboard
-// so far. No Calendar/Activity/Wanted pages yet; those need episode-level
-// data (see issue #251), same reasoning as movies.spec.ts's own page list.
+// The Series module, phases 1-2 (see issues #250, #251) — the library
+// dashboard plus the episode-level pages #251 added. No Activity
+// (Queue/History) yet; that needs automation (#252), not just
+// library/episode data.
 test.describe('Series module', () => {
-  const pages = ['/series'];
+  const pages = [
+    '/series',
+    '/series/libraryimport',
+    '/wanted/episodes-missing',
+    '/wanted/episodes-cutoff-unmet',
+  ];
 
   for (const path of pages) {
     test(`${path} loads`, async ({ page }) => {

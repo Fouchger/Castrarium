@@ -223,6 +223,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.Route("/wanted", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Get("/missing", s.handleListMissingMovies)
 			r.With(auth.RequirePermission(0)).Get("/cutoffunmet", s.handleListCutoffUnmetMovies)
+			r.With(auth.RequirePermission(0)).Get("/episodes/missing", s.handleListMissingEpisodes)
+			r.With(auth.RequirePermission(0)).Get("/episodes/cutoffunmet", s.handleListCutoffUnmetEpisodes)
 		})
 		r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/queue", s.handleListQueue)
 		r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/history", s.handleListDownloadHistory)
@@ -238,6 +240,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
 			r.Get("/scan", s.handleScanLibraryImport)
 			r.Post("/", s.handleRunLibraryImport)
+			r.Get("/series/scan", s.handleScanSeriesLibraryImport)
+			r.Post("/series", s.handleRunSeriesLibraryImport)
 		})
 
 		r.Route("/series", func(r chi.Router) {
