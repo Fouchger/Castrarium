@@ -12,6 +12,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/jobqueue"
+	"github.com/Fouchger/Castrarium/internal/models"
 )
 
 // TypeSearchEpisode is autosearch.go's TypeSearchMovie, for an episode
@@ -57,9 +58,14 @@ func searchAndGrabEpisode(ctx context.Context, pool *pgxpool.Pool, episodeID int
 	if err != nil {
 		return fmt.Errorf("autosearch: loading episode %d: %w", episodeID, err)
 	}
-	if !episode.Monitored || episode.HasFile {
-		// Not an error — the file may have arrived, or monitoring been
-		// turned off, between enqueue and this task actually running.
+	// Same cutoff-unmet carve-out as the movie gate above (see issue #263):
+	// an episode that already has a file is still worth searching when that
+	// file's quality is below its series' cutoff.
+	wantsUpgrade := episode.HasFile && models.IsCutoffUnmet(episode.FileQuality, episode.QualityCutoff)
+	if !episode.Monitored || (episode.HasFile && !wantsUpgrade) {
+		// Not an error — the file may have arrived, monitoring been turned
+		// off, or the cutoff already met, between enqueue and this task
+		// actually running.
 		applog.Infof("AutoSearch", "skipping %s S%02dE%02d: no longer wanted", episode.SeriesTitle, episode.SeasonNumber, episode.EpisodeNumber)
 		return nil
 	}

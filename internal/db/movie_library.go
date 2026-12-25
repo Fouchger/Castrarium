@@ -91,7 +91,7 @@ func ListCutoffUnmetMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.Mo
 	}
 	var out []models.MovieLibraryEntry
 	for _, m := range all {
-		if models.QualityRank(m.FileQuality) < models.QualityRank(m.QualityCutoff) {
+		if models.IsCutoffUnmet(m.FileQuality, m.QualityCutoff) {
 			m.CutoffUnmet = true
 			out = append(out, m)
 		}

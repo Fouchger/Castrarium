@@ -134,7 +134,7 @@ func ListCutoffUnmetEpisodes(ctx context.Context, pool *pgxpool.Pool) ([]models.
 	}
 	var out []models.Episode
 	for _, e := range all {
-		if models.QualityRank(e.FileQuality) < models.QualityRank(e.QualityCutoff) {
+		if models.IsCutoffUnmet(e.FileQuality, e.QualityCutoff) {
 			e.CutoffUnmet = true
 			out = append(out, e)
 		}
