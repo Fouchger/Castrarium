@@ -14,6 +14,19 @@ just carried over: ``window.chrome`` and ``navigator.connection`` /
 on a browser whose own user agent says "Firefox" would itself be a
 mismatch, the exact kind of signal this script exists to avoid.
 
+A third value is deliberately left alone for the same reason:
+``navigator.platform``. Playwright launches this container's Firefox on
+Linux, so its own ``navigator.userAgent`` already says "X11; Linux
+x86_64" (confirmed by actually launching it: real headless Firefox here
+reports ``platform: 'Linux x86_64'``, matching the UA). An earlier
+version of this script overrode ``platform`` to ``'Win32'`` without
+touching the UA string, which is the exact mismatch this module's own
+philosophy warns against -- a one-line check
+(``navigator.userAgent.includes('Linux') && navigator.platform ===
+'Win32'``) would have caught it immediately. A truthful Linux
+fingerprint that agrees with itself beats a fake Windows one that
+doesn't.
+
 Known limitation (see #191, #196, #201): 2026 reporting suggests
 Cloudflare's Turnstile increasingly detects automation at the browser
 automation protocol level itself, not just via JS-readable signals, and
@@ -27,7 +40,6 @@ Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
 Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
 Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
 Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });
-Object.defineProperty(navigator, 'platform', { get: () => 'Win32' });
 Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 });
 Object.defineProperty(window, 'outerWidth', { get: () => window.innerWidth });
 Object.defineProperty(window, 'outerHeight', { get: () => window.innerHeight });
