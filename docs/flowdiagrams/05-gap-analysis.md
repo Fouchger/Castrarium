@@ -7,13 +7,28 @@ status.
 | Gap | Current state | Reference state | Issue | Status |
 |---|---|---|---|---|
 | Series auto-search, grab, completion | Movies-only auto-search job; no series grab wiring; no series completion detection | Symmetric automation for both media types | [#259](https://github.com/Fouchger/Castrarium/issues/259) | **Closed** — resolved by PR [#258](https://github.com/Fouchger/Castrarium/pull/258) |
-| Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | **Resolved** — `internal/mediaimport` hardlinks (or copies, cross-filesystem) a completed download into its root folder before the library marks it imported |
+| Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | **Resolved, with defects** ([#287](https://github.com/Fouchger/Castrarium/issues/287)) — `internal/mediaimport` hardlinks (or copies, cross-filesystem) a completed download into its root folder before the library marks it imported |
 | Single source of truth for availability | Two independent, non-reconciling answers: Plex-synced `media` table vs. filesystem-driven `movie_library`/`series_library` | One owner of "do we have it" — the library manager, same component that performs the import | [#261](https://github.com/Fouchger/Castrarium/issues/261) | **Resolved** — `MarkMovieImported`/`MarkEpisodeImported` now write `media.status` directly on import, rather than waiting on Plex's scan |
 | Duplicate-grab check | `GrabMovieRelease`/`GrabEpisodeRelease` call `AddTorrent` with no check against `download_history` or the current queue | A grab/download-history check before any release is accepted for download | [#262](https://github.com/Fouchger/Castrarium/issues/262) | **Resolved** — blocks a second grab while the last one is still in flight (checked against `download_history` and qBittorrent's live queue); VPN-health gating split out as [#275](https://github.com/Fouchger/Castrarium/issues/275) |
 | VPN-health gating on grabs | Gluetun's healthcheck only gates qBittorrent's container *startup* (`depends_on`); nothing re-checks tunnel health once both containers are already running | A release is never sent to qBittorrent while the VPN tunnel is confirmed down | [#275](https://github.com/Fouchger/Castrarium/issues/275) | **Resolved** — `GrabMovieRelease`/`GrabEpisodeRelease` check Gluetun's live healthcheck status (via `internal/dockerctl`) before every grab |
-| Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | **Resolved** — `autosearch`'s eligibility gate now admits a cutoff-unmet item alongside a missing one, and `internal/mediaimport` replaces the old file (any extension) on a successful upgrade import |
-| Automatic Plex refresh | Plex only learns about new files via a manual button or the independent 6h scan | A direct, scoped refresh call to Plex right after import | [#264](https://github.com/Fouchger/Castrarium/issues/264) | **Resolved** — the import step now asks Plex to rescan just the affected path right away, via `internal/plexsync.RefreshPath` |
+| Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | **Partial** — the hourly job still only enqueues missing items ([#289](https://github.com/Fouchger/Castrarium/issues/289)). `autosearch`'s eligibility gate now admits a cutoff-unmet item alongside a missing one, and `internal/mediaimport` replaces the old file (any extension) on a successful upgrade import |
+| Automatic Plex refresh | Plex only learns about new files via a manual button or the independent 6h scan | A direct, scoped refresh call to Plex right after import | [#264](https://github.com/Fouchger/Castrarium/issues/264) | **Resolved, unverified against a real Plex** ([#289](https://github.com/Fouchger/Castrarium/issues/289)) — the import step now asks Plex to rescan just the affected path right away, via `internal/plexsync.RefreshPath` |
 | This documentation | Findings existed only as chat-session diagrams | Durable reference under `docs/flowdiagrams/` | [#265](https://github.com/Fouchger/Castrarium/issues/265) | In progress (this change) |
+
+## Open gaps from the December 2026 review
+
+| Area | Issue |
+|---|---|
+| Import removes sidecar files and can lose the old video | [#287](https://github.com/Fouchger/Castrarium/issues/287) |
+| Release quality parsing | [#288](https://github.com/Fouchger/Castrarium/issues/288) |
+| Search, grab and import pipeline | [#289](https://github.com/Fouchger/Castrarium/issues/289) |
+| Request and media status lifecycle | [#290](https://github.com/Fouchger/Castrarium/issues/290) |
+| Deployment and CI | [#291](https://github.com/Fouchger/Castrarium/issues/291) |
+| Frontend and URL parity | [#292](https://github.com/Fouchger/Castrarium/issues/292) |
+| Timeouts and error handling | [#293](https://github.com/Fouchger/Castrarium/issues/293) |
+
+The sections below record what each change intended at the time. Where they
+disagree with the table above, the table is current.
 
 ## What PR #258 changed about this analysis
 
@@ -119,7 +134,7 @@ socket-proxy — no new port, control-server auth or env var needed) and require
 `Running && Health == "healthy"`, the real-connectivity healthcheck Gluetun's own image
 defines, not just "container exists". Any uncertainty (the inspect call itself failing, no
 healthcheck status recorded yet, `starting`/`unhealthy`) is treated conservatively as "not
-confirmed up" and blocks the grab with the new `ErrVPNTunnelDown` (HTTP 409 Bad Gateway),
+confirmed up" and blocks the grab with the new `ErrVPNTunnelDown` (HTTP 502 Bad Gateway),
 the same way `ErrQbittorrentUnreachable` is already surfaced — rather than letting a release
 through while Gluetun's `depends_on` startup gate has already passed but the tunnel itself
 has since dropped. The decision logic (`gluetunHealthy`) is split out as a pure function for

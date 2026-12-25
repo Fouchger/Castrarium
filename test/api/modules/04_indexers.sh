@@ -25,7 +25,7 @@ test_indexers() {
   # example.com doesn't speak Torznab, so this should fail cleanly (4xx/5xx
   # from our own handler, not a crash) — accept any status, just confirm
   # the server responds at all.
-  api_call POST "/indexer/$indexer_id/test" '' '^[0-9]{3}$'
+  api_call POST "/indexer/$indexer_id/test" '' '^[1-5][0-9][0-9]$'
 
-  api_call DELETE "/indexer/$indexer_id" '^20[04]$'
+  api_call DELETE "/indexer/$indexer_id" '' '^20[04]$'
 }

@@ -24,6 +24,15 @@ set -uo pipefail
 : "${CASTRARIUM_API_KEY:?Set CASTRARIUM_API_KEY to the key from Settings > General}"
 RUN_DESTRUCTIVE_TESTS="${RUN_DESTRUCTIVE_TESTS:-false}"
 
+# Destructive mode restarts containers and sends releases to qBittorrent, so
+# the target has to be named twice before it runs.
+if [[ "$RUN_DESTRUCTIVE_TESTS" == "true" && "${CASTRARIUM_CONFIRM_TARGET:-}" != "$CASTRARIUM_BASE_URL" ]]; then
+  echo "RUN_DESTRUCTIVE_TESTS=true also needs CASTRARIUM_CONFIRM_TARGET=$CASTRARIUM_BASE_URL" >&2
+  exit 2
+fi
+
+CURL_OPTS=(--connect-timeout 10 --max-time 120)
+
 BASE_URL="${CASTRARIUM_BASE_URL%/}"
 API_BASE="$BASE_URL/api/v1"
 
@@ -39,6 +48,12 @@ FAIL_COUNT=0
 SKIP_COUNT=0
 TEST_SEQ=0
 
+# Evidence files are kept on disk, so strip credentials from response bodies.
+redact_secrets() {
+  [[ -f "$1" ]] || return 0
+  sed -i -E 's/("[A-Za-z_]*([Pp]assword|PASSWORD|[Aa]pi[Kk]ey|[Tt]oken|TOKEN|PRIVATE_KEY|[Pp]rivateKey|PRESHARED_KEY|[Ss]ecret|webhookUrl)[A-Za-z_]*"[[:space:]]*:[[:space:]]*)"[^"]+"/\1"REDACTED"/g' "$1"
+}
+
 # api_call METHOD PATH [JSON_BODY] [EXPECTED_STATUS_REGEX]
 # Sets globals LAST_STATUS and LAST_BODY_FILE for the caller to inspect.
 # EXPECTED_STATUS_REGEX defaults to '^2[0-9][0-9]$' (any 2xx).
@@ -51,16 +66,18 @@ api_call() {
   local status
 
   if [[ -n "$data" ]]; then
-    status="$(curl -sS -o "$body_file" -w '%{http_code}' \
+    status="$(curl -sS "${CURL_OPTS[@]}" -o "$body_file" -w '%{http_code}' \
       -X "$method" "$API_BASE$path" \
       -H "X-API-Key: $CASTRARIUM_API_KEY" \
       -H 'Content-Type: application/json' \
       -d "$data")"
   else
-    status="$(curl -sS -o "$body_file" -w '%{http_code}' \
+    status="$(curl -sS "${CURL_OPTS[@]}" -o "$body_file" -w '%{http_code}' \
       -X "$method" "$API_BASE$path" \
       -H "X-API-Key: $CASTRARIUM_API_KEY")"
   fi
+
+  redact_secrets "$body_file"
 
   LAST_STATUS="$status"
   LAST_BODY_FILE="$body_file"
@@ -85,22 +102,57 @@ section() {
   echo "== $1 ==" >&2
 }
 
-# cleanup_movie_by_tmdb_id TMDB_ID
-# Approving a movie-type request auto-adds it to the Movies library in the
-# background (internal/httpapi/movies_handlers.go:addApprovedMovieToLibrary)
-# whenever a default quality profile and a root folder both already exist —
-# a real app behavior, not a test bug, but it means the Requests/Blocklist
-# tests can leave a Movies library row behind depending on timing/ordering.
-# Call this after any test that approves a movie request, so the suite
-# never leaves one behind regardless of whether that side effect fired.
-cleanup_movie_by_tmdb_id() {
-  local tmdb_id="$1"
-  sleep 2 # addApprovedMovieToLibrary runs in its own goroutine, not inline
-  local list_file="$EVIDENCE_DIR/cleanup-movies-list-$tmdb_id.json"
-  curl -sS -o "$list_file" "$API_BASE/movies" -H "X-API-Key: $CASTRARIUM_API_KEY"
-  local movie_id
-  movie_id="$(grep -o "\"id\":[0-9]*,\"tmdbId\":$tmdb_id" "$list_file" | head -1 | grep -o '^"id":[0-9]*' | grep -o '[0-9]*')"
-  if [[ -n "$movie_id" ]]; then
-    api_call DELETE "/movies/$movie_id" '^20[04]$'
+# api_anon METHOD PATH EXPECTED_STATUS_REGEX -- same as api_call, but with no
+# API key, for checking that protected routes refuse anonymous callers.
+api_anon() {
+  local method="$1" path="$2" expected="$3" status
+  status="$(curl -sS "${CURL_OPTS[@]}" -o /dev/null -w '%{http_code}' -X "$method" "$API_BASE$path")"
+  if [[ "$status" =~ $expected ]]; then
+    PASS_COUNT=$((PASS_COUNT + 1))
+    printf 'PASS\t%s\t%s\t%s\t%s\t-\n' "$method" "$path (anonymous)" "$expected" "$status" >> "$RESULTS_TSV"
+  else
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+    printf 'FAIL\t%s\t%s\t%s\t%s\t-\n' "$method" "$path (anonymous)" "$expected" "$status" >> "$RESULTS_TSV"
+    echo "  FAIL  anonymous $method $path -> $status (expected $expected)" >&2
   fi
+}
+
+# movie_library_id TMDB_ID -- prints the Movies library id, or nothing.
+movie_library_id() {
+  curl -sS "${CURL_OPTS[@]}" "$API_BASE/movies" -H "X-API-Key: $CASTRARIUM_API_KEY" |
+    grep -o "\"id\":[0-9]*,\"tmdbId\":$1[,}]" | head -1 | grep -o '^"id":[0-9]*' | grep -o '[0-9]*'
+}
+
+# cleanup_movie_by_tmdb_id TMDB_ID WAS_ALREADY_THERE
+# Approving a movie request auto-adds it to the Movies library in the
+# background. Remove that row, but never one that existed before the test.
+cleanup_movie_by_tmdb_id() {
+  local tmdb_id="$1" pre_existing="$2"
+  [[ -n "$pre_existing" ]] && return 0
+  sleep 2 # the auto-add runs in its own goroutine
+  local movie_id
+  movie_id="$(movie_library_id "$tmdb_id")"
+  if [[ -n "$movie_id" ]]; then
+    api_call DELETE "/movies/$movie_id" '' '^20[04]$'
+  fi
+}
+
+# gluetun_healthy -- grabs are refused (502) unless the VPN tunnel is healthy.
+gluetun_healthy() {
+  curl -sS "${CURL_OPTS[@]}" "$API_BASE/settings/gluetun/status" -H "X-API-Key: $CASTRARIUM_API_KEY" |
+    grep -q '"health":"healthy"'
+}
+
+# wait_for SECONDS COMMAND... -- retry until COMMAND succeeds or time runs out.
+wait_for() {
+  local deadline=$((SECONDS + $1))
+  shift
+  until "$@"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 5
+  done
+}
+
+app_up() {
+  curl -sS -f "${CURL_OPTS[@]}" -o /dev/null "$API_BASE/settings/public" 2>/dev/null
 }
