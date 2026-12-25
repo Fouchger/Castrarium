@@ -128,7 +128,7 @@ const FolderBrowser = ({
         okDisabled={!data}
         okText={intl.formatMessage(messages.selectFolder)}
       >
-        <div className="max-h-96 min-h-[12rem] overflow-y-auto rounded-md border border-gray-700 bg-gray-900">
+        <div className="max-h-96 min-h-[12rem] overflow-y-auto rounded-md border border-gray-300 bg-white dark:border-gray-700 dark:bg-gray-900">
           {isLoading || !data ? (
             <div className="flex items-center justify-center py-8">
               <LoadingSpinner />
@@ -138,7 +138,7 @@ const FolderBrowser = ({
               {data.parent !== null && (
                 <button
                   type="button"
-                  className="flex w-full items-center space-x-2 border-b border-gray-700 px-3 py-2 text-left text-sm text-gray-300 hover:bg-gray-800"
+                  className="flex w-full items-center space-x-2 border-b border-gray-200 px-3 py-2 text-left text-sm text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                   onClick={() => browse(data.parent ?? undefined)}
                 >
                   <span className="font-mono">..</span>
@@ -153,7 +153,7 @@ const FolderBrowser = ({
                   <button
                     key={name}
                     type="button"
-                    className="flex w-full items-center justify-between space-x-2 border-b border-gray-700 px-3 py-2 text-left text-sm text-gray-200 last:border-b-0 hover:bg-gray-800"
+                    className="flex w-full items-center justify-between space-x-2 border-b border-gray-200 px-3 py-2 text-left text-sm text-gray-800 last:border-b-0 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
                     onClick={() =>
                       browse(`${data.path.replace(/\/$/, '')}/${name}`)
                     }

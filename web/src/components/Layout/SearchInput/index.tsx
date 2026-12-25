@@ -17,14 +17,14 @@ const SearchInput = () => {
         <label htmlFor="search_field" className="sr-only">
           Search
         </label>
-        <div className="relative flex w-full items-center text-white focus-within:text-gray-200">
+        <div className="relative flex w-full items-center text-gray-700 focus-within:text-gray-900 dark:text-white dark:focus-within:text-gray-200">
           <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center">
             <MagnifyingGlassIcon className="h-5 w-5" />
           </div>
           <input
             id="search_field"
             style={{ paddingRight: searchValue.length > 0 ? '1.75rem' : '' }}
-            className="block w-full rounded-full border border-gray-600 bg-gray-900/80 py-2 pl-10 text-white placeholder-gray-300 hover:border-gray-500 focus:border-gray-500 focus:bg-gray-900 focus:placeholder-gray-400 focus:outline-none focus:ring-0 sm:text-base"
+            className="block w-full rounded-full border border-gray-300 bg-white/80 py-2 pl-10 text-gray-900 placeholder-gray-400 hover:border-gray-400 focus:border-gray-400 focus:bg-white focus:placeholder-gray-500 focus:outline-none focus:ring-0 sm:text-base dark:border-gray-600 dark:bg-gray-900/80 dark:text-white dark:placeholder-gray-300 dark:hover:border-gray-500 dark:focus:border-gray-500 dark:focus:bg-gray-900 dark:focus:placeholder-gray-400"
             placeholder={intl.formatMessage(messages.searchPlaceholder)}
             type="search"
             autoComplete="off"

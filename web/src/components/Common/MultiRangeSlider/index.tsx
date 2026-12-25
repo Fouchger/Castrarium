@@ -63,7 +63,7 @@ const MultiRangeSlider = ({
           min={min}
           max={max}
           value={valueMin}
-          className={`pointer-events-none absolute h-2 w-full cursor-pointer appearance-none rounded-lg bg-gray-700 ${
+          className={`pointer-events-none absolute h-2 w-full cursor-pointer appearance-none rounded-lg bg-gray-300 dark:bg-gray-700 ${
             valueMin >= valueMax && valueMin !== min ? 'z-30' : 'z-10'
           }`}
           onChange={(e) => {
@@ -102,7 +102,7 @@ const MultiRangeSlider = ({
         }}
       />
       {subText && (
-        <div className="relative top-4 z-30 flex w-full justify-center text-sm text-gray-400">
+        <div className="relative top-4 z-30 flex w-full justify-center text-sm text-gray-500 dark:text-gray-400">
           <span>{subText}</span>
         </div>
       )}

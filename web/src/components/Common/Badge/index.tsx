@@ -44,10 +44,14 @@ const Badge = (
       );
       break;
     case 'dark':
-      badgeStyle.push('bg-gray-900 !text-gray-400');
+      badgeStyle.push(
+        'bg-gray-200 !text-gray-600 dark:bg-gray-900 dark:!text-gray-400'
+      );
       break;
     case 'light':
-      badgeStyle.push('bg-gray-700 !text-gray-300');
+      badgeStyle.push(
+        'bg-gray-100 !text-gray-700 dark:bg-gray-700 dark:!text-gray-300'
+      );
       break;
     default:
       badgeStyle.push(

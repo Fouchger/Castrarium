@@ -509,21 +509,21 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     );
 
   const linkClassName = (isActive: boolean, indented: boolean) =>
-    `group flex items-center rounded-md py-2 text-lg font-medium leading-6 text-white transition duration-150 ease-in-out focus:outline-none ${
+    `group flex items-center rounded-md py-2 text-lg font-medium leading-6 transition duration-150 ease-in-out focus:outline-none ${
       indented ? 'pl-8 pr-2' : 'px-2'
     } ${
       isActive
-        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500'
-        : 'hover:bg-gray-700 focus:bg-gray-700'
+        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white hover:from-indigo-500 hover:to-purple-500'
+        : 'text-gray-700 hover:bg-gray-200 focus:bg-gray-200 dark:text-white dark:hover:bg-gray-700 dark:focus:bg-gray-700'
     } `;
 
   const mobileLinkClassName = (isActive: boolean, indented: boolean) =>
-    `flex items-center rounded-md py-2 text-base font-medium leading-6 text-white transition duration-150 ease-in-out focus:outline-none ${
+    `flex items-center rounded-md py-2 text-base font-medium leading-6 transition duration-150 ease-in-out focus:outline-none ${
       indented ? 'pl-8 pr-2' : 'px-2'
     } ${
       isActive
-        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500'
-        : 'hover:bg-gray-700 focus:bg-gray-700'
+        ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white hover:from-indigo-500 hover:to-purple-500'
+        : 'text-gray-700 hover:bg-gray-200 focus:bg-gray-200 dark:text-white dark:hover:bg-gray-700 dark:focus:bg-gray-700'
     } `;
 
   return (
@@ -541,7 +541,7 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
               leaveTo="opacity-0"
             >
               <div className="fixed inset-0">
-                <div className="absolute inset-0 bg-gray-900 opacity-90" />
+                <div className="absolute inset-0 bg-gray-500 opacity-75 dark:bg-gray-900 dark:opacity-90" />
               </div>
             </TransitionChild>
             <TransitionChild
@@ -554,7 +554,7 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
               leaveTo="-translate-x-full"
             >
               <>
-                <div className="sidebar relative flex h-full w-full max-w-xs flex-1 flex-col bg-gray-800">
+                <div className="sidebar relative flex h-full w-full max-w-xs flex-1 flex-col bg-gray-50 dark:bg-gray-800">
                   <div className="sidebar-close-button absolute right-0 -mr-14 p-1">
                     <button
                       className="flex h-12 w-12 items-center justify-center rounded-full focus:bg-gray-600 focus:outline-none"
@@ -569,9 +569,20 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
                     className="flex flex-1 flex-col overflow-y-auto pb-8 pt-4 sm:pb-4"
                   >
                     <div className="flex flex-shrink-0 items-center px-2">
-                      <span className="w-full px-4 text-xl text-gray-50">
+                      <span className="w-full px-4 text-xl text-gray-900 dark:text-gray-50">
                         <Link href="/" className="relative block h-24 w-64">
-                          <Image src="/logo_full.svg" alt="Logo" fill />
+                          <Image
+                            src="/logo_full_light.svg"
+                            alt="Logo"
+                            fill
+                            className="dark:hidden"
+                          />
+                          <Image
+                            src="/logo_full.svg"
+                            alt="Logo"
+                            fill
+                            className="hidden dark:block"
+                          />
                         </Link>
                       </span>
                     </div>
@@ -648,9 +659,22 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
           <div className="flex h-0 flex-1 flex-col">
             <div className="flex flex-1 flex-col overflow-y-auto pb-4">
               <div className="flex flex-shrink-0 items-center">
-                <span className="w-full px-4 py-2 text-2xl text-gray-50">
+                <span className="w-full px-4 py-2 text-2xl text-gray-900 dark:text-gray-50">
                   <Link href="/" className="relative block h-24">
-                    <Image src="/logo_full.svg" alt="Logo" fill loading="eager" />
+                    <Image
+                      src="/logo_full_light.svg"
+                      alt="Logo"
+                      fill
+                      loading="eager"
+                      className="dark:hidden"
+                    />
+                    <Image
+                      src="/logo_full.svg"
+                      alt="Logo"
+                      fill
+                      loading="eager"
+                      className="hidden dark:block"
+                    />
                   </Link>
                 </span>
               </div>

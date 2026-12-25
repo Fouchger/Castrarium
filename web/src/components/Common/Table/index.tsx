@@ -6,7 +6,9 @@ type TBodyProps = {
 
 const TBody = ({ children }: TBodyProps) => {
   return (
-    <tbody className="divide-y divide-gray-700 bg-gray-800">{children}</tbody>
+    <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-800">
+      {children}
+    </tbody>
   );
 };
 
@@ -42,7 +44,7 @@ const TD = ({
   className,
   ...props
 }: TDProps & React.ComponentPropsWithoutRef<'td'>) => {
-  const style = ['text-sm leading-5 text-white'];
+  const style = ['text-sm leading-5 text-gray-900 dark:text-white'];
 
   switch (alignText) {
     case 'left':

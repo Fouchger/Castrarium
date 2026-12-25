@@ -115,7 +115,7 @@ const Modal = React.forwardRef<HTMLDivElement, ModalProps>(
           </div>
         </Transition>
         <Transition
-          className={`hide-scrollbar relative inline-block w-full overflow-auto bg-gray-800 px-4 pb-4 pt-4 text-left align-bottom shadow-xl ring-1 ring-gray-700 transition-all sm:my-8 sm:max-w-3xl sm:rounded-lg sm:align-middle ${dialogClass}`}
+          className={`hide-scrollbar relative inline-block w-full overflow-auto bg-white px-4 pb-4 pt-4 text-left align-bottom shadow-xl ring-1 ring-gray-200 transition-all dark:bg-gray-800 dark:ring-gray-700 sm:my-8 sm:max-w-3xl sm:rounded-lg sm:align-middle ${dialogClass}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-headline"
@@ -154,7 +154,9 @@ const Modal = React.forwardRef<HTMLDivElement, ModalProps>(
           )}
           <div className="relative -mx-4 overflow-x-hidden px-4 pt-0.5 sm:flex sm:items-center">
             <div
-              className={`mt-3 truncate text-center text-white sm:mt-0 sm:text-left`}
+              className={`mt-3 truncate text-center sm:mt-0 sm:text-left ${
+                backdrop ? 'text-white' : 'text-gray-900 dark:text-white'
+              }`}
             >
               {(title || subTitle) && (
                 <div className="flex flex-col space-y-1">
@@ -169,7 +171,11 @@ const Modal = React.forwardRef<HTMLDivElement, ModalProps>(
                   )}
                   {subTitle && (
                     <span
-                      className="truncate text-lg font-semibold leading-6 text-gray-200"
+                      className={`truncate text-lg font-semibold leading-6 ${
+                        backdrop
+                          ? 'text-gray-200'
+                          : 'text-gray-600 dark:text-gray-200'
+                      }`}
                       id="modal-headline"
                       data-testid="modal-title"
                     >
@@ -182,7 +188,7 @@ const Modal = React.forwardRef<HTMLDivElement, ModalProps>(
           </div>
           {children && (
             <div
-              className={`relative mt-4 text-sm leading-5 text-gray-300 ${
+              className={`relative mt-4 text-sm leading-5 text-gray-700 dark:text-gray-300 ${
                 !(onCancel || onOk || onSecondary || onTertiary) ? 'mb-3' : ''
               }`}
             >
