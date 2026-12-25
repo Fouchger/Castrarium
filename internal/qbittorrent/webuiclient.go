@@ -129,15 +129,20 @@ func (c *Client) setAuth(req *http.Request) {
 }
 
 // Torrent is one row of qbittorrent's GET /api/v2/torrents/info response,
-// trimmed to what the Movies module's Queue page shows.
+// trimmed to what the Movies module's Queue page shows, plus ContentPath --
+// the absolute on-disk path of the torrent's content once finished (the
+// downloaded file itself for a single-file torrent, or its root directory
+// for a multi-file one), used by internal/mediaimport to hardlink a
+// completed download into its root folder (see download_monitor.go).
 type Torrent struct {
-	Hash     string  `json:"hash"`
-	Name     string  `json:"name"`
-	Category string  `json:"category"`
-	Size     int64   `json:"size"`
-	Progress float64 `json:"progress"` // 0..1
-	State    string  `json:"state"`    // qbittorrent's own state string, e.g. "downloading", "uploading", "pausedUP"
-	ETA      int64   `json:"eta"`      // seconds, or a very large number if unknown
+	Hash        string  `json:"hash"`
+	Name        string  `json:"name"`
+	Category    string  `json:"category"`
+	Size        int64   `json:"size"`
+	Progress    float64 `json:"progress"` // 0..1
+	State       string  `json:"state"`    // qbittorrent's own state string, e.g. "downloading", "uploading", "pausedUP"
+	ETA         int64   `json:"eta"`      // seconds, or a very large number if unknown
+	ContentPath string  `json:"content_path"`
 }
 
 // AddTorrent sends a magnet link or .torrent URL to qbittorrent (the Go

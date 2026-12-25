@@ -27,10 +27,12 @@ import MediaSlider from '@app/components/MediaSlider';
 import PersonCard from '@app/components/PersonCard';
 import RequestModal from '@app/components/RequestModal';
 import Slider from '@app/components/Slider';
+import { SettingsContext } from '@app/context/SettingsContext';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser, UserType } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
+import { formatRuntime } from '@app/utils/dateFormat';
 import {
   ArrowDownTrayIcon,
   ArrowRightCircleIcon,
@@ -44,7 +46,7 @@ import { MediaStatus, MediaType } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 
@@ -54,7 +56,6 @@ const messages = defineMessages('components.MovieDetails', {
   cast: 'Cast',
   recommendations: 'Recommendations',
   similar: 'Similar Titles',
-  runtime: '{minutes} minutes',
   watchtrailer: 'Watch Trailer',
   status: 'Status',
   releasedate:
@@ -193,6 +194,7 @@ const MovieDetails = () => {
   const router = useRouter();
   const { addToast } = useToasts();
   const { hasPermission, user } = useUser();
+  const { currentSettings } = useContext(SettingsContext);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [isWatchlistUpdating, setIsWatchlistUpdating] = useState(false);
 
@@ -351,7 +353,7 @@ const MovieDetails = () => {
             ))}
             {!!movie.runtime && (
               <span>
-                {intl.formatMessage(messages.runtime, { minutes: movie.runtime })}
+                {formatRuntime(movie.runtime, currentSettings.uiSettings.movieRuntimeFormat)}
               </span>
             )}
           </div>

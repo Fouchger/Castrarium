@@ -5,6 +5,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/mediaimport"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -21,15 +22,20 @@ var completedTorrentStates = map[string]bool{
 }
 
 // CheckCompletedDownloads is this app's own, much smaller equivalent of
-// Radarr's import pipeline: it does not move or rename any file — the file
-// stays wherever qbittorrent's radarr-download category save path put it
-// (see internal/qbittorrent/categories.go) — it only notices a grabbed
-// torrent has finished, marks the movie as having a file (quality guessed
-// from the original release title), logs an "imported" History event, and
-// recategorizes the torrent to radarr-complete so it drops out of the
-// Activity > Queue view. Registered as a scheduled job in cmd/server/main.go,
-// where the Server struct (and its qbittorrent settings) don't exist yet, so
-// this takes pool directly rather than being a Server method.
+// Radarr's import pipeline: it notices a grabbed torrent has finished,
+// hardlinks (or, across filesystems, copies) its file into the movie's root
+// folder using a fixed naming convention (see internal/mediaimport — issue
+// #260; the file no longer merely stays wherever qbittorrent's
+// radarr-download category save path put it), marks the movie as having a
+// file (quality guessed from the original release title), logs an
+// "imported" History event, and recategorizes the torrent to
+// radarr-complete so it drops out of the Activity > Queue view. A season
+// pack's multi-file content_path is left alone -- see
+// CheckCompletedEpisodeDownloads' own note on that limitation -- and the
+// torrent is retried next run rather than marked imported. Registered as a
+// scheduled job in cmd/server/main.go, where the Server struct (and its
+// qbittorrent settings) don't exist yet, so this takes pool directly rather
+// than being a Server method.
 func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 	client, err := qbittorrentClient(ctx)
 	if err != nil {
@@ -51,6 +57,16 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			continue // not a release this app grabbed (or already imported and recategorized)
 		}
 
+		movie, err := db.GetMovieLibraryEntry(ctx, pool, history.MovieID)
+		if err != nil {
+			applog.Warnf("Movies", "CheckCompletedDownloads: looking up movie %d: %v", history.MovieID, err)
+			continue
+		}
+		if _, err := mediaimport.Movie(t.ContentPath, movie.RootFolder, movie.Title, movie.Year); err != nil {
+			applog.Warnf("Movies", "CheckCompletedDownloads: importing %q for movie %d: %v", t.ContentPath, history.MovieID, err)
+			continue // left in radarr-download, retried next run
+		}
+
 		if err := db.MarkMovieImported(ctx, pool, history.MovieID, history.Quality); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
 			continue
@@ -65,12 +81,15 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 }
 
 // CheckCompletedEpisodeDownloads is CheckCompletedDownloads' episode-level
-// counterpart (see issue #252): same noticing-a-finished-torrent logic,
-// against sonarr-download/sonarr-complete rather than radarr's pair, and
+// counterpart (see issue #252): same noticing-a-finished-torrent and
+// hardlink-import logic (internal/mediaimport), against
+// sonarr-download/sonarr-complete rather than radarr's pair, and
 // MarkEpisodeImported rather than MarkMovieImported. A season-pack
 // release grabbed by GrabEpisodeRelease only marks the one episode it was
 // grabbed for as imported -- this phase doesn't extract individual files
-// out of a multi-file torrent.
+// out of a multi-file torrent, so a season pack's directory content_path is
+// left for a future pass (mediaimport.ErrMultiFileTorrent) rather than
+// imported or marked.
 func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 	client, err := qbittorrentClient(ctx)
 	if err != nil {
@@ -90,6 +109,21 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		history, err := db.FindGrabbedHistoryByHash(ctx, pool, t.Hash)
 		if err != nil || history.EpisodeID == 0 {
 			continue // not a release this app grabbed (or already imported and recategorized)
+		}
+
+		episode, err := db.GetEpisodeByID(ctx, pool, history.EpisodeID)
+		if err != nil {
+			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: looking up episode %d: %v", history.EpisodeID, err)
+			continue
+		}
+		series, err := db.GetSeriesLibraryEntry(ctx, pool, episode.SeriesID)
+		if err != nil {
+			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: looking up series %d: %v", episode.SeriesID, err)
+			continue
+		}
+		if _, err := mediaimport.Episode(t.ContentPath, series.RootFolder, series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber); err != nil {
+			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: importing %q for episode %d: %v", t.ContentPath, history.EpisodeID, err)
+			continue // left in sonarr-download, retried next run
 		}
 
 		if err := db.MarkEpisodeImported(ctx, pool, history.EpisodeID, history.Quality); err != nil {
