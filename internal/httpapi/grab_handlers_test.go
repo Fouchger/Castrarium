@@ -3,6 +3,7 @@ package httpapi
 import (
 	"testing"
 
+	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 )
 
@@ -36,5 +37,27 @@ func TestTorrentStillActiveNoMatch(t *testing.T) {
 func TestTorrentStillActiveEmptyQueue(t *testing.T) {
 	if torrentStillActive(nil, "abc123", "Some.Release.Title") {
 		t.Error("expected an empty queue to report not active")
+	}
+}
+
+func TestGluetunHealthy(t *testing.T) {
+	cases := []struct {
+		name   string
+		status dockerctl.Status
+		want   bool
+	}{
+		{"running and healthy", dockerctl.Status{Exists: true, Running: true, Health: "healthy"}, true},
+		{"running but starting", dockerctl.Status{Exists: true, Running: true, Health: "starting"}, false},
+		{"running but unhealthy", dockerctl.Status{Exists: true, Running: true, Health: "unhealthy"}, false},
+		{"running with no healthcheck recorded", dockerctl.Status{Exists: true, Running: true, Health: ""}, false},
+		{"not running", dockerctl.Status{Exists: true, Running: false, Health: "healthy"}, false},
+		{"container not created", dockerctl.Status{Exists: false}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := gluetunHealthy(c.status); got != c.want {
+				t.Errorf("gluetunHealthy(%+v) = %v, want %v", c.status, got, c.want)
+			}
+		})
 	}
 }

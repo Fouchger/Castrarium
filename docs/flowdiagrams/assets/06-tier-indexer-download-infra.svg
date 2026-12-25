@@ -51,10 +51,10 @@ text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
 </g>
 <line x1="340" y1="320" x2="340" y2="360" class="arr" marker-end="url(#arrow)"/>
 
-<g class="c-red">
+<g class="c-teal">
 <rect x="180" y="360" width="320" height="56" rx="8" stroke-width="0.5"/>
 <text class="th" x="340" y="378" text-anchor="middle" dominant-baseline="central">Gate grabs on VPN health</text>
-<text class="ts" x="340" y="396" text-anchor="middle" dominant-baseline="central">pause if tunnel drops</text>
+<text class="ts" x="340" y="396" text-anchor="middle" dominant-baseline="central">blocks a grab if tunnel drops (#275)</text>
 </g>
 <line x1="340" y1="416" x2="340" y2="456" class="arr" marker-end="url(#arrow)"/>
 
