@@ -26,7 +26,9 @@ parallel rewrite effort, scoped down to what this repo actually uses.
 | [Byparr](byparr/NOTICE.md) | GPL-3.0 | Verified |
 | [rreading-glasses](rreading-glasses/NOTICE.md) | GPL-3.0 | Verified; the realistic books-metadata reference if that feature is ever built (Readarr's own metadata service is dead) |
 
-These ten are listed ahead of any actual port — same approach [Castrarium_V2](https://github.com/Fouchger/Castrarium_V2) took — so the license/compatibility homework is already done if Castrarium ever grows an integration with one of them; none has any code in this repo today.
+| [cfsolver-py's runtime deps](cfsolver-py/NOTICE.md) | MPL-2.0 / MIT / Apache-2.0 | Not ported code — tracks the Camoucat, curl_cffi and Playwright packages the `castrarium-cfsolver` image actually bundles and redistributes; see its own NOTICE for why this one's a different category |
+
+The first ten of these are listed ahead of any actual port — same approach [Castrarium_V2](https://github.com/Fouchger/Castrarium_V2) took — so the license/compatibility homework is already done if Castrarium ever grows an integration with one of them; none has any code in this repo today. The cfsolver-py row is different: those dependencies are already in use today, just not as ported code — see its own NOTICE.
 
 **qBittorrent** and **Gluetun** are explicitly *not* ported from: Castrarium only runs their
 official Docker images (`docker-compose.yml`) and talks to their already-published HTTP APIs
