@@ -130,16 +130,20 @@ const MovieLibraryImport = () => {
       </div>
 
       {!rootFolders || rootFolders.length === 0 ? (
-        <p className="mt-4 text-gray-400">{intl.formatMessage(messages.selectrootfolder)}</p>
+        <p className="mt-4 text-gray-600 dark:text-gray-400">
+          {intl.formatMessage(messages.selectrootfolder)}
+        </p>
       ) : isScanning ? (
         <LoadingSpinner />
       ) : candidates && candidates.length === 0 ? (
-        <p className="mt-4 text-gray-400">{intl.formatMessage(messages.nofolders)}</p>
+        <p className="mt-4 text-gray-600 dark:text-gray-400">
+          {intl.formatMessage(messages.nofolders)}
+        </p>
       ) : candidates ? (
         <>
           <table className="mt-4 w-full">
             <thead>
-              <tr className="border-b border-gray-700 text-left text-sm text-gray-400">
+              <tr className="border-b border-gray-300 text-left text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">
                 <th className="py-2" />
                 <th className="py-2">{intl.formatMessage(messages.folder)}</th>
                 <th className="py-2">{intl.formatMessage(messages.match)}</th>
@@ -148,7 +152,7 @@ const MovieLibraryImport = () => {
             </thead>
             <tbody>
               {candidates.map((c) => (
-                <tr key={c.folderName} className="border-b border-gray-800">
+                <tr key={c.folderName} className="border-b border-gray-200 dark:border-gray-800">
                   <td className="py-2">
                     <input
                       type="checkbox"

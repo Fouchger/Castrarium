@@ -221,7 +221,9 @@ const MovieLibrary = () => {
       {!movies ? (
         <LoadingSpinner />
       ) : movies.length === 0 ? (
-        <p className="text-gray-400">{intl.formatMessage(messages.empty)}</p>
+        <p className="text-gray-600 dark:text-gray-400">
+          {intl.formatMessage(messages.empty)}
+        </p>
       ) : (
         <div className="flex">
           <div className="grid flex-1 grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
@@ -310,12 +312,12 @@ const MovieLibrary = () => {
               </div>
             ))}
           </div>
-          <div className="ml-2 hidden flex-col text-xs text-gray-400 sm:flex">
+          <div className="ml-2 hidden flex-col text-xs text-gray-600 dark:text-gray-400 sm:flex">
             {letters.map((letter) => (
               <a
                 key={letter}
                 href={`#letter-${letter}`}
-                className="px-1 hover:text-white"
+                className="px-1 hover:text-gray-900 dark:hover:text-white"
               >
                 {letter}
               </a>
@@ -343,7 +345,7 @@ const MovieLibrary = () => {
             autoFocus
           />
           {profiles && profiles.length > 0 && (
-            <label className="mt-3 flex items-center gap-2 text-sm text-gray-300">
+            <label className="mt-3 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
               {intl.formatMessage(messages.qualityprofile)}
               <select
                 className="rounded-md border border-gray-600 bg-gray-700 px-2 py-1 text-white"
@@ -363,7 +365,7 @@ const MovieLibrary = () => {
             {searchResults.map((result) => (
               <div
                 key={result.id}
-                className="flex items-center justify-between rounded-md bg-gray-800 p-2"
+                className="flex items-center justify-between rounded-md bg-gray-100 p-2 dark:bg-gray-800"
               >
                 <div className="flex items-center gap-3">
                   <CachedImage

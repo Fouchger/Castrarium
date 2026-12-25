@@ -121,7 +121,7 @@ const MovieCalendar = () => {
           >
             <ChevronLeftIcon className="h-4 w-4" />
           </Button>
-          <span className="w-40 text-center text-gray-200">{monthLabel}</span>
+          <span className="w-40 text-center text-gray-700 dark:text-gray-200">{monthLabel}</span>
           <Button
             buttonType="ghost"
             buttonSize="sm"
@@ -144,11 +144,11 @@ const MovieCalendar = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-t-md bg-gray-700">
+      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-t-md bg-gray-300 dark:bg-gray-700">
         {weekdayLabels.map((label) => (
           <div
             key={label}
-            className="bg-gray-800 py-1 text-center text-xs font-medium text-gray-300"
+            className="bg-gray-100 py-1 text-center text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300"
           >
             {label}
           </div>
@@ -158,7 +158,7 @@ const MovieCalendar = () => {
       {!events ? (
         <LoadingSpinner />
       ) : (
-        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-b-md bg-gray-700">
+        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-b-md bg-gray-300 dark:bg-gray-700">
           {days.map((day) => {
             const key = day.toISOString().slice(0, 10);
             const dayEvents = eventsByDate.get(key) ?? [];
@@ -166,16 +166,16 @@ const MovieCalendar = () => {
             return (
               <div
                 key={key}
-                className={`min-h-[6rem] bg-gray-900 p-1 ${
+                className={`min-h-[6rem] bg-white p-1 dark:bg-gray-900 ${
                   inMonth ? '' : 'opacity-40'
                 }`}
               >
-                <div className="text-xs text-gray-400">{day.getDate()}</div>
+                <div className="text-xs text-gray-600 dark:text-gray-400">{day.getDate()}</div>
                 <div className="mt-1 space-y-1">
                   {dayEvents.map((e) => (
                     <div
                       key={`${e.type}-${e.movieId ?? e.episodeId}`}
-                      className={`truncate border-l-2 bg-gray-800 px-1 py-0.5 text-xs text-gray-100 ${typeColor[e.type]}`}
+                      className={`truncate border-l-2 bg-gray-100 px-1 py-0.5 text-xs text-gray-900 dark:bg-gray-800 dark:text-gray-100 ${typeColor[e.type]}`}
                       title={`${e.title} — ${intl.formatMessage(messages[e.type])}`}
                     >
                       {e.title}

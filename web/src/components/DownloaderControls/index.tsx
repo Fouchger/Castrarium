@@ -135,15 +135,15 @@ const DownloaderControls = ({ service, title, allowStop = true }: DownloaderCont
   const isBusy = pendingAction !== null;
 
   return (
-    <div className="mb-6 rounded-lg bg-gray-800 p-4">
+    <div className="mb-6 rounded-lg bg-gray-100 p-4 dark:bg-gray-800">
       <div className="mb-3 flex items-center justify-between">
-        <h4 className="text-lg font-medium text-white">
+        <h4 className="text-lg font-medium text-gray-900 dark:text-white">
           {title ?? intl.formatMessage(messages.status)}
         </h4>
         {badge}
       </div>
       {status?.image && (
-        <p className="-mt-2 mb-3 truncate text-xs text-gray-400">{status.image}</p>
+        <p className="-mt-2 mb-3 truncate text-xs text-gray-600 dark:text-gray-400">{status.image}</p>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
