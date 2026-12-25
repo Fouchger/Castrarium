@@ -1,6 +1,7 @@
 <svg width="100%" viewBox="0 0 680 560" role="img" xmlns="http://www.w3.org/2000/svg">
 <title>Movies and series manager, import and availability loop detail for Castrarium</title>
 <desc>Five steps top to bottom: detect download completion, import the file by hardlink and rename, mark the item available in one single source of truth, notify Plex directly, and automatically re-search when quality is below the cutoff. Teal means it already works for both movies and series, red means the step is missing outright.</desc>
+
 <style>
 text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
 .t{font-size:14px;fill:#3d3d3d}
@@ -32,17 +33,17 @@ text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
 </g>
 <line x1="340" y1="106" x2="340" y2="146" class="arr" marker-end="url(#arrow)"/>
 
-<g class="c-red">
+<g class="c-teal">
 <rect x="180" y="146" width="320" height="56" rx="8" stroke-width="0.5"/>
 <text class="th" x="340" y="164" text-anchor="middle" dominant-baseline="central">Import: hardlink and rename</text>
-<text class="ts" x="340" y="182" text-anchor="middle" dominant-baseline="central">same volume, into root folder</text>
+<text class="ts" x="340" y="182" text-anchor="middle" dominant-baseline="central">same volume, into root folder (#260)</text>
 </g>
 <line x1="340" y1="202" x2="340" y2="242" class="arr" marker-end="url(#arrow)"/>
 
-<g class="c-red">
+<g class="c-teal">
 <rect x="180" y="242" width="320" height="56" rx="8" stroke-width="0.5"/>
 <text class="th" x="340" y="260" text-anchor="middle" dominant-baseline="central">Mark available</text>
-<text class="ts" x="340" y="278" text-anchor="middle" dominant-baseline="central">one table, one source of truth</text>
+<text class="ts" x="340" y="278" text-anchor="middle" dominant-baseline="central">one table, one source of truth (#261)</text>
 </g>
 <line x1="340" y1="298" x2="340" y2="338" class="arr" marker-end="url(#arrow)"/>
 

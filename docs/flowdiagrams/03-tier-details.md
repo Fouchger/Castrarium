@@ -9,11 +9,12 @@ unconfirmed, red is missing outright.
 
 ![Discover and request detail](assets/03-tier-discover-request.svg)
 
-Browsing, request creation (with its dedup check), and auto-approve are all solid. The one
-required change is the availability badge: today it reads the Plex-synced `media` table
-(current-state stage 2); the reference architecture says it should read directly from the
-library manager's own `has_file` status instead, so there's only one place deciding
-availability. Tracked as [#261](https://github.com/Fouchger/Castrarium/issues/261).
+Browsing, request creation (with its dedup check), and auto-approve are all solid. The
+availability badge still reads the same `media` table it always has (current-state stage
+2) -- but as of [#261](https://github.com/Fouchger/Castrarium/issues/261), that table is no
+longer written only by Plex's scan: the library manager's own import step writes it too,
+immediately, so the two can no longer disagree. The read path didn't need to change; the
+write path did.
 
 ## Search and grab loop
 
@@ -35,11 +36,14 @@ things remain:
 
 ![Import and availability detail](assets/05-tier-import-availability.svg)
 
-Completion detection is now confirmed for both movies and episodes (PR #258). Everything
-after that is still missing:
+Completion detection is now confirmed for both movies and episodes (PR #258). Two of the
+remaining four steps are now resolved:
 
-- No explicit hardlink-and-rename import step — [#260](https://github.com/Fouchger/Castrarium/issues/260).
-- No single source of truth for "available" — [#261](https://github.com/Fouchger/Castrarium/issues/261).
+- Explicit hardlink-and-rename import step — **done**, [#260](https://github.com/Fouchger/Castrarium/issues/260): `internal/mediaimport` hardlinks the completed file into its root folder before the library marks it imported, falling back to a copy across filesystems.
+- Single source of truth for "available" — **done**, [#261](https://github.com/Fouchger/Castrarium/issues/261): the import step now writes `media.status` directly.
+
+Two still remain:
+
 - No automatic Plex refresh after import — [#264](https://github.com/Fouchger/Castrarium/issues/264).
 - Cutoff-unmet quality is tracked (`ListCutoffUnmetMovies`) but never triggers a re-search —
   [#263](https://github.com/Fouchger/Castrarium/issues/263).
