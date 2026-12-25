@@ -119,9 +119,28 @@ func SetMovieQualityProfile(ctx context.Context, pool *pgxpool.Pool, id, quality
 // MarkMovieImported sets a library entry's file quality and marks it as
 // having a file, the Go equivalent of Radarr's import step completing for a
 // title (see internal/httpapi/download_monitor.go, which calls this once a
-// grabbed torrent finishes downloading).
+// grabbed torrent finishes downloading, and library_import_handlers.go,
+// which calls it for a manually-matched existing file).
+//
+// It also marks the title AVAILABLE in the media table directly, instead of
+// leaving that to Plex's own periodic/manual scan: the library entry and the
+// media row must not be able to disagree about whether we have a file (see
+// issue #261). This mirrors the real Radarr/Sonarr, where the component that
+// performs the import also owns the availability fact. The two writes are
+// sequential, not one transaction -- both are idempotent, so a crash between
+// them just means Plex's own scan catches up the media row later, same as
+// today, rather than leaving a permanent disagreement.
 func MarkMovieImported(ctx context.Context, pool *pgxpool.Pool, id int, fileQuality string) error {
-	_, err := pool.Exec(ctx, `UPDATE movie_library SET has_file = true, file_quality = $1 WHERE id = $2`, fileQuality, id)
+	var tmdbID int
+	err := pool.QueryRow(ctx, `
+		UPDATE movie_library SET has_file = true, file_quality = $1
+		WHERE id = $2
+		RETURNING tmdb_id
+	`, fileQuality, id).Scan(&tmdbID)
+	if err != nil {
+		return err
+	}
+	_, err = MarkMediaAvailable(ctx, pool, "movie", tmdbID)
 	return err
 }
 

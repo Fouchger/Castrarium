@@ -8,7 +8,7 @@ status.
 |---|---|---|---|---|
 | Series auto-search, grab, completion | Movies-only auto-search job; no series grab wiring; no series completion detection | Symmetric automation for both media types | [#259](https://github.com/Fouchger/Castrarium/issues/259) | **Closed** — resolved by PR [#258](https://github.com/Fouchger/Castrarium/pull/258) |
 | Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | Open |
-| Single source of truth for availability | Two independent, non-reconciling answers: Plex-synced `media` table vs. filesystem-driven `movie_library`/`series_library` | One owner of "do we have it" — the library manager, same component that performs the import | [#261](https://github.com/Fouchger/Castrarium/issues/261) | Open |
+| Single source of truth for availability | Two independent, non-reconciling answers: Plex-synced `media` table vs. filesystem-driven `movie_library`/`series_library` | One owner of "do we have it" — the library manager, same component that performs the import | [#261](https://github.com/Fouchger/Castrarium/issues/261) | **Resolved** — `MarkMovieImported`/`MarkEpisodeImported` now write `media.status` directly on import, rather than waiting on Plex's scan |
 | Duplicate-grab check | `GrabMovieRelease`/`GrabEpisodeRelease` call `AddTorrent` with no check against `download_history` or the current queue | A grab/download-history check before any release is accepted for download | [#262](https://github.com/Fouchger/Castrarium/issues/262) | Open (also covers VPN-health gating as a related consideration) |
 | Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | Open |
 | Automatic Plex refresh | Plex only learns about new files via a manual button or the independent 6h scan | A direct, scoped refresh call to Plex right after import | [#264](https://github.com/Fouchger/Castrarium/issues/264) | Open |
@@ -25,13 +25,24 @@ import/availability tier diagrams, and the indexer/download infrastructure diagr
 updated to show series as teal (confirmed) rather than red/amber where PR #258 applies.
 
 What #258 did **not** change: the duplicate-grab check, the explicit import step, the
-single source of truth, the automatic Plex refresh, and the quality-upgrade loop are still
+single source of truth, the automatic Plex refresh, and the quality-upgrade loop were still
 open gaps, and apply identically to both movies and series now that the two are symmetric.
+
+## What resolving #261 changed about this analysis
+
+`MarkMovieImported` and `MarkEpisodeImported` (`internal/db/movie_library.go`,
+`internal/db/episode.go`) now write `media.status = AVAILABLE` directly — for a movie, the
+moment its file is marked imported; for a series, once every monitored episode has a file
+(mirroring Plex sync's own whole-show granularity, not partial/per-season). Plex's scan
+remains the only source for titles never tracked in `movie_library`/`series_library` at all
+(e.g. a pre-existing library added outside Castrarium), but for anything Castrarium itself
+imports, Discover's badge no longer waits on — or can disagree with — the next Plex scan.
 
 ## Suggested order
 
-1. [#261](https://github.com/Fouchger/Castrarium/issues/261) (single source of truth) first —
-   it's a schema/read-path decision that the import step and the upgrade loop both build on.
+1. ~~[#261](https://github.com/Fouchger/Castrarium/issues/261) (single source of truth)~~ —
+   **done**. It was a schema/read-path decision the import step and the upgrade loop both
+   build on, so it went first.
 2. [#260](https://github.com/Fouchger/Castrarium/issues/260) (explicit import) next, since
    #264 (Plex refresh) naturally hooks onto the end of it.
 3. [#262](https://github.com/Fouchger/Castrarium/issues/262) (dedup-before-grab) can land
