@@ -53,6 +53,8 @@ export interface TautulliSettings {
   externalUrl?: string;
 }
 
+import type { UISettings } from '../interfaces/api/settingsInterfaces';
+
 // Mirrors internal/settingsapi/settings.go's Main struct field-for-field —
 // the full settings row, as returned by the admin-only GET /settings/main.
 export interface Main {
@@ -85,6 +87,8 @@ export interface Main {
   // No Seerr/Jellyseerr upstream equivalent — local addition, see issue #75.
   theme: 'light' | 'dark' | 'auto';
   colorImpairedMode: boolean;
+  // Mirrors Radarr's/Sonarr's own Settings > UI tab — see issue #268.
+  uiSettings: UISettings;
   plex: PlexSettings;
   tautulli: TautulliSettings;
 }

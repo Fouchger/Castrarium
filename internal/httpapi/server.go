@@ -52,6 +52,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main/regenerate", s.handleRegenerateAPIKey)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/tautulli", s.handleGetTautulliSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/tautulli", s.handleSaveTautulliSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/ui", s.handleGetUISettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/ui", s.handleSaveUISettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover", s.handleSaveDiscoverSliders)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover/add", s.handleAddDiscoverSlider)
