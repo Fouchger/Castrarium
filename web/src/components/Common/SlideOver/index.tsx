@@ -69,8 +69,8 @@ const SlideOver = ({
                 ref={slideoverRef}
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="flex h-full flex-col rounded-lg bg-gray-800/80 shadow-xl ring-1 ring-gray-700 backdrop-blur">
-                  <header className="space-y-1 border-b border-gray-700 px-4 py-4">
+                <div className="flex h-full flex-col rounded-lg bg-white/90 shadow-xl ring-1 ring-gray-200 backdrop-blur dark:bg-gray-800/80 dark:ring-gray-700">
+                  <header className="space-y-1 border-b border-gray-200 px-4 py-4 dark:border-gray-700">
                     <div className="flex items-center justify-between space-x-3">
                       <h2 className="text-overseerr text-2xl font-bold leading-7">
                         {title}
@@ -78,7 +78,7 @@ const SlideOver = ({
                       <div className="flex h-7 items-center">
                         <button
                           aria-label="Close panel"
-                          className="text-gray-200 transition duration-150 ease-in-out hover:text-white"
+                          className="text-gray-500 transition duration-150 ease-in-out hover:text-gray-900 dark:text-gray-200 dark:hover:text-white"
                           onClick={() => onClose()}
                         >
                           <XMarkIcon className="h-6 w-6" />
@@ -87,14 +87,14 @@ const SlideOver = ({
                     </div>
                     {subText && (
                       <div>
-                        <p className="font-semibold leading-5 text-gray-300">
+                        <p className="font-semibold leading-5 text-gray-600 dark:text-gray-300">
                           {subText}
                         </p>
                       </div>
                     )}
                   </header>
                   <div className="hide-scrollbar flex flex-1 flex-col overflow-y-auto">
-                    <div className="flex-1 px-4 py-6 text-white">
+                    <div className="flex-1 px-4 py-6 text-gray-900 dark:text-white">
                       {children}
                     </div>
                   </div>

@@ -101,8 +101,8 @@ const MobileMenu = ({ pendingRequestsCount }: MobileMenuProps) => {
 
   return (
     <div className="fixed bottom-0 left-0 right-0 z-50">
-      <div className="padding-bottom-safe border-t border-gray-600 bg-gray-800/90 backdrop-blur">
-        <div className="flex h-full items-center justify-between px-6 py-4 text-gray-100">
+      <div className="padding-bottom-safe border-t border-gray-300 bg-white/90 backdrop-blur dark:border-gray-600 dark:bg-gray-800/90">
+        <div className="flex h-full items-center justify-between px-6 py-4 text-gray-700 dark:text-gray-100">
           {filteredLinks.map((link) => {
             const isActive = router.pathname.match(link.activeRegExp);
             return (

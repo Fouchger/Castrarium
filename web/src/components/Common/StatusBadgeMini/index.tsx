@@ -72,12 +72,14 @@ const StatusBadgeMini = ({
 
   return (
     <div
-      className={`relative inline-flex whitespace-nowrap rounded-full border-gray-700 text-xs font-semibold leading-5 ring-gray-700 ${
+      className={`relative inline-flex whitespace-nowrap rounded-full border-gray-300 text-xs font-semibold leading-5 ring-gray-300 dark:border-gray-700 dark:ring-gray-700 ${
         shrink ? '' : 'ring-1'
       }`}
     >
       <div className={badgeStyle.join(' ')}>{indicatorIcon}</div>
-      {is4k && <span className="pl-1 pr-2 text-gray-200">4K</span>}
+      {is4k && (
+        <span className="pl-1 pr-2 text-gray-700 dark:text-gray-200">4K</span>
+      )}
     </div>
   );
 };

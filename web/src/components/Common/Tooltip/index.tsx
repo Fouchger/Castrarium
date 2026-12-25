@@ -25,7 +25,7 @@ const Tooltip = ({
     });
 
   const tooltipStyle = [
-    'z-50 text-sm absolute font-normal bg-gray-800 px-2 py-1 rounded border border-gray-600 shadow text-gray-100',
+    'z-50 text-sm absolute font-normal bg-white px-2 py-1 rounded border border-gray-300 shadow text-gray-900 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100',
   ];
 
   if (className) {
