@@ -7,7 +7,7 @@ status.
 | Gap | Current state | Reference state | Issue | Status |
 |---|---|---|---|---|
 | Series auto-search, grab, completion | Movies-only auto-search job; no series grab wiring; no series completion detection | Symmetric automation for both media types | [#259](https://github.com/Fouchger/Castrarium/issues/259) | **Closed** — resolved by PR [#258](https://github.com/Fouchger/Castrarium/pull/258) |
-| Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | **Resolved, with defects** ([#287](https://github.com/Fouchger/Castrarium/issues/287)) — `internal/mediaimport` hardlinks (or copies, cross-filesystem) a completed download into its root folder before the library marks it imported |
+| Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | **Resolved** — `internal/mediaimport` hardlinks (or copies, cross-filesystem) a completed download into its root folder before the library marks it imported |
 | Single source of truth for availability | Two independent, non-reconciling answers: Plex-synced `media` table vs. filesystem-driven `movie_library`/`series_library` | One owner of "do we have it" — the library manager, same component that performs the import | [#261](https://github.com/Fouchger/Castrarium/issues/261) | **Resolved** — `MarkMovieImported`/`MarkEpisodeImported` now write `media.status` directly on import, rather than waiting on Plex's scan |
 | Duplicate-grab check | `GrabMovieRelease`/`GrabEpisodeRelease` call `AddTorrent` with no check against `download_history` or the current queue | A grab/download-history check before any release is accepted for download | [#262](https://github.com/Fouchger/Castrarium/issues/262) | **Resolved** — blocks a second grab while the last one is still in flight (checked against `download_history` and qBittorrent's live queue); VPN-health gating split out as [#275](https://github.com/Fouchger/Castrarium/issues/275) |
 | VPN-health gating on grabs | Gluetun's healthcheck only gates qBittorrent's container *startup* (`depends_on`); nothing re-checks tunnel health once both containers are already running | A release is never sent to qBittorrent while the VPN tunnel is confirmed down | [#275](https://github.com/Fouchger/Castrarium/issues/275) | **Resolved** — `GrabMovieRelease`/`GrabEpisodeRelease` check Gluetun's live healthcheck status (via `internal/dockerctl`) before every grab |
@@ -19,7 +19,6 @@ status.
 
 | Area | Issue |
 |---|---|
-| Import removes sidecar files and can lose the old video | [#287](https://github.com/Fouchger/Castrarium/issues/287) |
 | Release quality parsing | [#288](https://github.com/Fouchger/Castrarium/issues/288) |
 | Search, grab and import pipeline | [#289](https://github.com/Fouchger/Castrarium/issues/289) |
 | Request and media status lifecycle | [#290](https://github.com/Fouchger/Castrarium/issues/290) |
