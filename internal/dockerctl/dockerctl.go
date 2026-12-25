@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Fouchger/Castrarium/internal/applog"
 )
 
 // Service is one of the containers this package is allowed to control.
@@ -187,8 +189,8 @@ func Pull(ctx context.Context, s Service) error {
 }
 
 // UpdateAll pulls the latest image for every container in the stack,
-// including gluetun/qbittorrent's profile-gated ones, and recreates any
-// whose image or config actually changed.
+// including gluetun/qbittorrent if they've ever been configured, and
+// recreates any whose image or config actually changed.
 //
 // app is deliberately excluded from the plain `up -d` below and recreated
 // separately, via updateApp: this process (and the `docker compose`
@@ -199,32 +201,50 @@ func Pull(ctx context.Context, s Service) error {
 // container pulled-but-not-yet-recreated stopped and nothing to bring them
 // back: the update killed itself mid-way (see updateApp's own doc comment
 // for how that's avoided).
+//
+// gluetun/qbittorrent are optional and user-configured (Settings >
+// Downloaders), so they're included in the "up" step only if they already
+// exist, and a failure there is logged rather than returned (#291: this
+// used to always include them regardless, and a failure there — most
+// commonly an unconfigured or currently-broken VPN — aborted the whole run
+// before it ever reached RecreateApp below, blocking the app's own update
+// over an unrelated, optional subsystem).
 func UpdateAll(ctx context.Context) error {
 	if err := runWithPullRetry(ctx, "--profile", "downloaders", "pull"); err != nil {
 		return err
 	}
-	if err := runWithPullRetry(ctx, "--profile", "downloaders", "up", "-d", "postgres", "gluetun", "qbittorrent"); err != nil {
-		return err
+
+	upServices := []string{"postgres"}
+	for _, svc := range []Service{Gluetun, Qbittorrent} {
+		if status, err := GetStatus(ctx, svc); err == nil && status.Exists {
+			upServices = append(upServices, string(svc))
+		}
 	}
+	if err := runWithPullRetry(ctx, append([]string{"--profile", "downloaders", "up", "-d"}, upServices...)...); err != nil {
+		applog.Warnf("UpdateAll", "bringing up %v: %v", upServices, err)
+	}
+
 	return RecreateApp(ctx)
 }
 
-// RecreateApp recreates the app container itself — either from its
-// already-pulled image (UpdateAll's case) or just to pick up a new
-// docker-compose.override.yml volume (Settings > External Folders'
-// case) — via a short-lived sibling container. Never via a `docker
-// compose up -d app` child process of this container's own PID
-// namespace: that's this container, and Compose would stop and remove it
-// partway through recreating it, killing that child process before it
-// could finish and leaving app's container removed with nothing to
-// replace it.
-//
-// The sibling container reuses app's own already-running image (no extra
-// pull of some third-party tool image needed) with its entrypoint
-// overridden to plain `docker`, so it can issue `docker compose up -d app`
-// itself against the host's daemon over the same mounted socket — a
-// process entirely outside this container's lifecycle, so it survives this
-// container being torn down and finishes the recreate on its own.
+// requireHostDir reads CASTRARIUM_HOST_DIR, the real, absolute host path
+// this install lives in (install.sh always sets it). Falling back to "."
+// when it's unset (#291) resolves against this *container's* own working
+// directory, not the host's — the daemon would then bind-mount a stray,
+// likely-empty host directory of that name into RecreateApp's sibling
+// below, and anything in docker-compose.yml keyed off CASTRARIUM_HOST_DIR
+// (postgres's own data volume included) could silently recreate against
+// the wrong directory. A source checkout that skips install.sh must set
+// this in .env itself (see .env.example) — refusing here beats silently
+// corrupting data.
+func requireHostDir() (string, error) {
+	hostDir := os.Getenv("CASTRARIUM_HOST_DIR")
+	if hostDir == "" {
+		return "", fmt.Errorf("CASTRARIUM_HOST_DIR is not set; refusing to recreate app against an unknown host directory (set it in .env to this install's real, absolute host path)")
+	}
+	return hostDir, nil
+}
+
 // recreateAppComposeArgs builds the `docker compose ... up -d --no-deps app`
 // arguments RecreateApp's sibling container runs.
 //
@@ -248,6 +268,22 @@ func recreateAppComposeArgs() []string {
 	return append(composeArgs, "--project-directory", "/workspace", "-p", ProjectName(), "up", "-d", "--no-deps", "app")
 }
 
+// RecreateApp recreates the app container itself — either from its
+// already-pulled image (UpdateAll's case) or just to pick up a new
+// docker-compose.override.yml volume (Settings > External Folders'
+// case) — via a short-lived sibling container. Never via a `docker
+// compose up -d app` child process of this container's own PID
+// namespace: that's this container, and Compose would stop and remove it
+// partway through recreating it, killing that child process before it
+// could finish and leaving app's container removed with nothing to
+// replace it.
+//
+// The sibling container reuses app's own already-running image (no extra
+// pull of some third-party tool image needed) with its entrypoint
+// overridden to plain `docker`, so it can issue `docker compose up -d app`
+// itself against the host's daemon over the same mounted socket — a
+// process entirely outside this container's lifecycle, so it survives this
+// container being torn down and finishes the recreate on its own.
 func RecreateApp(ctx context.Context) error {
 	status, err := GetStatus(ctx, App)
 	if err != nil {
@@ -257,9 +293,9 @@ func RecreateApp(ctx context.Context) error {
 		return fmt.Errorf("app container not found; can't determine its image to recreate from")
 	}
 
-	hostDir := os.Getenv("CASTRARIUM_HOST_DIR")
-	if hostDir == "" {
-		hostDir = "."
+	hostDir, err := requireHostDir()
+	if err != nil {
+		return err
 	}
 
 	composeArgs := recreateAppComposeArgs()

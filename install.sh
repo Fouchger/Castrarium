@@ -42,9 +42,24 @@ else
 fi
 
 INSTALL_DIR="${CASTRARIUM_DIR:-${REAL_HOME}/castrarium}"
-IMAGE_TAG="${CASTRARIUM_TAG:-latest}"
-PORT="${CASTRARIUM_PORT:-5056}"
 REPO_RAW="${CASTRARIUM_REPO_RAW:-https://raw.githubusercontent.com/Fouchger/Castrarium/main}"
+
+# Re-running this installer to upgrade (its own documented, recommended use
+# — see the "Upgrade:" line this script prints) must not silently reset a
+# previously chosen tag/port back to the defaults just because
+# CASTRARIUM_TAG/CASTRARIUM_PORT weren't passed again this time (#291): fall
+# back to whatever's already in this install's docker-compose.yml, if any,
+# before defaulting to latest/5056.
+EXISTING_COMPOSE="${INSTALL_DIR}/docker-compose.yml"
+if [[ -z "${CASTRARIUM_TAG:-}" && -f "$EXISTING_COMPOSE" ]]; then
+  CASTRARIUM_TAG="$(sed -n 's#.*ghcr\.io/fouchger/castrarium:\([^'"'"']*\)#\1#p' "$EXISTING_COMPOSE" | head -1)"
+fi
+IMAGE_TAG="${CASTRARIUM_TAG:-latest}"
+
+if [[ -z "${CASTRARIUM_PORT:-}" && -f "$EXISTING_COMPOSE" ]]; then
+  CASTRARIUM_PORT="$(sed -n "s#.*'\\([0-9]*\\):5055'.*#\\1#p" "$EXISTING_COMPOSE" | head -1)"
+fi
+PORT="${CASTRARIUM_PORT:-5056}"
 
 if [[ -t 1 ]]; then
   C_INFO=$'\033[36m'; C_OK=$'\033[32m'; C_WARN=$'\033[33m'; C_FAIL=$'\033[31m'; C_RESET=$'\033[0m'

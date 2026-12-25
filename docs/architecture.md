@@ -30,7 +30,7 @@ flowchart LR
 | `gluetun`, `qbittorrent` | Optional `downloaders` profile: VPN and torrent client. |
 
 `docker-compose.yml` builds from source; `docker-compose.release.yml` is what
-`install.sh` deploys and currently lacks Redis ([#291](https://github.com/Fouchger/Castrarium/issues/291));
+`install.sh` deploys and now matches it service-for-service ([#291](https://github.com/Fouchger/Castrarium/issues/291) fixed the missing Redis);
 `docker-compose.dev.yml` supports local development.
 `docker-compose.override.yml` is generated at runtime from External Folders
 settings.

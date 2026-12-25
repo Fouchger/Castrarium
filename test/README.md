@@ -1,13 +1,16 @@
 # Castrarium test suite
 
-Three layers. None runs in CI yet ([#291](https://github.com/Fouchger/Castrarium/issues/291)),
-so run them by hand before opening a PR.
+Three layers. `.github/workflows/test.yml` runs the first (go vet + unit
+tests) and a frontend typecheck (`next build`, which type-checks the whole
+project) on every PR and push to dev/main ([#291](https://github.com/Fouchger/Castrarium/issues/291)).
+The other two need Docker-in-Docker and/or real credentials and stay a
+run-by-hand step before opening a PR.
 
-| Layer | Command | Needs | Touches real data? |
-|---|---|---|---|
-| Go vet + unit tests | `./test/unit.sh` | Docker | No |
-| API + UI on a throwaway stack | `./test/api/run_isolated.sh` / `run_isolated.sh ui` | Docker, internet (TMDB) | No |
-| API + UI against a running instance | `./test/api/run_all.sh`, `test/ui` | an instance and admin credentials | Yes, see below |
+| Layer | Command | Needs | Touches real data? | In CI? |
+|---|---|---|---|---|
+| Go vet + unit tests | `./test/unit.sh` | Docker | No | Yes |
+| API + UI on a throwaway stack | `./test/api/run_isolated.sh` / `run_isolated.sh ui` | Docker, internet (TMDB) | No | No |
+| API + UI against a running instance | `./test/api/run_all.sh`, `test/ui` | an instance and admin credentials | Yes, see below | No |
 
 Use the first two for development. They run from Git Bash on Windows or any
 Linux shell; no local Go or Node is needed.
@@ -19,10 +22,11 @@ Linux shell; no local Go or Node is needed.
 `internal/httpapi` uses `syscall.Statfs`, so it only builds on Linux.
 
 Coverage is thin (baseline, December 2026): autosearch 28%, cardigann 57%,
-dockerctl 18%, mediaimport 63%, models 15%, plexapi 4%, httpapi under 1%,
-everything else 0%. The frontend has no lint, typecheck or test script.
-Add a test with each bug fix; the most valuable missing ones are quality
-parsing, release title matching, import file handling and the router's
+dockerctl 21%, mediaimport 63%, models 15%, plexapi 4%, httpapi under 1%,
+everything else 0%. The frontend has no lint or test script, but CI's
+`next build` step does type-check it. Add a test with each bug fix; the
+most valuable missing ones are quality parsing, release title matching,
+import file handling and the router's
 permission matrix.
 
 ## Isolated stack
