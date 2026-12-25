@@ -55,44 +55,124 @@ func IsCutoffUnmet(fileQuality, cutoff string) bool {
 	return QualityRank(fileQuality) < QualityRank(cutoff)
 }
 
-var qualityPattern = regexp.MustCompile(`(?i)(bluray|blu-ray|remux|web-?dl|webrip|web|hdtv|dvd)[^a-z0-9]{0,3}(2160p|1080p|720p|4k)`)
+// tagPattern matches any of tags as a whole word. Release names separate
+// tags with ".", " ", "-", "_" or brackets, so a word is whatever is bounded
+// by non-alphanumeric characters.
+func tagPattern(tags string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:` + tags + `)(?:$|[^a-z0-9])`)
+}
+
+var (
+	res2160Tag = tagPattern(`2160[pi]`)
+	res1080Tag = tagPattern(`1080[pi]`)
+	res720Tag  = tagPattern(`720p`)
+	resSDTag   = tagPattern(`480[pi]|576[pi]`)
+	// uhdTag only decides the resolution when no explicit one is present:
+	// "UHD.BluRay.1080p" is a 1080p encode of a UHD disc.
+	uhdTag = tagPattern(`4k|uhd`)
+
+	remuxTag  = tagPattern(`(?:bd)?remux`)
+	blurayTag = tagPattern(`blu-?ray(?:rip)?|bd-?rip|br-?rip|bd-?remux|hd-?dvd`)
+	webdlTag  = tagPattern(`web[-. _]?dl(?:rip)?`)
+	webripTag = tagPattern(`web[-. _]?rip`)
+	hdtvTag   = tagPattern(`hdtv`)
+	sdtvTag   = tagPattern(`sdtv|pdtv|dsr|tvrip`)
+	dvdTag    = tagPattern(`dvd(?:-?rip|-?r|5|9)?`)
+	webTag    = tagPattern(`web`)
+
+	// nameMarker is a year or season/episode number: whatever precedes it is
+	// the title, where "Web" is a word rather than a source.
+	nameMarker = tagPattern(`(?:19|20)\d{2}|s\d{1,2}(?:e\d{1,3})?`)
+)
+
+// parseResolution returns "2160p", "1080p", "720p", "SD", or "" if title
+// names no resolution.
+func parseResolution(title string) string {
+	switch {
+	case res2160Tag.MatchString(title):
+		return "2160p"
+	case res1080Tag.MatchString(title):
+		return "1080p"
+	case res720Tag.MatchString(title):
+		return "720p"
+	case resSDTag.MatchString(title):
+		return "SD"
+	case uhdTag.MatchString(title):
+		return "2160p"
+	}
+	return ""
+}
+
+// hasBareWebTag reports whether title carries "WEB" as a source tag (e.g.
+// "1080p.WEB.h264"), ignoring a "Web" that belongs to the title itself.
+func hasBareWebTag(title string) bool {
+	locs := webTag.FindAllStringIndex(title, -1)
+	if locs == nil {
+		return false
+	}
+	// The tags follow the title, so only the last "web" can be the source.
+	// end-1 keeps the separator after it for nameMarker to match on.
+	end := locs[len(locs)-1][1]
+	return !nameMarker.MatchString(title[end-1:])
+}
+
+// parseSource returns "Remux", "Bluray", "WEBDL", "WEBRip", "HDTV", "SDTV",
+// "DVD", or "" if title names no source.
+func parseSource(title string) string {
+	switch {
+	case blurayTag.MatchString(title):
+		if remuxTag.MatchString(title) {
+			return "Remux"
+		}
+		return "Bluray"
+	case dvdTag.MatchString(title):
+		return "DVD"
+	case remuxTag.MatchString(title):
+		return "Remux"
+	case webdlTag.MatchString(title):
+		return "WEBDL"
+	case webripTag.MatchString(title):
+		return "WEBRip"
+	case hdtvTag.MatchString(title):
+		return "HDTV"
+	case sdtvTag.MatchString(title):
+		return "SDTV"
+	case hasBareWebTag(title):
+		return "WEBDL"
+	}
+	return ""
+}
 
 // ParseQuality does a best-effort guess at a release's quality from its
 // title or filename, the same kind of source tagging a torrent/NZB release
 // name usually carries (e.g. "Movie.Name.2024.2160p.BluRay.x265-GROUP").
-// Returns "Unknown" if nothing recognizable is found — this is not a full
-// release-name parser, just enough to rank a grabbed release against a
-// Quality Profile's cutoff.
+// Source and resolution are detected independently, so their order and
+// whatever sits between them don't matter. Returns "Unknown" if the two
+// don't name a rung of QualityLadder -- this is not a full release-name
+// parser, just enough to rank a grabbed release against a Quality Profile's
+// cutoff.
 func ParseQuality(title string) string {
-	m := qualityPattern.FindStringSubmatch(title)
-	if m == nil {
-		return "Unknown"
-	}
-	source := strings.ToLower(m[1])
-	resolution := strings.ToLower(m[2])
-	if resolution == "4k" {
-		resolution = "2160p"
-	}
+	source := parseSource(title)
+	resolution := parseResolution(title)
 
-	switch {
-	case strings.HasPrefix(source, "bluray") || strings.HasPrefix(source, "blu-ray"):
-		if resolution == "2160p" {
-			return "Bluray-2160p"
-		}
-		return "Bluray-" + resolution
-	case source == "remux":
+	switch source {
+	case "":
+		return QualityUnknown
+	case "DVD", "SDTV":
+		return source
+	case "Remux":
+		// The ladder has no remux below 1080p.
 		if resolution == "2160p" {
 			return "Remux-2160p"
 		}
 		return "Remux-1080p"
-	case source == "webrip":
-		return "WEBRip-" + resolution
-	case strings.HasPrefix(source, "web"):
-		return "WEBDL-" + resolution
-	case source == "hdtv":
-		return "HDTV-" + resolution
-	case source == "dvd":
-		return "DVD"
+	case "HDTV":
+		if resolution == "" || resolution == "SD" {
+			return "SDTV"
+		}
 	}
-	return "Unknown"
+	if resolution == "" || resolution == "SD" {
+		return QualityUnknown
+	}
+	return source + "-" + resolution
 }
