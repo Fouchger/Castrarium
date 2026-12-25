@@ -11,7 +11,7 @@ status.
 | Single source of truth for availability | Two independent, non-reconciling answers: Plex-synced `media` table vs. filesystem-driven `movie_library`/`series_library` | One owner of "do we have it" — the library manager, same component that performs the import | [#261](https://github.com/Fouchger/Castrarium/issues/261) | **Resolved** — `MarkMovieImported`/`MarkEpisodeImported` now write `media.status` directly on import, rather than waiting on Plex's scan |
 | Duplicate-grab check | `GrabMovieRelease`/`GrabEpisodeRelease` call `AddTorrent` with no check against `download_history` or the current queue | A grab/download-history check before any release is accepted for download | [#262](https://github.com/Fouchger/Castrarium/issues/262) | **Resolved** — blocks a second grab while the last one is still in flight (checked against `download_history` and qBittorrent's live queue); VPN-health gating split out as [#275](https://github.com/Fouchger/Castrarium/issues/275) |
 | Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | Open |
-| Automatic Plex refresh | Plex only learns about new files via a manual button or the independent 6h scan | A direct, scoped refresh call to Plex right after import | [#264](https://github.com/Fouchger/Castrarium/issues/264) | Open |
+| Automatic Plex refresh | Plex only learns about new files via a manual button or the independent 6h scan | A direct, scoped refresh call to Plex right after import | [#264](https://github.com/Fouchger/Castrarium/issues/264) | **Resolved** — the import step now asks Plex to rescan just the affected path right away, via `internal/plexsync.RefreshPath` |
 | This documentation | Findings existed only as chat-session diagrams | Durable reference under `docs/flowdiagrams/` | [#265](https://github.com/Fouchger/Castrarium/issues/265) | In progress (this change) |
 
 ## What PR #258 changed about this analysis
@@ -68,6 +68,27 @@ room for a deliberate re-grab (#263's quality upgrade). Gating grabs on Gluetun'
 health was split out as [#275](https://github.com/Fouchger/Castrarium/issues/275), since it's
 an unrelated check (tunnel state, not grab history) at the same call site.
 
+## What resolving #264 changed about this analysis
+
+`CheckCompletedDownloads`/`CheckCompletedEpisodeDownloads`
+(`internal/httpapi/download_monitor.go`) now call the new
+`internal/plexsync.RefreshPath(ctx, pool, mediaType, path)` right after `mediaimport.Movie`/
+`Episode` succeeds, passing the exact destination path the import just wrote. `RefreshPath`
+loads the Plex token from user id 1 — the same "primary admin" convention
+`cmd/server/main.go`'s existing periodic Plex-scan job already uses, since this runs from a
+background job context with no signed-in user — then calls the new
+`internal/plexapi.ServerClient.RefreshPath(sectionKey, path)` (`GET
+/library/sections/{key}/refresh?path=...`) against every enabled library whose `Type`
+("movie"/"show") matches. There is no stored mapping from a root folder to a specific
+library section — `settingsapi.PlexSettings.Library` carries no path field at all — so this
+refreshes every enabled library of the right media type rather than a single section;
+Plex itself no-ops a request whose path doesn't apply to a given section, so this is a
+correctness no-op, not a correctness risk, on any Plex server with more than one movie or
+show library configured. A failure here (no owner Plex account linked, no enabled library of
+the matching type, the server unreachable) is logged and swallowed, never surfaced to the
+caller: this is a latency improvement over the existing periodic/manual scan, which still
+runs regardless and remains the fallback if this call doesn't land.
+
 ## Suggested order
 
 1. ~~[#261](https://github.com/Fouchger/Castrarium/issues/261) (single source of truth)~~ —
@@ -75,8 +96,7 @@ an unrelated check (tunnel state, not grab history) at the same call site.
    build on, so it went first.
 2. ~~[#260](https://github.com/Fouchger/Castrarium/issues/260) (explicit import)~~ — **done**.
 3. ~~[#262](https://github.com/Fouchger/Castrarium/issues/262) (dedup-before-grab)~~ — **done**.
-4. [#264](https://github.com/Fouchger/Castrarium/issues/264) (Plex refresh) is a natural
-   next step, since it hooks onto the end of the import #260 added.
+4. ~~[#264](https://github.com/Fouchger/Castrarium/issues/264) (Plex refresh)~~ — **done**.
 5. [#263](https://github.com/Fouchger/Castrarium/issues/263) (quality upgrades) last, since
    it depends on both #261 (knowing the current quality unambiguously) and #260 (replacing a
    file cleanly during import).
