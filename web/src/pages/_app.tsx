@@ -151,6 +151,15 @@ const defaultSettings: PublicSettingsResponse = {
   plexClientIdentifier: '',
   theme: 'dark',
   colorImpairedMode: false,
+  uiSettings: {
+    calendarFirstDayOfWeek: 'sunday',
+    calendarWeekColumnHeader: 'dayDate',
+    movieRuntimeFormat: 'minutes',
+    shortDateFormat: 'monthDayYear',
+    longDateFormat: 'dayMonthYear',
+    timeFormat: '12h',
+    showRelativeDates: true,
+  },
 };
 
 const CoreApp: Omit<NextAppComponentType, 'origGetInitialProps'> = ({

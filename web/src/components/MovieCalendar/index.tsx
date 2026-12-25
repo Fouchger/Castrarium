@@ -2,9 +2,10 @@ import Button from '@app/components/Common/Button';
 import Header from '@app/components/Common/Header';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import { SettingsContext } from '@app/context/SettingsContext';
 import defineMessages from '@app/utils/defineMessages';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/solid';
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -40,11 +41,38 @@ const typeColor: Record<CalendarEvent['type'], string> = {
 
 const MovieCalendar = () => {
   const intl = useIntl();
+  const { currentSettings } = useContext(SettingsContext);
   const { data: events } = useSWR<CalendarEvent[]>('/api/v1/calendar');
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
+
+  // Settings > UI's Calendar section (see issue #268, modeled on Radarr's/
+  // Sonarr's own UI settings tab): First Day of Week shifts which column
+  // Sunday/Monday starts in; Week Column Header controls the header row's
+  // weekday label. Upstream's own setting also carries a per-day date
+  // (e.g. "Tue 3/25"), which only makes sense in their week-view calendar —
+  // this one is a month grid, where every row is a different week, so only
+  // the weekday-name part applies here.
+  const firstDayOfWeek =
+    currentSettings.uiSettings.calendarFirstDayOfWeek === 'monday' ? 1 : 0;
+  const useFullWeekdayNames =
+    currentSettings.uiSettings.calendarWeekColumnHeader === 'dayFullDate';
+
+  const weekdayLabels = useMemo(() => {
+    // 2023-01-01 was a Sunday; any known Sunday works as the base to walk
+    // forward from so the labels line up with firstDayOfWeek regardless of
+    // the current month being rendered.
+    const sunday = new Date(2023, 0, 1);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(sunday);
+      d.setDate(sunday.getDate() + ((firstDayOfWeek + i) % 7));
+      return d.toLocaleDateString(intl.locale, {
+        weekday: useFullWeekdayNames ? 'long' : 'short',
+      });
+    });
+  }, [firstDayOfWeek, useFullWeekdayNames, intl.locale]);
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
@@ -61,7 +89,8 @@ const MovieCalendar = () => {
     const month = cursor.getMonth();
     const firstOfMonth = new Date(year, month, 1);
     const start = new Date(firstOfMonth);
-    start.setDate(start.getDate() - start.getDay());
+    const diff = (firstOfMonth.getDay() - firstDayOfWeek + 7) % 7;
+    start.setDate(start.getDate() - diff);
     const out: Date[] = [];
     for (let i = 0; i < 42; i += 1) {
       const d = new Date(start);
@@ -69,7 +98,7 @@ const MovieCalendar = () => {
       out.push(d);
     }
     return out;
-  }, [cursor]);
+  }, [cursor, firstDayOfWeek]);
 
   const title = intl.formatMessage(messages.calendar);
   const monthLabel = cursor.toLocaleDateString(intl.locale, {
@@ -115,10 +144,21 @@ const MovieCalendar = () => {
         </div>
       </div>
 
+      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-t-md bg-gray-700">
+        {weekdayLabels.map((label) => (
+          <div
+            key={label}
+            className="bg-gray-800 py-1 text-center text-xs font-medium text-gray-300"
+          >
+            {label}
+          </div>
+        ))}
+      </div>
+
       {!events ? (
         <LoadingSpinner />
       ) : (
-        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-md bg-gray-700">
+        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-b-md bg-gray-700">
           {days.map((day) => {
             const key = day.toISOString().slice(0, 10);
             const dayEvents = eventsByDate.get(key) ?? [];
