@@ -225,6 +225,29 @@ func UpdateAll(ctx context.Context) error {
 // itself against the host's daemon over the same mounted socket — a
 // process entirely outside this container's lifecycle, so it survives this
 // container being torn down and finishes the recreate on its own.
+// recreateAppComposeArgs builds the `docker compose ... up -d --no-deps app`
+// arguments RecreateApp's sibling container runs.
+//
+// --no-deps is load-bearing (#301): without it, Compose also evaluates app's
+// depends_on (postgres, socket-proxy, cfsolver, redis). This sibling reaches
+// the daemon *through* socket-proxy (DOCKER_HOST, set where this is used
+// below) — if Compose decides to recreate socket-proxy too as part of the
+// same "up", stopping it to recreate it cuts off the connection this very
+// "up" is using, stranding whatever it had already stopped+recreated (but
+// not yet started) and killing the command before it ever reaches app. This
+// call only ever needs to refresh app's own container to pick up a new
+// /data/<name> mount; its dependencies are already running.
+func recreateAppComposeArgs() []string {
+	composeArgs := []string{"compose", "-f", "docker-compose.yml"}
+	// Mirrors composeCommand's own override-file check above — this
+	// sibling container's /workspace is the same ProjectDir, so the same
+	// file (if any) needs naming again here.
+	if _, err := os.Stat(OverridePath()); err == nil {
+		composeArgs = append(composeArgs, "-f", overrideFileName)
+	}
+	return append(composeArgs, "--project-directory", "/workspace", "-p", ProjectName(), "up", "-d", "--no-deps", "app")
+}
+
 func RecreateApp(ctx context.Context) error {
 	status, err := GetStatus(ctx, App)
 	if err != nil {
@@ -239,14 +262,7 @@ func RecreateApp(ctx context.Context) error {
 		hostDir = "."
 	}
 
-	composeArgs := []string{"compose", "-f", "docker-compose.yml"}
-	// Mirrors composeCommand's own override-file check above — this
-	// sibling container's /workspace is the same ProjectDir, so the same
-	// file (if any) needs naming again here.
-	if _, err := os.Stat(OverridePath()); err == nil {
-		composeArgs = append(composeArgs, "-f", overrideFileName)
-	}
-	composeArgs = append(composeArgs, "--project-directory", "/workspace", "-p", ProjectName(), "up", "-d", "app")
+	composeArgs := recreateAppComposeArgs()
 
 	cmd := exec.CommandContext(ctx, "docker", append([]string{"run", "--rm", "-d",
 		"--entrypoint", "docker",
