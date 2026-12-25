@@ -10,7 +10,7 @@ status.
 | Explicit import step | Implicit reliance on qBittorrent's save-path configuration; no code ever moves/renames a file | Explicit, idempotent hardlink + rename into the root folder, owned by the library manager | [#260](https://github.com/Fouchger/Castrarium/issues/260) | **Resolved** — `internal/mediaimport` hardlinks (or copies, cross-filesystem) a completed download into its root folder before the library marks it imported |
 | Single source of truth for availability | Two independent, non-reconciling answers: Plex-synced `media` table vs. filesystem-driven `movie_library`/`series_library` | One owner of "do we have it" — the library manager, same component that performs the import | [#261](https://github.com/Fouchger/Castrarium/issues/261) | **Resolved** — `MarkMovieImported`/`MarkEpisodeImported` now write `media.status` directly on import, rather than waiting on Plex's scan |
 | Duplicate-grab check | `GrabMovieRelease`/`GrabEpisodeRelease` call `AddTorrent` with no check against `download_history` or the current queue | A grab/download-history check before any release is accepted for download | [#262](https://github.com/Fouchger/Castrarium/issues/262) | **Resolved** — blocks a second grab while the last one is still in flight (checked against `download_history` and qBittorrent's live queue); VPN-health gating split out as [#275](https://github.com/Fouchger/Castrarium/issues/275) |
-| Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | Open |
+| Automatic quality upgrades | `ListCutoffUnmetMovies` is tracked and exposed in the UI but never triggers a re-search; `autosearch`'s own gate skips any item that already has a file | Cutoff-unmet items are eligible for automatic re-search and replacement | [#263](https://github.com/Fouchger/Castrarium/issues/263) | **Resolved** — `autosearch`'s eligibility gate now admits a cutoff-unmet item alongside a missing one, and `internal/mediaimport` replaces the old file (any extension) on a successful upgrade import |
 | Automatic Plex refresh | Plex only learns about new files via a manual button or the independent 6h scan | A direct, scoped refresh call to Plex right after import | [#264](https://github.com/Fouchger/Castrarium/issues/264) | **Resolved** — the import step now asks Plex to rescan just the affected path right away, via `internal/plexsync.RefreshPath` |
 | This documentation | Findings existed only as chat-session diagrams | Durable reference under `docs/flowdiagrams/` | [#265](https://github.com/Fouchger/Castrarium/issues/265) | In progress (this change) |
 
@@ -68,6 +68,25 @@ room for a deliberate re-grab (#263's quality upgrade). Gating grabs on Gluetun'
 health was split out as [#275](https://github.com/Fouchger/Castrarium/issues/275), since it's
 an unrelated check (tunnel state, not grab history) at the same call site.
 
+## What resolving #263 changed about this analysis
+
+`autosearch`'s eligibility gate (`internal/autosearch/autosearch.go` and `episode.go`)
+previously skipped any movie/episode with `HasFile == true`, full stop. It now admits a
+cutoff-unmet item too: `models.IsCutoffUnmet(fileQuality, cutoff)` (the same comparison
+`ListCutoffUnmetMovies`/`ListCutoffUnmetEpisodes` already used for reporting) decides
+whether an already-downloaded item is still worth an automatic re-search.
+`selectBestRelease`/`selectBestEpisodeRelease` needed no change -- they already reject any
+candidate below the quality profile's cutoff, which is exactly the bar an upgrade needs to
+clear too.
+
+The replace side of the loop reuses #260's own import step: `internal/mediaimport`'s
+destination path is a pure function of title/year/season/episode, so importing an upgrade
+naturally overwrites the lower-quality file already there. The one gap that needed fixing
+was a release carrying a *different container extension* than the file it replaces (a
+common real case for a quality upgrade) -- `Movie`/`Episode` now clear any existing file at
+that destination by name, any extension, before linking the new one in, so the old file
+never survives as an orphan alongside it.
+
 ## What resolving #264 changed about this analysis
 
 `CheckCompletedDownloads`/`CheckCompletedEpisodeDownloads`
@@ -96,10 +115,8 @@ runs regardless and remains the fallback if this call doesn't land.
    build on, so it went first.
 2. ~~[#260](https://github.com/Fouchger/Castrarium/issues/260) (explicit import)~~ — **done**.
 3. ~~[#262](https://github.com/Fouchger/Castrarium/issues/262) (dedup-before-grab)~~ — **done**.
-4. ~~[#264](https://github.com/Fouchger/Castrarium/issues/264) (Plex refresh)~~ — **done**.
-5. [#263](https://github.com/Fouchger/Castrarium/issues/263) (quality upgrades) last, since
-   it depends on both #261 (knowing the current quality unambiguously) and #260 (replacing a
-   file cleanly during import).
+4. ~~[#263](https://github.com/Fouchger/Castrarium/issues/263) (quality upgrades)~~ — **done**.
+5. ~~[#264](https://github.com/Fouchger/Castrarium/issues/264) (Plex refresh)~~ — **done**.
 
 This ordering is a suggestion for discussion, not a commitment — each issue should still be
 scoped and sequenced at the time it's picked up.

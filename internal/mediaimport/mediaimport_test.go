@@ -53,6 +53,56 @@ func TestMovieIsIdempotent(t *testing.T) {
 	assertSameContent(t, src, dest2)
 }
 
+func TestMovieUpgradeWithDifferentExtensionRemovesOldFile(t *testing.T) {
+	root := t.TempDir()
+	srcDir := t.TempDir()
+
+	oldSrc := writeSourceFile(t, srcDir, "old.mkv", "original quality")
+	if _, err := Movie(oldSrc, root, "Upgrade Me", 2024); err != nil {
+		t.Fatalf("first import: %v", err)
+	}
+	oldDest := filepath.Join(root, "Upgrade Me (2024)", "Upgrade Me (2024).mkv")
+	if _, err := os.Stat(oldDest); err != nil {
+		t.Fatalf("expected the first import's file to exist: %v", err)
+	}
+
+	newSrc := writeSourceFile(t, srcDir, "new.mp4", "upgraded quality")
+	newDest, err := Movie(newSrc, root, "Upgrade Me", 2024)
+	if err != nil {
+		t.Fatalf("upgrade import: %v", err)
+	}
+
+	if _, err := os.Stat(oldDest); !os.IsNotExist(err) {
+		t.Errorf("expected the old .mkv file to be removed after the upgrade, stat err = %v", err)
+	}
+	assertSameContent(t, newSrc, newDest)
+}
+
+func TestEpisodeUpgradeWithDifferentExtensionRemovesOldFile(t *testing.T) {
+	root := t.TempDir()
+	srcDir := t.TempDir()
+
+	oldSrc := writeSourceFile(t, srcDir, "old.mkv", "original quality")
+	if _, err := Episode(oldSrc, root, "Upgrade Show", 2023, 1, 2); err != nil {
+		t.Fatalf("first import: %v", err)
+	}
+	oldDest := filepath.Join(root, "Upgrade Show (2023)", "Season 01", "Upgrade Show (2023) - S01E02.mkv")
+	if _, err := os.Stat(oldDest); err != nil {
+		t.Fatalf("expected the first import's file to exist: %v", err)
+	}
+
+	newSrc := writeSourceFile(t, srcDir, "new.mp4", "upgraded quality")
+	newDest, err := Episode(newSrc, root, "Upgrade Show", 2023, 1, 2)
+	if err != nil {
+		t.Fatalf("upgrade import: %v", err)
+	}
+
+	if _, err := os.Stat(oldDest); !os.IsNotExist(err) {
+		t.Errorf("expected the old .mkv file to be removed after the upgrade, stat err = %v", err)
+	}
+	assertSameContent(t, newSrc, newDest)
+}
+
 func TestEpisode(t *testing.T) {
 	root := t.TempDir()
 	src := writeSourceFile(t, t.TempDir(), "Show.S01E02.1080p.mkv", "episode bytes")
