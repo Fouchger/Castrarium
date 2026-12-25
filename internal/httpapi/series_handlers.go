@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
@@ -219,9 +220,32 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 		if err != nil {
 			if !errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
 				applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
+				return
 			}
-			return
+			entry, err = db.GetSeriesLibraryEntryByTmdbID(context.Background(), s.DB, req.Media.TmdbID)
+			if err != nil {
+				applog.Warnf("Series", "addApprovedSeriesToLibrary: looking up existing entry for tmdbId %d: %v", req.Media.TmdbID, err)
+				return
+			}
 		}
 		syncSeriesEpisodes(context.Background(), s.DB, entry.ID, req.Media.TmdbID, details)
+
+		// Enqueue an immediate search for the requested seasons' missing
+		// episodes, rather than leaving them for the next hourly "Series
+		// Auto Search" scan (see issue #15) -- only the seasons this
+		// request actually asked for, not the whole show.
+		if s.Queue == nil {
+			return
+		}
+		episodes, err := db.ListMissingEpisodesForSeasons(context.Background(), s.DB, entry.ID, req.Seasons)
+		if err != nil {
+			applog.Warnf("Series", "addApprovedSeriesToLibrary: listing missing episodes for %q: %v", entry.Title, err)
+			return
+		}
+		for _, ep := range episodes {
+			if err := autosearch.EnqueueEpisode(s.Queue, ep.ID); err != nil {
+				applog.Warnf("Series", "addApprovedSeriesToLibrary: enqueueing search for %s S%02dE%02d: %v", entry.Title, ep.SeasonNumber, ep.EpisodeNumber, err)
+			}
+		}
 	}()
 }
