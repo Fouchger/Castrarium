@@ -407,7 +407,7 @@ const SettingsPlexSetup = () => {
                 </label>
                 <div className="form-input-area">
                   <div className="form-input-field">
-                    <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-gray-100 sm:text-sm">
+                    <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-gray-700 dark:border-gray-500 dark:bg-gray-600 dark:text-gray-100 sm:text-sm">
                       {values.useSsl ? 'https://' : 'http://'}
                     </span>
                     <Field
@@ -533,8 +533,8 @@ const SettingsPlexSetup = () => {
         <p className="description">{intl.formatMessage(messages.manualscanDescription)}</p>
       </div>
       <div className="section">
-        <div className="rounded-md bg-gray-800 p-4">
-          <div className="relative mb-6 h-8 w-full overflow-hidden rounded-full bg-gray-600">
+        <div className="rounded-md bg-gray-100 p-4 dark:bg-gray-800">
+          <div className="relative mb-6 h-8 w-full overflow-hidden rounded-full bg-gray-300 dark:bg-gray-600">
             {dataSync?.running && (
               <div
                 className="h-8 bg-indigo-600 transition-all duration-200 ease-in-out"

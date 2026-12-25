@@ -479,9 +479,9 @@ const Indexers = () => {
       </div>
 
       {indexers.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-600 px-4 py-16 text-center">
+        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 px-4 py-16 text-center dark:border-gray-600">
           <ServerStackIcon className="mb-4 h-12 w-12 text-gray-500" />
-          <p className="mb-4 max-w-sm text-gray-400">
+          <p className="mb-4 max-w-sm text-gray-600 dark:text-gray-400">
             {intl.formatMessage(messages.noIndexers)}
           </p>
           <Button buttonType="primary" onClick={() => setEditModal({ isOpen: true })}>

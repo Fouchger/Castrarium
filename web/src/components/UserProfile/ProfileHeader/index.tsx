@@ -44,7 +44,7 @@ const ProfileHeader = ({ user, isSettingsPage }: ProfileHeaderProps) => {
           <div className="relative">
             <CachedImage
               type="avatar"
-              className="h-24 w-24 rounded-full bg-gray-600 object-cover ring-1 ring-gray-700"
+              className="h-24 w-24 rounded-full bg-gray-300 object-cover ring-1 ring-gray-300 dark:bg-gray-600 dark:ring-gray-700"
               src={user.avatar}
               alt=""
               width={96}
@@ -67,12 +67,12 @@ const ProfileHeader = ({ user, isSettingsPage }: ProfileHeaderProps) => {
               {user.displayName}
             </Link>
             {user.email && user.displayName.toLowerCase() !== user.email && (
-              <span className="text-sm text-gray-400 sm:ml-2 sm:text-lg">
+              <span className="text-sm text-gray-600 dark:text-gray-400 sm:ml-2 sm:text-lg">
                 ({user.email})
               </span>
             )}
           </h1>
-          <p className="text-sm font-medium text-gray-400">
+          <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
             {subtextItems.reduce((prev, curr) => (
               <>
                 {prev} | {curr}

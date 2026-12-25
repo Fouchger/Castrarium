@@ -130,8 +130,8 @@ const Discover = () => {
       {hasPermission(Permission.ADMIN) && (
         <>
           {isEditing && (
-            <div className="my-6 rounded-lg bg-gray-800">
-              <div className="flex items-center space-x-2 rounded-t-lg border-l border-r border-t border-gray-800 bg-gray-900 p-4 text-lg font-semibold text-gray-400">
+            <div className="my-6 rounded-lg bg-gray-100 dark:bg-gray-800">
+              <div className="flex items-center space-x-2 rounded-t-lg border-l border-r border-t border-gray-200 bg-gray-200 p-4 text-lg font-semibold text-gray-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
                 <PlusIcon className="w-6" />
                 <span data-testid="create-slider-header">
                   {intl.formatMessage(messages.createnewslider)}
@@ -163,7 +163,7 @@ const Discover = () => {
             <button
               onClick={() => setIsEditing(true)}
               data-testid="discover-start-editing"
-              className="h-12 w-12 rounded-full border-2 border-gray-600 bg-gray-700/90 p-3 text-gray-400 shadow transition-all hover:bg-gray-700"
+              className="h-12 w-12 rounded-full border-2 border-gray-300 bg-gray-200/90 p-3 text-gray-600 shadow transition-all hover:bg-gray-300 dark:border-gray-600 dark:bg-gray-700/90 dark:text-gray-400 dark:hover:bg-gray-700"
             >
               <PencilIcon className="h-full w-full" />
             </button>
@@ -177,7 +177,7 @@ const Discover = () => {
             leave="transition duration-300"
             leaveFrom="opacity-100 translate-y-0"
             leaveTo="opacity-0 translate-y-6"
-            className="fixed bottom-16 left-0 right-0 z-50 flex flex-col items-center justify-end space-x-0 space-y-2 border-t border-gray-700 bg-gray-800/80 p-4 backdrop-blur sm:bottom-0 sm:flex-row sm:space-x-3 sm:space-y-0"
+            className="fixed bottom-16 left-0 right-0 z-50 flex flex-col items-center justify-end space-x-0 space-y-2 border-t border-gray-300 bg-gray-100/80 p-4 backdrop-blur dark:border-gray-700 dark:bg-gray-800/80 sm:bottom-0 sm:flex-row sm:space-x-3 sm:space-y-0"
           >
             <Button
               buttonType="default"

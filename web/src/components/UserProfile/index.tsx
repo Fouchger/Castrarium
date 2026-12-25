@@ -61,27 +61,27 @@ const UserProfile = () => {
       <PageTitle title={user.displayName} />
       <ProfileHeader user={user} />
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="bg-gray-800 bg-opacity-50 border border-gray-700 rounded-lg p-4 text-center">
-          <div className="text-sm text-gray-400">
+        <div className="rounded-lg border border-gray-300 bg-gray-100 bg-opacity-50 p-4 text-center dark:border-gray-700 dark:bg-gray-800">
+          <div className="text-sm text-gray-600 dark:text-gray-400">
             {intl.formatMessage(messages.totalrequests)}
           </div>
-          <div className="text-2xl font-bold text-white">
+          <div className="text-2xl font-bold text-gray-900 dark:text-white">
             {user.requestCount}
           </div>
         </div>
-        <div className="bg-gray-800 bg-opacity-50 border border-gray-700 rounded-lg p-4 text-center">
-          <div className="text-sm text-gray-400">
+        <div className="rounded-lg border border-gray-300 bg-gray-100 bg-opacity-50 p-4 text-center dark:border-gray-700 dark:bg-gray-800">
+          <div className="text-sm text-gray-600 dark:text-gray-400">
             {intl.formatMessage(messages.movierequests)}
           </div>
-          <div className="text-2xl font-bold text-white">
+          <div className="text-2xl font-bold text-gray-900 dark:text-white">
             {intl.formatMessage(messages.unlimited)}
           </div>
         </div>
-        <div className="bg-gray-800 bg-opacity-50 border border-gray-700 rounded-lg p-4 text-center">
-          <div className="text-sm text-gray-400">
+        <div className="rounded-lg border border-gray-300 bg-gray-100 bg-opacity-50 p-4 text-center dark:border-gray-700 dark:bg-gray-800">
+          <div className="text-sm text-gray-600 dark:text-gray-400">
             {intl.formatMessage(messages.seriesrequest)}
           </div>
-          <div className="text-2xl font-bold text-white">
+          <div className="text-2xl font-bold text-gray-900 dark:text-white">
             {intl.formatMessage(messages.unlimited)}
           </div>
         </div>

@@ -129,7 +129,7 @@
   }
 
   .server-type-button {
-    @apply rounded-md border border-gray-500 bg-gray-700 px-4 py-2 text-white transition duration-150 ease-in-out hover:bg-gray-500;
+    @apply rounded-md border border-gray-300 bg-gray-200 px-4 py-2 text-gray-900 transition duration-150 ease-in-out hover:bg-gray-300 dark:border-gray-500 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-500;
   }
   .jellyfin-server svg {
     @apply h-6 w-6;
@@ -160,15 +160,15 @@
   }
 
   .service-error-banner {
-    @apply mb-2 flex items-center gap-2 rounded-md border border-yellow-500 bg-yellow-500/20 px-3 py-2 text-sm text-yellow-200;
+    @apply mb-2 flex items-center gap-2 rounded-md border border-yellow-500 bg-yellow-500/20 px-3 py-2 text-sm text-yellow-800 dark:text-yellow-200;
   }
 
   .slider-title {
-    @apply inline-flex items-center text-xl font-bold leading-7 text-gray-300 sm:truncate sm:text-2xl sm:leading-9;
+    @apply inline-flex items-center text-xl font-bold leading-7 text-gray-600 dark:text-gray-300 sm:truncate sm:text-2xl sm:leading-9;
   }
 
   a.slider-title {
-    @apply transition duration-300 hover:text-white;
+    @apply transition duration-300 hover:text-gray-900 dark:hover:text-white;
   }
 
   a.slider-title svg {
@@ -285,15 +285,15 @@
   }
 
   .error-message {
-    @apply relative bottom-0 left-0 right-0 top-0 flex h-screen flex-col items-center justify-center text-center text-gray-300;
+    @apply relative bottom-0 left-0 right-0 top-0 flex h-screen flex-col items-center justify-center text-center text-gray-600 dark:text-gray-300;
   }
 
   .heading {
-    @apply text-2xl font-bold leading-8 text-gray-100;
+    @apply text-2xl font-bold leading-8 text-gray-900 dark:text-gray-100;
   }
 
   .description {
-    @apply mt-1 max-w-4xl text-sm leading-5 text-gray-400;
+    @apply mt-1 max-w-4xl text-sm leading-5 text-gray-600 dark:text-gray-400;
   }
 
   img.avatar-sm {
@@ -309,11 +309,11 @@
   }
 
   .card-field a {
-    @apply transition duration-300 hover:text-white hover:underline;
+    @apply transition duration-300 hover:text-gray-900 hover:underline dark:hover:text-white;
   }
 
   .section {
-    @apply mb-10 mt-6 text-white;
+    @apply mb-10 mt-6 text-gray-900 dark:text-white;
   }
 
   .form-row {

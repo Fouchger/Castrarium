@@ -112,9 +112,9 @@ const DiscoverSliderEdit = ({
   return (
     <div
       data-testid="discover-slider-edit-mode"
-      className="relative mb-4 rounded-lg bg-gray-800 shadow-md"
+      className="relative mb-4 rounded-lg bg-gray-100 shadow-md dark:bg-gray-800"
     >
-      <div className="flex w-full flex-col rounded-t-lg border-l border-r border-t border-gray-800 bg-gray-900 p-4 text-gray-400 md:flex-row md:items-center md:space-x-2">
+      <div className="flex w-full flex-col rounded-t-lg border-l border-r border-t border-gray-200 bg-gray-200 p-4 text-gray-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 md:flex-row md:items-center md:space-x-2">
         <div className="mb-4 flex space-x-2 md:mb-0">
           <Bars3Icon className="h-6 w-6" />
           <div className="w-7/12 truncate md:w-full">
@@ -161,14 +161,14 @@ const DiscoverSliderEdit = ({
           )}
           <div className="flex px-2">
             <button
-              className="hover:text-white disabled:text-gray-800"
+              className="text-gray-700 hover:text-gray-900 disabled:text-gray-300 dark:text-gray-400 dark:hover:text-white dark:disabled:text-gray-800"
               onClick={() => onPositionUpdate(Number(slider.id), Position.Above)}
               disabled={disableUpButton}
             >
               <ChevronUpIcon className="h-7 w-7 md:h-6 md:w-6" />
             </button>
             <button
-              className="hover:text-white disabled:text-gray-800"
+              className="text-gray-700 hover:text-gray-900 disabled:text-gray-300 dark:text-gray-400 dark:hover:text-white dark:disabled:text-gray-800"
               onClick={() => onPositionUpdate(Number(slider.id), Position.Below)}
               disabled={disableDownButton}
             >

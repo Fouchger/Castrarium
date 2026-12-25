@@ -346,7 +346,7 @@ const UserList = () => {
           </div>
           <div className="mb-2 flex flex-grow flex-col gap-2 sm:flex-row lg:mb-0 lg:flex-grow-0">
             <div className="flex flex-grow lg:flex-grow-0">
-              <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-sm text-gray-100">
+              <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-sm text-gray-700 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-100">
                 <MagnifyingGlassIcon className="h-6 w-6" />
               </span>
               <input
@@ -368,7 +368,7 @@ const UserList = () => {
             <div className="flex flex-grow lg:flex-grow-0">
               <button
                 type="button"
-                className="inline-flex cursor-pointer items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-sm text-gray-100"
+                className="inline-flex cursor-pointer items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-sm text-gray-700 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-100"
                 onClick={() => {
                   setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
                   updateQueryParams('page', '1');
@@ -443,7 +443,7 @@ const UserList = () => {
                     </Link>
                     {(user.username || user.plexUsername)?.toLowerCase() !==
                       user.email && (
-                      <div className="text-sm leading-5 text-gray-300">
+                      <div className="text-sm leading-5 text-gray-600 dark:text-gray-300">
                         {user.email}
                       </div>
                     )}
@@ -515,7 +515,7 @@ const UserList = () => {
               </Table.TD>
             </tr>
           ))}
-          <tr className="bg-gray-700">
+          <tr className="bg-gray-200 dark:bg-gray-700">
             <Table.TD colSpan={6} noPadding>
               <nav
                 className="flex w-screen flex-col items-center space-x-4 space-y-3 px-6 py-3 sm:flex-row sm:space-y-0 lg:w-full"

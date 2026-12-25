@@ -150,7 +150,7 @@ const RequestList = () => {
         <div className="mt-2 flex flex-grow flex-col sm:flex-row lg:flex-grow-0">
           {!router.query.userId && (
           <div className="mb-2 flex flex-grow sm:mb-0 sm:mr-2 lg:flex-grow-0">
-            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-sm text-gray-100">
+            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-sm text-gray-700 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-100">
               <CircleStackIcon className="h-6 w-6" />
             </span>
             <select
@@ -170,7 +170,7 @@ const RequestList = () => {
           </div>
           )}
           <div className="mb-2 flex flex-grow sm:mb-0 sm:mr-2 lg:flex-grow-0">
-            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-sm text-gray-100">
+            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-sm text-gray-700 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-100">
               <FunnelIcon className="h-6 w-6" />
             </span>
             <select
@@ -196,7 +196,7 @@ const RequestList = () => {
           </div>
           {!router.query.userId && (
           <div className="mb-2 flex flex-grow sm:mb-0 lg:flex-grow-0">
-            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-gray-100 sm:text-sm">
+            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-gray-700 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-100 sm:text-sm">
               <Bars3BottomLeftIcon className="h-6 w-6" />
             </span>
             <select
@@ -215,7 +215,7 @@ const RequestList = () => {
             <Tooltip content={intl.formatMessage(messages.sortDirection)}>
               <Button
                 buttonType="default"
-                className="z-40 mr-2 rounded-l-none border !border-gray-500 !bg-gray-800 !px-3 !text-gray-500 hover:!bg-gray-400 hover:!text-white"
+                className="z-40 mr-2 rounded-l-none border !border-gray-300 !bg-gray-200 !px-3 !text-gray-600 hover:!bg-gray-300 hover:!text-gray-900 dark:!border-gray-500 dark:!bg-gray-800 dark:!text-gray-500 dark:hover:!bg-gray-400 dark:hover:!text-white"
                 buttonSize="md"
                 onClick={() =>
                   setCurrentSortDirection(currentSortDirection === 'asc' ? 'desc' : 'asc')
@@ -234,8 +234,8 @@ const RequestList = () => {
       </div>
 
       {data.results.length === 0 ? (
-        <div className="flex w-full flex-col items-center justify-center py-24 text-white">
-          <span className="text-2xl text-gray-400">
+        <div className="flex w-full flex-col items-center justify-center py-24 text-gray-900 dark:text-white">
+          <span className="text-2xl text-gray-600 dark:text-gray-400">
             {intl.formatMessage(globalMessages.noresults)}
           </span>
           {(currentFilter !== Filter.ALL || currentMediaType !== 'all') && (

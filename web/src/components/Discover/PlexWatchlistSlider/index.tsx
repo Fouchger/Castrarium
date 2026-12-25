@@ -66,7 +66,7 @@ const PlexWatchlistSlider = () => {
           PlexWatchlistSupportLink: (msg: React.ReactNode) => (
             <a
               href="https://support.plex.tv/articles/universal-watchlist/"
-              className="text-white transition duration-300 hover:underline"
+              className="text-gray-900 transition duration-300 hover:underline dark:text-white"
               target="_blank"
               rel="noreferrer"
             >

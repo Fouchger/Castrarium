@@ -135,7 +135,7 @@ const Blocklist = () => {
 
         <div className="mt-2 flex flex-grow flex-col sm:flex-row lg:flex-grow-0">
           <div className="mb-2 flex flex-grow sm:mb-0 sm:mr-2 lg:flex-grow-0">
-            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-sm text-gray-100">
+            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-sm text-gray-700 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-100">
               <FunnelIcon className="h-6 w-6" />
             </span>
             <select
@@ -161,7 +161,7 @@ const Blocklist = () => {
           </div>
 
           <div className="mb-2 flex flex-grow sm:mb-0 sm:mr-2 md:flex-grow-0">
-            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-sm text-gray-100">
+            <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-sm text-gray-700 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-100">
               <MagnifyingGlassIcon className="h-6 w-6" />
             </span>
             <input
@@ -177,8 +177,8 @@ const Blocklist = () => {
       {!data ? (
         <LoadingSpinner />
       ) : data.results.length === 0 ? (
-        <div className="flex w-full flex-col items-center justify-center py-24 text-white">
-          <span className="text-2xl text-gray-400">
+        <div className="flex w-full flex-col items-center justify-center py-24 text-gray-900 dark:text-white">
+          <span className="text-2xl text-gray-600 dark:text-gray-400">
             {intl.formatMessage(globalMessages.noresults)}
           </span>
           {currentFilter !== Filter.ALL && (
