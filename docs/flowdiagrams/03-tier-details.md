@@ -21,32 +21,31 @@ write path did.
 ![Search and grab detail](assets/04-tier-search-grab.svg)
 
 As of PR [#258](https://github.com/Fouchger/Castrarium/pull/258), the auto-search loop and
-the grab-to-qBittorrent step are both confirmed symmetric across movies and episodes. Two
-things remain:
+the grab-to-qBittorrent step are both confirmed symmetric across movies and episodes. A
+duplicate-grab check — [#262](https://github.com/Fouchger/Castrarium/issues/262) — is now in
+place before `AddTorrent` is called, for both media types, shared by the manual grab
+endpoints and the `autosearch` job. One thing remains:
 
 - The generic Indexers → Search page (`web/src/components/Indexers/Search.tsx`) still has
   no Grab button — it renders each release's `downloadUrl` as a plain link. The only
   working Grab/Interactive-Search actions live on the Movie and Episode Wanted pages. This
   is a real but secondary gap: the automated and Wanted-page-driven flows both work; only
   ad-hoc browsing from the generic search page is a dead end.
-- No duplicate-grab check exists before `AddTorrent` is called, for either media type.
-  Tracked as [#262](https://github.com/Fouchger/Castrarium/issues/262).
 
 ## Import and availability loop
 
 ![Import and availability detail](assets/05-tier-import-availability.svg)
 
-Completion detection is now confirmed for both movies and episodes (PR #258). Two of the
+Completion detection is now confirmed for both movies and episodes (PR #258). Three of the
 remaining four steps are now resolved:
 
 - Explicit hardlink-and-rename import step — **done**, [#260](https://github.com/Fouchger/Castrarium/issues/260): `internal/mediaimport` hardlinks the completed file into its root folder before the library marks it imported, falling back to a copy across filesystems.
 - Single source of truth for "available" — **done**, [#261](https://github.com/Fouchger/Castrarium/issues/261): the import step now writes `media.status` directly.
+- Automatic quality upgrades — **done**, [#263](https://github.com/Fouchger/Castrarium/issues/263): `autosearch`'s gate now admits a cutoff-unmet item (not just a missing one), and the import step replaces the old file -- any extension -- on a successful upgrade.
 
-Two still remain:
+One still remains:
 
 - No automatic Plex refresh after import — [#264](https://github.com/Fouchger/Castrarium/issues/264).
-- Cutoff-unmet quality is tracked (`ListCutoffUnmetMovies`) but never triggers a re-search —
-  [#263](https://github.com/Fouchger/Castrarium/issues/263).
 
 ## Indexer and download infrastructure
 
@@ -59,8 +58,8 @@ both media types (PR #258). Two items remain open, both infrastructure hardening
 than correctness gaps: caching indexer search results to avoid refetching on every poll,
 and gating grabs on Gluetun's VPN tunnel health specifically (today the healthcheck only
 gates qBittorrent's container startup, not an in-flight grab if the tunnel drops
-mid-session). Folded into [#262](https://github.com/Fouchger/Castrarium/issues/262) as a
-related consideration rather than filed separately.
+mid-session) — split out from #262 once that issue's own duplicate-grab check landed, and
+tracked separately as [#275](https://github.com/Fouchger/Castrarium/issues/275).
 
 ## Storage structure
 

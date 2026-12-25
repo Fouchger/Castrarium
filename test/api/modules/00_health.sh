@@ -7,10 +7,5 @@ test_health() {
   section "Health / unauthenticated endpoints"
   api_call GET "/settings/public"
   api_call GET "/backdrops"
-  # Known bug: a later, conflicting `r.Route("/search", ...)` registration
-  # in server.go shadows this bare handler, so it always 307s to /login
-  # instead of returning results — see issue #226. Expecting 307 here so
-  # the suite still reports a real regression if this one day starts
-  # passing silently differently (e.g. a 500) without anyone noticing.
-  api_call GET "/search?query=movie" '' '^307$'
+  api_call GET "/search?query=movie"
 }

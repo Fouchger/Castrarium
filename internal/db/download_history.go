@@ -119,6 +119,33 @@ func FindGrabbedHistoryByHash(ctx context.Context, pool *pgxpool.Pool, torrentHa
 	return scanDownloadHistoryEntry(row)
 }
 
+// FindLatestGrab returns movieID's single most recent history event, if it
+// has one -- the duplicate-grab guard (see issue #262 and
+// internal/httpapi.GrabMovieRelease): when that event is "grabbed", a
+// release for this movie may already be downloading. A caller gets an
+// error (including "no rows") whenever there is nothing to report, the
+// same convention FindGrabbedHistoryByHash already uses.
+func FindLatestGrab(ctx context.Context, pool *pgxpool.Pool, movieID int) (models.DownloadHistoryEntry, error) {
+	row := pool.QueryRow(ctx, `
+		SELECT `+downloadHistoryColumns+` `+downloadHistoryFrom+`
+		WHERE dh.movie_id = $1
+		ORDER BY dh.created_at DESC
+		LIMIT 1
+	`, movieID)
+	return scanDownloadHistoryEntry(row)
+}
+
+// FindLatestEpisodeGrab is FindLatestGrab's episode-level counterpart.
+func FindLatestEpisodeGrab(ctx context.Context, pool *pgxpool.Pool, episodeID int) (models.DownloadHistoryEntry, error) {
+	row := pool.QueryRow(ctx, `
+		SELECT `+downloadHistoryColumns+` `+downloadHistoryFrom+`
+		WHERE dh.episode_id = $1
+		ORDER BY dh.created_at DESC
+		LIMIT 1
+	`, episodeID)
+	return scanDownloadHistoryEntry(row)
+}
+
 func nullableString(v string) any {
 	if v == "" {
 		return nil
