@@ -1,0 +1,126 @@
+// Package autosearch implements #246 (Phase 3 of #186): given a monitored
+// movie with no file, search every enabled indexer for a matching release,
+// pick the best one against the movie's quality profile, and grab it — the
+// automatic counterpart to the manual "paste a download URL" grab that
+// already existed (internal/httpapi.GrabMovieRelease).
+//
+// It runs on #244's job queue rather than inline: internal/jobs' periodic
+// scan and the Wanted page's manual "Search" button both just enqueue a
+// task (EnqueueMovie) instead of blocking on indexer search.
+//
+// The actual hand-off to qbittorrent is a GrabFunc passed into
+// RegisterHandler rather than an import of internal/httpapi, so that
+// package can import this one (to enqueue a search) without a cycle.
+package autosearch
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/hibiken/asynq"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/indexers"
+	"github.com/Fouchger/Castrarium/internal/jobqueue"
+)
+
+// TypeSearchMovie is the one task type this package registers: search,
+// select and grab for a single movie.
+const TypeSearchMovie = "movie:autosearch"
+
+type searchPayload struct {
+	MovieID int `json:"movieId"`
+}
+
+// GrabFunc hands a selected release to the existing grab path
+// (internal/httpapi.GrabMovieRelease) — see the package doc comment for
+// why this is a function value instead of a direct import.
+type GrabFunc func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error
+
+// EnqueueMovie submits a search+grab task for one movie. Both the manual
+// "Search" trigger (internal/httpapi) and the periodic scan (cmd/server)
+// call this rather than searching inline.
+func EnqueueMovie(q *jobqueue.Queue, movieID int) error {
+	body, err := json.Marshal(searchPayload{MovieID: movieID})
+	if err != nil {
+		return fmt.Errorf("autosearch: encoding payload: %w", err)
+	}
+	return q.Enqueue(asynq.NewTask(TypeSearchMovie, body))
+}
+
+// RegisterHandler wires TypeSearchMovie to a handler that searches,
+// selects and grabs for the task's movie. Call before queue.Start.
+func RegisterHandler(q *jobqueue.Queue, pool *pgxpool.Pool, grab GrabFunc) {
+	q.RegisterHandler(TypeSearchMovie, func(ctx context.Context, t *asynq.Task) error {
+		var p searchPayload
+		if err := json.Unmarshal(t.Payload(), &p); err != nil {
+			return fmt.Errorf("autosearch: decoding payload: %w", err)
+		}
+		return searchAndGrab(ctx, pool, p.MovieID, grab)
+	})
+}
+
+func searchAndGrab(ctx context.Context, pool *pgxpool.Pool, movieID int, grab GrabFunc) error {
+	movie, err := db.GetMovieLibraryEntry(ctx, pool, movieID)
+	if err != nil {
+		return fmt.Errorf("autosearch: loading movie %d: %w", movieID, err)
+	}
+	if !movie.Monitored || movie.HasFile {
+		// Not an error — the file may have arrived, or monitoring been
+		// turned off, between enqueue and this task actually running.
+		applog.Infof("AutoSearch", "skipping %q: no longer wanted", movie.Title)
+		return nil
+	}
+
+	indexerList, err := db.ListIndexers(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("autosearch: listing indexers: %w", err)
+	}
+
+	// Include the year in the query the same way a person searching by
+	// hand would type it — it helps indexers that do their own relevance
+	// ranking narrow to the right release even before #246's own
+	// title/year check below runs.
+	query := movie.Title
+	if movie.Year > 0 {
+		query = fmt.Sprintf("%s %d", movie.Title, movie.Year)
+	}
+
+	var candidates []candidate
+	for _, ix := range indexerList {
+		if !ix.Enabled {
+			continue
+		}
+		releases, err := indexers.Search(ctx, indexers.Target{
+			BaseURL:    ix.BaseURL,
+			APIPath:    ix.APIPath,
+			APIKey:     ix.APIKey,
+			Categories: ix.Categories,
+		}, query, nil)
+		if err != nil {
+			// One indexer being down shouldn't fail the whole search —
+			// log and keep checking the rest, same as
+			// handleSearchIndexers does for the manual search.
+			applog.Warnf("AutoSearch", "searching %s for %q: %v", ix.Name, movie.Title, err)
+			continue
+		}
+		for _, rel := range releases {
+			candidates = append(candidates, candidate{release: rel, indexerName: ix.Name})
+		}
+	}
+
+	best, ok := selectBestRelease(movie, candidates)
+	if !ok {
+		applog.Infof("AutoSearch", "no matching release for %q (%d indexers, %d candidates)", movie.Title, len(indexerList), len(candidates))
+		return nil
+	}
+
+	if err := grab(ctx, movieID, best.release.DownloadURL, best.release.Title, best.indexerName); err != nil {
+		return fmt.Errorf("autosearch: grabbing %q from %s: %w", best.release.Title, best.indexerName, err)
+	}
+	applog.Infof("AutoSearch", "grabbed %q from %s for %q", best.release.Title, best.indexerName, movie.Title)
+	return nil
+}

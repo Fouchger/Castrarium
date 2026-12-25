@@ -9,6 +9,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
+	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,14 +20,19 @@ type Server struct {
 	APIKey     string
 	OMDbAPIKey string
 	NextProxy  *httputil.ReverseProxy
+	// Queue is #244's job queue, used here only to enqueue #246's
+	// automatic search (handleAutoSearchMovie) — nil is handled the same
+	// as any other dependency not being ready yet.
+	Queue *jobqueue.Queue
 }
 
-func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.Handler {
+func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue *jobqueue.Queue) http.Handler {
 	s := &Server{
 		DB:         pool,
 		APIKey:     apiKey,
 		OMDbAPIKey: omdbAPIKey,
 		NextProxy:  httputil.NewSingleHostReverseProxy(nextURL),
+		Queue:      queue,
 	}
 
 	r := chi.NewRouter()
@@ -210,6 +216,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetMovieMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetMovieQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/grab", s.handleGrabMovieRelease)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/search", s.handleAutoSearchMovie)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveMovie)
 		})
 		r.With(auth.RequirePermission(0)).Get("/qualityprofile", s.handleListQualityProfiles)
@@ -247,6 +254,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL) http.H
 			r.Post("/", s.handleCreateIndexer)
 			r.Get("/search", s.handleSearchIndexers)
 			r.Get("/history", s.handleListIndexerHistory)
+			r.Get("/catalog", s.handleListIndexerCatalog)
 			r.Get("/{id}", s.handleGetIndexer)
 			r.Put("/{id}", s.handleUpdateIndexer)
 			r.Delete("/{id}", s.handleDeleteIndexer)

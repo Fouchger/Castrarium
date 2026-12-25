@@ -5,16 +5,19 @@ import Modal from '@app/components/Common/Modal';
 import PageTitle from '@app/components/Common/PageTitle';
 import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
-import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import axios from 'axios';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
-// Radarr's own Wanted > Missing / Cutoff Unmet tables. Searching a row opens
-// the same indexer search this app's Settings > Indexers page already uses,
-// with a Grab button per result — the one place in this phase a release
-// actually gets sent to qbittorrent (see internal/httpapi/grab_handlers.go).
+// Radarr's own Wanted > Missing / Cutoff Unmet tables. Each row has two
+// actions: "Search" (the refresh-style icon) kicks off #246's automatic
+// search+grab in the background (internal/autosearch) with no further
+// input; "Interactive Search" (the magnifying glass) opens the same
+// indexer search this app's Settings > Indexers page already uses, with a
+// Grab button per result for picking a release by hand (see
+// internal/httpapi/grab_handlers.go).
 const messages = defineMessages('components.MovieWanted', {
   missing: 'Missing',
   cutoffunmet: 'Cutoff Unmet',
@@ -22,12 +25,15 @@ const messages = defineMessages('components.MovieWanted', {
   movietitle: 'Movie Title',
   year: 'Year',
   quality: 'Quality',
-  search: 'Search',
+  search: 'Interactive Search',
   searchtitle: 'Search releases for {title}',
   grab: 'Grab',
   grabbed: '<strong>{title}</strong> sent to qbittorrent.',
   grabfailed: 'Unable to send this release to qbittorrent.',
   noresults: 'No releases found.',
+  autosearch: 'Search',
+  autosearchstarted: 'Searching for <strong>{title}</strong>.',
+  autosearchfailed: 'Unable to start the search.',
 });
 
 interface MovieEntry {
@@ -77,6 +83,7 @@ const MovieWanted = ({ variant }: MovieWantedProps) => {
   const [results, setResults] = useState<IndexerSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [grabbing, setGrabbing] = useState<string | null>(null);
+  const [autoSearching, setAutoSearching] = useState<number | null>(null);
 
   const openSearch = async (movie: MovieEntry) => {
     setSearchMovie(movie);
@@ -118,6 +125,31 @@ const MovieWanted = ({ variant }: MovieWantedProps) => {
     }
   };
 
+  // handleAutoSearch triggers #246's automatic search+grab (Wanted's own
+  // "Search" action, matching Radarr's UI) — it just enqueues a background
+  // job (internal/autosearch) and returns; unlike openSearch above, there's
+  // no modal to pick a release from, the job picks the best match itself.
+  const handleAutoSearch = async (movie: MovieEntry) => {
+    setAutoSearching(movie.id);
+    try {
+      await axios.post(`/api/v1/movies/${movie.id}/search`);
+      addToast(
+        intl.formatMessage(messages.autosearchstarted, {
+          title: movie.title,
+          strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+        }),
+        { appearance: 'info', autoDismiss: true }
+      );
+    } catch {
+      addToast(intl.formatMessage(messages.autosearchfailed), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setAutoSearching(null);
+    }
+  };
+
   const title = intl.formatMessage(
     variant === 'missing' ? messages.missing : messages.cutoffunmet
   );
@@ -152,6 +184,17 @@ const MovieWanted = ({ variant }: MovieWantedProps) => {
                     <td className="py-2">{movie.fileQuality}</td>
                   )}
                   <td className="py-2 text-right">
+                    <Button
+                      buttonType="ghost"
+                      buttonSize="sm"
+                      disabled={autoSearching === movie.id}
+                      onClick={() => handleAutoSearch(movie)}
+                      title={intl.formatMessage(messages.autosearch)}
+                    >
+                      <ArrowPathIcon
+                        className={`h-4 w-4 ${autoSearching === movie.id ? 'animate-spin' : ''}`}
+                      />
+                    </Button>
                     <Button
                       buttonType="ghost"
                       buttonSize="sm"

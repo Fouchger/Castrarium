@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -12,6 +14,16 @@ import (
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// ErrMovieNotFound and ErrQbittorrentUnreachable let GrabMovieRelease's
+// callers (the HTTP handler below, and internal/autosearch for #246's
+// automatic grab) distinguish a bad movie id from a qbittorrent-side
+// failure without parsing error strings.
+var (
+	ErrMovieNotFound          = errors.New("movie not found in the library")
+	ErrQbittorrentUnreachable = errors.New("unable to reach qbittorrent")
 )
 
 // radarrDownloadCategory and radarrCompleteCategory match the categories
@@ -46,12 +58,6 @@ type grabBody struct {
 // handleGrabMovieRelease implements POST /api/v1/movies/{id}/grab: sends a
 // release (one Wanted > Missing search result) to qbittorrent, the Go
 // equivalent of Radarr's own Grab action, and records the event in History.
-// qbittorrent's own add API doesn't echo back the new torrent's hash, so
-// this does a short best-effort lookup by name afterward to tag the history
-// row with it — the download-completion job (see
-// internal/httpapi/download_monitor.go) needs that hash to know when this
-// specific release finishes. A grab still counts as successful even if that
-// lookup comes up empty; the title just won't auto-import later.
 func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(chi.URLParam(r, "id"))
 	if err != nil {
@@ -63,28 +69,50 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "downloadUrl and title are required.")
 		return
 	}
-	if _, err := db.GetMovieLibraryEntry(r.Context(), s.DB, id); err != nil {
+
+	err = GrabMovieRelease(r.Context(), s.DB, id, body.DownloadURL, body.Title, body.IndexerName)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrMovieNotFound):
 		writeError(w, http.StatusNotFound, "Movie not found in the library.")
-		return
-	}
-
-	client, err := qbittorrentClient(r.Context())
-	if err != nil {
-		writeError(w, http.StatusBadGateway, "Unable to reach qbittorrent: "+err.Error())
-		return
-	}
-	if err := client.AddTorrent(r.Context(), body.DownloadURL, radarrDownloadCategory); err != nil {
-		writeError(w, http.StatusBadGateway, "Unable to send this release to qbittorrent: "+err.Error())
-		return
-	}
-
-	hash := findTorrentHashByName(r.Context(), client, body.Title)
-	quality := models.ParseQuality(body.Title)
-	if err := db.AddDownloadHistory(r.Context(), s.DB, id, models.DownloadEventGrabbed, body.Title, quality, hash, body.IndexerName); err != nil {
+	case errors.Is(err, ErrQbittorrentUnreachable):
+		writeError(w, http.StatusBadGateway, err.Error())
+	default:
 		writeError(w, http.StatusInternalServerError, "Grabbed, but failed to record history.")
-		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+}
+
+// GrabMovieRelease sends a release to qbittorrent and records the event in
+// History — the actual grab, shared by handleGrabMovieRelease above (a
+// user-picked release from the Wanted page's interactive search) and
+// internal/autosearch (#246's automatic search, via a GrabFunc so this
+// package doesn't import that one — see autosearch's own doc comment).
+// qbittorrent's own add API doesn't echo back the new torrent's hash, so
+// this does a short best-effort lookup by name afterward to tag the history
+// row with it — the download-completion job (see
+// internal/httpapi/download_monitor.go) needs that hash to know when this
+// specific release finishes. A grab still counts as successful even if that
+// lookup comes up empty; the title just won't auto-import later.
+func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, downloadURL, title, indexerName string) error {
+	if _, err := db.GetMovieLibraryEntry(ctx, pool, movieID); err != nil {
+		return fmt.Errorf("%w: %v", ErrMovieNotFound, err)
+	}
+
+	client, err := qbittorrentClient(ctx)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrQbittorrentUnreachable, err)
+	}
+	if err := client.AddTorrent(ctx, downloadURL, radarrDownloadCategory); err != nil {
+		return fmt.Errorf("%w: unable to send this release to qbittorrent: %v", ErrQbittorrentUnreachable, err)
+	}
+
+	hash := findTorrentHashByName(ctx, client, title)
+	quality := models.ParseQuality(title)
+	if err := db.AddDownloadHistory(ctx, pool, movieID, models.DownloadEventGrabbed, title, quality, hash, indexerName); err != nil {
+		return fmt.Errorf("grabbed, but failed to record history: %w", err)
+	}
+	return nil
 }
 
 // findTorrentHashByName gives qbittorrent a moment to register a

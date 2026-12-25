@@ -6,11 +6,16 @@ const (
 	IndexerProtocolUsenet  = "usenet"
 )
 
-// IndexerImplementationTorznab is the only implementation this first slice
-// of the Indexers module supports: a generic Torznab/Newznab-protocol
-// client, which covers any indexer (private tracker, Usenet indexer, or an
+// IndexerImplementation values. Torznab is a generic Torznab/Newznab-
+// protocol client, for any indexer (private tracker, Usenet indexer, or an
 // upstream Prowlarr/Jackett instance) that speaks that standard API.
-const IndexerImplementationTorznab = "torznab"
+// Cardigann drives internal/cardigann's HTML-scraping engine against one
+// of its bundled per-site definitions instead, for trackers with no native
+// API — see issue #245.
+const (
+	IndexerImplementationTorznab   = "torznab"
+	IndexerImplementationCardigann = "cardigann"
+)
 
 // IndexerHistoryEvent values, mirroring Prowlarr's History event types this
 // module records.

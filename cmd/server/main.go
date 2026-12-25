@@ -11,11 +11,13 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/httpapi"
+	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/nextjs"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
@@ -37,6 +39,14 @@ const plexScanInterval = 6 * time.Hour
 // (see internal/httpapi.CheckCompletedDownloads).
 const downloadMonitorJobID = "download-monitor"
 const downloadMonitorInterval = 2 * time.Minute
+
+// movieAutoSearchJobID periodically enqueues a #246 search+grab task (see
+// internal/autosearch) for every monitored movie still missing a file —
+// the automatic counterpart to the Wanted page's manual "Search" button,
+// which enqueues the same task on demand. Fixed for now, same as the other
+// jobs above; no persisted schedule override exists yet.
+const movieAutoSearchJobID = "movie-auto-search"
+const movieAutoSearchInterval = 1 * time.Hour
 
 func main() {
 	cfg := config.Load()
@@ -102,6 +112,23 @@ func main() {
 		}
 	}()
 
+	// Redis-backed fan-out queue (#244), and #246's automatic movie
+	// search+grab registered against it: created and wired before
+	// jobs.StartAll below, since the periodic auto-search scan enqueues
+	// onto this same Queue.
+	queue := jobqueue.New(cfg.RedisAddr)
+	defer queue.Close()
+	queue.RegisterSmokeTestHandler()
+	autosearch.RegisterHandler(queue, pool, func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error {
+		return httpapi.GrabMovieRelease(ctx, pool, movieID, downloadURL, title, indexerName)
+	})
+	if err := queue.Start(ctx); err != nil {
+		applog.Fatalf("JobQueue", "starting worker: %v", err)
+	}
+	if err := jobqueue.RunSmokeTest(queue); err != nil {
+		applog.Warnf("JobQueue", "smoke test enqueue failed: %v", err)
+	}
+
 	jobs.Register(plexScanJobID, "Plex Library Scan", plexScanInterval, func(ctx context.Context) {
 		owner, err := db.GetUserByID(ctx, pool, 1)
 		if err != nil || owner.PlexToken == "" {
@@ -120,6 +147,18 @@ func main() {
 	})
 	jobs.Register(downloadMonitorJobID, "Download Monitor", downloadMonitorInterval, func(ctx context.Context) {
 		httpapi.CheckCompletedDownloads(ctx, pool)
+	})
+	jobs.Register(movieAutoSearchJobID, "Movie Auto Search", movieAutoSearchInterval, func(ctx context.Context) {
+		movies, err := db.ListMissingMovies(ctx, pool)
+		if err != nil {
+			applog.Warnf("AutoSearch", "listing missing movies: %v", err)
+			return
+		}
+		for _, m := range movies {
+			if err := autosearch.EnqueueMovie(queue, m.ID); err != nil {
+				applog.Warnf("AutoSearch", "enqueueing %q: %v", m.Title, err)
+			}
+		}
 	})
 	jobs.StartAll(ctx)
 
@@ -140,7 +179,7 @@ func main() {
 		applog.Fatalf("Server", "invalid frontend URL %q: %v", nextURL, err)
 	}
 
-	handler := httpapi.New(pool, os.Getenv("API_KEY"), cfg.OMDbAPIKey, parsedNextURL)
+	handler := httpapi.New(pool, os.Getenv("API_KEY"), cfg.OMDbAPIKey, parsedNextURL, queue)
 
 	applog.Infof("Server", "Castrarium listening on :%s (frontend at %s)", cfg.Port, parsedNextURL)
 	if err := http.ListenAndServe(":"+cfg.Port, handler); err != nil {

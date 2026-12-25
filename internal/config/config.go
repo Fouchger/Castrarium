@@ -16,6 +16,7 @@ type Config struct {
 	DBSSLMode  string
 	NextDevURL string // when set, proxy to an already-running `next dev` instead of spawning Next
 	OMDbAPIKey string // optional: enables the IMDb rating badge via omdbapi.com
+	RedisAddr  string // internal/jobqueue's asynq client/server, host:port
 }
 
 func Load() Config {
@@ -29,6 +30,7 @@ func Load() Config {
 		DBSSLMode:  getEnv("DB_SSL_MODE", "disable"),
 		NextDevURL: os.Getenv("NEXT_DEV_URL"),
 		OMDbAPIKey: os.Getenv("OMDB_API_KEY"),
+		RedisAddr:  getEnv("REDIS_ADDR", "localhost:6379"),
 	}
 }
 
