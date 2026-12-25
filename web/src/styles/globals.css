@@ -71,11 +71,34 @@
     -webkit-appearance: none;
   }
 
-  /* Hook for the Color-Impaired Mode setting (ported from Prowlarr, see
-     issue #75); no component-specific color remapping has been added yet
-     — tracked as follow-up, same as the rest of the per-component light/
-     dark theme pass. */
-  .color-impaired {
+  /* Color-Impaired Mode (#77): replicates Prowlarr/Radarr's own remap —
+     rather than changing hue (which wouldn't help distinguish red from
+     green for the most common form of color blindness), danger/warning
+     status indicators get a diagonal-stripe texture of two shades of
+     their own color, so meaning no longer depends on hue alone. Danger
+     uses vertical (90deg) stripes and warning uses diagonal (45deg)
+     stripes, so the two remain distinguishable from each other too —
+     same convention upstream uses. Only status indicators get this
+     (Badge/StatusBadgeMini danger+warning variants); solid action
+     buttons are left alone, matching upstream's own scope. */
+  .color-impaired .badge-pattern-danger {
+    background-image: repeating-linear-gradient(
+      90deg,
+      #dc2626,
+      #dc2626 5px,
+      #b91c1c 5px,
+      #b91c1c 10px
+    );
+  }
+
+  .color-impaired .badge-pattern-warning {
+    background-image: repeating-linear-gradient(
+      45deg,
+      #eab308,
+      #eab308 5px,
+      #ca8a04 5px,
+      #ca8a04 10px
+    );
   }
 }
 
