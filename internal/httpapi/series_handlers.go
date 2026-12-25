@@ -10,6 +10,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
@@ -211,12 +212,13 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 			applog.Warnf("Series", "addApprovedSeriesToLibrary: no default quality profile: %v", err)
 			return
 		}
-		rootFolder, err := resolveRootFolder(context.Background(), s.DB, "")
+		rootFolder, err := defaultRootFolder(context.Background(), s.DB, "tv")
 		if err != nil {
 			applog.Warnf("Series", "addApprovedSeriesToLibrary: no root folder registered: %v", err)
 			return
 		}
 		entry, err := db.AddSeriesToLibrary(context.Background(), s.DB, req.Media.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
+		newlyAdded := err == nil
 		if err != nil {
 			if !errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
 				applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
@@ -229,6 +231,11 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 			}
 		}
 		syncSeriesEpisodes(context.Background(), s.DB, entry.ID, req.Media.TmdbID, details)
+		if err := db.MonitorRequestedSeasons(context.Background(), s.DB, entry.ID, req.Seasons, newlyAdded); err != nil {
+			applog.Warnf("Series", "addApprovedSeriesToLibrary: monitoring requested seasons of %q: %v", entry.Title, err)
+		}
+		// Already on disk: the request is fulfilled straight away.
+		plexsync.CompleteAndNotify(context.Background(), s.DB, "tv", req.Media.TmdbID, false)
 
 		// Enqueue an immediate search for the requested seasons' missing
 		// episodes, rather than leaving them for the next hourly "Series
@@ -248,4 +255,28 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 			}
 		}
 	}()
+}
+
+// RefreshMonitoredSeries re-reads TMDB for every monitored series, so
+// episodes and seasons announced after it was added show up.
+func RefreshMonitoredSeries(ctx context.Context, pool *pgxpool.Pool) {
+	all, err := db.ListSeriesLibrary(ctx, pool)
+	if err != nil {
+		applog.Warnf("Series", "refresh: listing series: %v", err)
+		return
+	}
+	for _, series := range all {
+		if ctx.Err() != nil {
+			return
+		}
+		if !series.Monitored {
+			continue
+		}
+		details, err := tmdb.GetTvDetails(series.TmdbID)
+		if err != nil {
+			applog.Warnf("Series", "refresh: TMDB lookup for %q: %v", series.Title, err)
+			continue
+		}
+		syncSeriesEpisodes(ctx, pool, series.ID, series.TmdbID, details)
+	}
 }

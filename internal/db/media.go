@@ -103,32 +103,32 @@ func GetRelatedMedia(ctx context.Context, pool *pgxpool.Pool, mediaType string, 
 
 // MarkMediaAvailable upserts a media row for a tmdbId+mediaType pair and
 // sets its status to AVAILABLE, the Go equivalent of the Plex scanner's
-// Media.getRelatedMedia()-then-save() upsert. It's a no-op (but still
-// returns the current row) if the media is already AVAILABLE, so a repeat
-// scan doesn't regress a title that's since been blocklisted or deleted.
-func MarkMediaAvailable(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int) (models.Media, error) {
+// Media.getRelatedMedia()-then-save() upsert. A blocklisted title stays
+// blocklisted. changed reports whether this call made the title available.
+func MarkMediaAvailable(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int) (media models.Media, changed bool, err error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return models.Media{}, err
+		return models.Media{}, false, err
 	}
 	defer tx.Rollback(ctx)
 
-	media, err := getOrCreateMedia(ctx, tx, mediaType, tmdbID)
+	media, err = getOrCreateMedia(ctx, tx, mediaType, tmdbID)
 	if err != nil {
-		return models.Media{}, err
+		return models.Media{}, false, err
 	}
 
-	if media.Status != models.MediaStatusAvailable {
+	if media.Status != models.MediaStatusAvailable && media.Status != models.MediaStatusBlocklisted {
 		if _, err := tx.Exec(ctx, `UPDATE media SET status = $2, updated_at = now() WHERE id = $1`, media.ID, models.MediaStatusAvailable); err != nil {
-			return models.Media{}, err
+			return models.Media{}, false, err
 		}
 		media.Status = models.MediaStatusAvailable
+		changed = true
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return models.Media{}, err
+		return models.Media{}, false, err
 	}
-	return media, nil
+	return media, changed, nil
 }
 
 // ListMedia returns a page of media rows, the Go equivalent of upstream's
@@ -222,15 +222,13 @@ func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tm
 		return models.MediaRequest{}, ErrBlocklistedMedia
 	}
 
-	var existingStatus int
-	err = tx.QueryRow(ctx,
-		`SELECT status FROM media_request WHERE media_id = $1 AND status NOT IN ($2, $3) LIMIT 1`,
-		media.ID, models.RequestStatusDeclined, models.RequestStatusCompleted,
-	).Scan(&existingStatus)
-	if err == nil {
-		return models.MediaRequest{}, ErrDuplicateRequest
-	} else if err != pgx.ErrNoRows {
+	active, err := activeRequestSeasons(ctx, tx, media.ID)
+	if err != nil {
 		return models.MediaRequest{}, err
+	}
+	seasons, ok := unrequestedSeasons(mediaType, seasons, active)
+	if !ok {
+		return models.MediaRequest{}, ErrDuplicateRequest
 	}
 
 	var seasonsJSON []byte
@@ -257,8 +255,8 @@ func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tm
 		return models.MediaRequest{}, err
 	}
 
-	if media.Status == models.MediaStatusUnknown || autoApprove {
-		if _, err := tx.Exec(ctx, `UPDATE media SET status = $2, updated_at = now() WHERE id = $1`, media.ID, mediaStatus); err != nil {
+	if media.Status == models.MediaStatusUnknown || media.Status == models.MediaStatusDeleted || autoApprove {
+		if err := setOpenMediaStatus(ctx, tx, media.ID, mediaStatus); err != nil {
 			return models.MediaRequest{}, err
 		}
 	}
@@ -470,11 +468,7 @@ func DeleteRequest(ctx context.Context, pool *pgxpool.Pool, requestID int) error
 	var otherActive bool
 	tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM media_request WHERE media_id = $1 AND status IN (1,2))`, req.MediaID).Scan(&otherActive)
 	if !otherActive {
-		statusField := "status"
-		if req.Is4k {
-			statusField = "status4k"
-		}
-		if _, err := tx.Exec(ctx, `UPDATE media SET `+statusField+` = $2, updated_at = now() WHERE id = $1`, req.MediaID, models.MediaStatusUnknown); err != nil {
+		if err := resetMediaStatus(ctx, tx, req.MediaID, req.Is4k); err != nil {
 			return err
 		}
 	}
@@ -505,15 +499,27 @@ func UpdateRequestStatus(ctx context.Context, pool *pgxpool.Pool, requestID, sta
 	if status == models.RequestStatusApproved {
 		mediaStatus = models.MediaStatusProcessing
 	} else if status == models.RequestStatusDeclined {
-		var otherActive bool
-		tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM media_request WHERE media_id = $1 AND id != $2 AND status IN (1,2))`, req.MediaID, requestID).Scan(&otherActive)
-		if !otherActive {
+		var otherActive, otherApproved bool
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*) > 0, count(*) FILTER (WHERE status = $3) > 0 FROM media_request
+			WHERE media_id = $1 AND id != $2 AND status IN (1,2)`,
+			req.MediaID, requestID, models.RequestStatusApproved,
+		).Scan(&otherActive, &otherApproved); err != nil {
+			return models.MediaRequest{}, err
+		}
+		switch {
+		case !otherActive:
 			mediaStatus = models.MediaStatusUnknown
-		} else {
-			mediaStatus = models.MediaStatusPending
+		case otherApproved:
+			mediaStatus = models.MediaStatusProcessing
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE media SET status = $2, updated_at = now() WHERE id = $1`, req.MediaID, mediaStatus); err != nil {
+	if mediaStatus == models.MediaStatusUnknown {
+		err = resetMediaStatus(ctx, tx, req.MediaID, req.Is4k)
+	} else {
+		err = setOpenMediaStatus(ctx, tx, req.MediaID, mediaStatus)
+	}
+	if err != nil {
 		return models.MediaRequest{}, err
 	}
 

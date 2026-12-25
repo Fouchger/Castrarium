@@ -67,6 +67,7 @@ paths are proxied to Next.js.
 | Plex library scan | 6 hours |
 | Movie and episode download monitors | 2 minutes |
 | Movie and series automatic search (missing items only) | 1 hour |
+| Series refresh (new episodes of monitored series) | 12 hours |
 
 ### Authentication
 
