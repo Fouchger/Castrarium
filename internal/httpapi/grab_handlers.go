@@ -17,15 +17,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ErrMovieNotFound, ErrEpisodeNotFound and ErrQbittorrentUnreachable let
-// GrabMovieRelease/GrabEpisodeRelease's callers (the HTTP handlers below,
-// and internal/autosearch for #246/#252's automatic grab) distinguish a
-// bad movie/episode id from a qbittorrent-side failure without parsing
-// error strings.
+// ErrMovieNotFound, ErrEpisodeNotFound, ErrQbittorrentUnreachable and
+// ErrDuplicateGrab let GrabMovieRelease/GrabEpisodeRelease's callers (the
+// HTTP handlers below, and internal/autosearch for #246/#252's automatic
+// grab) distinguish a bad movie/episode id, a qbittorrent-side failure or
+// an already-in-flight grab from each other without parsing error strings.
 var (
 	ErrMovieNotFound          = errors.New("movie not found in the library")
 	ErrEpisodeNotFound        = errors.New("episode not found")
 	ErrQbittorrentUnreachable = errors.New("unable to reach qbittorrent")
+	ErrDuplicateGrab          = errors.New("already grabbed and still downloading")
 )
 
 // radarrDownloadCategory/radarrCompleteCategory and
@@ -81,6 +82,8 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, ErrMovieNotFound):
 		writeError(w, http.StatusNotFound, "Movie not found in the library.")
+	case errors.Is(err, ErrDuplicateGrab):
+		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrQbittorrentUnreachable):
 		writeError(w, http.StatusBadGateway, err.Error())
 	default:
@@ -93,6 +96,15 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 // user-picked release from the Wanted page's interactive search) and
 // internal/autosearch (#246's automatic search, via a GrabFunc so this
 // package doesn't import that one — see autosearch's own doc comment).
+// Before sending anything to qbittorrent, it checks for an already
+// in-flight grab of this movie (see issue #262): if the movie's latest
+// history event is "grabbed" and that release is still present in
+// qbittorrent's radarr-download queue, it returns ErrDuplicateGrab rather
+// than starting a second, redundant download — whether the duplicate was
+// triggered twice by hand, or raced against the automatic autosearch job.
+// A movie whose latest event is "imported" is never treated as a
+// duplicate here, so a deliberate re-grab (a future quality upgrade, see
+// #263) is unaffected.
 // qbittorrent's own add API doesn't echo back the new torrent's hash, so
 // this does a short best-effort lookup by name afterward to tag the history
 // row with it — the download-completion job (see
@@ -108,6 +120,14 @@ func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, down
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrQbittorrentUnreachable, err)
 	}
+
+	if latest, err := db.FindLatestGrab(ctx, pool, movieID); err == nil && latest.EventType == models.DownloadEventGrabbed {
+		torrents, listErr := client.ListTorrents(ctx, radarrDownloadCategory)
+		if listErr != nil || torrentStillActive(torrents, latest.TorrentHash, latest.SourceTitle) {
+			return fmt.Errorf("%w: %q", ErrDuplicateGrab, latest.SourceTitle)
+		}
+	}
+
 	if err := client.AddTorrent(ctx, downloadURL, radarrDownloadCategory); err != nil {
 		return fmt.Errorf("%w: unable to send this release to qbittorrent: %v", ErrQbittorrentUnreachable, err)
 	}
@@ -137,6 +157,14 @@ func GrabEpisodeRelease(ctx context.Context, pool *pgxpool.Pool, episodeID int, 
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrQbittorrentUnreachable, err)
 	}
+
+	if latest, err := db.FindLatestEpisodeGrab(ctx, pool, episodeID); err == nil && latest.EventType == models.DownloadEventGrabbed {
+		torrents, listErr := client.ListTorrents(ctx, sonarrDownloadCategory)
+		if listErr != nil || torrentStillActive(torrents, latest.TorrentHash, latest.SourceTitle) {
+			return fmt.Errorf("%w: %q", ErrDuplicateGrab, latest.SourceTitle)
+		}
+	}
+
 	if err := client.AddTorrent(ctx, downloadURL, sonarrDownloadCategory); err != nil {
 		return fmt.Errorf("%w: unable to send this release to qbittorrent: %v", ErrQbittorrentUnreachable, err)
 	}
@@ -147,6 +175,22 @@ func GrabEpisodeRelease(ctx context.Context, pool *pgxpool.Pool, episodeID int, 
 		return fmt.Errorf("grabbed, but failed to record history: %w", err)
 	}
 	return nil
+}
+
+// torrentStillActive reports whether torrents (the live radarr-download or
+// sonarr-download queue) still contains the release a history row's
+// "grabbed" event recorded -- matched by hash, falling back to the exact
+// source title when hash is empty (the existing, accepted limitation of
+// findTorrentHashByName's own best-effort lookup). A release absent from
+// both is one qbittorrent finished and recategorized, or one removed
+// outside the app -- either way, not a duplicate to guard against.
+func torrentStillActive(torrents []qbittorrent.Torrent, hash, title string) bool {
+	for _, t := range torrents {
+		if (hash != "" && t.Hash == hash) || t.Name == title {
+			return true
+		}
+	}
+	return false
 }
 
 // findTorrentHashByName gives qbittorrent a moment to register a
@@ -187,6 +231,8 @@ func (s *Server) handleGrabEpisodeRelease(w http.ResponseWriter, r *http.Request
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, ErrEpisodeNotFound):
 		writeError(w, http.StatusNotFound, "Episode not found.")
+	case errors.Is(err, ErrDuplicateGrab):
+		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrQbittorrentUnreachable):
 		writeError(w, http.StatusBadGateway, err.Error())
 	default:
