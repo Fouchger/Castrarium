@@ -153,7 +153,7 @@ func (s *Server) handleJellyfinLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 		return
 	}
-	auth.SetSessionCookie(w, sessionID, expiresAt)
+	auth.SetSessionCookie(w, r, sessionID, expiresAt)
 	writeJSON(w, http.StatusOK, user.Public())
 }
 
