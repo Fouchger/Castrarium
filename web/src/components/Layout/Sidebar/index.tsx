@@ -62,6 +62,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   settingsgeneral: 'General',
   settingsusers: 'Users',
   settingsplex: 'Plex',
+  settingsjellyfin: 'Jellyfin',
   settingsmetadata: 'Metadata Providers',
   settingsui: 'UI',
   settingsnotifications: 'Notifications',
@@ -293,6 +294,13 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'settingsplex',
     svgIcon: <PlayCircleIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/settings\/plex/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/jellyfin',
+    messagesKey: 'settingsjellyfin',
+    svgIcon: <TvIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/jellyfin/,
     requiredPermission: Permission.ADMIN,
   },
   {

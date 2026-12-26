@@ -20,7 +20,8 @@ func scanUser(row pgx.Row) (models.User, error) {
 	var u models.User
 	err := row.Scan(
 		&u.ID, &u.Email, &u.Username, &u.Password, &u.UserType,
-		&u.PlexID, &u.PlexUsername, &u.PlexToken, &u.Permissions,
+		&u.PlexID, &u.PlexUsername, &u.PlexToken,
+		&u.JellyfinID, &u.JellyfinUsername, &u.JellyfinToken, &u.Permissions,
 		&u.Avatar, &u.CreatedAt, &u.UpdatedAt,
 		&u.Locale, &u.DiscoverRegion, &u.OriginalLanguage, &u.StreamingRegion,
 	)
@@ -30,9 +31,10 @@ func scanUser(row pgx.Row) (models.User, error) {
 	return u, err
 }
 
-// username/password/plex_username/plex_token are nullable columns scanned
-// into plain (non-pointer) strings, so NULL must be coalesced to "".
-const userColumns = `id, email, COALESCE(username, ''), COALESCE(password, ''), user_type, plex_id, COALESCE(plex_username, ''), COALESCE(plex_token, ''), permissions, avatar, created_at, updated_at, locale, discover_region, original_language, streaming_region`
+// username/password/plex_username/plex_token/jellyfin_username/jellyfin_token
+// are nullable columns scanned into plain (non-pointer) strings, so NULL must
+// be coalesced to "".
+const userColumns = `id, email, COALESCE(username, ''), COALESCE(password, ''), user_type, plex_id, COALESCE(plex_username, ''), COALESCE(plex_token, ''), jellyfin_id, COALESCE(jellyfin_username, ''), COALESCE(jellyfin_token, ''), permissions, avatar, created_at, updated_at, locale, discover_region, original_language, streaming_region`
 
 // GetUserRequestCount returns how many requests a user has made, for
 // PublicUser.requestCount, mirroring upstream's User.requestCount relation count.
@@ -57,6 +59,11 @@ func GetUserByPlexID(ctx context.Context, pool *pgxpool.Pool, plexID int) (model
 	return scanUser(row)
 }
 
+func GetUserByJellyfinID(ctx context.Context, pool *pgxpool.Pool, jellyfinID string) (models.User, error) {
+	row := pool.QueryRow(ctx, `SELECT `+userColumns+` FROM "user" WHERE jellyfin_id = $1`, jellyfinID)
+	return scanUser(row)
+}
+
 func CountUsers(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 	var count int
 	err := pool.QueryRow(ctx, `SELECT count(*) FROM "user"`).Scan(&count)
@@ -72,7 +79,7 @@ func ListUsers(ctx context.Context, pool *pgxpool.Pool, query, sort, sortDirecti
 	args := []any{}
 	if query != "" {
 		args = append(args, "%"+strings.ToLower(query)+"%")
-		where = `WHERE lower(email) LIKE $1 OR lower(COALESCE(username, '')) LIKE $1 OR lower(COALESCE(plex_username, '')) LIKE $1`
+		where = `WHERE lower(email) LIKE $1 OR lower(COALESCE(username, '')) LIKE $1 OR lower(COALESCE(plex_username, '')) LIKE $1 OR lower(COALESCE(jellyfin_username, '')) LIKE $1`
 	}
 
 	var total int
@@ -94,7 +101,9 @@ func ListUsers(ctx context.Context, pool *pgxpool.Pool, query, sort, sortDirecti
 		orderBy = "user_type " + dir
 	case "displayname":
 		orderBy = `lower(CASE WHEN COALESCE(username, '') = '' THEN
-			CASE WHEN COALESCE(plex_username, '') = '' THEN email ELSE plex_username END
+			CASE WHEN COALESCE(plex_username, '') = '' THEN
+				CASE WHEN COALESCE(jellyfin_username, '') = '' THEN email ELSE jellyfin_username END
+			ELSE plex_username END
 			ELSE username END) ` + dir
 	case "role":
 		orderBy = fmt.Sprintf(`CASE WHEN id = 1 THEN 0 WHEN permissions & %d != 0 THEN 1 ELSE 2 END %s`, models.PermissionAdmin, dir)
@@ -143,10 +152,11 @@ func UpdateUserProfile(ctx context.Context, pool *pgxpool.Pool, id int, username
 
 func CreateUser(ctx context.Context, pool *pgxpool.Pool, u models.User) (models.User, error) {
 	row := pool.QueryRow(ctx, `
-		INSERT INTO "user" (email, username, password, user_type, plex_id, plex_username, plex_token, permissions, avatar)
-		VALUES (lower($1), $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO "user" (email, username, password, user_type, plex_id, plex_username, plex_token, jellyfin_id, jellyfin_username, jellyfin_token, permissions, avatar)
+		VALUES (lower($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING `+userColumns,
-		u.Email, u.Username, u.Password, u.UserType, u.PlexID, u.PlexUsername, u.PlexToken, u.Permissions, u.Avatar,
+		u.Email, u.Username, u.Password, u.UserType, u.PlexID, u.PlexUsername, u.PlexToken,
+		u.JellyfinID, u.JellyfinUsername, u.JellyfinToken, u.Permissions, u.Avatar,
 	)
 	return scanUser(row)
 }
@@ -159,6 +169,19 @@ func UpdateUserPlexFields(ctx context.Context, pool *pgxpool.Pool, u models.User
 		WHERE id = $1
 		RETURNING `+userColumns,
 		u.ID, u.Email, u.PlexToken, u.PlexID, u.PlexUsername, u.Avatar, u.UserType,
+	)
+	return scanUser(row)
+}
+
+// UpdateUserJellyfinFields mirrors UpdateUserPlexFields for a Jellyfin account.
+func UpdateUserJellyfinFields(ctx context.Context, pool *pgxpool.Pool, u models.User) (models.User, error) {
+	row := pool.QueryRow(ctx, `
+		UPDATE "user" SET
+			email = lower($2), jellyfin_token = $3, jellyfin_id = $4, jellyfin_username = $5,
+			avatar = $6, user_type = $7, updated_at = now()
+		WHERE id = $1
+		RETURNING `+userColumns,
+		u.ID, u.Email, u.JellyfinToken, u.JellyfinID, u.JellyfinUsername, u.Avatar, u.UserType,
 	)
 	return scanUser(row)
 }

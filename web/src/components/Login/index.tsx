@@ -1,8 +1,10 @@
+import JellyfinLogo from '@app/assets/services/jellyfin-icon.svg';
 import PlexLogo from '@app/assets/services/plex.svg';
 import Button from '@app/components/Common/Button';
 import ImageFader from '@app/components/Common/ImageFader';
 import PageTitle from '@app/components/Common/PageTitle';
 import LanguagePicker from '@app/components/Layout/LanguagePicker';
+import JellyfinLogin from '@app/components/Login/JellyfinLogin';
 import LocalLogin from '@app/components/Login/LocalLogin';
 import PlexLoginButton from '@app/components/Login/PlexLoginButton';
 import useSettings from '@app/hooks/useSettings';
@@ -78,20 +80,25 @@ const Login = () => {
     revalidateOnFocus: false,
   });
 
-  // Jellyfin/Emby support is out of this rewrite's scope (Plex-only for
-  // now), so the branches Seerr has for them are trimmed here; the
-  // Plex/local-login behavior below is otherwise unchanged.
+  // Jellyfin is wired up below (#296); Emby support (#297) is still out of
+  // this rewrite's scope, so that branch Seerr has is still trimmed here.
+  const isJellyfin =
+    settings.currentSettings.mediaServerType === MediaServerType.JELLYFIN;
+
   const mediaServerName =
     settings.currentSettings.mediaServerType === MediaServerType.PLEX
       ? ServerType.PLEX
-      : undefined;
+      : isJellyfin
+        ? ServerType.JELLYFIN
+        : undefined;
 
   const MediaServerLogo =
     settings.currentSettings.mediaServerType === MediaServerType.PLEX
       ? PlexLogo
-      : undefined;
+      : isJellyfin
+        ? JellyfinLogo
+        : undefined;
 
-  const isJellyfin = false;
   const mediaServerLoginRef = useRef<HTMLDivElement>(null);
   const localLoginRef = useRef<HTMLDivElement>(null);
   const loginRef = mediaServerLogin ? mediaServerLoginRef : localLoginRef;
@@ -205,8 +212,12 @@ const Login = () => {
                   }}
                 >
                   <div ref={loginRef} className="button-container">
-                    {settings.currentSettings.localLogin && (
-                      <LocalLogin revalidate={revalidate} />
+                    {isJellyfin && mediaServerLogin ? (
+                      <JellyfinLogin revalidate={revalidate} />
+                    ) : (
+                      settings.currentSettings.localLogin && (
+                        <LocalLogin revalidate={revalidate} />
+                      )
                     )}
                   </div>
                 </CSSTransition>

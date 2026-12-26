@@ -33,9 +33,9 @@ var completedTorrentStates = map[string]bool{
 // hardlinks (or, across filesystems, copies) its file into the movie's root
 // folder using a fixed naming convention (see internal/mediaimport — issue
 // #260; the file no longer merely stays wherever qbittorrent's
-// radarr-download category save path put it), asks Plex to rescan just
-// that folder right away rather than waiting on its own periodic/manual
-// scan (see internal/plexsync.RefreshPath — issue #264), marks the movie
+// radarr-download category save path put it), asks the configured media
+// server to rescan just that folder right away rather than waiting on its
+// own periodic/manual scan (see refreshMediaServerPath — issue #264), marks the movie
 // as having a file (quality guessed from the original release title),
 // logs an "imported" History event, and recategorizes the torrent to
 // radarr-complete so it drops out of the Activity > Queue view. A season
@@ -78,7 +78,7 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		}
 		// Plex's partial-scan API rescans a directory, not a single file
 		// (#289) -- RefreshPath's own doc comment already says "folder".
-		plexsync.RefreshPath(ctx, pool, "movie", filepath.Dir(destPath))
+		refreshMediaServerPath(ctx, pool, "movie", filepath.Dir(destPath))
 
 		if err := db.MarkMovieImported(ctx, pool, history.MovieID, history.Quality); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
@@ -96,8 +96,8 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 
 // CheckCompletedEpisodeDownloads is CheckCompletedDownloads' episode-level
 // counterpart (see issue #252): same noticing-a-finished-torrent,
-// hardlink-import and Plex-refresh logic (internal/mediaimport,
-// internal/plexsync.RefreshPath), against
+// hardlink-import and media-server-refresh logic (internal/mediaimport,
+// refreshMediaServerPath), against
 // sonarr-download/sonarr-complete rather than radarr's pair, and
 // MarkEpisodeImported rather than MarkMovieImported. A season-pack
 // release grabbed by GrabEpisodeRelease only marks the one episode it was
@@ -143,7 +143,7 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		}
 		// See CheckCompletedDownloads' own note: RefreshPath wants a
 		// directory, not a single file (#289).
-		plexsync.RefreshPath(ctx, pool, "tv", filepath.Dir(destPath))
+		refreshMediaServerPath(ctx, pool, "tv", filepath.Dir(destPath))
 
 		if err := db.MarkEpisodeImported(ctx, pool, history.EpisodeID, history.Quality); err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: marking episode %d imported: %v", history.EpisodeID, err)
