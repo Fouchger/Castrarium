@@ -216,7 +216,7 @@ func rtSearch(mediaType, query string, year int, allowCertifiedFresh bool) (*RTR
 	req.Header.Set("x-algolia-api-key", rtAlgoliaKey)
 	req.Header.Set("x-algolia-application-id", rtAlgoliaAppID)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("rt algolia: %w", err)
 	}

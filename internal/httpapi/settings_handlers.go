@@ -69,34 +69,30 @@ func (s *Server) handleSaveMainSettings(w http.ResponseWriter, r *http.Request) 
 	}
 
 	ctx := r.Context()
-	settings, err := settingsapi.Get(ctx, s.DB)
+	blocklistTagsChanged := false
+	settings, err := settingsapi.Update(ctx, s.DB, func(settings *settingsapi.Main) {
+		blocklistTagsChanged = settings.BlocklistedTags != body.BlocklistedTags
+
+		settings.ApplicationTitle = body.ApplicationTitle
+		settings.ApplicationURL = body.ApplicationURL
+		settings.HideAvailable = body.HideAvailable
+		settings.HideBlocklisted = body.HideBlocklisted
+		settings.HideRequested = body.HideRequested
+		settings.Locale = body.Locale
+		settings.DiscoverRegion = body.DiscoverRegion
+		settings.StreamingRegion = body.StreamingRegion
+		settings.OriginalLanguage = body.OriginalLanguage
+		settings.BlocklistRegion = body.BlocklistRegion
+		settings.BlocklistLanguage = body.BlocklistLanguage
+		settings.BlocklistedTags = body.BlocklistedTags
+		settings.BlocklistedTagsLimit = body.BlocklistedTagsLimit
+		settings.PartialRequestsEnabled = body.PartialRequestsEnabled
+		settings.EnableSpecialEpisodes = body.EnableSpecialEpisodes
+		settings.CacheImages = body.CacheImages
+		settings.YoutubeURL = body.YoutubeURL
+		settings.VersionCheck = body.VersionCheck
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
-		return
-	}
-
-	blocklistTagsChanged := settings.BlocklistedTags != body.BlocklistedTags
-
-	settings.ApplicationTitle = body.ApplicationTitle
-	settings.ApplicationURL = body.ApplicationURL
-	settings.HideAvailable = body.HideAvailable
-	settings.HideBlocklisted = body.HideBlocklisted
-	settings.HideRequested = body.HideRequested
-	settings.Locale = body.Locale
-	settings.DiscoverRegion = body.DiscoverRegion
-	settings.StreamingRegion = body.StreamingRegion
-	settings.OriginalLanguage = body.OriginalLanguage
-	settings.BlocklistRegion = body.BlocklistRegion
-	settings.BlocklistLanguage = body.BlocklistLanguage
-	settings.BlocklistedTags = body.BlocklistedTags
-	settings.BlocklistedTagsLimit = body.BlocklistedTagsLimit
-	settings.PartialRequestsEnabled = body.PartialRequestsEnabled
-	settings.EnableSpecialEpisodes = body.EnableSpecialEpisodes
-	settings.CacheImages = body.CacheImages
-	settings.YoutubeURL = body.YoutubeURL
-	settings.VersionCheck = body.VersionCheck
-
-	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}
@@ -115,20 +111,13 @@ func (s *Server) handleSaveMainSettings(w http.ResponseWriter, r *http.Request) 
 // SettingsMain's "regenerate" button next to the API Key field.
 func (s *Server) handleRegenerateAPIKey(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	settings, err := settingsapi.Get(ctx, s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
-		return
-	}
-
 	key, err := settingsapi.GenerateAPIKey()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to generate a new API key.")
 		return
 	}
-	settings.ApiKey = key
-
-	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
+	settings, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) { m.ApiKey = key })
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}
@@ -164,22 +153,17 @@ func (s *Server) handleSaveTautulliSettings(w http.ResponseWriter, r *http.Reque
 	}
 
 	ctx := r.Context()
-	settings, err := settingsapi.Get(ctx, s.DB)
+	settings, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
+		m.Tautulli = settingsapi.TautulliSettings{
+			Hostname:    body.Hostname,
+			Port:        body.Port,
+			UseSSL:      body.UseSSL,
+			URLBase:     body.URLBase,
+			APIKey:      body.APIKey,
+			ExternalURL: body.ExternalURL,
+		}
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
-		return
-	}
-
-	settings.Tautulli = settingsapi.TautulliSettings{
-		Hostname:    body.Hostname,
-		Port:        body.Port,
-		UseSSL:      body.UseSSL,
-		URLBase:     body.URLBase,
-		APIKey:      body.APIKey,
-		ExternalURL: body.ExternalURL,
-	}
-
-	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}

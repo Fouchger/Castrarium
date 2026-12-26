@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -26,6 +27,8 @@ const (
 	apiKey          = "d00d9ecb-a9d0-4860-958a-74b14a041405"
 	defaultLanguage = "eng"
 )
+
+var httpClient = &http.Client{Timeout: 20 * time.Second}
 
 var (
 	mu    sync.Mutex
@@ -40,7 +43,7 @@ type loginResponse struct {
 
 func login() (string, error) {
 	body, _ := json.Marshal(map[string]string{"apiKey": apiKey})
-	resp, err := http.Post(baseURL+"/login", "application/json", bytes.NewReader(body))
+	resp, err := httpClient.Post(baseURL+"/login", "application/json", bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
@@ -93,7 +96,7 @@ func authedGet(path string, query url.Values) (*http.Response, error) {
 			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
-		return http.DefaultClient.Do(req)
+		return httpClient.Do(req)
 	}
 	resp, err := do(t)
 	if err != nil {
@@ -216,6 +219,10 @@ func GetSeasonEpisodes(tvdbID, seasonNumber int) ([]Episode, error) {
 		})
 		if err != nil {
 			return nil, err
+		}
+		if resp.StatusCode >= 400 {
+			resp.Body.Close()
+			return nil, fmt.Errorf("tvdb series %d episodes: status %d", tvdbID, resp.StatusCode)
 		}
 		var out episodesPage
 		err = json.NewDecoder(resp.Body).Decode(&out)

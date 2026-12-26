@@ -51,12 +51,31 @@ func AddTagBlocklistEntry(ctx context.Context, pool *pgxpool.Pool, mediaType str
 // failOnDuplicate is set (the manual, user-triggered path) a pre-existing
 // row is reported as ErrAlreadyBlocklisted instead of silently merged.
 func addToBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, title, blocklistedTags string, userID int, failOnDuplicate bool) error {
+	return inTx(ctx, pool, func(tx pgx.Tx) error {
+		return addToBlocklistTx(ctx, tx, mediaType, tmdbID, title, blocklistedTags, userID, failOnDuplicate)
+	})
+}
+
+// inTx runs fn in a transaction, committing only if it succeeds.
+func inTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func addToBlocklistTx(ctx context.Context, tx pgx.Tx, mediaType string, tmdbID int, title, blocklistedTags string, userID int, failOnDuplicate bool) error {
 	var userIDArg any
 	if userID != 0 {
 		userIDArg = userID
 	}
 
-	tag, err := pool.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 		INSERT INTO blocklist (tmdb_id, media_type, title, blocklisted_tags, user_id)
 		VALUES ($1, $2, $3, NULLIF($4, ''), $5)
 		ON CONFLICT (tmdb_id, media_type) DO NOTHING
@@ -69,7 +88,7 @@ func addToBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, t
 			return ErrAlreadyBlocklisted
 		}
 		if blocklistedTags != "" {
-			if _, err := pool.Exec(ctx, `
+			if _, err := tx.Exec(ctx, `
 				UPDATE blocklist
 				SET blocklisted_tags = COALESCE(blocklisted_tags, '') || $3
 				WHERE tmdb_id = $1 AND media_type = $2
@@ -80,11 +99,6 @@ func addToBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, t
 		}
 	}
 
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
 	media, err := getOrCreateMedia(ctx, tx, mediaType, tmdbID)
 	if err != nil {
 		return err
@@ -94,7 +108,7 @@ func addToBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, t
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	return nil
 }
 
 // IsBlocklisted reports whether a title is on the blocklist.
@@ -123,11 +137,17 @@ func GetBlocklistEntry(ctx context.Context, pool *pgxpool.Pool, mediaType string
 // only because of the blocklist, deletes that row too so the title re-scans
 // as new availability data comes in.
 func RemoveFromBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int) error {
-	_, err := pool.Exec(ctx, `DELETE FROM blocklist WHERE tmdb_id = $1 AND media_type = $2`, tmdbID, mediaType)
+	return inTx(ctx, pool, func(tx pgx.Tx) error {
+		return removeFromBlocklistTx(ctx, tx, mediaType, tmdbID)
+	})
+}
+
+func removeFromBlocklistTx(ctx context.Context, tx pgx.Tx, mediaType string, tmdbID int) error {
+	_, err := tx.Exec(ctx, `DELETE FROM blocklist WHERE tmdb_id = $1 AND media_type = $2`, tmdbID, mediaType)
 	if err != nil {
 		return err
 	}
-	_, err = pool.Exec(ctx, `DELETE FROM media WHERE tmdb_id = $1 AND media_type = $2 AND status = $3`, tmdbID, mediaType, models.MediaStatusBlocklisted)
+	_, err = tx.Exec(ctx, `DELETE FROM media WHERE tmdb_id = $1 AND media_type = $2 AND status = $3`, tmdbID, mediaType, models.MediaStatusBlocklisted)
 	return err
 }
 
@@ -135,26 +155,28 @@ func RemoveFromBlocklist(ctx context.Context, pool *pgxpool.Pool, mediaType stri
 // collection's member parts), skipping any already on the blocklist, the Go
 // equivalent of upstream's POST /blocklist/collection/:id.
 func AddCollectionToBlocklist(ctx context.Context, pool *pgxpool.Pool, tmdbIDs []int, titles map[int]string, userID int) error {
-	for _, id := range tmdbIDs {
-		if err := AddToBlocklist(ctx, pool, "movie", id, titles[id], userID); err != nil {
-			if errors.Is(err, ErrAlreadyBlocklisted) {
-				continue
+	return inTx(ctx, pool, func(tx pgx.Tx) error {
+		for _, id := range tmdbIDs {
+			err := addToBlocklistTx(ctx, tx, "movie", id, titles[id], "", userID, true)
+			if err != nil && !errors.Is(err, ErrAlreadyBlocklisted) {
+				return err
 			}
-			return err
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // RemoveCollectionFromBlocklist un-blocklists every given movie tmdbId, the
 // Go equivalent of upstream's DELETE /blocklist/collection/:id.
 func RemoveCollectionFromBlocklist(ctx context.Context, pool *pgxpool.Pool, tmdbIDs []int) error {
-	for _, id := range tmdbIDs {
-		if err := RemoveFromBlocklist(ctx, pool, "movie", id); err != nil {
-			return err
+	return inTx(ctx, pool, func(tx pgx.Tx) error {
+		for _, id := range tmdbIDs {
+			if err := removeFromBlocklistTx(ctx, tx, "movie", id); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // ClearTagBlocklistEntries removes every blocklist (and corresponding media)
@@ -163,7 +185,13 @@ func RemoveCollectionFromBlocklist(ctx context.Context, pool *pgxpool.Pool, tmdb
 // each re-processing pass so a tag removed from settings no longer blocks
 // its titles.
 func ClearTagBlocklistEntries(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, `
+	return inTx(ctx, pool, func(tx pgx.Tx) error {
+		return clearTagBlocklistEntriesTx(ctx, tx)
+	})
+}
+
+func clearTagBlocklistEntriesTx(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `
 		DELETE FROM media
 		WHERE status = $1 AND (media_type, tmdb_id) IN (
 			SELECT media_type, tmdb_id FROM blocklist WHERE blocklisted_tags IS NOT NULL
@@ -172,7 +200,7 @@ func ClearTagBlocklistEntries(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	_, err = pool.Exec(ctx, `DELETE FROM blocklist WHERE blocklisted_tags IS NOT NULL`)
+	_, err = tx.Exec(ctx, `DELETE FROM blocklist WHERE blocklisted_tags IS NOT NULL`)
 	return err
 }
 

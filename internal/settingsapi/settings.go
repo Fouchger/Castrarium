@@ -12,6 +12,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -189,13 +190,57 @@ func (m Main) Public() Public {
 }
 
 func Get(ctx context.Context, pool *pgxpool.Pool) (Main, error) {
-	var raw []byte
-	if err := pool.QueryRow(ctx, `SELECT data FROM settings WHERE id = 1`).Scan(&raw); err != nil {
+	m, changed, err := load(ctx, pool, `SELECT data FROM settings WHERE id = 1`)
+	if err != nil {
 		return Main{}, err
+	}
+	if changed {
+		// Persist the generated values under the row lock, so two first
+		// requests cannot each save a different key.
+		return Update(ctx, pool, func(*Main) {})
+	}
+	return m, nil
+}
+
+// Update applies change to the stored settings and saves them, holding the row
+// lock throughout so concurrent saves of different sections are all kept. It
+// returns the settings as saved.
+func Update(ctx context.Context, pool *pgxpool.Pool, change func(*Main)) (Main, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return Main{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	m, _, err := load(ctx, tx, `SELECT data FROM settings WHERE id = 1 FOR UPDATE`)
+	if err != nil {
+		return Main{}, err
+	}
+	change(&m)
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return Main{}, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE settings SET data = $1 WHERE id = 1`, raw); err != nil {
+		return Main{}, err
+	}
+	return m, tx.Commit(ctx)
+}
+
+type querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// load reads the settings row and fills in any unset value, reporting whether
+// it had to.
+func load(ctx context.Context, q querier, query string) (Main, bool, error) {
+	var raw []byte
+	if err := q.QueryRow(ctx, query).Scan(&raw); err != nil {
+		return Main{}, false, err
 	}
 	var m Main
 	if err := json.Unmarshal(raw, &m); err != nil {
-		return Main{}, err
+		return Main{}, false, err
 	}
 
 	// Mirrors Seerr's own defensive check (server/lib/settings/index.ts):
@@ -206,7 +251,7 @@ func Get(ctx context.Context, pool *pgxpool.Pool) (Main, error) {
 	if m.PlexClientIdentifier == "" {
 		id, err := randomUUID()
 		if err != nil {
-			return Main{}, err
+			return Main{}, false, err
 		}
 		m.PlexClientIdentifier = id
 		changed = true
@@ -224,7 +269,7 @@ func Get(ctx context.Context, pool *pgxpool.Pool) (Main, error) {
 	} else if m.ApiKey == "" {
 		key, err := GenerateAPIKey()
 		if err != nil {
-			return Main{}, err
+			return Main{}, false, err
 		}
 		m.ApiKey = key
 		changed = true
@@ -284,13 +329,7 @@ func Get(ctx context.Context, pool *pgxpool.Pool) (Main, error) {
 		changed = true
 	}
 
-	if changed {
-		if err := Save(ctx, pool, m); err != nil {
-			return Main{}, err
-		}
-	}
-
-	return m, nil
+	return m, changed, nil
 }
 
 // GenerateAPIKey mirrors Seerr's generateApiKey(): a timestamp plus a random
@@ -314,11 +353,4 @@ func randomUUID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
-func Save(ctx context.Context, pool *pgxpool.Pool, m Main) error {
-	raw, err := json.Marshal(m)
-	if err != nil {
-		return err
-	}
-	_, err = pool.Exec(ctx, `UPDATE settings SET data = $1 WHERE id = 1`, raw)
-	return err
-}
+
