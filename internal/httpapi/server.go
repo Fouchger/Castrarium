@@ -137,6 +137,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/local", s.handleLocalLogin)
 			r.Post("/plex", s.handlePlexLogin)
+			r.Post("/jellyfin", s.handleJellyfinLogin)
 			r.Post("/logout", s.handleLogout)
 			r.With(auth.RequirePermission(0)).Get("/me", s.handleMe)
 			// Backing the frontend's /resetpassword pages (#292).
