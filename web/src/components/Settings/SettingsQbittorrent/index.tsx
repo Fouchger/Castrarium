@@ -2,6 +2,7 @@ import DownloaderControls from '@app/components/DownloaderControls';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import TimezoneSelect from '@app/components/Common/TimezoneSelect';
 import SettingsQbittorrentAdvanced from '@app/components/Settings/SettingsQbittorrentAdvanced';
 import SettingsQbittorrentCategories from '@app/components/Settings/SettingsQbittorrentCategories';
 import useToasts from '@app/hooks/useToasts';
@@ -58,11 +59,6 @@ const SettingsQbittorrent = () => {
     return <LoadingSpinner />;
   }
 
-  const webuiUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.protocol}//${window.location.hostname}:${data.webuiPort}`
-      : '';
-
   return (
     <>
       <PageTitle title={intl.formatMessage(messages.qbittorrent)} />
@@ -77,7 +73,7 @@ const SettingsQbittorrent = () => {
 
       <div className="mb-6">
         <a
-          href={webuiUrl}
+          href="/qbittorrent/"
           target="_blank"
           rel="noreferrer"
           className="flex w-fit items-center rounded-md bg-gray-200 px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-300 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-600"
@@ -122,7 +118,7 @@ const SettingsQbittorrent = () => {
             }
           }}
         >
-          {({ isSubmitting }) => (
+          {({ isSubmitting, values, setFieldValue }) => (
             <Form className="section">
               <div className="form-row">
                 <label htmlFor="puid" className="text-label">
@@ -147,7 +143,11 @@ const SettingsQbittorrent = () => {
                   {intl.formatMessage(messages.tz)}
                 </label>
                 <div className="form-input-area">
-                  <Field type="text" id="tz" name="tz" placeholder="Pacific/Auckland" />
+                  <TimezoneSelect
+                    inputId="tz"
+                    value={values.tz}
+                    onChange={(v) => setFieldValue('tz', v)}
+                  />
                 </div>
               </div>
 
