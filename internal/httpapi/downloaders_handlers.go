@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
+	"github.com/Fouchger/Castrarium/internal/dotenv"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 	"github.com/go-chi/chi/v5"
@@ -36,6 +38,10 @@ func (s *Server) handleSaveGluetunSettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := downloaders.SaveGluetunSettings(body); err != nil {
+		if errors.Is(err, dotenv.ErrInvalidValue) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "Unable to save gluetun settings.")
 		return
 	}
@@ -67,6 +73,10 @@ func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if err := downloaders.SaveQbittorrentSettings(body); err != nil {
+		if errors.Is(err, dotenv.ErrInvalidValue) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "Unable to save qbittorrent settings.")
 		return
 	}
@@ -261,6 +271,10 @@ func (s *Server) handleSaveDockerHubSettings(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := downloaders.SaveDockerHubSettings(body); err != nil {
+		if errors.Is(err, dotenv.ErrInvalidValue) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "Unable to save Docker Hub settings.")
 		return
 	}

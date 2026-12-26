@@ -302,15 +302,14 @@ func RecreateApp(ctx context.Context) error {
 
 	cmd := exec.CommandContext(ctx, "docker", append([]string{"run", "--rm", "-d",
 		"--entrypoint", "docker",
-		// Joins the same Compose network socket-proxy is on (its default
-		// name, since neither it nor this sibling names one explicitly —
-		// see docker-compose.yml), and talks to it the same way this
+		// Joins the same Compose network socket-proxy is on (see
+		// socketProxyNetwork), and talks to it the same way this
 		// process's own `docker` CLI calls do (DOCKER_HOST, set in app's
 		// own environment there) rather than mounting the real
 		// /var/run/docker.sock a second time: this sibling needs the same
 		// restricted access this container has, not direct root-equivalent
 		// access to the whole host.
-		"--network", ProjectName()+"_default",
+		"--network", socketProxyNetwork(ctx),
 		"-e", "DOCKER_HOST=tcp://socket-proxy:2375",
 		"-v", hostDir+":/workspace",
 		"-w", "/workspace",
@@ -321,6 +320,16 @@ func RecreateApp(ctx context.Context) error {
 		return fmt.Errorf("starting app's update helper container: %w: %s", err, string(out))
 	}
 	return nil
+}
+
+// socketProxyNetwork is the network this stack reaches socket-proxy on. A
+// compose file from before it got its own network keeps it on the default one.
+func socketProxyNetwork(ctx context.Context) string {
+	name := ProjectName() + "_socket"
+	if exec.CommandContext(ctx, "docker", "network", "inspect", name).Run() == nil {
+		return name
+	}
+	return ProjectName() + "_default"
 }
 
 // Login authenticates the docker CLI against Docker Hub, raising the image

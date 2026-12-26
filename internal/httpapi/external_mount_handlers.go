@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"strconv"
 
@@ -52,8 +51,8 @@ func (s *Server) handleAddExternalMount(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "Name must be lowercase letters, numbers, - or _, up to 63 characters.")
 		return
 	}
-	if !filepath.IsAbs(body.HostPath) {
-		writeError(w, http.StatusBadRequest, "Host path must be absolute.")
+	if err := dockerctl.ValidateHostPath(body.HostPath); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !body.MountApp && !body.MountQbittorrent {

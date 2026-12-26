@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Fouchger/Castrarium/internal/redact"
 )
 
 type Entry struct {
@@ -76,6 +78,7 @@ func Init(path string) error {
 }
 
 func write(level, label, message string, data map[string]any) {
+	message = redact.String(message)
 	e := Entry{Timestamp: time.Now().UTC(), Level: level, Label: label, Message: message, Data: data}
 
 	if b, err := json.Marshal(e); err == nil {
@@ -209,6 +212,8 @@ func readEntries(path string, add func(Entry)) error {
 		if err := json.Unmarshal(line, &e); err != nil {
 			continue
 		}
+		// Entries written before redaction was added may still hold URLs.
+		e.Message = redact.String(e.Message)
 		add(e)
 	}
 	return scanner.Err()

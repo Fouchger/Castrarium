@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 
 	"github.com/Fouchger/Castrarium/internal/blocklist"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
@@ -111,6 +112,12 @@ func (s *Server) handleSaveMainSettings(w http.ResponseWriter, r *http.Request) 
 // SettingsMain's "regenerate" button next to the API Key field.
 func (s *Server) handleRegenerateAPIKey(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	// The environment variable overrides the stored key, so a new one would be
+	// reverted and the old one would keep working.
+	if os.Getenv("API_KEY") != "" {
+		writeError(w, http.StatusConflict, "The API key is set by the API_KEY environment variable. Change it there and restart.")
+		return
+	}
 	key, err := settingsapi.GenerateAPIKey()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to generate a new API key.")

@@ -40,6 +40,11 @@ func (s *Server) handleListBlocklist(w http.ResponseWriter, r *http.Request) {
 		entries = []db.BlocklistEntry{}
 	}
 
+	viewer, _ := auth.UserFromContext(r.Context())
+	for i := range entries {
+		entries[i] = redactBlocklistEntry(viewer, entries[i])
+	}
+
 	var resp blocklistResultsResponse
 	resp.Results = entries
 	resp.PageInfo.Results = total
@@ -72,7 +77,8 @@ func (s *Server) handleGetBlocklistEntry(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve blocklist item.")
 		return
 	}
-	writeJSON(w, http.StatusOK, entry)
+	viewer, _ := auth.UserFromContext(r.Context())
+	writeJSON(w, http.StatusOK, redactBlocklistEntry(viewer, entry))
 }
 
 type addBlocklistBody struct {

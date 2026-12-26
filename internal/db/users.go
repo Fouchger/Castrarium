@@ -2,6 +2,8 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -170,18 +172,46 @@ func UpdateUserPermissions(ctx context.Context, pool *pgxpool.Pool, id int, perm
 	return scanUser(row)
 }
 
-func UpdateUserPassword(ctx context.Context, pool *pgxpool.Pool, id int, bcryptHash string) error {
-	_, err := pool.Exec(ctx, `UPDATE "user" SET password = $2, updated_at = now() WHERE id = $1`, id, bcryptHash)
-	return err
+// UpdateUserPassword sets a new password hash and, in the same transaction,
+// drops any pending reset token and every session of the user except
+// keepSessionID ("" keeps none).
+func UpdateUserPassword(ctx context.Context, pool *pgxpool.Pool, id int, bcryptHash, keepSessionID string) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `
+		UPDATE "user" SET password = $2, reset_password_guid = NULL, reset_password_expires_at = NULL,
+			updated_at = now() WHERE id = $1`, id, bcryptHash); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM session WHERE user_id = $1 AND id <> $2`, id, keepSessionID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
-// SetPasswordResetToken stores the one-time guid a /resetpassword email
-// link carries, mirroring upstream's User.resetPasswordGuid/Expires.
-func SetPasswordResetToken(ctx context.Context, pool *pgxpool.Pool, id int, guid string, expiresAt time.Time) error {
-	_, err := pool.Exec(ctx,
-		`UPDATE "user" SET reset_password_guid = $2, reset_password_expires_at = $3 WHERE id = $1`,
-		id, guid, expiresAt)
-	return err
+// hashResetToken is what the database holds, so that reading it does not yield
+// a usable reset link. The token is random, so a plain digest is enough.
+func hashResetToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// SetPasswordResetToken stores the hash of the one-time guid a /resetpassword
+// email link carries, mirroring upstream's User.resetPasswordGuid/Expires. It
+// reports false, changing nothing, if a token was issued less than cooldown ago.
+func SetPasswordResetToken(ctx context.Context, pool *pgxpool.Pool, id int, guid string, ttl, cooldown time.Duration) (bool, error) {
+	expiresAt := time.Now().Add(ttl)
+	tag, err := pool.Exec(ctx, `
+		UPDATE "user" SET reset_password_guid = $2, reset_password_expires_at = $3
+		WHERE id = $1 AND (reset_password_expires_at IS NULL OR reset_password_expires_at <= $4)`,
+		id, hashResetToken(guid), expiresAt, expiresAt.Add(-cooldown))
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 // GetUserByResetToken looks up the user owning an unexpired
@@ -189,15 +219,8 @@ func SetPasswordResetToken(ctx context.Context, pool *pgxpool.Pool, id int, guid
 func GetUserByResetToken(ctx context.Context, pool *pgxpool.Pool, guid string) (models.User, error) {
 	row := pool.QueryRow(ctx,
 		`SELECT `+userColumns+` FROM "user" WHERE reset_password_guid = $1 AND reset_password_expires_at > now()`,
-		guid)
+		hashResetToken(guid))
 	return scanUser(row)
-}
-
-// ClearPasswordResetToken invalidates a reset_password_guid once it's been
-// used (or to cancel an earlier request), so it can't be replayed.
-func ClearPasswordResetToken(ctx context.Context, pool *pgxpool.Pool, id int) error {
-	_, err := pool.Exec(ctx, `UPDATE "user" SET reset_password_guid = NULL, reset_password_expires_at = NULL WHERE id = $1`, id)
-	return err
 }
 
 // DeleteUser removes a user's requests one at a time via DeleteRequest first

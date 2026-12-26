@@ -74,7 +74,7 @@ func (s *Server) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		s.notifyMediaRequest(notifications.TypeMediaPending, req, "requires approval")
 	}
 
-	writeJSON(w, http.StatusCreated, req)
+	writeJSON(w, http.StatusCreated, redactRequest(r.Context(), req))
 }
 
 // handleRequestCount implements GET /api/v1/request/count, used by the
@@ -135,7 +135,7 @@ func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var resp requestResultsResponse
-	resp.Results = requests
+	resp.Results = redactRequests(r.Context(), requests)
 	resp.PageInfo.Results = total
 	resp.PageInfo.Page = skip/take + 1
 	if take > 0 {
@@ -281,6 +281,6 @@ func (s *Server) handleUpdateRequestStatus(status int) http.HandlerFunc {
 			s.notifyMediaRequest(notifications.TypeMediaDeclined, req, "was declined")
 		}
 
-		writeJSON(w, http.StatusOK, req)
+		writeJSON(w, http.StatusOK, redactRequest(r.Context(), req))
 	}
 }

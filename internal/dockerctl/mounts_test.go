@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestWriteMountsOverride(t *testing.T) {
@@ -55,5 +57,36 @@ func TestWriteMountsOverrideEmpty(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "services:") {
 		t.Errorf("expected a valid services: document even when empty; got:\n%s", out)
+	}
+}
+
+func TestWriteMountsOverrideIgnoresUnsafePaths(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("COMPOSE_PROJECT_DIR", dir)
+
+	if err := WriteMountsOverride([]Mount{
+		{Name: "bad", HostPath: "/mnt/a\n    privileged: true", MountApp: true},
+		{Name: "colon", HostPath: "/mnt/a:/etc", MountApp: true},
+		{Name: "odd", HostPath: "/mnt/a $HOME #{x}", MountApp: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := os.ReadFile(filepath.Join(dir, "docker-compose.override.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Services map[string]map[string]any `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(out, &doc); err != nil {
+		t.Fatalf("not valid YAML: %v\n%s", err, out)
+	}
+	app := doc.Services["app"]
+	if len(app) != 1 {
+		t.Fatalf("unexpected keys on app:\n%s", out)
+	}
+	volumes := app["volumes"].([]any)
+	if len(volumes) != 1 || volumes[0] != "/mnt/a $$HOME #{x}:/data/odd" {
+		t.Fatalf("unexpected volumes %q", volumes)
 	}
 }

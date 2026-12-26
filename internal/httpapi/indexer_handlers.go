@@ -13,6 +13,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/redact"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -38,7 +39,9 @@ func cardigannSettingsOf(ix db.Indexer) cardigannSettings {
 // autosearch can't import this package without a cycle) — before #289,
 // autosearch called indexers.Search directly and so never searched a
 // Cardigann-backed indexer at all.
-func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories []int) ([]indexers.Release, error) {
+func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories []int) (releases []indexers.Release, err error) {
+	// Every caller logs or returns this error, and it can quote the indexer key.
+	defer func() { err = redact.Error(err) }()
 	switch ix.Implementation {
 	case models.IndexerImplementationCardigann:
 		settings := cardigannSettingsOf(ix)
@@ -74,7 +77,8 @@ func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories 
 // with no hits doesn't mean the indexer is misconfigured.
 const cardigannTestKeyword = "test"
 
-func testIndexer(ctx context.Context, ix db.Indexer) error {
+func testIndexer(ctx context.Context, ix db.Indexer) (err error) {
+	defer func() { err = redact.Error(err) }()
 	if ix.Implementation == models.IndexerImplementationCardigann {
 		_, err := SearchIndexer(ctx, ix, cardigannTestKeyword, nil)
 		return err
