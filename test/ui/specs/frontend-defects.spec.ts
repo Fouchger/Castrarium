@@ -8,6 +8,8 @@ test.describe('phone', () => {
   test('the sidebar, with every page, can be opened', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Open sidebar' }).click();
+    // Blocklist is inside a group that starts collapsed (#324).
+    await page.getByRole('button', { name: 'Discover & Request' }).first().click();
     await expect(page.getByRole('link', { name: 'Blocklist' }).first()).toBeVisible();
   });
 });
