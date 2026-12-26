@@ -237,19 +237,36 @@ func torrentStillActive(torrents []qbittorrent.Torrent, hash, title string) bool
 	return false
 }
 
+// hashLookupAttempts/hashLookupInterval bound findTorrentHashByName's
+// retry loop: a single 1s-delayed attempt (the pre-#289 behavior) missed
+// often enough on a torrent qbittorrent hadn't finished registering yet
+// that the grab's history row kept an empty hash forever -- download
+// completion (see download_monitor.go) matches on that hash, so a miss
+// here meant the torrent could finish downloading and never auto-import,
+// only to be re-grabbed by the next hourly auto-search pass since the
+// movie/episode still looked "missing".
+const (
+	hashLookupAttempts = 5
+	hashLookupInterval = 1 * time.Second
+)
+
 // findTorrentHashByName gives qbittorrent a moment to register a
 // just-added torrent, then looks it up by exact name match within
-// category. Returns "" if it can't be found — the caller treats that as
-// non-fatal.
+// category, retrying a few times (see hashLookupAttempts, #289) since one
+// attempt right after AddTorrent often runs before qbittorrent has
+// finished registering it. Returns "" if it still can't be found — the
+// caller treats that as non-fatal.
 func findTorrentHashByName(ctx context.Context, client *qbittorrent.Client, title, category string) string {
-	time.Sleep(1 * time.Second)
-	torrents, err := client.ListTorrents(ctx, category)
-	if err != nil {
-		return ""
-	}
-	for _, t := range torrents {
-		if t.Name == title {
-			return t.Hash
+	for i := 0; i < hashLookupAttempts; i++ {
+		time.Sleep(hashLookupInterval)
+		torrents, err := client.ListTorrents(ctx, category)
+		if err != nil {
+			continue
+		}
+		for _, t := range torrents {
+			if t.Name == title {
+				return t.Hash
+			}
 		}
 	}
 	return ""
