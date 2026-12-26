@@ -13,11 +13,21 @@ import useSWR from 'swr';
 // docker-compose.yml's /data volume), registered here so Library Import
 // and Add Movie can pick where a title's files live. Supports several
 // movie mounts the same way Settings > Downloaders configures qbittorrent.
+//
+// mediaType (#330) says which library a folder is for, so Movie/Series
+// Library Import and auto-approval (internal/httpapi/root_folder_default.go)
+// don't have to guess from the folder's own name. It defaults to "other"
+// for folders registered before this field existed — those can be tagged
+// here without removing and re-adding them.
 const messages = defineMessages('components.Settings.SettingsRootFolders', {
   heading: 'Root Folders',
   description:
-    'A path must already be mounted into the app container before it can be added here \u2014 see docker-compose.yml\u2019s /data volume. Castrarium never creates a Docker mount on its own.',
+    'A path must already be mounted into the app container before it can be added here \u2014 see docker-compose.yml\u2019s /data volume. Castrarium never creates a Docker mount on its own. Tag each folder with what it holds so Library Import and auto-approval use the right one \u2014 there is no music library yet, so a folder mapped for music has nothing in Castrarium to use it.',
   path: 'Path',
+  mediatype: 'Type',
+  mediatypemovie: 'Movies',
+  mediatypetv: 'TV Series',
+  mediatypeother: 'Other',
   freespace: 'Free Space',
   status: 'Status',
   accessible: 'Accessible',
@@ -26,12 +36,14 @@ const messages = defineMessages('components.Settings.SettingsRootFolders', {
   pathplaceholder: '/data/media',
   addfailed: 'Unable to add this root folder: {error}',
   removefailed: 'Unable to remove this root folder.',
+  updatefailed: 'Unable to update this root folder\u2019s type.',
   empty: 'No root folders registered yet.',
 });
 
 interface RootFolder {
   id: number;
   path: string;
+  mediaType: 'movie' | 'tv' | 'other';
   accessible: boolean;
   freeSpaceBytes: number;
 }
@@ -52,15 +64,27 @@ const SettingsRootFolders = () => {
   const intl = useIntl();
   const { data: folders, mutate } = useSWR<RootFolder[]>('/api/v1/rootfolder');
   const [newPath, setNewPath] = useState('');
+  const [newMediaType, setNewMediaType] = useState<'movie' | 'tv' | 'other'>('movie');
   const [error, setError] = useState('');
   const [isAdding, setIsAdding] = useState(false);
+
+  const mediaTypeLabel = (mediaType: RootFolder['mediaType']) => {
+    switch (mediaType) {
+      case 'movie':
+        return intl.formatMessage(messages.mediatypemovie);
+      case 'tv':
+        return intl.formatMessage(messages.mediatypetv);
+      default:
+        return intl.formatMessage(messages.mediatypeother);
+    }
+  };
 
   const addFolder = async () => {
     if (!newPath) return;
     setIsAdding(true);
     setError('');
     try {
-      await axios.post('/api/v1/rootfolder', { path: newPath });
+      await axios.post('/api/v1/rootfolder', { path: newPath, mediaType: newMediaType });
       setNewPath('');
       mutate();
     } catch (e) {
@@ -79,6 +103,15 @@ const SettingsRootFolders = () => {
     }
   };
 
+  const retagFolder = async (id: number, mediaType: RootFolder['mediaType']) => {
+    try {
+      await axios.patch(`/api/v1/rootfolder/${id}`, { mediaType });
+      mutate();
+    } catch {
+      setError(intl.formatMessage(messages.updatefailed));
+    }
+  };
+
   return (
     <div className="section">
       <h4 className="text-lg font-medium">{intl.formatMessage(messages.heading)}</h4>
@@ -93,6 +126,14 @@ const SettingsRootFolders = () => {
             placeholder={intl.formatMessage(messages.pathplaceholder)}
             onChange={(e) => setNewPath(e.target.value)}
           />
+          <select
+            value={newMediaType}
+            onChange={(e) => setNewMediaType(e.target.value as RootFolder['mediaType'])}
+          >
+            <option value="movie">{intl.formatMessage(messages.mediatypemovie)}</option>
+            <option value="tv">{intl.formatMessage(messages.mediatypetv)}</option>
+            <option value="other">{intl.formatMessage(messages.mediatypeother)}</option>
+          </select>
           <Button buttonType="primary" disabled={isAdding || !newPath} onClick={addFolder}>
             <PlusIcon />
             <span>{intl.formatMessage(messages.addpath)}</span>
@@ -115,6 +156,7 @@ const SettingsRootFolders = () => {
           <thead>
             <tr>
               <Table.TH>{intl.formatMessage(messages.path)}</Table.TH>
+              <Table.TH>{intl.formatMessage(messages.mediatype)}</Table.TH>
               <Table.TH>{intl.formatMessage(messages.freespace)}</Table.TH>
               <Table.TH>{intl.formatMessage(messages.status)}</Table.TH>
               <Table.TH className="w-1/12 min-w-[8rem] whitespace-nowrap text-right" />
@@ -124,6 +166,19 @@ const SettingsRootFolders = () => {
             {folders.map((folder) => (
               <tr key={folder.id}>
                 <Table.TD className="font-mono text-xs">{folder.path}</Table.TD>
+                <Table.TD>
+                  <select
+                    value={folder.mediaType}
+                    aria-label={mediaTypeLabel(folder.mediaType)}
+                    onChange={(e) =>
+                      retagFolder(folder.id, e.target.value as RootFolder['mediaType'])
+                    }
+                  >
+                    <option value="movie">{intl.formatMessage(messages.mediatypemovie)}</option>
+                    <option value="tv">{intl.formatMessage(messages.mediatypetv)}</option>
+                    <option value="other">{intl.formatMessage(messages.mediatypeother)}</option>
+                  </select>
+                </Table.TD>
                 <Table.TD>{formatSize(folder.freeSpaceBytes)}</Table.TD>
                 <Table.TD>
                   {folder.accessible

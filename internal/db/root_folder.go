@@ -13,11 +13,15 @@ import (
 // registered.
 var ErrRootFolderExists = errors.New("root folder already exists")
 
-// AddRootFolder registers path as a root folder. Returns
-// ErrRootFolderExists if it's already registered.
-func AddRootFolder(ctx context.Context, pool *pgxpool.Pool, path string) (models.RootFolder, error) {
+// AddRootFolder registers path as a root folder tagged with mediaType
+// ("movie", "tv" or "other"). Returns ErrRootFolderExists if it's already
+// registered.
+func AddRootFolder(ctx context.Context, pool *pgxpool.Pool, path, mediaType string) (models.RootFolder, error) {
 	var f models.RootFolder
-	err := pool.QueryRow(ctx, `INSERT INTO root_folder (path) VALUES ($1) RETURNING id, path`, path).Scan(&f.ID, &f.Path)
+	err := pool.QueryRow(ctx,
+		`INSERT INTO root_folder (path, media_type) VALUES ($1, $2) RETURNING id, path, media_type`,
+		path, mediaType,
+	).Scan(&f.ID, &f.Path, &f.MediaType)
 	if isUniqueViolation(err) {
 		return models.RootFolder{}, ErrRootFolderExists
 	}
@@ -26,7 +30,7 @@ func AddRootFolder(ctx context.Context, pool *pgxpool.Pool, path string) (models
 
 // ListRootFolders returns every registered root folder.
 func ListRootFolders(ctx context.Context, pool *pgxpool.Pool) ([]models.RootFolder, error) {
-	rows, err := pool.Query(ctx, `SELECT id, path FROM root_folder ORDER BY path ASC`)
+	rows, err := pool.Query(ctx, `SELECT id, path, media_type FROM root_folder ORDER BY path ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +39,7 @@ func ListRootFolders(ctx context.Context, pool *pgxpool.Pool) ([]models.RootFold
 	var out []models.RootFolder
 	for rows.Next() {
 		var f models.RootFolder
-		if err := rows.Scan(&f.ID, &f.Path); err != nil {
+		if err := rows.Scan(&f.ID, &f.Path, &f.MediaType); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -48,6 +52,24 @@ func ListRootFolders(ctx context.Context, pool *pgxpool.Pool) ([]models.RootFold
 func RemoveRootFolder(ctx context.Context, pool *pgxpool.Pool, id int) error {
 	_, err := pool.Exec(ctx, `DELETE FROM root_folder WHERE id = $1`, id)
 	return err
+}
+
+// ErrRootFolderNotFound is returned by SetRootFolderMediaType for an id
+// that isn't registered.
+var ErrRootFolderNotFound = errors.New("root folder not found")
+
+// SetRootFolderMediaType re-tags an already-registered root folder — the
+// way to label a folder mapped before this field existed, without having
+// to remove and re-add it.
+func SetRootFolderMediaType(ctx context.Context, pool *pgxpool.Pool, id int, mediaType string) error {
+	tag, err := pool.Exec(ctx, `UPDATE root_folder SET media_type = $1 WHERE id = $2`, mediaType, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrRootFolderNotFound
+	}
+	return nil
 }
 
 // isUniqueViolation reports whether err is a Postgres unique-constraint

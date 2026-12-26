@@ -10,8 +10,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// defaultRootFolder picks where an approved request's title goes. There is
-// no per-type root folder setting, so it is inferred (see pickRootFolder).
+// defaultRootFolder picks where an approved request's title goes. A folder
+// explicitly tagged (Settings > Root Folders) for mediaType wins outright;
+// absent any such tag it falls back to the old guess (see pickRootFolder),
+// restricted to folders not explicitly tagged for the other media type.
 func defaultRootFolder(ctx context.Context, pool *pgxpool.Pool, mediaType string) (string, error) {
 	folders, err := db.ListRootFolders(ctx, pool)
 	if err != nil {
@@ -20,18 +22,41 @@ func defaultRootFolder(ctx context.Context, pool *pgxpool.Pool, mediaType string
 	if len(folders) == 0 {
 		return "", errors.New("no root folders are registered")
 	}
+
+	want, unwanted, hints := "movie", "tv", []string{"movie", "film"}
+	if mediaType == "tv" {
+		want, unwanted, hints = "tv", "movie", []string{"tv", "series", "show"}
+	}
+
 	movies, series, err := db.RootFolderUsage(ctx, pool)
 	if err != nil {
 		return "", err
 	}
-	paths := make([]string, len(folders))
-	for i, f := range folders {
-		paths[i] = f.Path
-	}
+	same, other := movies, series
 	if mediaType == "tv" {
-		return pickRootFolder(paths, series, movies, []string{"tv", "series", "show"}), nil
+		same, other = series, movies
 	}
-	return pickRootFolder(paths, movies, series, []string{"movie", "film"}), nil
+
+	var tagged, candidates []string
+	for _, f := range folders {
+		if f.MediaType == want {
+			tagged = append(tagged, f.Path)
+		}
+		if f.MediaType != unwanted {
+			candidates = append(candidates, f.Path)
+		}
+	}
+	if len(tagged) > 0 {
+		return pickRootFolder(tagged, same, other, hints), nil
+	}
+	if len(candidates) == 0 {
+		// Every folder is explicitly tagged for the other type; fall back
+		// to the full list rather than erroring.
+		for _, f := range folders {
+			candidates = append(candidates, f.Path)
+		}
+	}
+	return pickRootFolder(candidates, same, other, hints), nil
 }
 
 // pickRootFolder prefers, in order: the folder most used by this library, one
