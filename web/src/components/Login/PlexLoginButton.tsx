@@ -27,7 +27,9 @@ const PlexLoginButton = ({
 
   return (
     <Button
-      className="relative flex-1 border-[#cc7b19] bg-[rgba(204,123,25,0.3)] hover:border-[#cc7b19] hover:bg-[rgba(204,123,25,0.7)] disabled:opacity-50"
+      // The dark: repeats are needed because Button styles the dark theme with
+      // its own dark: classes, which the unprefixed colours do not override.
+      className="relative flex-1 border-[#cc7b19] bg-[rgba(204,123,25,0.3)] hover:border-[#cc7b19] hover:bg-[rgba(204,123,25,0.7)] disabled:opacity-50 dark:border-[#cc7b19] dark:bg-[rgba(204,123,25,0.3)] dark:hover:border-[#cc7b19] dark:hover:bg-[rgba(204,123,25,0.7)]"
       onClick={login}
       disabled={loading || isProcessing}
       data-testid="plex-login-button"
