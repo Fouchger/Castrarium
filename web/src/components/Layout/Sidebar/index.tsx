@@ -60,6 +60,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   indexershistory: 'History',
   docker: 'Docker',
   settingsgeneral: 'General',
+  settingsusers: 'Users',
   settingsplex: 'Plex',
   settingsmetadata: 'Metadata Providers',
   settingsui: 'UI',
@@ -278,6 +279,13 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'settingsgeneral',
     svgIcon: <AdjustmentsHorizontalIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/settings(\/main)?$/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/users',
+    messagesKey: 'settingsusers',
+    svgIcon: <UsersIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/users/,
     requiredPermission: Permission.ADMIN,
   },
   {

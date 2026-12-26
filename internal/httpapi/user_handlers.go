@@ -56,9 +56,8 @@ type userResultsResponse struct {
 }
 
 // handleListUsers implements GET /api/v1/user, mirroring Seerr's
-// userRoutes.get('/', ...). Any authenticated user may list (matching
-// upstream, which mounts the whole /user router behind isAuthenticated()
-// with no extra permission on this route).
+// userRoutes.get('/', ...). Unlike upstream it needs MANAGE_USERS (see the
+// route table): the list carries everyone's email and permissions.
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	take, _ := strconv.Atoi(q.Get("take"))
@@ -116,12 +115,19 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	settings, err := settingsapi.Get(r.Context(), s.DB)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to create user.")
+		return
+	}
+
 	created, err := db.CreateUser(r.Context(), s.DB, models.User{
-		Email:    body.Email,
-		Username: body.Username,
-		Password: string(hash),
-		UserType: models.UserTypeLocal,
-		Avatar:   gravatarAvatarURL(body.Email),
+		Email:       body.Email,
+		Username:    body.Username,
+		Password:    string(hash),
+		UserType:    models.UserTypeLocal,
+		Permissions: settings.DefaultPermissions,
+		Avatar:      gravatarAvatarURL(body.Email),
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to create user.")
@@ -143,7 +149,12 @@ func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "User not found.")
 		return
 	}
-	writeJSON(w, http.StatusOK, publicUserWithRequestCount(r.Context(), s.DB, target))
+	viewer, _ := auth.UserFromContext(r.Context())
+	public := redactUser(viewer, publicUserWithRequestCount(r.Context(), s.DB, target))
+	if viewer.ID != target.ID && !viewer.HasPermission(models.PermissionManageUsers) {
+		public.Permissions = 0
+	}
+	writeJSON(w, http.StatusOK, public)
 }
 
 // handleDeleteUser implements DELETE /api/v1/user/{id}, mirroring Seerr's
@@ -216,7 +227,7 @@ func (s *Server) handleUserRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var resp requestResultsResponse
-	resp.Results = requests
+	resp.Results = redactRequests(r.Context(), requests)
 	if resp.Results == nil {
 		resp.Results = []models.MediaRequest{}
 	}
@@ -362,7 +373,8 @@ func (s *Server) handleUpdateUserPassword(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "Unable to update password.")
 		return
 	}
-	if err := db.UpdateUserPassword(r.Context(), s.DB, id, string(hash)); err != nil {
+	// Signs the user out everywhere else; the session making the change stays.
+	if err := db.UpdateUserPassword(r.Context(), s.DB, id, string(hash), auth.SessionIDFromRequest(r)); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to update password.")
 		return
 	}

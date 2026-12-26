@@ -6,6 +6,8 @@ package dotenv
 
 import (
 	"bufio"
+	"errors"
+	"fmt"
 	"os"
 	"sort"
 	"strconv"
@@ -42,6 +44,9 @@ func Read(path string) (map[string]string, error) {
 	return out, scanner.Err()
 }
 
+// ErrInvalidValue is returned for a value that cannot be stored on one line.
+var ErrInvalidValue = errors.New("values cannot contain line breaks")
+
 // writeMu keeps two saves from each rewriting the file from the same old copy.
 var writeMu sync.Mutex
 
@@ -50,6 +55,13 @@ var writeMu sync.Mutex
 // for keys present in updates, which are replaced in place; keys in
 // updates that aren't already in the file are appended at the end.
 func Write(path string, updates map[string]string) error {
+	// The file holds one setting per line.
+	for key, value := range updates {
+		if strings.ContainsAny(key, "\r\n\x00=") || strings.ContainsAny(value, "\r\n\x00") {
+			return fmt.Errorf("%s: %w", key, ErrInvalidValue)
+		}
+	}
+
 	writeMu.Lock()
 	defer writeMu.Unlock()
 
@@ -118,14 +130,14 @@ func sortedNewKeys(updates map[string]string, seen map[string]bool) []string {
 	return keys
 }
 
-// quote wraps a value in double quotes if it contains whitespace or a '#',
-// which would otherwise be read as a comment or get split on word
-// boundaries by a shell/Compose's own .env parser.
+// quote wraps a value in double quotes if it contains whitespace, a '#',
+// quotes or a backslash, which a shell or Compose's own .env parser would
+// otherwise read as a comment, a word boundary or an escape.
 func quote(v string) string {
 	if v == "" {
 		return v
 	}
-	if strings.ContainsAny(v, " \t#\"") {
+	if strings.ContainsAny(v, " \t#\"'\\") {
 		return strconv.Quote(v)
 	}
 	return v

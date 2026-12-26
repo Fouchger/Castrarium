@@ -23,7 +23,8 @@ type Server struct {
 	// Queue is #244's job queue, used here only to enqueue #246's
 	// automatic search (handleAutoSearchMovie) — nil is handled the same
 	// as any other dependency not being ready yet.
-	Queue *jobqueue.Queue
+	Queue  *jobqueue.Queue
+	limits authLimits
 }
 
 func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue *jobqueue.Queue) http.Handler {
@@ -33,12 +34,15 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		OMDbAPIKey: omdbAPIKey,
 		NextProxy:  httputil.NewSingleHostReverseProxy(nextURL),
 		Queue:      queue,
+		limits:     newAuthLimits(),
 	}
 
 	r := chi.NewRouter()
 	r.Use(auth.WithUser(pool, apiKey))
 
 	r.Route("/api/v1", func(r chi.Router) {
+		r.Use(limitBody)
+
 		r.Get("/status", s.handleStatus)
 		r.Get("/settings/public", s.handlePublicSettings)
 		r.Get("/backdrops", s.handleBackdrops)
@@ -48,6 +52,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.Route("/settings", func(r chi.Router) {
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/main", s.handleGetMainSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main", s.handleSaveMainSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/users", s.handleSaveUsersSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main/regenerate", s.handleRegenerateAPIKey)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/tautulli", s.handleGetTautulliSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/tautulli", s.handleSaveTautulliSettings)
@@ -56,7 +61,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover", s.handleSaveDiscoverSliders)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover/add", s.handleAddDiscoverSlider)
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/discover/reset", s.handleResetDiscoverSliders)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover/reset", s.handleResetDiscoverSliders)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/discover/{sliderId}", s.handleUpdateDiscoverSlider)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/discover/{sliderId}", s.handleDeleteDiscoverSlider)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/devices/servers", s.handleGetPlexDeviceServers)
@@ -134,7 +139,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		})
 
 		r.Route("/user", func(r chi.Router) {
-			r.With(auth.RequirePermission(0)).Get("/", s.handleListUsers)
+			r.With(auth.RequirePermission(models.PermissionManageUsers)).Get("/", s.handleListUsers)
 			r.With(auth.RequirePermission(models.PermissionManageUsers)).Post("/", s.handleCreateUser)
 			r.With(auth.RequirePermission(0)).Get("/{id}", s.handleGetUser)
 			r.With(auth.RequirePermission(models.PermissionManageUsers)).Delete("/{id}", s.handleDeleteUser)
@@ -150,6 +155,10 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.With(auth.RequirePermission(0)).Post("/notifications", s.handleUpdateUserNotificationSettings)
 			})
 		})
+
+		// The catalogue needs a session, as upstream's does.
+		r.Group(func(r chi.Router) {
+		r.Use(auth.RequirePermission(0))
 
 		r.Get("/movie/{id}", s.handleMovieDetails)
 		r.Get("/movie/{id}/recommendations", s.handleMovieRecommendations)
@@ -196,6 +205,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Get("/movies/studio/{studioId}", s.handleDiscoverMoviesByStudio)
 			r.Get("/tv/network/{networkId}", s.handleDiscoverTvByNetwork)
 			r.With(auth.RequirePermission(0)).Get("/watchlist", s.handleWatchlist)
+		})
 		})
 
 		r.With(auth.RequirePermission(0)).Get("/media", s.handleListMedia)

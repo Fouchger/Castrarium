@@ -116,8 +116,11 @@ fi
 mv docker-compose.yml.new docker-compose.yml
 ok "Wrote ${INSTALL_DIR}/docker-compose.yml (image tag: ${IMAGE_TAG}, port: ${PORT})"
 
+# .env holds VPN, qBittorrent and Docker Hub credentials: owner-only, including
+# one left readable by an earlier version of this script.
+umask 077
 if [[ -f .env ]]; then
-  warn "${INSTALL_DIR}/.env already exists — leaving it untouched"
+  warn "${INSTALL_DIR}/.env already exists — leaving its contents untouched"
 else
   curl -fsSL "${REPO_RAW}/.env.example" -o .env
   ok "Wrote default .env (only needed for the Downloaders feature — see the wiki)"
@@ -135,6 +138,7 @@ if grep -q '^CASTRARIUM_HOST_DIR=' .env 2>/dev/null; then
 else
   printf '\nCASTRARIUM_HOST_DIR=%s\n' "$INSTALL_DIR" >> .env
 fi
+chmod 600 .env
 
 # --- Start --------------------------------------------------------------
 info "Pulling the ${IMAGE_TAG} image ..."
@@ -159,6 +163,9 @@ echo "  Files:    ${INSTALL_DIR}"
 echo "  Logs:     docker compose -f ${INSTALL_DIR}/docker-compose.yml logs -f app"
 echo "  Upgrade:  re-run this installer, or: cd ${INSTALL_DIR} && docker compose pull && docker compose up -d"
 echo
-echo "There's no setup wizard — the first Plex account to sign in becomes the admin."
+warn "The first Plex account to sign in becomes the admin. Sign in now, before"
+warn "this port is reachable from anywhere you do not trust."
+echo "The qBittorrent WebUI (8080) and gluetun control (8000) ports answer on this"
+echo "host only; set CASTRARIUM_CONTROL_BIND=0.0.0.0 in .env to open them up."
 echo "See: https://github.com/Fouchger/Castrarium/wiki/Authentication-Users-and-Permissions"
 echo "Full docs: https://github.com/Fouchger/Castrarium/wiki/Production-Deployment"

@@ -66,6 +66,7 @@ the Application URL and email notifications are set up.
 | `autosearch`, `jobqueue`, `jobs` | Release selection, queue, scheduler |
 | `qbittorrent`, `mediaimport` | Downloads and placing files in root folders |
 | `blocklist`, `notifications`, `cache`, `applog` | Supporting services |
+| `redact`, `ratelimit` | URL credentials kept out of logs and errors; sign-in limits |
 | `dockerctl`, `githubrepo`, `version`, `nextjs`, `config` | Runtime management |
 
 ### Scheduled jobs
@@ -83,15 +84,33 @@ the Application URL and email notifications are set up.
 or the stored key; acts as user 1 unless `X-API-User` is given) or the
 `castrarium.sid` session cookie (30 days, rolling). Routes add permission
 middleware: signed in, `MANAGE_USERS`, `MANAGE_BLOCKLIST`/`VIEW_BLOCKLIST`, or
-`ADMIN` (settings, library changes, search and grab, indexers). The first admin
-is created by signing in with Plex.
+`ADMIN` (settings, library changes, search and grab, indexers). The catalogue
+(movie, series, person, search and discover) needs a signed-in user. Email
+addresses are shown only to the user themself and `MANAGE_USERS`. The first
+admin is created by signing in with Plex.
+
+Sign-in methods, new Plex sign-ins and default permissions are set in
+Settings > Users. Sign-in and password reset attempts are limited per
+connecting address (behind a reverse proxy, that is the proxy's). The session
+cookie is marked Secure on HTTPS requests, including ones a proxy reports with
+`X-Forwarded-Proto`. A password change ends the user's other sessions; a
+password reset ends all of them.
+
+### Networks and ports
+
+The app is published on 5056. The Gluetun control server (8000) and
+qBittorrent WebUI (8080) listen on `127.0.0.1` unless `CASTRARIUM_CONTROL_BIND`
+says otherwise. `socket-proxy` is on its own internal network, shared only with
+the app.
 
 ### Configuration
 
 Environment: `PORT` (5055), `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`,
 `DB_NAME`, `DB_SSL_MODE`, `REDIS_ADDR`, `CFSOLVER_URL`, `DOCKER_HOST`,
 `API_KEY`, `OMDB_API_KEY`, `TZ`, `NEXT_DEV_URL`, `COMPOSE_PROJECT_DIR`,
-`COMPOSE_PROJECT_NAME`, `CASTRARIUM_HOST_DIR`. Application settings are one
+`COMPOSE_PROJECT_NAME`, `CASTRARIUM_HOST_DIR`, `CASTRARIUM_CONTROL_BIND`
+(Compose only). When `API_KEY` is set it is the API key, and it cannot be
+regenerated in Settings. Application settings are one
 JSON row in the `settings` table; Gluetun, qBittorrent and Docker Hub settings
 are written to `.env`.
 

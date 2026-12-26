@@ -251,7 +251,16 @@ func main() {
 	handler := httpapi.New(pool, os.Getenv("API_KEY"), cfg.OMDbAPIKey, parsedNextURL, queue)
 
 	applog.Infof("Server", "Castrarium listening on :%s (frontend at %s)", cfg.Port, parsedNextURL)
-	if err := http.ListenAndServe(":"+cfg.Port, handler); err != nil {
+	server := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       time.Minute,
+		// Generous: image pulls and library imports answer on the request.
+		WriteTimeout: 30 * time.Minute,
+		IdleTimeout:  2 * time.Minute,
+	}
+	if err := server.ListenAndServe(); err != nil {
 		applog.Fatalf("Server", "server stopped: %v", err)
 	}
 }

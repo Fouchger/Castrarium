@@ -67,8 +67,10 @@ async function main() {
     return;
   }
 
-  const tmpFile = path.join(os.tmpdir(), `castrarium-install-${process.pid}.sh`);
-  fs.writeFileSync(tmpFile, script, { mode: 0o755 });
+  // A new private directory for the downloaded script.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'castrarium-install-'));
+  const tmpFile = path.join(tmpDir, 'install.sh');
+  fs.writeFileSync(tmpFile, script, { mode: 0o700, flag: 'wx' });
 
   try {
     const result = spawnSync('bash', [tmpFile, ...process.argv.slice(2)], {
@@ -82,7 +84,7 @@ async function main() {
       process.exitCode = result.status === null ? 1 : result.status;
     }
   } finally {
-    fs.unlinkSync(tmpFile);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 

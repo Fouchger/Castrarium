@@ -76,6 +76,10 @@ services:
       # internal/httpapi/host_browse.go).
       - /mnt:/hostfs/mnt:ro
       - /srv:/hostfs/srv:ro
+    # "default" for everything else, "socket" to reach socket-proxy.
+    networks:
+      - default
+      - socket
     # Settings > External Folders (internal/dockerctl's WriteMountsOverride)
     # maintains docker-compose.override.yml alongside this file with one
     # extra bind mount per mapping, nested under /data above (e.g. a
@@ -112,6 +116,9 @@ services:
       POST: 1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Shared with the app only, the one container that needs the Docker API.
+    networks:
+      - socket
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://localhost:2375/_ping']
       interval: 5s
@@ -195,8 +202,10 @@ services:
     volumes:
       - ${CASTRARIUM_HOST_DIR:-.}/appdata/gluetun:/gluetun
     ports:
-      - '8000:8000' # gluetun control server (VPN/connection status)
-      - '8080:8080' # qbittorrent WebUI, published here: qbittorrent shares
+      # Both control ports answer on this host only. To reach them from your
+      # network, set CASTRARIUM_CONTROL_BIND=0.0.0.0 in .env.
+      - '${CASTRARIUM_CONTROL_BIND:-127.0.0.1}:8000:8000' # gluetun control server
+      - '${CASTRARIUM_CONTROL_BIND:-127.0.0.1}:8080:8080' # qbittorrent WebUI, published here: qbittorrent shares
       - '6881:6881/tcp' # this container's network (see qbittorrent below)
       - '6881:6881/udp'
     restart: unless-stopped
@@ -228,3 +237,7 @@ services:
       gluetun:
         condition: service_healthy
     restart: unless-stopped
+
+networks:
+  socket:
+    internal: true

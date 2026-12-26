@@ -388,6 +388,7 @@
   "components.Layout.Sidebar.settingsplex": "Plex",
   "components.Layout.Sidebar.settingsrootfolders": "Root Folders",
   "components.Layout.Sidebar.settingsui": "UI",
+  "components.Layout.Sidebar.settingsusers": "Users",
   "components.Layout.Sidebar.users": "Users",
   "components.Layout.UserDropdown.MiniQuotaDisplay.movierequests": "Movie Requests",
   "components.Layout.UserDropdown.MiniQuotaDisplay.seriesrequests": "Series Requests",

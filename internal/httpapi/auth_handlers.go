@@ -12,6 +12,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/plexapi"
+	"github.com/Fouchger/Castrarium/internal/redact"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -21,14 +22,19 @@ import (
 // passwordResetTokenTTL is how long a /resetpassword/{guid} link stays valid.
 const passwordResetTokenTTL = 1 * time.Hour
 
+// passwordResetCooldown is the least time between two reset emails to one account.
+const passwordResetCooldown = 5 * time.Minute
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(v)
 }
 
+// writeError redacts URLs because message is often an upstream error, whose
+// text quotes the request URL and any key or token in it.
 func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]any{"status": status, "message": message})
+	writeJSON(w, status, map[string]any{"status": status, "message": redact.String(message)})
 }
 
 // handleMe implements GET /api/v1/auth/me (requires a session), mirroring
@@ -67,19 +73,30 @@ func (s *Server) handleLocalLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Two limits: a tight one per account, and a looser one per address so that
+	// guessing across many accounts is slowed down too.
+	ip := clientIP(r)
+	account := ip + "|" + strings.ToLower(body.Email)
+	if !s.limits.login.Take(account) || !s.limits.loginIP.Take(ip) {
+		writeTooManyAttempts(w)
+		return
+	}
+
 	user, err := db.GetUserByEmail(ctx, s.DB, body.Email)
 	if err != nil || user.Password == "" ||
 		bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(body.Password)) != nil {
 		writeError(w, http.StatusForbidden, "Access denied.")
 		return
 	}
+	s.limits.login.Refund(account)
+	s.limits.loginIP.Refund(ip)
 
 	sessionID, expiresAt, err := db.CreateSession(ctx, s.DB, user.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 		return
 	}
-	auth.SetSessionCookie(w, sessionID, expiresAt)
+	auth.SetSessionCookie(w, r, sessionID, expiresAt)
 	writeJSON(w, http.StatusOK, user.Public())
 }
 
@@ -107,6 +124,12 @@ func (s *Server) handlePlexLogin(w http.ResponseWriter, r *http.Request) {
 	if settings.MediaServerType != models.MediaServerTypeNotConfigured &&
 		(!settings.MediaServerLogin || settings.MediaServerType != models.MediaServerTypePlex) {
 		writeError(w, http.StatusInternalServerError, "Plex login is disabled")
+		return
+	}
+
+	ip := clientIP(r)
+	if !s.limits.plex.Take(ip) {
+		writeTooManyAttempts(w)
 		return
 	}
 
@@ -206,13 +229,14 @@ func (s *Server) handlePlexLogin(w http.ResponseWriter, r *http.Request) {
 			user = created
 		}
 	}
+	s.limits.plex.Refund(ip)
 
 	sessionID, expiresAt, err := db.CreateSession(ctx, s.DB, user.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 		return
 	}
-	auth.SetSessionCookie(w, sessionID, expiresAt)
+	auth.SetSessionCookie(w, r, sessionID, expiresAt)
 	writeJSON(w, http.StatusOK, user.Public())
 }
 
@@ -222,7 +246,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if sessionID != "" {
 		_ = db.DeleteSession(r.Context(), s.DB, sessionID)
 	}
-	auth.ClearSessionCookie(w)
+	auth.ClearSessionCookie(w, r)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -240,6 +264,11 @@ func (s *Server) handleRequestPasswordReset(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "You must provide an email address.")
 		return
 	}
+	// Limited before the account lookup, so the answer reveals nothing about it.
+	if !s.limits.resetRequest.Take(clientIP(r)) {
+		writeTooManyAttempts(w)
+		return
+	}
 
 	user, err := db.GetUserByEmail(r.Context(), s.DB, body.Email)
 	if err != nil || user.UserType != models.UserTypeLocal {
@@ -254,8 +283,14 @@ func (s *Server) handleRequestPasswordReset(w http.ResponseWriter, r *http.Reque
 	}
 
 	guid := uuid.NewString()
-	if err := db.SetPasswordResetToken(r.Context(), s.DB, user.ID, guid, time.Now().Add(passwordResetTokenTTL)); err != nil {
+	issued, err := db.SetPasswordResetToken(r.Context(), s.DB, user.ID, guid, passwordResetTokenTTL, passwordResetCooldown)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to request a password reset.")
+		return
+	}
+	if !issued {
+		// A link was sent moments ago; it stays valid.
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 
@@ -290,22 +325,29 @@ func (s *Server) handleConfirmPasswordReset(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	ip := clientIP(r)
+	if !s.limits.resetConfirm.Take(ip) {
+		writeTooManyAttempts(w)
+		return
+	}
+
 	user, err := db.GetUserByResetToken(r.Context(), s.DB, guid)
 	if err != nil {
 		writeError(w, http.StatusForbidden, "This password reset link is invalid or has expired.")
 		return
 	}
+	s.limits.resetConfirm.Refund(ip)
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(body.Password), bcrypt.DefaultCost)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to reset password.")
 		return
 	}
-	if err := db.UpdateUserPassword(r.Context(), s.DB, user.ID, string(hash)); err != nil {
+	// Ends every session and invalidates the token along with the change.
+	if err := db.UpdateUserPassword(r.Context(), s.DB, user.ID, string(hash), ""); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to reset password.")
 		return
 	}
-	_ = db.ClearPasswordResetToken(r.Context(), s.DB, user.ID)
 
 	w.WriteHeader(http.StatusNoContent)
 }

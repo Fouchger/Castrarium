@@ -12,7 +12,7 @@ const pages = [
   '/wanted/episodes-cutoff-unmet', '/calendar', '/activity/queue', '/activity/history',
   '/indexers', '/indexers/search', '/indexers/history',
   '/downloaders/gluetun', '/downloaders/qbittorrent', '/downloaders/dockerhub',
-  '/settings/main', '/settings/ui', '/settings/plex', '/settings/metadata', '/settings/docker',
+  '/settings/main', '/settings/users', '/settings/ui', '/settings/plex', '/settings/metadata', '/settings/docker',
   '/settings/external-folders', '/settings/rootfolders', '/settings/jobs', '/settings/logs',
   '/settings/about',
   ...['discord', 'email', 'gotify', 'ntfy', 'pushbullet', 'pushover', 'slack', 'telegram', 'webhook',

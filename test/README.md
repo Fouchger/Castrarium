@@ -39,7 +39,7 @@ The app has no Docker socket, so Gluetun and qBittorrent actions cannot reach
 real containers. With `ui` it seeds a login session and runs the Playwright
 specs in the official Playwright container. It never enables destructive mode.
 
-Baseline: API 132 passed, 0 failed, 6 skipped; UI 104 passed.
+Baseline: API 152 passed, 0 failed, 6 skipped; UI 125 passed.
 
 The UI run can fail on `/settings/about` when GitHub rate-limits the release
 lookup. That is a real app bug ([#292](https://github.com/Fouchger/Castrarium/issues/292)).

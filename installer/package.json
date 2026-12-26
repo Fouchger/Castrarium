@@ -1,6 +1,6 @@
 {
   "name": "@fouchger/castrarium-installer",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "One-line Linux installer for Castrarium (sudo npx @fouchger/castrarium-installer@latest)",
   "bin": {
     "castrarium-installer": "bin/install.js"

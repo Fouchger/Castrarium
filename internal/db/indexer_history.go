@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Fouchger/Castrarium/internal/redact"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -29,7 +30,7 @@ func RecordIndexerHistory(ctx context.Context, pool *pgxpool.Pool, e IndexerHist
 	_, err := pool.Exec(ctx, `
 		INSERT INTO indexer_history (indexer_id, event_type, query, categories, success, error_message, elapsed_ms)
 		VALUES ($1, $2, NULLIF($3, ''), $4, $5, NULLIF($6, ''), $7)
-	`, e.IndexerID, e.EventType, e.Query, intsToCSV(e.Categories), e.Success, e.ErrorMessage, e.ElapsedMs)
+	`, e.IndexerID, e.EventType, e.Query, intsToCSV(e.Categories), e.Success, redact.String(e.ErrorMessage), e.ElapsedMs)
 	return err
 }
 
@@ -63,6 +64,8 @@ func ListIndexerHistory(ctx context.Context, pool *pgxpool.Pool, skip, take int)
 			return nil, 0, err
 		}
 		e.Categories = csvToInts(categoriesCSV)
+		// Rows recorded before redaction was added may still hold URLs.
+		e.ErrorMessage = redact.String(e.ErrorMessage)
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
