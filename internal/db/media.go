@@ -28,6 +28,21 @@ func CountMedia(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 	return count, err
 }
 
+// DeleteMedia removes a media record (and, via ON DELETE CASCADE, its
+// requests and season rows), mirroring Seerr's mediaRoutes.delete('/:id').
+// Used to clear a stuck/broken entry, e.g. from the frontend's ErrorCard
+// "Clear Data" button (#292).
+func DeleteMedia(ctx context.Context, pool *pgxpool.Pool, id int) error {
+	tag, err := pool.Exec(ctx, `DELETE FROM media WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // CountMediaRequests returns the total number of requests ever made, for
 // Settings > About.
 func CountMediaRequests(ctx context.Context, pool *pgxpool.Pool) (int, error) {

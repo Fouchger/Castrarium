@@ -15,11 +15,15 @@
     scrollbar-color: #6b7280 #f3f4f6;
   }
 
-  .dark html {
+  /* ThemeContext toggles the `dark` class on <html> itself, not on an
+     ancestor of it, so `.dark html` (a descendant combinator) could never
+     match it; these never applied and the scrollbar stayed in its light
+     palette under dark mode (#292). */
+  html.dark {
     scrollbar-color: #4b5563 #1f2937;
   }
 
-  .dark html:hover {
+  html.dark:hover {
     scrollbar-color: #6b7280 #1f2937;
   }
 
@@ -32,7 +36,7 @@
     background: #f3f4f6;
   }
 
-  .dark html::-webkit-scrollbar-track {
+  html.dark::-webkit-scrollbar-track {
     background: #1f2937;
   }
 
@@ -40,7 +44,7 @@
     background-color: #9ca3af;
   }
 
-  .dark html::-webkit-scrollbar-thumb {
+  html.dark::-webkit-scrollbar-thumb {
     background-color: #4b5563;
   }
 

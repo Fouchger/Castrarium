@@ -128,6 +128,9 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Post("/plex", s.handlePlexLogin)
 			r.Post("/logout", s.handleLogout)
 			r.With(auth.RequirePermission(0)).Get("/me", s.handleMe)
+			// Backing the frontend's /resetpassword pages (#292).
+			r.Post("/reset-password", s.handleRequestPasswordReset)
+			r.Post("/reset-password/{guid}", s.handleConfirmPasswordReset)
 		})
 
 		r.Route("/user", func(r chi.Router) {
@@ -196,6 +199,9 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		})
 
 		r.With(auth.RequirePermission(0)).Get("/media", s.handleListMedia)
+		// #292: the frontend's ErrorCard "Clear Data" button already called
+		// this route; it just didn't exist, so the delete silently 404'd.
+		r.With(auth.RequirePermission(models.PermissionManageRequests)).Delete("/media/{id}", s.handleDeleteMedia)
 
 		r.Route("/watchlist", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Post("/", s.handleAddWatchlist)
@@ -277,6 +283,12 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Post("/{id}/test", s.handleTestIndexer)
 		})
 	})
+
+	// The frontend's CachedImage component rewrites TMDB/TVDB poster URLs to
+	// same-origin /imageproxy/... URLs whenever Settings > cacheImages is
+	// on, so this route has to exist outside /api/v1 or every poster 404s
+	// (#292).
+	r.Get("/imageproxy/{provider}/*", s.handleImageProxy)
 
 	// Everything that isn't /api/v1/* is a frontend route: hand it to Next.
 	r.NotFound(s.proxyToNext)

@@ -2,16 +2,24 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/plexapi"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
+
+// passwordResetTokenTTL is how long a /resetpassword/{guid} link stays valid.
+const passwordResetTokenTTL = 1 * time.Hour
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -216,6 +224,90 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	auth.ClearSessionCookie(w)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// handleRequestPasswordReset implements POST /api/v1/auth/reset-password,
+// mirroring Seerr's authRoutes.post('/reset-password', ...). The frontend's
+// Login page already linked to /resetpassword when applicationUrl and
+// emailEnabled are set; there was no backend support for it at all (#292).
+// It always responds 204 regardless of whether the address matches an
+// account, so the form can't be used to enumerate users.
+func (s *Server) handleRequestPasswordReset(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Email == "" {
+		writeError(w, http.StatusBadRequest, "You must provide an email address.")
+		return
+	}
+
+	user, err := db.GetUserByEmail(r.Context(), s.DB, body.Email)
+	if err != nil || user.UserType != models.UserTypeLocal {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	settings, err := settingsapi.Get(r.Context(), s.DB)
+	if err != nil || settings.ApplicationURL == "" || !settings.Notifications.Email.Enabled {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	guid := uuid.NewString()
+	if err := db.SetPasswordResetToken(r.Context(), s.DB, user.ID, guid, time.Now().Add(passwordResetTokenTTL)); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to request a password reset.")
+		return
+	}
+
+	link := strings.TrimRight(settings.ApplicationURL, "/") + "/resetpassword/" + guid
+	emailOpts, emailUser := settings.Notifications.Email, user
+	go func() {
+		_ = notifications.SendEmail(emailOpts, notifications.Payload{
+			Subject: "Password Reset Request",
+			Message: fmt.Sprintf(
+				"A password reset was requested for your account. Use the link below to set a new password. This link expires in one hour.\n\n%s\n\nIf you did not request this, you can safely ignore this email.",
+				link,
+			),
+			NotifyUser: &emailUser,
+		})
+	}()
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleConfirmPasswordReset implements POST
+// /api/v1/auth/reset-password/{guid}, mirroring Seerr's
+// authRoutes.post('/reset-password/:guid', ...): sets a new password for
+// the account owning an unexpired reset token, then invalidates it.
+func (s *Server) handleConfirmPasswordReset(w http.ResponseWriter, r *http.Request) {
+	guid := chi.URLParam(r, "guid")
+
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Password) < 8 {
+		writeError(w, http.StatusBadRequest, "You must provide a password of at least 8 characters.")
+		return
+	}
+
+	user, err := db.GetUserByResetToken(r.Context(), s.DB, guid)
+	if err != nil {
+		writeError(w, http.StatusForbidden, "This password reset link is invalid or has expired.")
+		return
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(body.Password), bcrypt.DefaultCost)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to reset password.")
+		return
+	}
+	if err := db.UpdateUserPassword(r.Context(), s.DB, user.ID, string(hash)); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to reset password.")
+		return
+	}
+	_ = db.ClearPasswordResetToken(r.Context(), s.DB, user.ID)
+
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func isNotFound(err error) bool {

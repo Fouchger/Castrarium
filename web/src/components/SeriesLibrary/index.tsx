@@ -30,6 +30,9 @@ const messages = defineMessages('components.SeriesLibrary', {
   monitored: 'Monitored',
   unmonitored: 'Unmonitored',
   remove: 'Remove',
+  removeseries: 'Remove Series',
+  removeconfirm:
+    'Are you sure you want to remove this series from the library? This cannot be undone.',
   searchplaceholder: 'Search for a series to add…',
   added: '<strong>{title}</strong> added to the library.',
   alreadyadded: 'This series is already in the library.',
@@ -78,6 +81,10 @@ const SeriesLibrary = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [addingId, setAddingId] = useState<number | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
+  const [removeModal, setRemoveModal] = useState<{
+    isOpen: boolean;
+    entry?: SeriesLibraryEntry;
+  }>({ isOpen: false });
   const [selectedProfileId, setSelectedProfileId] = useState<number | ''>('');
 
   const letters = useMemo(() => {
@@ -191,6 +198,7 @@ const SeriesLibrary = () => {
       });
     } finally {
       setPendingId(null);
+      setRemoveModal({ isOpen: false });
     }
   };
 
@@ -276,7 +284,7 @@ const SeriesLibrary = () => {
                       buttonSize="sm"
                       disabled={pendingId === entry.id}
                       title={intl.formatMessage(messages.remove)}
-                      onClick={() => removeSeries(entry)}
+                      onClick={() => setRemoveModal({ isOpen: true, entry })}
                     >
                       <TrashIcon className="h-4 w-4" />
                     </Button>
@@ -297,6 +305,20 @@ const SeriesLibrary = () => {
             ))}
           </div>
         </div>
+      )}
+
+      {removeModal.isOpen && removeModal.entry && (
+        <Modal
+          title={intl.formatMessage(messages.removeseries)}
+          subTitle={removeModal.entry.title}
+          onOk={() => removeSeries(removeModal.entry as SeriesLibraryEntry)}
+          okText={intl.formatMessage(messages.remove)}
+          okButtonType="danger"
+          okDisabled={pendingId === removeModal.entry.id}
+          onCancel={() => setRemoveModal({ isOpen: false })}
+        >
+          {intl.formatMessage(messages.removeconfirm)}
+        </Modal>
       )}
 
       {showAddModal && (
