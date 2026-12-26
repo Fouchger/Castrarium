@@ -28,6 +28,9 @@ const messages = defineMessages('components.MovieLibrary', {
   unmonitored: 'Unmonitored',
   nofile: 'Missing',
   remove: 'Remove',
+  removemovie: 'Remove Movie',
+  removeconfirm:
+    'Are you sure you want to remove this movie from the library? This cannot be undone.',
   searchplaceholder: 'Search for a movie to add…',
   added: '<strong>{title}</strong> added to the library.',
   alreadyadded: 'This movie is already in the library.',
@@ -87,6 +90,10 @@ const MovieLibrary = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [addingId, setAddingId] = useState<number | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
+  const [removeModal, setRemoveModal] = useState<{
+    isOpen: boolean;
+    movie?: MovieLibraryEntry;
+  }>({ isOpen: false });
   const [selectedProfileId, setSelectedProfileId] = useState<number | ''>('');
 
   const letters = useMemo(() => {
@@ -200,6 +207,7 @@ const MovieLibrary = () => {
       });
     } finally {
       setPendingId(null);
+      setRemoveModal({ isOpen: false });
     }
   };
 
@@ -303,7 +311,7 @@ const MovieLibrary = () => {
                       buttonSize="sm"
                       disabled={pendingId === movie.id}
                       title={intl.formatMessage(messages.remove)}
-                      onClick={() => removeMovie(movie)}
+                      onClick={() => setRemoveModal({ isOpen: true, movie })}
                     >
                       <TrashIcon className="h-4 w-4" />
                     </Button>
@@ -324,6 +332,20 @@ const MovieLibrary = () => {
             ))}
           </div>
         </div>
+      )}
+
+      {removeModal.isOpen && removeModal.movie && (
+        <Modal
+          title={intl.formatMessage(messages.removemovie)}
+          subTitle={removeModal.movie.title}
+          onOk={() => removeMovie(removeModal.movie as MovieLibraryEntry)}
+          okText={intl.formatMessage(messages.remove)}
+          okButtonType="danger"
+          okDisabled={pendingId === removeModal.movie.id}
+          onCancel={() => setRemoveModal({ isOpen: false })}
+        >
+          {intl.formatMessage(messages.removeconfirm)}
+        </Modal>
       )}
 
       {showAddModal && (

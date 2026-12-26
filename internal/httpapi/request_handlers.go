@@ -182,6 +182,28 @@ func (s *Server) handleListMedia(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// handleDeleteMedia implements DELETE /api/v1/media/{id}, mirroring Seerr's
+// mediaRoutes.delete('/:id'). Before this handler existed the route didn't
+// exist at all, so the frontend's ErrorCard "Clear Data" button silently
+// no-op'd (#292).
+func (s *Server) handleDeleteMedia(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid media ID.")
+		return
+	}
+
+	if err := db.DeleteMedia(r.Context(), s.DB, id); err != nil {
+		if err == db.ErrNotFound {
+			writeError(w, http.StatusNotFound, "Media not found.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "Unable to delete media.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // handleDeleteRequest implements DELETE /api/v1/request/{id}, mirroring
 // Seerr's requestRoutes.delete('/:requestId'): the requester can cancel
 // their own pending request, and MANAGE_REQUESTS can delete any.

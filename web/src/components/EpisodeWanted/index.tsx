@@ -58,7 +58,7 @@ interface Release {
 interface IndexerSearchResult {
   indexerId: number;
   indexerName: string;
-  releases: Release[];
+  releases?: Release[];
   error?: string;
 }
 
@@ -235,11 +235,11 @@ const EpisodeWanted = ({ variant }: EpisodeWantedProps) => {
         >
           <div className="max-h-96 space-y-4 overflow-y-auto text-left">
             {isSearching && <LoadingSpinner />}
-            {!isSearching && results.every((r) => r.releases.length === 0) && (
+            {!isSearching && results.every((r) => (r.releases ?? []).length === 0) && (
               <p className="text-gray-600 dark:text-gray-400">{intl.formatMessage(messages.noresults)}</p>
             )}
             {results.map((result) =>
-              result.releases.map((release) => (
+              (result.releases ?? []).map((release) => (
                 <div
                   key={result.indexerId + release.downloadUrl}
                   className="flex items-center justify-between rounded-md bg-gray-100 p-2 dark:bg-gray-800"

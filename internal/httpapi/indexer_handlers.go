@@ -433,7 +433,10 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 			Success:    err == nil,
 			ElapsedMs:  elapsed,
 		}
-		res := searchResult{IndexerID: ix.ID, IndexerName: ix.Name}
+		// Always set Releases to a non-nil slice so the JSON field is never
+		// "null": the frontend's per-indexer result panels index into it
+		// directly without a null guard (#292).
+		res := searchResult{IndexerID: ix.ID, IndexerName: ix.Name, Releases: []indexers.Release{}}
 		if err != nil {
 			entry.ErrorMessage = err.Error()
 			res.Error = err.Error()
