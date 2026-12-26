@@ -12,6 +12,7 @@ import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
 const messages = defineMessages('components.Discover.PlexWatchlistSlider', {
+  loadfailed: 'Unable to load your watchlist.',
   emptywatchlist:
     'Media added to your <PlexWatchlistSupportLink>Plex Watchlist</PlexWatchlistSupportLink> will appear here.',
 });
@@ -41,11 +42,10 @@ const PlexWatchlistSlider = () => {
     });
 
   if (
-    (watchlistItems &&
-      watchlistItems.results.length === 0 &&
-      !user?.settings?.watchlistSyncMovies &&
-      !user?.settings?.watchlistSyncTv) ||
-    watchlistError
+    watchlistItems &&
+    watchlistItems.results.length === 0 &&
+    !user?.settings?.watchlistSyncMovies &&
+    !user?.settings?.watchlistSyncTv
   ) {
     return null;
   }
@@ -60,9 +60,12 @@ const PlexWatchlistSlider = () => {
       </div>
       <Slider
         sliderKey="watchlist"
-        isLoading={!watchlistItems}
-        isEmpty={!!watchlistItems && watchlistItems.results.length === 0}
-        emptyMessage={intl.formatMessage(messages.emptywatchlist, {
+        isLoading={!watchlistItems && !watchlistError}
+        isEmpty={
+          !!watchlistError ||
+          (!!watchlistItems && watchlistItems.results.length === 0)
+        }
+        emptyMessage={watchlistError ? intl.formatMessage(messages.loadfailed) : intl.formatMessage(messages.emptywatchlist, {
           PlexWatchlistSupportLink: (msg: React.ReactNode) => (
             <a
               href="https://support.plex.tv/articles/universal-watchlist/"

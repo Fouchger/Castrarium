@@ -1,3 +1,4 @@
+import { Transition } from '@headlessui/react';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import Header from '@app/components/Common/Header';
@@ -11,7 +12,7 @@ import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { PlusIcon, EyeIcon, EyeSlashIcon, TrashIcon } from '@heroicons/react/24/outline';
 import axios from 'axios';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -335,83 +336,101 @@ const MovieLibrary = () => {
       )}
 
       {removeModal.isOpen && removeModal.movie && (
-        <Modal
-          title={intl.formatMessage(messages.removemovie)}
-          subTitle={removeModal.movie.title}
-          onOk={() => removeMovie(removeModal.movie as MovieLibraryEntry)}
-          okText={intl.formatMessage(messages.remove)}
-          okButtonType="danger"
-          okDisabled={pendingId === removeModal.movie.id}
-          onCancel={() => setRemoveModal({ isOpen: false })}
+        <Transition
+          as={Fragment}
+          show
+          appear
+          enter="transition-opacity duration-300"
+          enterFrom="opacity-0"
+          enterTo="opacity-100"
         >
-          {intl.formatMessage(messages.removeconfirm)}
-        </Modal>
+          <Modal
+            title={intl.formatMessage(messages.removemovie)}
+            subTitle={removeModal.movie.title}
+            onOk={() => removeMovie(removeModal.movie as MovieLibraryEntry)}
+            okText={intl.formatMessage(messages.remove)}
+            okButtonType="danger"
+            okDisabled={pendingId === removeModal.movie.id}
+            onCancel={() => setRemoveModal({ isOpen: false })}
+          >
+            {intl.formatMessage(messages.removeconfirm)}
+          </Modal>
+        </Transition>
       )}
 
       {showAddModal && (
-        <Modal
-          title={intl.formatMessage(messages.addmovie)}
-          onCancel={() => {
-            setShowAddModal(false);
-            setQuery('');
-            setSearchResults([]);
-          }}
-          backgroundClickable
+        <Transition
+          as={Fragment}
+          show
+          appear
+          enter="transition-opacity duration-300"
+          enterFrom="opacity-0"
+          enterTo="opacity-100"
         >
-          <input
-            type="text"
-            className="w-full rounded-md border border-gray-600 bg-gray-700 px-3 py-2 text-white"
-            placeholder={intl.formatMessage(messages.searchplaceholder)}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            autoFocus
-          />
-          {profiles && profiles.length > 0 && (
-            <label className="mt-3 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-              {intl.formatMessage(messages.qualityprofile)}
-              <select
-                className="rounded-md border border-gray-600 bg-gray-700 px-2 py-1 text-white"
-                value={selectedProfileId}
-                onChange={(e) => setSelectedProfileId(Number(e.target.value))}
-              >
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="mt-4 max-h-96 space-y-2 overflow-y-auto">
-            {isSearching && <LoadingSpinner />}
-            {searchResults.map((result) => (
-              <div
-                key={result.id}
-                className="flex items-center justify-between rounded-md bg-gray-100 p-2 dark:bg-gray-800"
-              >
-                <div className="flex items-center gap-3">
-                  <CachedImage
-                    type="tmdb"
-                    src={posterUrl(result.posterPath)}
-                    alt={result.title ?? ''}
-                    width={40}
-                    height={60}
-                    style={{ objectFit: 'cover' }}
-                  />
-                  <span>{result.title}</span>
-                </div>
-                <Button
-                  buttonType="primary"
-                  buttonSize="sm"
-                  disabled={addingId === result.id}
-                  onClick={() => addMovie(result)}
+          <Modal
+            title={intl.formatMessage(messages.addmovie)}
+            onCancel={() => {
+              setShowAddModal(false);
+              setQuery('');
+              setSearchResults([]);
+            }}
+            backgroundClickable
+          >
+            <input
+              type="text"
+              className="w-full rounded-md border border-gray-600 bg-gray-700 px-3 py-2 text-white"
+              placeholder={intl.formatMessage(messages.searchplaceholder)}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              autoFocus
+            />
+            {profiles && profiles.length > 0 && (
+              <label className="mt-3 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                {intl.formatMessage(messages.qualityprofile)}
+                <select
+                  className="rounded-md border border-gray-600 bg-gray-700 px-2 py-1 text-white"
+                  value={selectedProfileId}
+                  onChange={(e) => setSelectedProfileId(Number(e.target.value))}
                 >
-                  {intl.formatMessage(messages.addmovie)}
-                </Button>
-              </div>
-            ))}
-          </div>
-        </Modal>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="mt-4 max-h-96 space-y-2 overflow-y-auto">
+              {isSearching && <LoadingSpinner />}
+              {searchResults.map((result) => (
+                <div
+                  key={result.id}
+                  className="flex items-center justify-between rounded-md bg-gray-100 p-2 dark:bg-gray-800"
+                >
+                  <div className="flex items-center gap-3">
+                    <CachedImage
+                      type="tmdb"
+                      src={posterUrl(result.posterPath)}
+                      alt={result.title ?? ''}
+                      width={40}
+                      height={60}
+                      style={{ objectFit: 'cover' }}
+                    />
+                    <span>{result.title}</span>
+                  </div>
+                  <Button
+                    buttonType="primary"
+                    buttonSize="sm"
+                    disabled={addingId === result.id}
+                    onClick={() => addMovie(result)}
+                  >
+                    {intl.formatMessage(messages.addmovie)}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </Modal>
+        </Transition>
       )}
     </>
   );

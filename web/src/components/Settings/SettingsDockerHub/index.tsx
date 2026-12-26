@@ -1,3 +1,4 @@
+import { Transition } from '@headlessui/react';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import Modal from '@app/components/Common/Modal';
@@ -8,7 +9,7 @@ import defineMessages from '@app/utils/defineMessages';
 import { ArrowDownOnSquareIcon, ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline';
 import axios from 'axios';
 import { Field, Form, Formik } from 'formik';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -173,67 +174,76 @@ const SettingsDockerHub = () => {
       </div>
 
       {showSignIn && (
-        <Modal
-          title={intl.formatMessage(messages.signintitle)}
-          onCancel={closeSignIn}
-          cancelText={intl.formatMessage(globalMessages.close)}
-          backgroundClickable
+        <Transition
+          as={Fragment}
+          show
+          appear
+          enter="transition-opacity duration-300"
+          enterFrom="opacity-0"
+          enterTo="opacity-100"
         >
-          <div className="space-y-4 text-center">
-            {startError && (
-              <>
-                <p className="text-red-400">
-                  {intl.formatMessage(messages.signinstartfailed, { error: startError })}
-                </p>
-                <Button buttonType="primary" onClick={startSignIn}>
-                  {intl.formatMessage(messages.signinretry)}
-                </Button>
-              </>
-            )}
-
-            {!startError && (!deviceLogin || !deviceLogin.userCode) && !deviceLogin?.error && (
-              <>
-                <LoadingSpinner />
-                <p>{intl.formatMessage(messages.signinstarting)}</p>
-              </>
-            )}
-
-            {!startError && deviceLogin?.userCode && deviceLogin.status === 'pending' && (
-              <>
-                <p>{intl.formatMessage(messages.signincode)}</p>
-                <p className="text-2xl font-bold tracking-widest">{deviceLogin.userCode}</p>
-                <p className="description">{intl.formatMessage(messages.signininstructions)}</p>
-                {deviceLogin.verificationUrl && (
-                  <a
-                    href={deviceLogin.verificationUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-indigo-400 underline"
-                  >
-                    {intl.formatMessage(messages.signinopenlink)}
-                  </a>
-                )}
-                <div className="flex items-center justify-center space-x-2">
+          <Modal
+            title={intl.formatMessage(messages.signintitle)}
+            onCancel={closeSignIn}
+            cancelText={intl.formatMessage(globalMessages.close)}
+            backgroundClickable
+          >
+            <div className="space-y-4 text-center">
+              {startError && (
+                <>
+                  <p className="text-red-400">
+                    {intl.formatMessage(messages.signinstartfailed, { error: startError })}
+                  </p>
+                  <Button buttonType="primary" onClick={startSignIn}>
+                    {intl.formatMessage(messages.signinretry)}
+                  </Button>
+                </>
+              )}
+  
+              {!startError && (!deviceLogin || !deviceLogin.userCode) && !deviceLogin?.error && (
+                <>
                   <LoadingSpinner />
-                  <p>{intl.formatMessage(messages.signinwaiting)}</p>
-                </div>
-              </>
-            )}
-
-            {!startError && deviceLogin?.status === 'failed' && (
-              <>
-                <p className="text-red-400">
-                  {intl.formatMessage(messages.signinfailed, {
-                    error: deviceLogin.error ?? 'unknown error',
-                  })}
-                </p>
-                <Button buttonType="primary" onClick={startSignIn}>
-                  {intl.formatMessage(messages.signinretry)}
-                </Button>
-              </>
-            )}
-          </div>
-        </Modal>
+                  <p>{intl.formatMessage(messages.signinstarting)}</p>
+                </>
+              )}
+  
+              {!startError && deviceLogin?.userCode && deviceLogin.status === 'pending' && (
+                <>
+                  <p>{intl.formatMessage(messages.signincode)}</p>
+                  <p className="text-2xl font-bold tracking-widest">{deviceLogin.userCode}</p>
+                  <p className="description">{intl.formatMessage(messages.signininstructions)}</p>
+                  {deviceLogin.verificationUrl && (
+                    <a
+                      href={deviceLogin.verificationUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-indigo-400 underline"
+                    >
+                      {intl.formatMessage(messages.signinopenlink)}
+                    </a>
+                  )}
+                  <div className="flex items-center justify-center space-x-2">
+                    <LoadingSpinner />
+                    <p>{intl.formatMessage(messages.signinwaiting)}</p>
+                  </div>
+                </>
+              )}
+  
+              {!startError && deviceLogin?.status === 'failed' && (
+                <>
+                  <p className="text-red-400">
+                    {intl.formatMessage(messages.signinfailed, {
+                      error: deviceLogin.error ?? 'unknown error',
+                    })}
+                  </p>
+                  <Button buttonType="primary" onClick={startSignIn}>
+                    {intl.formatMessage(messages.signinretry)}
+                  </Button>
+                </>
+              )}
+            </div>
+          </Modal>
+        </Transition>
       )}
 
       <div className="section">

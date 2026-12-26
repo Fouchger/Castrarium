@@ -28,6 +28,7 @@ test_downloaders
 test_movies
 test_series
 test_settings
+test_frontend_support
 
 {
   echo "Castrarium API test suite — run $RUN_ID"

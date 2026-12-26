@@ -538,10 +538,30 @@ type updateUserNotificationSettingsBody struct {
 	PushoverApplicationToken string         `json:"pushoverApplicationToken"`
 	PushoverUserKey          string         `json:"pushoverUserKey"`
 	PushoverSound            string         `json:"pushoverSound"`
-	TelegramChatID           string         `json:"telegramChatId"`
-	TelegramMessageThreadID  string         `json:"telegramMessageThreadId"`
-	TelegramSendSilently     bool           `json:"telegramSendSilently"`
+	TelegramChatID           *string        `json:"telegramChatId"`
+	TelegramMessageThreadID  *string        `json:"telegramMessageThreadId"`
+	TelegramSendSilently     *bool          `json:"telegramSendSilently"`
 	NotificationTypes        map[string]int `json:"notificationTypes"`
+}
+
+func valueOr[T any](value *T, fallback T) T {
+	if value != nil {
+		return *value
+	}
+	return fallback
+}
+
+// mergeNotificationTypes keeps the other agents' choices: each settings tab
+// sends only its own.
+func mergeNotificationTypes(existing, update map[string]int) map[string]int {
+	merged := map[string]int{}
+	for agent, types := range existing {
+		merged[agent] = types
+	}
+	for agent, types := range update {
+		merged[agent] = types
+	}
+	return merged
 }
 
 // handleUpdateUserNotificationSettings implements POST /api/v1/user/{id}/settings/notifications.
@@ -589,10 +609,11 @@ func (s *Server) handleUpdateUserNotificationSettings(w http.ResponseWriter, r *
 		PushoverApplicationToken: existing.PushoverApplicationToken,
 		PushoverUserKey:          existing.PushoverUserKey,
 		PushoverSound:            body.PushoverSound,
-		TelegramChatID:           body.TelegramChatID,
-		TelegramMessageThreadID:  body.TelegramMessageThreadID,
-		TelegramSendSilently:     body.TelegramSendSilently,
-		NotificationTypes:        body.NotificationTypes,
+		// Not every tab sends the Telegram fields; absent means unchanged.
+		TelegramChatID:           valueOr(body.TelegramChatID, existing.TelegramChatID),
+		TelegramMessageThreadID:  valueOr(body.TelegramMessageThreadID, existing.TelegramMessageThreadID),
+		TelegramSendSilently:     valueOr(body.TelegramSendSilently, existing.TelegramSendSilently),
+		NotificationTypes:        mergeNotificationTypes(existing.NotificationTypes, body.NotificationTypes),
 	}
 	if body.PushbulletAccessToken != maskedToken {
 		updated.PushbulletAccessToken = body.PushbulletAccessToken

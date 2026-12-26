@@ -3,6 +3,12 @@ import Document, { Head, Html, Main, NextScript } from 'next/document';
 
 import type { JSX } from 'react';
 
+// Applies the last-used theme before the first paint, so neither the dark
+// default nor a saved light or system theme flashes. See ThemeContext.
+const themeScript = `(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+var d=t==='light'?false:t==='auto'?matchMedia('(prefers-color-scheme: dark)').matches:true;
+document.documentElement.classList.toggle('dark',d)})()`;
+
 class MyDocument extends Document {
   static async getInitialProps(
     ctx: DocumentContext
@@ -14,24 +20,10 @@ class MyDocument extends Document {
 
   render(): JSX.Element {
     return (
-      <Html>
+      <Html suppressHydrationWarning>
         <Head />
         <body>
-          {/* ThemeEffect only applies the `dark` class inside a
-              useEffect, which runs after first paint/hydration, so every
-              load painted light (no class) and then flipped — worst when
-              the saved/default theme is dark, which it is by default
-              (#292). This blocking script applies it before paint for
-              that overwhelmingly common case; ThemeEffect still corrects
-              it moments later for an explicit "light" theme or an "auto"
-              OS preference, which this script can't know synchronously. */}
-          <script
-            // eslint-disable-next-line react/no-danger
-            dangerouslySetInnerHTML={{
-              __html:
-                "try{document.documentElement.classList.add('dark')}catch(e){}",
-            }}
-          />
+          <script dangerouslySetInnerHTML={{ __html: themeScript }} />
           <Main />
           <NextScript />
         </body>

@@ -72,6 +72,9 @@ const TitleCard = ({
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [showBlocklistModal, setShowBlocklistModal] = useState(false);
   const [toggleWatchlist, setToggleWatchlist] = useState(!isAddedToWatchlist);
+  useEffect(() => {
+    setToggleWatchlist(!isAddedToWatchlist);
+  }, [isAddedToWatchlist]);
   const cardRef = useRef<HTMLDivElement>(null);
 
   if (year) {

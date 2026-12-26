@@ -90,8 +90,9 @@ test/
     run_isolated.sh        throwaway stack, then API or UI suite
     run_all.sh             API suite against CASTRARIUM_BASE_URL
     lib.sh                 request, assertion and cleanup helpers
-    modules/00..08_*.sh    health/auth, users, discover, requests+blocklist,
-                           indexers, downloaders, movies, settings, series
+    modules/00..09_*.sh    health/auth, users, discover, requests+blocklist,
+                           indexers, downloaders, movies, settings, series,
+                           password reset and media delete
   ui/                      Playwright specs, see ui/README.md
   evidence/                gitignored
 ```
