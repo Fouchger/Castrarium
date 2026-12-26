@@ -43,41 +43,36 @@ func (s *Server) handleSaveUISettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	settings, err := settingsapi.Get(ctx, s.DB)
+	settings, err := settingsapi.Update(ctx, s.DB, func(settings *settingsapi.Main) {
+		if body.CalendarFirstDayOfWeek == "sunday" || body.CalendarFirstDayOfWeek == "monday" {
+			settings.UI.CalendarFirstDayOfWeek = body.CalendarFirstDayOfWeek
+		}
+		if body.MovieRuntimeFormat == "hoursMinutes" || body.MovieRuntimeFormat == "minutes" {
+			settings.UI.MovieRuntimeFormat = body.MovieRuntimeFormat
+		}
+		switch body.ShortDateFormat {
+		case "monthDayYear", "slashUS", "slashEU", "iso":
+			settings.UI.ShortDateFormat = body.ShortDateFormat
+		}
+		switch body.LongDateFormat {
+		case "dayMonthYear", "dayDateMonthYear":
+			settings.UI.LongDateFormat = body.LongDateFormat
+		}
+		if body.TimeFormat == "12h" || body.TimeFormat == "24h" {
+			settings.UI.TimeFormat = body.TimeFormat
+		}
+		switch body.CalendarWeekColumnHeader {
+		case "dayDate", "dayFullDate", "shortDate", "dayOnly":
+			settings.UI.CalendarWeekColumnHeader = body.CalendarWeekColumnHeader
+		}
+		settings.UI.ShowRelativeDates = body.ShowRelativeDates
+
+		if body.Theme == "light" || body.Theme == "dark" || body.Theme == "auto" {
+			settings.Theme = body.Theme
+		}
+		settings.ColorImpairedMode = body.ColorImpairedMode
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
-		return
-	}
-
-	if body.CalendarFirstDayOfWeek == "sunday" || body.CalendarFirstDayOfWeek == "monday" {
-		settings.UI.CalendarFirstDayOfWeek = body.CalendarFirstDayOfWeek
-	}
-	if body.MovieRuntimeFormat == "hoursMinutes" || body.MovieRuntimeFormat == "minutes" {
-		settings.UI.MovieRuntimeFormat = body.MovieRuntimeFormat
-	}
-	switch body.ShortDateFormat {
-	case "monthDayYear", "slashUS", "slashEU", "iso":
-		settings.UI.ShortDateFormat = body.ShortDateFormat
-	}
-	switch body.LongDateFormat {
-	case "dayMonthYear", "dayDateMonthYear":
-		settings.UI.LongDateFormat = body.LongDateFormat
-	}
-	if body.TimeFormat == "12h" || body.TimeFormat == "24h" {
-		settings.UI.TimeFormat = body.TimeFormat
-	}
-	switch body.CalendarWeekColumnHeader {
-	case "dayDate", "dayFullDate", "shortDate", "dayOnly":
-		settings.UI.CalendarWeekColumnHeader = body.CalendarWeekColumnHeader
-	}
-	settings.UI.ShowRelativeDates = body.ShowRelativeDates
-
-	if body.Theme == "light" || body.Theme == "dark" || body.Theme == "auto" {
-		settings.Theme = body.Theme
-	}
-	settings.ColorImpairedMode = body.ColorImpairedMode
-
-	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}

@@ -457,7 +457,7 @@ func (s *Server) handleTvSeasonDetails(w http.ResponseWriter, r *http.Request) {
 	if details, dErr := tmdb.GetTvDetails(id); dErr == nil &&
 		s.tvMetadataProvider(r.Context(), details.Keywords) == settingsapi.MetadataProviderTvdb &&
 		details.TvdbID != 0 {
-		if episodes, tErr := tvdb.GetSeasonEpisodes(details.TvdbID, seasonNumber); tErr == nil {
+		if episodes, tErr := tvdb.GetSeasonEpisodes(details.TvdbID, seasonNumber); tErr == nil && len(episodes) > 0 {
 			out := tmdb.SeasonWithEpisodes{ID: details.TvdbID}
 			for _, e := range episodes {
 				out.Episodes = append(out.Episodes, tmdb.Episode{

@@ -31,13 +31,9 @@ func postNotificationAgent[T any](s *Server, get func(*settingsapi.Main) *T) htt
 			writeError(w, http.StatusBadRequest, "Invalid settings payload.")
 			return
 		}
-		settings, err := settingsapi.Get(r.Context(), s.DB)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "Unable to load settings.")
-			return
-		}
-		*get(&settings) = body
-		if err := settingsapi.Save(r.Context(), s.DB, settings); err != nil {
+		if _, err := settingsapi.Update(r.Context(), s.DB, func(m *settingsapi.Main) {
+			*get(m) = body
+		}); err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 			return
 		}

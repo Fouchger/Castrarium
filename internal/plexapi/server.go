@@ -1,6 +1,7 @@
 package plexapi
 
 import (
+	"context"
 	"encoding/xml"
 	"fmt"
 	"net/http"
@@ -21,6 +22,10 @@ type ServerClient struct {
 // server's several advertised connections is actually reachable.
 const connectTimeout = 5 * time.Second
 
+// requestTimeout covers the calls made once a server is chosen: a page of a
+// large library can take far longer than the connection probe allows.
+const requestTimeout = 30 * time.Second
+
 func NewServerClient(ip string, port int, useSSL bool, authToken string) *ServerClient {
 	scheme := "http"
 	if useSSL {
@@ -29,7 +34,7 @@ func NewServerClient(ip string, port int, useSSL bool, authToken string) *Server
 	return &ServerClient{
 		baseURL:    fmt.Sprintf("%s://%s:%d", scheme, ip, port),
 		authToken:  authToken,
-		httpClient: &http.Client{Timeout: connectTimeout},
+		httpClient: &http.Client{Timeout: requestTimeout},
 	}
 }
 
@@ -44,7 +49,9 @@ type Identity struct {
 // used to test a candidate connection before committing to it, and the
 // source of the server's machine ID and friendly name once it's selected.
 func (c *ServerClient) GetStatus() (Identity, error) {
-	req, err := http.NewRequest(http.MethodGet, c.baseURL+"/", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/", nil)
 	if err != nil {
 		return Identity{}, err
 	}

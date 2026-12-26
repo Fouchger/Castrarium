@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 )
@@ -17,13 +18,15 @@ import (
 const baseURL = "https://plex.tv"
 const discoverBaseURL = "https://discover.provider.plex.tv"
 
+const plexTVTimeout = 20 * time.Second
+
 type Client struct {
 	authToken  string
 	httpClient *http.Client
 }
 
 func NewClient(authToken string) *Client {
-	return &Client{authToken: authToken, httpClient: &http.Client{}}
+	return &Client{authToken: authToken, httpClient: &http.Client{Timeout: plexTVTimeout}}
 }
 
 func (c *Client) do(method, path string, accept string) (*http.Response, error) {
