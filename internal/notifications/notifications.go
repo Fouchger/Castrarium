@@ -122,36 +122,50 @@ func Notify(ctx context.Context, pool *pgxpool.Pool, notifType int, payload Payl
 	payload.NotifType = notifType
 
 	if n.Discord.Enabled && hasType(n.Discord.Types, notifType) {
-		go logErr("discord", sendDiscord(n.Discord, payload))
+		dispatch("discord", func() error { return sendDiscord(n.Discord, payload) })
 	}
 	if n.Slack.Enabled && hasType(n.Slack.Types, notifType) {
-		go logErr("slack", sendSlack(n.Slack, payload))
+		dispatch("slack", func() error { return sendSlack(n.Slack, payload) })
 	}
 	if n.Telegram.Enabled && hasType(n.Telegram.Types, notifType) {
-		go logErr("telegram", sendTelegram(n.Telegram, n.Telegram.ChatID, n.Telegram.MessageThreadID, n.Telegram.SendSilently, payload))
+		dispatch("telegram", func() error { return sendTelegram(n.Telegram, n.Telegram.ChatID, n.Telegram.MessageThreadID, n.Telegram.SendSilently, payload) })
 	}
 	if n.Pushbullet.Enabled && hasType(n.Pushbullet.Types, notifType) {
-		go logErr("pushbullet", sendPushbullet(n.Pushbullet, payload))
+		dispatch("pushbullet", func() error { return sendPushbullet(n.Pushbullet, payload) })
 	}
 	if n.Pushover.Enabled && hasType(n.Pushover.Types, notifType) {
-		go logErr("pushover", sendPushover(n.Pushover, n.Pushover.AccessToken, n.Pushover.UserToken, n.Pushover.Sound, payload))
+		dispatch("pushover", func() error { return sendPushover(n.Pushover, n.Pushover.AccessToken, n.Pushover.UserToken, n.Pushover.Sound, payload) })
 	}
 	if n.Webhook.Enabled && hasType(n.Webhook.Types, notifType) {
-		go logErr("webhook", sendWebhook(n.Webhook, payload))
+		dispatch("webhook", func() error { return sendWebhook(n.Webhook, payload) })
 	}
 	if n.Gotify.Enabled && hasType(n.Gotify.Types, notifType) {
-		go logErr("gotify", sendGotify(n.Gotify, payload))
+		dispatch("gotify", func() error { return sendGotify(n.Gotify, payload) })
 	}
 	if n.Ntfy.Enabled && hasType(n.Ntfy.Types, notifType) {
-		go logErr("ntfy", sendNtfy(n.Ntfy, payload))
+		dispatch("ntfy", func() error { return sendNtfy(n.Ntfy, payload) })
 	}
-	if n.Email.Enabled && hasType(n.Email.Types, notifType) {
-		go logErr("email", sendEmail(n.Email, payload))
+	if n.Email.Enabled && hasType(n.Email.Types, notifType) && userWantsEmail(ctx, pool, notifType, payload.NotifyUser) {
+		dispatch("email", func() error { return sendEmail(n.Email, payload) })
 	}
 
 	if payload.NotifyUser != nil {
 		notifyUserPersonalAgents(ctx, pool, notifType, n, *payload.NotifyUser, payload)
 	}
+}
+
+// userWantsEmail applies the recipient's own Email tab choices. Someone who
+// never saved that tab gets every type, as upstream does.
+func userWantsEmail(ctx context.Context, pool *pgxpool.Pool, notifType int, user *models.User) bool {
+	if user == nil || user.ID == 0 {
+		return true
+	}
+	us, err := db.GetUserNotificationSettings(ctx, pool, user.ID)
+	if err != nil {
+		return true
+	}
+	types, chosen := us.NotificationTypes["email"]
+	return !chosen || hasType(types, notifType)
 }
 
 func notifyUserPersonalAgents(ctx context.Context, pool *pgxpool.Pool, notifType int, n settingsapi.NotificationsSettings, user models.User, payload Payload) {
@@ -162,20 +176,35 @@ func notifyUserPersonalAgents(ctx context.Context, pool *pgxpool.Pool, notifType
 	}
 
 	if n.Discord.Enabled && n.Discord.EnableMentions && len(us.DiscordIDs) > 0 && hasType(us.NotificationTypes["discord"], notifType) {
-		go logErr("discord (user)", sendDiscordMentions(n.Discord, us.DiscordIDs, payload))
+		dispatch("discord (user)", func() error { return sendDiscordMentions(n.Discord, us.DiscordIDs, payload) })
 	}
 	if n.Pushbullet.Enabled && us.PushbulletAccessToken != "" && hasType(us.NotificationTypes["pushbullet"], notifType) {
-		go logErr("pushbullet (user)", sendPushbullet(settingsapi.NotificationPushbullet{
-			Enabled:     true,
-			AccessToken: us.PushbulletAccessToken,
-		}, payload))
+		dispatch("pushbullet (user)", func() error {
+			return sendPushbullet(settingsapi.NotificationPushbullet{
+				Enabled:     true,
+				AccessToken: us.PushbulletAccessToken,
+			}, payload)
+		})
 	}
 	if n.Pushover.Enabled && us.PushoverApplicationToken != "" && us.PushoverUserKey != "" && hasType(us.NotificationTypes["pushover"], notifType) {
-		go logErr("pushover (user)", sendPushover(n.Pushover, us.PushoverApplicationToken, us.PushoverUserKey, us.PushoverSound, payload))
+		dispatch("pushover (user)", func() error { return sendPushover(n.Pushover, us.PushoverApplicationToken, us.PushoverUserKey, us.PushoverSound, payload) })
 	}
 	if n.Telegram.Enabled && us.TelegramChatID != "" && hasType(us.NotificationTypes["telegram"], notifType) {
-		go logErr("telegram (user)", sendTelegram(n.Telegram, us.TelegramChatID, us.TelegramMessageThreadID, us.TelegramSendSilently, payload))
+		dispatch("telegram (user)", func() error { return sendTelegram(n.Telegram, us.TelegramChatID, us.TelegramMessageThreadID, us.TelegramSendSilently, payload) })
 	}
+}
+
+// dispatch runs one agent's send in the background, so a slow or unreachable
+// service never holds up the caller.
+func dispatch(agent string, send func() error) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				applog.Errorf("Notifications", "%s: recovered from panic: %v", agent, r)
+			}
+		}()
+		logErr(agent, send())
+	}()
 }
 
 func logErr(agent string, err error) {

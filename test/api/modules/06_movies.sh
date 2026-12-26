@@ -38,18 +38,14 @@ test_movies() {
 
   section "Movies: library"
   api_call GET "/movies"
-  # 409 here means a Requests/Blocklist test's approved-movie side effect
-  # beat us to it (see cleanup_movie_by_tmdb_id in lib.sh) — not a failure,
-  # just fetch the id it was given instead of adding a duplicate.
+  # 409 means the title was in the library before this run; it is left alone.
   api_call POST "/movies" "{\"tmdbId\":$MOVIES_TEST_TMDB_ID,\"rootFolder\":\"$MOVIES_TEST_ROOT_FOLDER_PATH\"}" '^(20[01]|409)$'
-  local movie_id
+  local movie_id=""
   if [[ "$LAST_STATUS" == "409" ]]; then
-    api_call GET "/movies"
-    movie_id="$(grep -o "\"id\":[0-9]*,\"tmdbId\":$MOVIES_TEST_TMDB_ID" "$LAST_BODY_FILE" | head -1 | grep -o '^"id":[0-9]*' | grep -o '[0-9]*')"
+    skip_test "Movies: test title is already in the library (left untouched)"
   else
     movie_id="$(grep -o '"id":[0-9]*' "$LAST_BODY_FILE" | head -1 | grep -o '[0-9]*')"
   fi
-
   if [[ -n "$movie_id" ]]; then
     api_call PUT "/movies/$movie_id/monitor" '{"monitored":true}' '^(200|204)$'
     local profile_id
@@ -60,10 +56,10 @@ test_movies() {
       skip_test "Movies: no quality profile found, skipping /qualityprofile assignment"
     fi
 
-    if [[ "$RUN_DESTRUCTIVE_TESTS" == "true" ]]; then
+    if [[ "$RUN_DESTRUCTIVE_TESTS" == "true" ]] && gluetun_healthy; then
       api_call POST "/movies/$movie_id/grab" '{"downloadUrl":"magnet:?xt=urn:btih:0000000000000000000000000000000000000000&dn=apitest","title":"apitest-release","indexerName":"apitest"}'
     else
-      skip_test "Movies: /grab (set RUN_DESTRUCTIVE_TESTS=true to send a real release to qBittorrent)"
+      skip_test "Movies: /grab (needs RUN_DESTRUCTIVE_TESTS=true and a healthy Gluetun)"
     fi
   else
     skip_test "Movies: could not parse added movie's id, skipping monitor/qualityprofile/grab"
@@ -83,9 +79,9 @@ test_movies() {
 
   section "Movies: cleanup"
   if [[ -n "${movie_id:-}" ]]; then
-    api_call DELETE "/movies/$movie_id" '^20[04]$'
+    api_call DELETE "/movies/$movie_id" '' '^20[04]$'
   fi
   if [[ "$created_root_folder" == "true" ]]; then
-    api_call DELETE "/rootfolder/$root_folder_id" '^20[04]$'
+    api_call DELETE "/rootfolder/$root_folder_id" '' '^20[04]$'
   fi
 }

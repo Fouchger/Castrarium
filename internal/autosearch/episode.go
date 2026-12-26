@@ -10,7 +10,6 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
-	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/models"
 )
@@ -37,23 +36,23 @@ func EnqueueEpisode(q *jobqueue.Queue, episodeID int) error {
 	if err != nil {
 		return fmt.Errorf("autosearch: encoding episode payload: %w", err)
 	}
-	return q.Enqueue(asynq.NewTask(TypeSearchEpisode, body))
+	return q.Enqueue(asynq.NewTask(TypeSearchEpisode, body), asynq.Unique(taskUniqueTTL))
 }
 
 // RegisterEpisodeHandler wires TypeSearchEpisode to a handler that
 // searches, selects and grabs for the task's episode. Call before
 // queue.Start.
-func RegisterEpisodeHandler(q *jobqueue.Queue, pool *pgxpool.Pool, grab GrabEpisodeFunc) {
+func RegisterEpisodeHandler(q *jobqueue.Queue, pool *pgxpool.Pool, search SearchFunc, grab GrabEpisodeFunc) {
 	q.RegisterHandler(TypeSearchEpisode, func(ctx context.Context, t *asynq.Task) error {
 		var p episodeSearchPayload
 		if err := json.Unmarshal(t.Payload(), &p); err != nil {
 			return fmt.Errorf("autosearch: decoding episode payload: %w", err)
 		}
-		return searchAndGrabEpisode(ctx, pool, p.EpisodeID, grab)
+		return searchAndGrabEpisode(ctx, pool, p.EpisodeID, search, grab)
 	})
 }
 
-func searchAndGrabEpisode(ctx context.Context, pool *pgxpool.Pool, episodeID int, grab GrabEpisodeFunc) error {
+func searchAndGrabEpisode(ctx context.Context, pool *pgxpool.Pool, episodeID int, search SearchFunc, grab GrabEpisodeFunc) error {
 	episode, err := db.GetEpisodeByID(ctx, pool, episodeID)
 	if err != nil {
 		return fmt.Errorf("autosearch: loading episode %d: %w", episodeID, err)
@@ -85,12 +84,7 @@ func searchAndGrabEpisode(ctx context.Context, pool *pgxpool.Pool, episodeID int
 		if !ix.Enabled {
 			continue
 		}
-		releases, err := indexers.Search(ctx, indexers.Target{
-			BaseURL:    ix.BaseURL,
-			APIPath:    ix.APIPath,
-			APIKey:     ix.APIKey,
-			Categories: ix.Categories,
-		}, query, nil)
+		releases, err := search(ctx, ix, query, nil)
 		if err != nil {
 			// One indexer being down shouldn't fail the whole search — log
 			// and keep checking the rest, same as the movie autosearch.

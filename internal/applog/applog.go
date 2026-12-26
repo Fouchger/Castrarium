@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Fouchger/Castrarium/internal/redact"
 )
 
 type Entry struct {
@@ -27,9 +29,29 @@ type Entry struct {
 }
 
 var (
-	mu   sync.Mutex
-	file *os.File
+	mu       sync.Mutex
+	file     *os.File
+	filePath string
+	fileSize int64
 )
+
+// maxFileSize is where the log rolls over to a single ".1" backup, so the two
+// together stay under twice this. A variable so tests can shrink it.
+var maxFileSize int64 = 10 << 20
+
+// rotate moves the current file aside and starts a new one. The caller must
+// hold mu. On failure logging carries on in the old file.
+func rotate() {
+	if err := os.Rename(filePath, filePath+".1"); err != nil {
+		return
+	}
+	f, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	file.Close()
+	file, fileSize = f, 0
+}
 
 // Init opens (creating if needed) the log file at path, which every
 // subsequent call in this package appends to. Safe to call with an empty
@@ -45,24 +67,30 @@ func Init(path string) error {
 	if err != nil {
 		return fmt.Errorf("applog: open log file: %w", err)
 	}
+	var size int64
+	if info, err := f.Stat(); err == nil {
+		size = info.Size()
+	}
 	mu.Lock()
-	file = f
+	file, filePath, fileSize = f, path, size
 	mu.Unlock()
 	return nil
 }
 
 func write(level, label, message string, data map[string]any) {
+	message = redact.String(message)
 	e := Entry{Timestamp: time.Now().UTC(), Level: level, Label: label, Message: message, Data: data}
 
-	mu.Lock()
-	f := file
-	mu.Unlock()
-	if f != nil {
-		if b, err := json.Marshal(e); err == nil {
-			mu.Lock()
-			f.Write(append(b, '\n'))
-			mu.Unlock()
+	if b, err := json.Marshal(e); err == nil {
+		mu.Lock()
+		if file != nil {
+			if fileSize >= maxFileSize {
+				rotate()
+			}
+			n, _ := file.Write(append(b, '\n'))
+			fileSize += int64(n)
 		}
+		mu.Unlock()
 	}
 
 	if label != "" {
@@ -135,15 +163,44 @@ func Query(path string, opts QueryOptions) (QueryResult, error) {
 	}
 	mu.Unlock()
 
+	matched := []Entry{}
+	for _, p := range []string{path + ".1", path} {
+		if err := readEntries(p, func(e Entry) {
+			if allowed[e.Level] && (searchRe == nil || matchesSearch(e, searchRe)) {
+				matched = append(matched, e)
+			}
+		}); err != nil {
+			return QueryResult{}, err
+		}
+	}
+
+	sort.SliceStable(matched, func(i, j int) bool {
+		return matched[i].Timestamp.After(matched[j].Timestamp)
+	})
+
+	total := len(matched)
+	start := max(opts.Skip, 0)
+	if start > total {
+		start = total
+	}
+	end := start + take
+	if end > total {
+		end = total
+	}
+
+	return QueryResult{Entries: matched[start:end], Total: total}, nil
+}
+
+// readEntries calls add for every entry in the file at path, if it exists.
+func readEntries(path string, add func(Entry)) error {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
-		return QueryResult{Entries: []Entry{}}, nil
+		return nil
 	} else if err != nil {
-		return QueryResult{}, err
+		return err
 	}
 	defer f.Close()
 
-	var matched []Entry
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
@@ -155,30 +212,11 @@ func Query(path string, opts QueryOptions) (QueryResult, error) {
 		if err := json.Unmarshal(line, &e); err != nil {
 			continue
 		}
-		if !allowed[e.Level] {
-			continue
-		}
-		if searchRe != nil && !matchesSearch(e, searchRe) {
-			continue
-		}
-		matched = append(matched, e)
+		// Entries written before redaction was added may still hold URLs.
+		e.Message = redact.String(e.Message)
+		add(e)
 	}
-
-	sort.SliceStable(matched, func(i, j int) bool {
-		return matched[i].Timestamp.After(matched[j].Timestamp)
-	})
-
-	total := len(matched)
-	start := opts.Skip
-	if start > total {
-		start = total
-	}
-	end := start + take
-	if end > total {
-		end = total
-	}
-
-	return QueryResult{Entries: matched[start:end], Total: total}, nil
+	return scanner.Err()
 }
 
 func matchesSearch(e Entry, re *regexp.Regexp) bool {

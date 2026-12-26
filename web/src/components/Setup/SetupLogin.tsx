@@ -6,8 +6,8 @@ import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { FormattedMessage } from 'react-intl';
 
-// Jellyfin/Emby setup is out of this rewrite's scope (Plex-only); the
-// branches Seerr has for them (JellyfinSetup) are trimmed here.
+// Jellyfin and Emby sign in through their own SetupJellyfinLogin/
+// SetupEmbyLogin instead (#296, #297).
 const messages = defineMessages('components.Setup', {
   signin: 'Sign in to your account',
   signinWithPlex: 'Enter your Plex details',

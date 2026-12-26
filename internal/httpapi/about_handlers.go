@@ -57,6 +57,8 @@ func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request) {
 		resp.TotalRequests = count
 	}
 
+	// An empty list, not null, when GitHub cannot be reached (rate limiting).
+	resp.Releases = []aboutRelease{}
 	if releases, err := githubrepo.Releases(ctx); err == nil {
 		resp.Releases = make([]aboutRelease, len(releases))
 		for i, rel := range releases {

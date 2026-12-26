@@ -14,8 +14,10 @@ services:
       DB_NAME: castrarium
       # Optional: set to a real key from omdbapi.com to enable the IMDb
       # rating badge on movie/tv detail pages. Left blank, that badge just
-      # doesn't appear — everything else works without it.
-      OMDB_API_KEY: ''
+      # doesn't appear — everything else works without it. Reads from the
+      # host's own OMDB_API_KEY (e.g. in .env), not hardcoded blank (#291):
+      # a literal '' here ignored whatever a user actually set.
+      OMDB_API_KEY: ${OMDB_API_KEY:-}
       # Where the app finds this file and .env to run `docker compose`
       # against gluetun/qbittorrent from Settings > Downloaders (see
       # internal/dockerctl). Mounted read/write below.
@@ -69,6 +71,15 @@ services:
       # Register subfolders of /data under Settings > Root Folders once
       # this is mounted (see internal/httpapi/root_folder_handlers.go).
       - ${CASTRARIUM_HOST_DIR:-.}/data:/data
+      # Read-only view of the usual places for extra drives, only so that
+      # Settings > External Folders can browse for a Host Path (see
+      # internal/httpapi/host_browse.go).
+      - /mnt:/hostfs/mnt:ro
+      - /srv:/hostfs/srv:ro
+    # "default" for everything else, "socket" to reach socket-proxy.
+    networks:
+      - default
+      - socket
     # Settings > External Folders (internal/dockerctl's WriteMountsOverride)
     # maintains docker-compose.override.yml alongside this file with one
     # extra bind mount per mapping, nested under /data above (e.g. a
@@ -105,6 +116,9 @@ services:
       POST: 1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Shared with the app only, the one container that needs the Docker API.
+    networks:
+      - socket
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://localhost:2375/_ping']
       interval: 5s
@@ -154,6 +168,7 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
   # internal/jobqueue's task queue (#244): internal only, no host port.
   # No persistent volume — queued/in-flight jobs are cheap to re-enqueue
   # (a search or grab scan just reruns), so losing them on a Redis restart
@@ -187,8 +202,10 @@ services:
     volumes:
       - ${CASTRARIUM_HOST_DIR:-.}/appdata/gluetun:/gluetun
     ports:
-      - '8000:8000' # gluetun control server (VPN/connection status)
-      - '8080:8080' # qbittorrent WebUI, published here: qbittorrent shares
+      # Both control ports answer on this host only. To reach them from your
+      # network, set CASTRARIUM_CONTROL_BIND=0.0.0.0 in .env.
+      - '${CASTRARIUM_CONTROL_BIND:-127.0.0.1}:8000:8000' # gluetun control server
+      - '${CASTRARIUM_CONTROL_BIND:-127.0.0.1}:8080:8080' # qbittorrent WebUI, published here: qbittorrent shares
       - '6881:6881/tcp' # this container's network (see qbittorrent below)
       - '6881:6881/udp'
     restart: unless-stopped
@@ -220,3 +237,7 @@ services:
       gluetun:
         condition: service_healthy
     restart: unless-stopped
+
+networks:
+  socket:
+    internal: true

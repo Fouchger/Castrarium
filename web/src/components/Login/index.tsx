@@ -1,8 +1,12 @@
+import EmbyLogo from '@app/assets/services/emby-icon-only.svg';
+import JellyfinLogo from '@app/assets/services/jellyfin-icon.svg';
 import PlexLogo from '@app/assets/services/plex.svg';
 import Button from '@app/components/Common/Button';
 import ImageFader from '@app/components/Common/ImageFader';
 import PageTitle from '@app/components/Common/PageTitle';
 import LanguagePicker from '@app/components/Layout/LanguagePicker';
+import EmbyLogin from '@app/components/Login/EmbyLogin';
+import JellyfinLogin from '@app/components/Login/JellyfinLogin';
 import LocalLogin from '@app/components/Login/LocalLogin';
 import PlexLoginButton from '@app/components/Login/PlexLoginButton';
 import useSettings from '@app/hooks/useSettings';
@@ -78,26 +82,38 @@ const Login = () => {
     revalidateOnFocus: false,
   });
 
-  // Jellyfin/Emby support is out of this rewrite's scope (Plex-only for
-  // now), so the branches Seerr has for them are trimmed here; the
-  // Plex/local-login behavior below is otherwise unchanged.
+  // Jellyfin (#296) and Emby (#297) are both wired up below: each signs in
+  // with its own username/password form (JellyfinLogin/EmbyLogin) rather
+  // than an OAuth popup like Plex's.
+  const isJellyfin =
+    settings.currentSettings.mediaServerType === MediaServerType.JELLYFIN;
+  const isEmby = settings.currentSettings.mediaServerType === MediaServerType.EMBY;
+  const isCredentialsServer = isJellyfin || isEmby;
+
   const mediaServerName =
     settings.currentSettings.mediaServerType === MediaServerType.PLEX
       ? ServerType.PLEX
-      : undefined;
+      : isJellyfin
+        ? ServerType.JELLYFIN
+        : isEmby
+          ? ServerType.EMBY
+          : undefined;
 
   const MediaServerLogo =
     settings.currentSettings.mediaServerType === MediaServerType.PLEX
       ? PlexLogo
-      : undefined;
+      : isJellyfin
+        ? JellyfinLogo
+        : isEmby
+          ? EmbyLogo
+          : undefined;
 
-  const isJellyfin = false;
   const mediaServerLoginRef = useRef<HTMLDivElement>(null);
   const localLoginRef = useRef<HTMLDivElement>(null);
   const loginRef = mediaServerLogin ? mediaServerLoginRef : localLoginRef;
 
   const loginFormVisible =
-    (isJellyfin && settings.currentSettings.mediaServerLogin) ||
+    (isCredentialsServer && settings.currentSettings.mediaServerLogin) ||
     settings.currentSettings.localLogin;
   const additionalLoginOptions = [
     settings.currentSettings.mediaServerLogin &&
@@ -106,7 +122,7 @@ const Login = () => {
           key="plex"
           isProcessing={isProcessing}
           onAuthToken={(authToken) => setAuthToken(authToken)}
-          large={!isJellyfin && !settings.currentSettings.localLogin}
+          large={!isCredentialsServer && !settings.currentSettings.localLogin}
         />
       ) : (
         settings.currentSettings.localLogin &&
@@ -114,7 +130,7 @@ const Login = () => {
           <Button
             key="castrarium"
             data-testid="castrarium-login-button"
-            className="flex-1 bg-transparent"
+            className="flex-1 bg-transparent dark:bg-transparent"
             onClick={() => setMediaServerLogin(false)}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -129,7 +145,7 @@ const Login = () => {
           <Button
             key="mediaserver"
             data-testid="mediaserver-login-button"
-            className="flex-1 bg-transparent"
+            className="flex-1 bg-transparent dark:bg-transparent"
             onClick={() => setMediaServerLogin(true)}
           >
             <MediaServerLogo />
@@ -205,8 +221,14 @@ const Login = () => {
                   }}
                 >
                   <div ref={loginRef} className="button-container">
-                    {settings.currentSettings.localLogin && (
-                      <LocalLogin revalidate={revalidate} />
+                    {isJellyfin && mediaServerLogin ? (
+                      <JellyfinLogin revalidate={revalidate} />
+                    ) : isEmby && mediaServerLogin ? (
+                      <EmbyLogin revalidate={revalidate} />
+                    ) : (
+                      settings.currentSettings.localLogin && (
+                        <LocalLogin revalidate={revalidate} />
+                      )
                     )}
                   </div>
                 </CSSTransition>

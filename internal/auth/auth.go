@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -20,23 +21,36 @@ type ctxKey string
 
 const userCtxKey ctxKey = "user"
 
-func SetSessionCookie(w http.ResponseWriter, sessionID string, expiresAt time.Time) {
+// isHTTPS reports whether the browser reached this request over TLS, directly
+// or through a reverse proxy. Plain HTTP LAN installs must still be able to
+// sign in, so the cookie cannot be marked Secure unconditionally.
+func isHTTPS(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	return strings.EqualFold(strings.TrimSpace(proto), "https")
+}
+
+func SetSessionCookie(w http.ResponseWriter, r *http.Request, sessionID string, expiresAt time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     CookieName,
 		Value:    sessionID,
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 		Expires:  expiresAt,
 	})
 }
 
-func ClearSessionCookie(w http.ResponseWriter) {
+func ClearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     CookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 	})
@@ -84,7 +98,7 @@ func WithUser(pool *pgxpool.Pool, apiKey string) func(http.Handler) http.Handler
 						ctx = context.WithValue(ctx, userCtxKey, user)
 					}
 					if expiresAt, err := db.TouchSession(ctx, pool, sessionID); err == nil {
-						SetSessionCookie(w, sessionID, expiresAt)
+						SetSessionCookie(w, r, sessionID, expiresAt)
 					}
 				}
 			}

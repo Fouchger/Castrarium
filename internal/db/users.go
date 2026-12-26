@@ -2,9 +2,12 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/jackc/pgx/v5"
@@ -17,7 +20,9 @@ func scanUser(row pgx.Row) (models.User, error) {
 	var u models.User
 	err := row.Scan(
 		&u.ID, &u.Email, &u.Username, &u.Password, &u.UserType,
-		&u.PlexID, &u.PlexUsername, &u.PlexToken, &u.Permissions,
+		&u.PlexID, &u.PlexUsername, &u.PlexToken,
+		&u.JellyfinID, &u.JellyfinUsername, &u.JellyfinToken,
+		&u.EmbyID, &u.EmbyUsername, &u.EmbyToken, &u.Permissions,
 		&u.Avatar, &u.CreatedAt, &u.UpdatedAt,
 		&u.Locale, &u.DiscoverRegion, &u.OriginalLanguage, &u.StreamingRegion,
 	)
@@ -27,9 +32,10 @@ func scanUser(row pgx.Row) (models.User, error) {
 	return u, err
 }
 
-// username/password/plex_username/plex_token are nullable columns scanned
-// into plain (non-pointer) strings, so NULL must be coalesced to "".
-const userColumns = `id, email, COALESCE(username, ''), COALESCE(password, ''), user_type, plex_id, COALESCE(plex_username, ''), COALESCE(plex_token, ''), permissions, avatar, created_at, updated_at, locale, discover_region, original_language, streaming_region`
+// username/password/plex_username/plex_token/jellyfin_username/jellyfin_token/
+// emby_username/emby_token are nullable columns scanned into plain
+// (non-pointer) strings, so NULL must be coalesced to "".
+const userColumns = `id, email, COALESCE(username, ''), COALESCE(password, ''), user_type, plex_id, COALESCE(plex_username, ''), COALESCE(plex_token, ''), jellyfin_id, COALESCE(jellyfin_username, ''), COALESCE(jellyfin_token, ''), emby_id, COALESCE(emby_username, ''), COALESCE(emby_token, ''), permissions, avatar, created_at, updated_at, locale, discover_region, original_language, streaming_region`
 
 // GetUserRequestCount returns how many requests a user has made, for
 // PublicUser.requestCount, mirroring upstream's User.requestCount relation count.
@@ -54,6 +60,16 @@ func GetUserByPlexID(ctx context.Context, pool *pgxpool.Pool, plexID int) (model
 	return scanUser(row)
 }
 
+func GetUserByJellyfinID(ctx context.Context, pool *pgxpool.Pool, jellyfinID string) (models.User, error) {
+	row := pool.QueryRow(ctx, `SELECT `+userColumns+` FROM "user" WHERE jellyfin_id = $1`, jellyfinID)
+	return scanUser(row)
+}
+
+func GetUserByEmbyID(ctx context.Context, pool *pgxpool.Pool, embyID string) (models.User, error) {
+	row := pool.QueryRow(ctx, `SELECT `+userColumns+` FROM "user" WHERE emby_id = $1`, embyID)
+	return scanUser(row)
+}
+
 func CountUsers(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 	var count int
 	err := pool.QueryRow(ctx, `SELECT count(*) FROM "user"`).Scan(&count)
@@ -69,7 +85,7 @@ func ListUsers(ctx context.Context, pool *pgxpool.Pool, query, sort, sortDirecti
 	args := []any{}
 	if query != "" {
 		args = append(args, "%"+strings.ToLower(query)+"%")
-		where = `WHERE lower(email) LIKE $1 OR lower(COALESCE(username, '')) LIKE $1 OR lower(COALESCE(plex_username, '')) LIKE $1`
+		where = `WHERE lower(email) LIKE $1 OR lower(COALESCE(username, '')) LIKE $1 OR lower(COALESCE(plex_username, '')) LIKE $1 OR lower(COALESCE(jellyfin_username, '')) LIKE $1 OR lower(COALESCE(emby_username, '')) LIKE $1`
 	}
 
 	var total int
@@ -91,7 +107,11 @@ func ListUsers(ctx context.Context, pool *pgxpool.Pool, query, sort, sortDirecti
 		orderBy = "user_type " + dir
 	case "displayname":
 		orderBy = `lower(CASE WHEN COALESCE(username, '') = '' THEN
-			CASE WHEN COALESCE(plex_username, '') = '' THEN email ELSE plex_username END
+			CASE WHEN COALESCE(plex_username, '') = '' THEN
+				CASE WHEN COALESCE(jellyfin_username, '') = '' THEN
+					CASE WHEN COALESCE(emby_username, '') = '' THEN email ELSE emby_username END
+				ELSE jellyfin_username END
+			ELSE plex_username END
 			ELSE username END) ` + dir
 	case "role":
 		orderBy = fmt.Sprintf(`CASE WHEN id = 1 THEN 0 WHEN permissions & %d != 0 THEN 1 ELSE 2 END %s`, models.PermissionAdmin, dir)
@@ -140,10 +160,11 @@ func UpdateUserProfile(ctx context.Context, pool *pgxpool.Pool, id int, username
 
 func CreateUser(ctx context.Context, pool *pgxpool.Pool, u models.User) (models.User, error) {
 	row := pool.QueryRow(ctx, `
-		INSERT INTO "user" (email, username, password, user_type, plex_id, plex_username, plex_token, permissions, avatar)
-		VALUES (lower($1), $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO "user" (email, username, password, user_type, plex_id, plex_username, plex_token, jellyfin_id, jellyfin_username, jellyfin_token, emby_id, emby_username, emby_token, permissions, avatar)
+		VALUES (lower($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING `+userColumns,
-		u.Email, u.Username, u.Password, u.UserType, u.PlexID, u.PlexUsername, u.PlexToken, u.Permissions, u.Avatar,
+		u.Email, u.Username, u.Password, u.UserType, u.PlexID, u.PlexUsername, u.PlexToken,
+		u.JellyfinID, u.JellyfinUsername, u.JellyfinToken, u.EmbyID, u.EmbyUsername, u.EmbyToken, u.Permissions, u.Avatar,
 	)
 	return scanUser(row)
 }
@@ -160,6 +181,32 @@ func UpdateUserPlexFields(ctx context.Context, pool *pgxpool.Pool, u models.User
 	return scanUser(row)
 }
 
+// UpdateUserJellyfinFields mirrors UpdateUserPlexFields for a Jellyfin account.
+func UpdateUserJellyfinFields(ctx context.Context, pool *pgxpool.Pool, u models.User) (models.User, error) {
+	row := pool.QueryRow(ctx, `
+		UPDATE "user" SET
+			email = lower($2), jellyfin_token = $3, jellyfin_id = $4, jellyfin_username = $5,
+			avatar = $6, user_type = $7, updated_at = now()
+		WHERE id = $1
+		RETURNING `+userColumns,
+		u.ID, u.Email, u.JellyfinToken, u.JellyfinID, u.JellyfinUsername, u.Avatar, u.UserType,
+	)
+	return scanUser(row)
+}
+
+// UpdateUserEmbyFields mirrors UpdateUserPlexFields for an Emby account.
+func UpdateUserEmbyFields(ctx context.Context, pool *pgxpool.Pool, u models.User) (models.User, error) {
+	row := pool.QueryRow(ctx, `
+		UPDATE "user" SET
+			email = lower($2), emby_token = $3, emby_id = $4, emby_username = $5,
+			avatar = $6, user_type = $7, updated_at = now()
+		WHERE id = $1
+		RETURNING `+userColumns,
+		u.ID, u.Email, u.EmbyToken, u.EmbyID, u.EmbyUsername, u.Avatar, u.UserType,
+	)
+	return scanUser(row)
+}
+
 func UpdateUserPermissions(ctx context.Context, pool *pgxpool.Pool, id int, permissions int) (models.User, error) {
 	row := pool.QueryRow(ctx, `
 		UPDATE "user" SET permissions = $2, updated_at = now() WHERE id = $1
@@ -169,9 +216,55 @@ func UpdateUserPermissions(ctx context.Context, pool *pgxpool.Pool, id int, perm
 	return scanUser(row)
 }
 
-func UpdateUserPassword(ctx context.Context, pool *pgxpool.Pool, id int, bcryptHash string) error {
-	_, err := pool.Exec(ctx, `UPDATE "user" SET password = $2, updated_at = now() WHERE id = $1`, id, bcryptHash)
-	return err
+// UpdateUserPassword sets a new password hash and, in the same transaction,
+// drops any pending reset token and every session of the user except
+// keepSessionID ("" keeps none).
+func UpdateUserPassword(ctx context.Context, pool *pgxpool.Pool, id int, bcryptHash, keepSessionID string) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `
+		UPDATE "user" SET password = $2, reset_password_guid = NULL, reset_password_expires_at = NULL,
+			updated_at = now() WHERE id = $1`, id, bcryptHash); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM session WHERE user_id = $1 AND id <> $2`, id, keepSessionID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// hashResetToken is what the database holds, so that reading it does not yield
+// a usable reset link. The token is random, so a plain digest is enough.
+func hashResetToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// SetPasswordResetToken stores the hash of the one-time guid a /resetpassword
+// email link carries, mirroring upstream's User.resetPasswordGuid/Expires. It
+// reports false, changing nothing, if a token was issued less than cooldown ago.
+func SetPasswordResetToken(ctx context.Context, pool *pgxpool.Pool, id int, guid string, ttl, cooldown time.Duration) (bool, error) {
+	expiresAt := time.Now().Add(ttl)
+	tag, err := pool.Exec(ctx, `
+		UPDATE "user" SET reset_password_guid = $2, reset_password_expires_at = $3
+		WHERE id = $1 AND (reset_password_expires_at IS NULL OR reset_password_expires_at <= $4)`,
+		id, hashResetToken(guid), expiresAt, expiresAt.Add(-cooldown))
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// GetUserByResetToken looks up the user owning an unexpired
+// reset_password_guid, for confirming a password reset.
+func GetUserByResetToken(ctx context.Context, pool *pgxpool.Pool, guid string) (models.User, error) {
+	row := pool.QueryRow(ctx,
+		`SELECT `+userColumns+` FROM "user" WHERE reset_password_guid = $1 AND reset_password_expires_at > now()`,
+		hashResetToken(guid))
+	return scanUser(row)
 }
 
 // DeleteUser removes a user's requests one at a time via DeleteRequest first

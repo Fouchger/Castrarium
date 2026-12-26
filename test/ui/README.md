@@ -1,57 +1,36 @@
 # UI test suite (Playwright)
 
-Browser-driven coverage of the actual pages, mirroring the API suite's
-feature areas (see `../README.md` for the whole test suite's layout and
-philosophy). **These specs were written against the documented page
-routes and the live instance's actual DOM at the time of writing, but have
-not yet been executed** — this environment had no Node/pnpm available.
-Treat them as a strong starting point: run them once with Node available
-and expect to adjust a selector or two, not as a sealed, pre-verified
-suite.
+Smoke coverage: each page renders for an admin without bouncing to `/login`
+or `/setup` and without a runtime error. `specs/all-pages.spec.ts` walks every
+static route in `web/src/pages`. It does not click through features, so a
+passing run does not mean the buttons work.
 
-## Setup
+## Run on a throwaway stack (preferred)
+
+```bash
+./test/api/run_isolated.sh ui
+```
+
+No Plex login or local Node needed. Failure screenshots go to
+`test/evidence/ui/test-results/`.
+
+## Run against a running instance
+
+Needs Node and a real sign-in, captured once:
 
 ```bash
 cd test/ui
-pnpm install        # or npm install
-pnpm run install-browsers
+npm install
+npm run install-browsers
+CASTRARIUM_BASE_URL=http://host:5056 npm run login   # saves storageState.json
+CASTRARIUM_BASE_URL=http://host:5056 npm test
+npm run report
 ```
 
-## One-time login capture
+`CASTRARIUM_BASE_URL` is required. **Never commit `storageState.json`**: it is
+a live session cookie (gitignored).
 
-The first admin account on any instance can only be created by signing in
-with Plex — a human has to do that once (see the Authentication wiki
-page). This suite reuses that session instead of re-authenticating per
-test run:
+## Adding tests
 
-```bash
-CASTRARIUM_BASE_URL=http://192.168.30.102:5056 pnpm run login
-```
-
-A real browser window opens. Sign in (Plex or local admin), and once
-you're past `/login`, the script saves `storageState.json` and exits.
-**Never commit `storageState.json`** — it's a live session cookie
-(already gitignored). Re-run `pnpm run login` whenever the session
-expires or a test starts unexpectedly landing on `/login`.
-
-## Running
-
-```bash
-CASTRARIUM_BASE_URL=http://192.168.30.102:5056 pnpm test
-pnpm run report      # opens the HTML report (screenshots/traces/video on failure)
-```
-
-Evidence (the HTML report, traces, videos, screenshots) is written to
-`test-results/` and `playwright-report/`, both gitignored — never
-uploaded.
-
-## Scope
-
-Each spec currently asserts the page loads for an authenticated admin
-(doesn't redirect to `/login`, no Next.js error boundary) rather than
-deeply exercising every control on the page — that's "every page is
-reachable and renders," not "every button does the right thing." Treat
-this as the floor, not the ceiling: once these pass, add real interaction
-assertions (clicking Add Movie through to a library row appearing, saving
-a Settings form and seeing it persist, etc.) incrementally, the same way
-the API suite's modules go deeper than a bare 200 check.
+Add new pages to `all-pages.spec.ts`. Put behaviour tests in the per-feature
+specs, create the data they need and remove only that data.

@@ -6,7 +6,11 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 )
+
+// httpClient bounds every ratings lookup.
+var httpClient = &http.Client{Timeout: 15 * time.Second}
 
 // IMDbRating is a trimmed shape of the IMDb-specific fields of an OMDb
 // response, enough for the IMDb score badge.
@@ -33,7 +37,7 @@ func GetIMDbRating(apiKey, imdbID string) (*IMDbRating, error) {
 		return nil, nil
 	}
 	v := url.Values{"apikey": {apiKey}, "i": {imdbID}}
-	resp, err := http.Get("https://www.omdbapi.com/?" + v.Encode())
+	resp, err := httpClient.Get("https://www.omdbapi.com/?" + v.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("omdb: %w", err)
 	}

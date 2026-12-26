@@ -46,9 +46,21 @@ func BuildSearchURL(def *Definition, q Query) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("cardigann: %s: invalid base link %q: %w", def.ID, def.Links[0], err)
 	}
-	relPath, err := renderTemplate(def.Search.Paths[0].Path, templateContext{Keywords: q.Keywords})
+	// Render with a placeholder so the term can be escaped to suit wherever
+	// the template puts it: a path segment or the query string.
+	const placeholder = "__KEYWORDS__"
+	keywords := ""
+	if q.Keywords != "" {
+		keywords = placeholder
+	}
+	rendered, err := renderTemplate(def.Search.Paths[0].Path, templateContext{Keywords: keywords})
 	if err != nil {
 		return "", fmt.Errorf("cardigann: %s: render search path: %w", def.ID, err)
+	}
+	relPath, query, hasQuery := strings.Cut(rendered, "?")
+	relPath = strings.ReplaceAll(relPath, placeholder, url.PathEscape(q.Keywords))
+	if hasQuery {
+		relPath += "?" + strings.ReplaceAll(query, placeholder, url.QueryEscape(q.Keywords))
 	}
 	rel, err := url.Parse(relPath)
 	if err != nil {

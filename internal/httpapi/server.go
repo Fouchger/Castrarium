@@ -23,7 +23,8 @@ type Server struct {
 	// Queue is #244's job queue, used here only to enqueue #246's
 	// automatic search (handleAutoSearchMovie) — nil is handled the same
 	// as any other dependency not being ready yet.
-	Queue *jobqueue.Queue
+	Queue  *jobqueue.Queue
+	limits authLimits
 }
 
 func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue *jobqueue.Queue) http.Handler {
@@ -33,12 +34,15 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		OMDbAPIKey: omdbAPIKey,
 		NextProxy:  httputil.NewSingleHostReverseProxy(nextURL),
 		Queue:      queue,
+		limits:     newAuthLimits(),
 	}
 
 	r := chi.NewRouter()
 	r.Use(auth.WithUser(pool, apiKey))
 
 	r.Route("/api/v1", func(r chi.Router) {
+		r.Use(limitBody)
+
 		r.Get("/status", s.handleStatus)
 		r.Get("/settings/public", s.handlePublicSettings)
 		r.Get("/backdrops", s.handleBackdrops)
@@ -48,6 +52,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.Route("/settings", func(r chi.Router) {
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/main", s.handleGetMainSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main", s.handleSaveMainSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/users", s.handleSaveUsersSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main/regenerate", s.handleRegenerateAPIKey)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/tautulli", s.handleGetTautulliSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/tautulli", s.handleSaveTautulliSettings)
@@ -56,7 +61,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/initialize", s.handleInitializeSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover", s.handleSaveDiscoverSliders)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover/add", s.handleAddDiscoverSlider)
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/discover/reset", s.handleResetDiscoverSliders)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/discover/reset", s.handleResetDiscoverSliders)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/discover/{sliderId}", s.handleUpdateDiscoverSlider)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/discover/{sliderId}", s.handleDeleteDiscoverSlider)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/devices/servers", s.handleGetPlexDeviceServers)
@@ -66,6 +71,18 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/plex/library/{libraryId}", s.handleUpdatePlexLibrary)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/sync", s.handleGetPlexSyncStatus)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/sync", s.handlePlexSyncControl)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/jellyfin", s.handleGetJellyfinSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/jellyfin", s.handleSaveJellyfinSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/jellyfin/library/sync", s.handleSyncJellyfinLibraries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/jellyfin/library/{libraryId}", s.handleUpdateJellyfinLibrary)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/jellyfin/sync", s.handleGetJellyfinSyncStatus)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/jellyfin/sync", s.handleJellyfinSyncControl)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/emby", s.handleGetEmbySettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/emby", s.handleSaveEmbySettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/emby/library/sync", s.handleSyncEmbyLibraries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/emby/library/{libraryId}", s.handleUpdateEmbyLibrary)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/emby/sync", s.handleGetEmbySyncStatus)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/emby/sync", s.handleEmbySyncControl)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/metadatas", s.handleGetMetadataSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/metadatas", s.handleSaveMetadataSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/metadatas/test", s.handleTestMetadataProviders)
@@ -126,12 +143,17 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/local", s.handleLocalLogin)
 			r.Post("/plex", s.handlePlexLogin)
+			r.Post("/jellyfin", s.handleJellyfinLogin)
+			r.Post("/emby", s.handleEmbyLogin)
 			r.Post("/logout", s.handleLogout)
 			r.With(auth.RequirePermission(0)).Get("/me", s.handleMe)
+			// Backing the frontend's /resetpassword pages (#292).
+			r.Post("/reset-password", s.handleRequestPasswordReset)
+			r.Post("/reset-password/{guid}", s.handleConfirmPasswordReset)
 		})
 
 		r.Route("/user", func(r chi.Router) {
-			r.With(auth.RequirePermission(0)).Get("/", s.handleListUsers)
+			r.With(auth.RequirePermission(models.PermissionManageUsers)).Get("/", s.handleListUsers)
 			r.With(auth.RequirePermission(models.PermissionManageUsers)).Post("/", s.handleCreateUser)
 			r.With(auth.RequirePermission(0)).Get("/{id}", s.handleGetUser)
 			r.With(auth.RequirePermission(models.PermissionManageUsers)).Delete("/{id}", s.handleDeleteUser)
@@ -147,6 +169,10 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.With(auth.RequirePermission(0)).Post("/notifications", s.handleUpdateUserNotificationSettings)
 			})
 		})
+
+		// The catalogue needs a session, as upstream's does.
+		r.Group(func(r chi.Router) {
+		r.Use(auth.RequirePermission(0))
 
 		r.Get("/movie/{id}", s.handleMovieDetails)
 		r.Get("/movie/{id}/recommendations", s.handleMovieRecommendations)
@@ -194,8 +220,12 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Get("/tv/network/{networkId}", s.handleDiscoverTvByNetwork)
 			r.With(auth.RequirePermission(0)).Get("/watchlist", s.handleWatchlist)
 		})
+		})
 
 		r.With(auth.RequirePermission(0)).Get("/media", s.handleListMedia)
+		// #292: the frontend's ErrorCard "Clear Data" button already called
+		// this route; it just didn't exist, so the delete silently 404'd.
+		r.With(auth.RequirePermission(models.PermissionManageRequests)).Delete("/media/{id}", s.handleDeleteMedia)
 
 		r.Route("/watchlist", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Post("/", s.handleAddWatchlist)
@@ -277,6 +307,12 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Post("/{id}/test", s.handleTestIndexer)
 		})
 	})
+
+	// The frontend's CachedImage component rewrites TMDB/TVDB poster URLs to
+	// same-origin /imageproxy/... URLs whenever Settings > cacheImages is
+	// on, so this route has to exist outside /api/v1 or every poster 404s
+	// (#292).
+	r.Get("/imageproxy/{provider}/*", s.handleImageProxy)
 
 	// Everything that isn't /api/v1/* is a frontend route: hand it to Next.
 	r.NotFound(s.proxyToNext)

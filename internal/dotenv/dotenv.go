@@ -6,10 +6,13 @@ package dotenv
 
 import (
 	"bufio"
+	"errors"
+	"fmt"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Read parses a .env file into a key->value map. A missing file is not an
@@ -41,12 +44,33 @@ func Read(path string) (map[string]string, error) {
 	return out, scanner.Err()
 }
 
+// ErrInvalidValue is returned for a value that cannot be stored on one line.
+var ErrInvalidValue = errors.New("values cannot contain line breaks")
+
+// writeMu keeps two saves from each rewriting the file from the same old copy.
+var writeMu sync.Mutex
+
 // Write merges updates into the .env file at path, creating it if it
 // doesn't exist. Existing lines (including comments) are kept as-is except
 // for keys present in updates, which are replaced in place; keys in
 // updates that aren't already in the file are appended at the end.
 func Write(path string, updates map[string]string) error {
-	existingLines, _ := readLines(path)
+	// The file holds one setting per line.
+	for key, value := range updates {
+		if strings.ContainsAny(key, "\r\n\x00=") || strings.ContainsAny(value, "\r\n\x00") {
+			return fmt.Errorf("%s: %w", key, ErrInvalidValue)
+		}
+	}
+
+	writeMu.Lock()
+	defer writeMu.Unlock()
+
+	// A file that exists but cannot be read must not be rewritten: every key
+	// not in updates would be lost.
+	existingLines, err := readLines(path)
+	if err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 
 	var out []string
@@ -106,14 +130,14 @@ func sortedNewKeys(updates map[string]string, seen map[string]bool) []string {
 	return keys
 }
 
-// quote wraps a value in double quotes if it contains whitespace or a '#',
-// which would otherwise be read as a comment or get split on word
-// boundaries by a shell/Compose's own .env parser.
+// quote wraps a value in double quotes if it contains whitespace, a '#',
+// quotes or a backslash, which a shell or Compose's own .env parser would
+// otherwise read as a comment, a word boundary or an escape.
 func quote(v string) string {
 	if v == "" {
 		return v
 	}
-	if strings.ContainsAny(v, " \t#\"") {
+	if strings.ContainsAny(v, " \t#\"'\\") {
 		return strconv.Quote(v)
 	}
 	return v

@@ -147,7 +147,7 @@ const SettingsAbout = () => {
         </h3>
         {!data ? (
           <LoadingSpinner />
-        ) : data.releases.length === 0 ? (
+        ) : !data.releases?.length ? (
           <p className="text-sm text-gray-500 dark:text-gray-400">
             {intl.formatMessage(messages['Releases.releasedataMissing'])}
           </p>

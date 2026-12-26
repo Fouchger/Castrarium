@@ -2,9 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"crypto/md5"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -14,6 +17,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 )
+
+// gravatarAvatarURL builds a Gravatar URL from an email address, the same
+// default Seerr gives a local user who hasn't set an avatar (#292: local
+// users otherwise get an empty avatar URL and render a broken image).
+func gravatarAvatarURL(email string) string {
+	hash := md5.Sum([]byte(strings.ToLower(strings.TrimSpace(email)))) //nolint:gosec // Gravatar's hash scheme requires MD5, not a security use.
+	return fmt.Sprintf("https://www.gravatar.com/avatar/%x?d=mm&s=200", hash)
+}
 
 // canModifyUser mirrors upstream's canModifyUser: only the owner (id 1) may
 // modify another admin's account.
@@ -45,9 +56,8 @@ type userResultsResponse struct {
 }
 
 // handleListUsers implements GET /api/v1/user, mirroring Seerr's
-// userRoutes.get('/', ...). Any authenticated user may list (matching
-// upstream, which mounts the whole /user router behind isAuthenticated()
-// with no extra permission on this route).
+// userRoutes.get('/', ...). Unlike upstream it needs MANAGE_USERS (see the
+// route table): the list carries everyone's email and permissions.
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	take, _ := strconv.Atoi(q.Get("take"))
@@ -105,11 +115,19 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	settings, err := settingsapi.Get(r.Context(), s.DB)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to create user.")
+		return
+	}
+
 	created, err := db.CreateUser(r.Context(), s.DB, models.User{
-		Email:    body.Email,
-		Username: body.Username,
-		Password: string(hash),
-		UserType: models.UserTypeLocal,
+		Email:       body.Email,
+		Username:    body.Username,
+		Password:    string(hash),
+		UserType:    models.UserTypeLocal,
+		Permissions: settings.DefaultPermissions,
+		Avatar:      gravatarAvatarURL(body.Email),
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to create user.")
@@ -131,7 +149,12 @@ func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "User not found.")
 		return
 	}
-	writeJSON(w, http.StatusOK, publicUserWithRequestCount(r.Context(), s.DB, target))
+	viewer, _ := auth.UserFromContext(r.Context())
+	public := redactUser(viewer, publicUserWithRequestCount(r.Context(), s.DB, target))
+	if viewer.ID != target.ID && !viewer.HasPermission(models.PermissionManageUsers) {
+		public.Permissions = 0
+	}
+	writeJSON(w, http.StatusOK, public)
 }
 
 // handleDeleteUser implements DELETE /api/v1/user/{id}, mirroring Seerr's
@@ -204,7 +227,7 @@ func (s *Server) handleUserRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var resp requestResultsResponse
-	resp.Results = requests
+	resp.Results = redactRequests(r.Context(), requests)
 	if resp.Results == nil {
 		resp.Results = []models.MediaRequest{}
 	}
@@ -250,9 +273,9 @@ func (s *Server) handleGetUserSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleUpdateUserSettings implements POST /api/v1/user/{id}/settings/main
-// (self or MANAGE_USERS). Plex users keep their Plex-synced email; only
-// local accounts may change it here, matching upstream's "if user type isn't
-// Plex" rule (we have no Jellyfin variant).
+// (self or MANAGE_USERS). Plex and Jellyfin users keep their media-server-
+// synced email; only local accounts may change it here, matching upstream's
+// "if user type isn't Plex" rule, generalized to cover both server types.
 func (s *Server) handleUpdateUserSettings(w http.ResponseWriter, r *http.Request) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -279,7 +302,7 @@ func (s *Server) handleUpdateUserSettings(w http.ResponseWriter, r *http.Request
 	}
 
 	email := target.Email
-	if target.UserType != models.UserTypePlex && body.Email != "" {
+	if target.UserType == models.UserTypeLocal && body.Email != "" {
 		email = body.Email
 	}
 	if existing, err := db.GetUserByEmail(r.Context(), s.DB, email); err == nil && existing.ID != target.ID {
@@ -350,7 +373,8 @@ func (s *Server) handleUpdateUserPassword(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "Unable to update password.")
 		return
 	}
-	if err := db.UpdateUserPassword(r.Context(), s.DB, id, string(hash)); err != nil {
+	// Signs the user out everywhere else; the session making the change stays.
+	if err := db.UpdateUserPassword(r.Context(), s.DB, id, string(hash), auth.SessionIDFromRequest(r)); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to update password.")
 		return
 	}
@@ -526,10 +550,30 @@ type updateUserNotificationSettingsBody struct {
 	PushoverApplicationToken string         `json:"pushoverApplicationToken"`
 	PushoverUserKey          string         `json:"pushoverUserKey"`
 	PushoverSound            string         `json:"pushoverSound"`
-	TelegramChatID           string         `json:"telegramChatId"`
-	TelegramMessageThreadID  string         `json:"telegramMessageThreadId"`
-	TelegramSendSilently     bool           `json:"telegramSendSilently"`
+	TelegramChatID           *string        `json:"telegramChatId"`
+	TelegramMessageThreadID  *string        `json:"telegramMessageThreadId"`
+	TelegramSendSilently     *bool          `json:"telegramSendSilently"`
 	NotificationTypes        map[string]int `json:"notificationTypes"`
+}
+
+func valueOr[T any](value *T, fallback T) T {
+	if value != nil {
+		return *value
+	}
+	return fallback
+}
+
+// mergeNotificationTypes keeps the other agents' choices: each settings tab
+// sends only its own.
+func mergeNotificationTypes(existing, update map[string]int) map[string]int {
+	merged := map[string]int{}
+	for agent, types := range existing {
+		merged[agent] = types
+	}
+	for agent, types := range update {
+		merged[agent] = types
+	}
+	return merged
 }
 
 // handleUpdateUserNotificationSettings implements POST /api/v1/user/{id}/settings/notifications.
@@ -577,10 +621,11 @@ func (s *Server) handleUpdateUserNotificationSettings(w http.ResponseWriter, r *
 		PushoverApplicationToken: existing.PushoverApplicationToken,
 		PushoverUserKey:          existing.PushoverUserKey,
 		PushoverSound:            body.PushoverSound,
-		TelegramChatID:           body.TelegramChatID,
-		TelegramMessageThreadID:  body.TelegramMessageThreadID,
-		TelegramSendSilently:     body.TelegramSendSilently,
-		NotificationTypes:        body.NotificationTypes,
+		// Not every tab sends the Telegram fields; absent means unchanged.
+		TelegramChatID:           valueOr(body.TelegramChatID, existing.TelegramChatID),
+		TelegramMessageThreadID:  valueOr(body.TelegramMessageThreadID, existing.TelegramMessageThreadID),
+		TelegramSendSilently:     valueOr(body.TelegramSendSilently, existing.TelegramSendSilently),
+		NotificationTypes:        mergeNotificationTypes(existing.NotificationTypes, body.NotificationTypes),
 	}
 	if body.PushbulletAccessToken != maskedToken {
 		updated.PushbulletAccessToken = body.PushbulletAccessToken

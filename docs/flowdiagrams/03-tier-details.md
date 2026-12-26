@@ -37,11 +37,11 @@ endpoints and the `autosearch` job. One thing remains:
 ![Import and availability detail](assets/05-tier-import-availability.svg)
 
 Completion detection is now confirmed for both movies and episodes (PR #258). All four of
-the remaining steps are now resolved:
+the steps have code in place; the defects are listed in the [gap analysis](05-gap-analysis.md):
 
 - Explicit hardlink-and-rename import step — **done**, [#260](https://github.com/Fouchger/Castrarium/issues/260): `internal/mediaimport` hardlinks the completed file into its root folder before the library marks it imported, falling back to a copy across filesystems.
 - Single source of truth for "available" — **done**, [#261](https://github.com/Fouchger/Castrarium/issues/261): the import step now writes `media.status` directly.
-- Automatic quality upgrades — **done**, [#263](https://github.com/Fouchger/Castrarium/issues/263): `autosearch`'s gate now admits a cutoff-unmet item (not just a missing one), and the import step replaces the old file -- any extension -- on a successful upgrade.
+- Automatic quality upgrades — **partial** (never triggered by the hourly job, [#289](https://github.com/Fouchger/Castrarium/issues/289)), [#263](https://github.com/Fouchger/Castrarium/issues/263): `autosearch`'s gate now admits a cutoff-unmet item (not just a missing one), and the import step replaces the old file -- any extension -- on a successful upgrade.
 - Automatic Plex refresh after import — **done**, [#264](https://github.com/Fouchger/Castrarium/issues/264): `download_monitor.go` asks Plex to rescan the exact path it just imported, right after the hardlink step, instead of waiting on the periodic or manual full-library scan.
 
 ## Indexer and download infrastructure

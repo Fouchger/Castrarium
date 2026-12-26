@@ -19,10 +19,35 @@ type Cache struct {
 	name string
 	ttl  time.Duration
 
-	mu      sync.Mutex
-	entries map[string]entry
-	hits    int64
-	misses  int64
+	mu        sync.Mutex
+	entries   map[string]entry
+	nextSweep time.Time
+	hits      int64
+	misses    int64
+}
+
+// maxEntries caps one cache, whose keys include free-text searches.
+const maxEntries = 2000
+
+// store adds an entry, first dropping expired ones once per TTL and, if the
+// cache is still full, an arbitrary one. The caller must hold c.mu.
+func (c *Cache) store(key string, value any) {
+	now := time.Now()
+	if now.After(c.nextSweep) || len(c.entries) >= maxEntries {
+		for k, e := range c.entries {
+			if !now.Before(e.expires) {
+				delete(c.entries, k)
+			}
+		}
+		c.nextSweep = now.Add(c.ttl)
+	}
+	if _, exists := c.entries[key]; !exists && len(c.entries) >= maxEntries {
+		for k := range c.entries {
+			delete(c.entries, k)
+			break
+		}
+	}
+	c.entries[key] = entry{value: value, expires: now.Add(c.ttl)}
 }
 
 // Stats is one cache's current snapshot, shown as a row on
@@ -73,7 +98,7 @@ func Fetch[T any](c *Cache, key string, fetch func() (T, error)) (T, error) {
 	}
 
 	c.mu.Lock()
-	c.entries[key] = entry{value: v, expires: time.Now().Add(c.ttl)}
+	c.store(key, v)
 	c.mu.Unlock()
 	return v, nil
 }

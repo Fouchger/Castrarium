@@ -19,6 +19,16 @@ const ThemeEffect = () => {
     const root = document.documentElement;
     root.classList.toggle('color-impaired', currentSettings.colorImpairedMode);
 
+    // Remembered for the script in _document, which applies it before paint.
+    // Skipped until the real settings have loaded.
+    if (currentSettings.theme) {
+      try {
+        localStorage.setItem('theme', currentSettings.theme);
+      } catch {
+        // Private browsing: the theme is just applied after load.
+      }
+    }
+
     const applyScheme = (dark: boolean) => {
       root.classList.toggle('dark', dark);
     };

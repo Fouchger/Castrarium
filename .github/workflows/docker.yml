@@ -30,7 +30,7 @@ jobs:
     outputs:
       promoted: ${{ steps.check.outputs.promoted }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
         with:
           fetch-depth: 0
@@ -55,14 +55,14 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Log in to GHCR
         if: github.event_name == 'push'
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -79,7 +79,7 @@ jobs:
           echo "image=$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
       - name: Build (and push on push events)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           push: ${{ github.event_name == 'push' }}
@@ -100,14 +100,14 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Log in to GHCR
         if: github.event_name == 'push'
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -124,7 +124,7 @@ jobs:
           echo "image=$(echo '${{ env.CFSOLVER_IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
       - name: Build (and push on push events)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ./cfsolver-py
           push: ${{ github.event_name == 'push' }}
@@ -148,10 +148,10 @@ jobs:
       packages: write
     steps:
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -188,3 +188,60 @@ jobs:
           docker buildx imagetools create \
             -t ${{ env.REGISTRY }}/${{ steps.image.outputs.cfsolver_image }}:dev \
             ${{ env.REGISTRY }}/${{ steps.image.outputs.cfsolver_image }}:${{ github.sha }}
+
+  # Every dev -> main promotion used to need a human to also run
+  # `gh release create` by hand to get a tagged GitHub Release out of it —
+  # that manual step quietly stopped happening after v0.0.16 (v0.0.17-19
+  # got git tags but no Release, until the gap was noticed and backfilled;
+  # see #294). This job removes that step: it fires on the exact same
+  # "real promotion" signal retag-dev uses, tags the promoted commit with
+  # the next patch version, and publishes a Release from the squash-merged
+  # commit messages since the previous tag.
+  create-release:
+    name: create-release
+    needs: check
+    if: needs.check.outputs.promoted == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          # Needed to push the new tag past branch/tag protection, same as
+          # sync-dev-after-release.yml's fast-forward push.
+          token: ${{ secrets.GHCR_PAT }}
+
+      - name: Compute next version and release notes
+        id: version
+        run: |
+          latest=$(git tag -l 'v*.*.*' --sort=-v:refname | head -1)
+          if [ -z "$latest" ]; then
+            next="v0.0.1"
+            range="$(git rev-list --max-parents=0 HEAD)..HEAD"
+          else
+            IFS='.' read -r major minor patch <<< "${latest#v}"
+            next="v${major}.${minor}.$((patch + 1))"
+            range="${latest}..HEAD"
+          fi
+          echo "tag=$next" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "notes<<RELEASE_NOTES_EOF"
+            git log "$range" --no-merges --pretty=format:'- %s'
+            echo ""
+            echo "RELEASE_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Tag and publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GHCR_PAT }}
+          # Passed as a variable rather than inlined into the script.
+          NOTES: ${{ steps.version.outputs.notes }}
+        run: |
+          git tag "${{ steps.version.outputs.tag }}"
+          git push origin "${{ steps.version.outputs.tag }}"
+          gh release create "${{ steps.version.outputs.tag }}" \
+            --repo "${{ github.repository }}" \
+            --title "${{ steps.version.outputs.tag }}" \
+            --notes "$NOTES"

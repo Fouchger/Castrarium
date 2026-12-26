@@ -42,16 +42,17 @@ type AdvancedSettings struct {
 	TorrentBackupDirectory         string `json:"torrentBackupDirectory"`
 }
 
-// DefaultAdvancedSettings mirrors the values from a real, working
+// DefaultAdvancedSettings mirrors the paths from a real, working
 // qBittorrent.conf, used both as this app's shipped defaults and as the
 // fallback whenever qbittorrent can't currently be reached to read its live
-// values (not running yet, wrong credentials, etc.).
+// values (not running yet, wrong credentials, etc.). No network may skip the
+// WebUI login unless the user adds it.
 func DefaultAdvancedSettings() AdvancedSettings {
 	return AdvancedSettings{
-		AuthSubnetWhitelist:            "192.168.30.0/24, 192.168.20.0/24",
-		AuthSubnetWhitelistEnabled:     true,
+		AuthSubnetWhitelist:            "",
+		AuthSubnetWhitelistEnabled:     false,
 		LocalHostAuth:                  false,
-		HostHeaderValidation:           false,
+		HostHeaderValidation:           true,
 		DefaultSavePath:                "/data/downloads/torrents/others/",
 		TempPath:                       "/data/downloads/torrents/incomplete/",
 		FinishedTorrentBackupDirectory: "/data/downloads/torrents/indexes/completed",

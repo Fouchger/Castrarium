@@ -16,8 +16,9 @@ const SetupSteps = ({
   isLastStep = false,
 }: CurrentStep) => {
   return (
-    <li className="relative md:flex md:flex-1">
-      <div className="flex items-center space-x-4 px-6 py-4 text-sm font-medium leading-5">
+    // Stacked from md up, so seven steps fit the bar.
+    <li className="relative md:flex md:min-w-0 md:flex-1 md:justify-center">
+      <div className="flex items-center space-x-4 px-6 py-4 text-sm font-medium leading-5 md:min-w-0 md:flex-col md:space-x-0 md:space-y-2 md:px-3 md:text-center">
         <div
           className={`flex h-10 w-10 flex-shrink-0 items-center justify-center border-2 ${
             active ? 'border-indigo-600' : 'border-white'

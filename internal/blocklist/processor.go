@@ -5,6 +5,7 @@ package blocklist
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -31,19 +32,50 @@ func ProcessBlocklistedTags(ctx context.Context, pool *pgxpool.Pool) {
 		return
 	}
 
+	// Check every tag before clearing anything: if TMDB cannot be reached,
+	// the existing entries and settings are left as they are.
+	validTags, err := checkTags(settings.BlocklistedTags, func(id int) error {
+		_, err := tmdb.GetKeywordDetails(id)
+		return err
+	})
+	if err != nil {
+		applog.Warnf("Blocklist", "not reprocessing, TMDB is unavailable: %v", err)
+		return
+	}
+
 	if err := db.ClearTagBlocklistEntries(ctx, pool); err != nil {
 		applog.Warnf("Blocklist", "unable to clear previous tag entries: %v", err)
 		return
 	}
 
-	tags := strings.Split(settings.BlocklistedTags, ",")
 	pageLimit := settings.BlocklistedTagsLimit
 	if pageLimit <= 0 {
 		pageLimit = 50
 	}
+	for _, tag := range validTags {
+		processType(ctx, pool, tag, pageLimit, settings.BlocklistLanguage, true)
+		processType(ctx, pool, tag, pageLimit, settings.BlocklistLanguage, false)
+	}
 
-	var validTags []string
-	for _, tag := range tags {
+	cleaned := strings.Join(validTags, ",")
+	if cleaned == settings.BlocklistedTags {
+		return
+	}
+	// The run above is long: leave the list alone if it was edited meanwhile.
+	if _, err := settingsapi.Update(ctx, pool, func(latest *settingsapi.Main) {
+		if latest.BlocklistedTags == settings.BlocklistedTags {
+			latest.BlocklistedTags = cleaned
+		}
+	}); err != nil {
+		applog.Warnf("Blocklist", "unable to save cleaned tag list: %v", err)
+	}
+}
+
+// checkTags returns the usable keyword ids. Malformed ids and ids TMDB does
+// not know are dropped; any other lookup failure is returned.
+func checkTags(list string, lookup func(int) error) ([]string, error) {
+	var valid []string
+	for _, tag := range strings.Split(list, ",") {
 		tag = strings.TrimSpace(tag)
 		if tag == "" {
 			continue
@@ -53,23 +85,15 @@ func ProcessBlocklistedTags(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Blocklist", "skipping invalid keyword id %q", tag)
 			continue
 		}
-		if _, err := tmdb.GetKeywordDetails(keywordID); err != nil {
-			applog.Warnf("Blocklist", "skipping unknown keyword id %d: %v", keywordID, err)
+		if err := lookup(keywordID); errors.Is(err, tmdb.ErrKeywordNotFound) {
+			applog.Warnf("Blocklist", "skipping unknown keyword id %d", keywordID)
 			continue
+		} else if err != nil {
+			return nil, err
 		}
-		validTags = append(validTags, tag)
-
-		processType(ctx, pool, tag, pageLimit, settings.BlocklistLanguage, true)
-		processType(ctx, pool, tag, pageLimit, settings.BlocklistLanguage, false)
+		valid = append(valid, tag)
 	}
-
-	cleaned := strings.Join(validTags, ",")
-	if cleaned != settings.BlocklistedTags {
-		settings.BlocklistedTags = cleaned
-		if err := settingsapi.Save(ctx, pool, settings); err != nil {
-			applog.Warnf("Blocklist", "unable to save cleaned tag list: %v", err)
-		}
-	}
+	return valid, nil
 }
 
 func processType(ctx context.Context, pool *pgxpool.Pool, tag string, pageLimit int, language string, isMovie bool) {

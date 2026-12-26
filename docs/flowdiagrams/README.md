@@ -1,6 +1,6 @@
 # Castrarium pipeline architecture
 
-Status: living document · last updated 2026-12-25 · tracked by [#265](https://github.com/Fouchger/Castrarium/issues/265)
+Status: living document · last reviewed 2026-12-25 ([#284](https://github.com/Fouchger/Castrarium/issues/284)) · tracked by [#265](https://github.com/Fouchger/Castrarium/issues/265)
 
 This directory documents the full media pipeline — Plex, Discover/Request, Movies and
 Series management, Indexers, and qBittorrent/Gluetun — as it exists in Castrarium today,
@@ -13,6 +13,8 @@ one codebase. That merge is deliberate (see the project's `CLAUDE.md`), but it m
 boundaries and responsibilities that the upstream tools get for free — a shared indexer
 layer, a single owner of "do we have this file," an explicit import step — have to be
 designed in rather than inherited. This document is that design reference.
+
+The system overview is in [architecture](../architecture.md).
 
 ## Contents
 

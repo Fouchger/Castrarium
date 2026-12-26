@@ -87,13 +87,9 @@ func (s *Server) handleSaveMetadataSettings(w http.ResponseWriter, r *http.Reque
 	}
 
 	ctx := r.Context()
-	settings, err := settingsapi.Get(ctx, s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
-		return
-	}
-	settings.MetadataSettings = settingsapi.MetadataSettings{Tv: body.Tv, Anime: body.Anime}
-	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
+	if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
+		m.MetadataSettings = settingsapi.MetadataSettings{Tv: body.Tv, Anime: body.Anime}
+	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}

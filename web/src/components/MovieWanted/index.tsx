@@ -1,3 +1,4 @@
+import { Transition } from '@headlessui/react';
 import Button from '@app/components/Common/Button';
 import Header from '@app/components/Common/Header';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
@@ -7,7 +8,7 @@ import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
 import { ArrowPathIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import axios from 'axios';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -53,7 +54,7 @@ interface Release {
 interface IndexerSearchResult {
   indexerId: number;
   indexerName: string;
-  releases: Release[];
+  releases?: Release[];
   error?: string;
 }
 
@@ -212,43 +213,52 @@ const MovieWanted = ({ variant }: MovieWantedProps) => {
       </div>
 
       {searchMovie && (
-        <Modal
-          title={intl.formatMessage(messages.searchtitle, {
-            title: searchMovie.title,
-          })}
-          onCancel={() => setSearchMovie(null)}
-          backgroundClickable
+        <Transition
+          as={Fragment}
+          show
+          appear
+          enter="transition-opacity duration-300"
+          enterFrom="opacity-0"
+          enterTo="opacity-100"
         >
-          <div className="max-h-96 space-y-4 overflow-y-auto text-left">
-            {isSearching && <LoadingSpinner />}
-            {!isSearching && results.every((r) => r.releases.length === 0) && (
-              <p className="text-gray-600 dark:text-gray-400">{intl.formatMessage(messages.noresults)}</p>
-            )}
-            {results.map((result) =>
-              result.releases.map((release) => (
-                <div
-                  key={result.indexerId + release.downloadUrl}
-                  className="flex items-center justify-between rounded-md bg-gray-100 p-2 dark:bg-gray-800"
-                >
-                  <div>
-                    <div className="text-sm text-gray-900 dark:text-white">{release.title}</div>
-                    <div className="text-xs text-gray-600 dark:text-gray-400">
-                      {result.indexerName} · {formatSize(release.size)}
-                    </div>
-                  </div>
-                  <Button
-                    buttonType="primary"
-                    buttonSize="sm"
-                    disabled={grabbing === release.downloadUrl}
-                    onClick={() => grab(searchMovie, release, result.indexerName)}
+          <Modal
+            title={intl.formatMessage(messages.searchtitle, {
+              title: searchMovie.title,
+            })}
+            onCancel={() => setSearchMovie(null)}
+            backgroundClickable
+          >
+            <div className="max-h-96 space-y-4 overflow-y-auto text-left">
+              {isSearching && <LoadingSpinner />}
+              {!isSearching && results.every((r) => (r.releases ?? []).length === 0) && (
+                <p className="text-gray-600 dark:text-gray-400">{intl.formatMessage(messages.noresults)}</p>
+              )}
+              {results.map((result) =>
+                (result.releases ?? []).map((release) => (
+                  <div
+                    key={result.indexerId + release.downloadUrl}
+                    className="flex items-center justify-between rounded-md bg-gray-100 p-2 dark:bg-gray-800"
                   >
-                    {intl.formatMessage(messages.grab)}
-                  </Button>
-                </div>
-              ))
-            )}
-          </div>
-        </Modal>
+                    <div>
+                      <div className="text-sm text-gray-900 dark:text-white">{release.title}</div>
+                      <div className="text-xs text-gray-600 dark:text-gray-400">
+                        {result.indexerName} · {formatSize(release.size)}
+                      </div>
+                    </div>
+                    <Button
+                      buttonType="primary"
+                      buttonSize="sm"
+                      disabled={grabbing === release.downloadUrl}
+                      onClick={() => grab(searchMovie, release, result.indexerName)}
+                    >
+                      {intl.formatMessage(messages.grab)}
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </Modal>
+        </Transition>
       )}
     </>
   );

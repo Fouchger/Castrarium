@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
+	"github.com/Fouchger/Castrarium/internal/dotenv"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 	"github.com/go-chi/chi/v5"
@@ -36,6 +38,10 @@ func (s *Server) handleSaveGluetunSettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := downloaders.SaveGluetunSettings(body); err != nil {
+		if errors.Is(err, dotenv.ErrInvalidValue) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "Unable to save gluetun settings.")
 		return
 	}
@@ -67,6 +73,10 @@ func (s *Server) handleSaveQbittorrentSettings(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if err := downloaders.SaveQbittorrentSettings(body); err != nil {
+		if errors.Is(err, dotenv.ErrInvalidValue) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "Unable to save qbittorrent settings.")
 		return
 	}
@@ -261,6 +271,10 @@ func (s *Server) handleSaveDockerHubSettings(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := downloaders.SaveDockerHubSettings(body); err != nil {
+		if errors.Is(err, dotenv.ErrInvalidValue) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "Unable to save Docker Hub settings.")
 		return
 	}
@@ -357,13 +371,26 @@ func handleDownloaderStatus(service dockerctl.Service) http.HandlerFunc {
 }
 
 // handleDownloaderAction implements POST
-// /api/v1/settings/{gluetun,qbittorrent}/{up,stop,restart,pull}: the four
-// docker-compose actions the Downloaders pages' buttons trigger.
+// /api/v1/settings/{app,postgres,gluetun,qbittorrent}/{up,stop,restart,pull}:
+// the four docker-compose actions Settings > Docker's and the Downloaders
+// pages' buttons trigger.
 func handleDownloaderAction(service dockerctl.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var err error
 		switch chi.URLParam(r, "action") {
 		case "up":
+			if service == dockerctl.App {
+				// A plain `docker compose up -d app` run from *inside* app's
+				// own container (dockerctl.Up's normal path) kills that very
+				// child process the moment Compose stops the container to
+				// recreate it, if its image or config actually changed —
+				// leaving nothing to replace it (#291; see RecreateApp's own
+				// doc comment for the same hazard and how it's avoided
+				// there, via a sibling container that survives this one
+				// being torn down).
+				err = dockerctl.RecreateApp(r.Context())
+				break
+			}
 			err = dockerctl.Up(r.Context(), service)
 		case "stop":
 			err = dockerctl.Stop(r.Context(), service)

@@ -32,6 +32,9 @@ interface BrowseResponse {
 interface FolderBrowserProps {
   isOpen: boolean;
   initialPath?: string;
+  // Browse the Docker host's folders (read-only, /mnt and /srv) instead of
+  // this container's own filesystem.
+  hostFilesystem?: boolean;
   onSelect: (path: string) => void;
   onClose: () => void;
 }
@@ -39,6 +42,7 @@ interface FolderBrowserProps {
 const FolderBrowser = ({
   isOpen,
   initialPath,
+  hostFilesystem,
   onSelect,
   onClose,
 }: FolderBrowserProps) => {
@@ -46,15 +50,17 @@ const FolderBrowser = ({
   const { addToast } = useToasts();
   const [data, setData] = useState<BrowseResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [newFolderName, setNewFolderName] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
   const browse = async (path?: string) => {
     setIsLoading(true);
+    setLoadError('');
     try {
       const response = await axios.get<BrowseResponse>(
         '/api/v1/settings/filesystem/browse',
-        { params: path ? { path } : {} }
+        { params: { path, root: hostFilesystem ? 'host' : undefined } }
       );
       setData(response.data);
     } catch (e) {
@@ -73,6 +79,7 @@ const FolderBrowser = ({
         await browse();
         return;
       }
+      setLoadError(error);
     } finally {
       setIsLoading(false);
     }
@@ -125,11 +132,14 @@ const FolderBrowser = ({
         subTitle={data?.path}
         onCancel={onClose}
         onOk={() => data && onSelect(data.path)}
-        okDisabled={!data}
+        // "/" is only the list of browsable roots in host mode, not a choice.
+        okDisabled={!data || (hostFilesystem && data.path === '/')}
         okText={intl.formatMessage(messages.selectFolder)}
       >
         <div className="max-h-96 min-h-[12rem] overflow-y-auto rounded-md border border-gray-300 bg-white dark:border-gray-700 dark:bg-gray-900">
-          {isLoading || !data ? (
+          {!isLoading && !data && loadError ? (
+            <p className="px-3 py-4 text-sm text-gray-500">{loadError}</p>
+          ) : isLoading || !data ? (
             <div className="flex items-center justify-center py-8">
               <LoadingSpinner />
             </div>
@@ -169,6 +179,7 @@ const FolderBrowser = ({
             </>
           )}
         </div>
+        {!hostFilesystem && (
         <div className="mt-3 flex items-center space-x-2">
           <input
             type="text"
@@ -192,6 +203,7 @@ const FolderBrowser = ({
             <span>{intl.formatMessage(messages.create)}</span>
           </Button>
         </div>
+        )}
       </Modal>
     </Transition>
   );

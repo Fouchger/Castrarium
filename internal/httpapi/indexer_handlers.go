@@ -13,6 +13,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/redact"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -29,10 +30,18 @@ func cardigannSettingsOf(ix db.Indexer) cardigannSettings {
 	return s
 }
 
-// searchIndexer dispatches a search to the right backend for ix's
+// SearchIndexer dispatches a search to the right backend for ix's
 // Implementation, normalizing either one's results to indexers.Release so
 // handleSearchIndexers doesn't need to care which engine produced them.
-func searchIndexer(ctx context.Context, ix db.Indexer, query string, categories []int) ([]indexers.Release, error) {
+// Exported so internal/autosearch's periodic scan can use the same
+// dispatch its manual-search counterpart does, via a function value passed
+// in from cmd/server (same pattern as GrabFunc, and for the same reason:
+// autosearch can't import this package without a cycle) — before #289,
+// autosearch called indexers.Search directly and so never searched a
+// Cardigann-backed indexer at all.
+func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories []int) (releases []indexers.Release, err error) {
+	// Every caller logs or returns this error, and it can quote the indexer key.
+	defer func() { err = redact.Error(err) }()
 	switch ix.Implementation {
 	case models.IndexerImplementationCardigann:
 		settings := cardigannSettingsOf(ix)
@@ -68,9 +77,10 @@ func searchIndexer(ctx context.Context, ix db.Indexer, query string, categories 
 // with no hits doesn't mean the indexer is misconfigured.
 const cardigannTestKeyword = "test"
 
-func testIndexer(ctx context.Context, ix db.Indexer) error {
+func testIndexer(ctx context.Context, ix db.Indexer) (err error) {
+	defer func() { err = redact.Error(err) }()
 	if ix.Implementation == models.IndexerImplementationCardigann {
-		_, err := searchIndexer(ctx, ix, cardigannTestKeyword, nil)
+		_, err := SearchIndexer(ctx, ix, cardigannTestKeyword, nil)
 		return err
 	}
 	return indexers.TestCaps(ctx, indexers.Target{
@@ -416,7 +426,7 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		start := time.Now()
-		releases, err := searchIndexer(r.Context(), ix, query, categories)
+		releases, err := SearchIndexer(r.Context(), ix, query, categories)
 		elapsed := int(time.Since(start).Milliseconds())
 
 		entry := db.IndexerHistoryEntry{
@@ -427,7 +437,10 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 			Success:    err == nil,
 			ElapsedMs:  elapsed,
 		}
-		res := searchResult{IndexerID: ix.ID, IndexerName: ix.Name}
+		// Always set Releases to a non-nil slice so the JSON field is never
+		// "null": the frontend's per-indexer result panels index into it
+		// directly without a null guard (#292).
+		res := searchResult{IndexerID: ix.ID, IndexerName: ix.Name, Releases: []indexers.Release{}}
 		if err != nil {
 			entry.ErrorMessage = err.Error()
 			res.Error = err.Error()

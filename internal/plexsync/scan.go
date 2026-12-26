@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"regexp"
 	"sync"
+	"time"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -115,7 +116,7 @@ func run(ctx context.Context, pool *pgxpool.Pool, token string, plex settingsapi
 	mu.Unlock()
 
 	progress := 0
-	for _, l := range libs {
+	for i, l := range libs {
 		if ctx.Err() != nil {
 			finish()
 			return
@@ -137,8 +138,17 @@ func run(ctx context.Context, pool *pgxpool.Pool, token string, plex settingsapi
 				return
 			}
 
-			items, _, err := client.GetLibraryContents(l.ID, start, bundleSize)
-			if err != nil || len(items) == 0 {
+			items, err := libraryPage(ctx, client, l.ID, start)
+			if err != nil {
+				applog.Errorf("Plex Scan", "library %q: items %d-%d were not scanned: %v", l.Name, start+1, start+bundleSize, err)
+				// Carry on with later pages when the library is known to
+				// have them; without a count there is no telling.
+				if start+bundleSize < counts[i] {
+					continue
+				}
+				break
+			}
+			if len(items) == 0 {
 				break
 			}
 
@@ -168,6 +178,29 @@ func run(ctx context.Context, pool *pgxpool.Pool, token string, plex settingsapi
 	finish()
 }
 
+const pageAttempts = 3
+
+var pageRetryDelay = 2 * time.Second
+
+// libraryPage fetches one page of a library, retrying a failed request.
+func libraryPage(ctx context.Context, client *plexapi.ServerClient, libraryID string, start int) ([]plexapi.LibraryItem, error) {
+	var err error
+	for attempt := 1; attempt <= pageAttempts; attempt++ {
+		var items []plexapi.LibraryItem
+		if items, _, err = client.GetLibraryContents(libraryID, start, bundleSize); err == nil {
+			return items, nil
+		}
+		if attempt < pageAttempts {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(pageRetryDelay):
+			}
+		}
+	}
+	return nil, err
+}
+
 // processItem resolves one Plex library item to a TMDB ID and marks it
 // AVAILABLE. Failures (no GUID match, TMDB lookup error) are swallowed —
 // one unmatched title shouldn't abort the whole scan, mirroring upstream's
@@ -177,28 +210,33 @@ func processItem(ctx context.Context, pool *pgxpool.Pool, mediaType string, item
 	if tmdbID == 0 {
 		return
 	}
-	media, err := db.MarkMediaAvailable(ctx, pool, mediaType, tmdbID)
+	media, changed, err := db.MarkMediaAvailable(ctx, pool, mediaType, tmdbID)
 	if err != nil || media.Status != models.MediaStatusAvailable {
 		return
 	}
-	notifyMediaAvailable(ctx, pool, media)
+	CompleteAndNotify(ctx, pool, mediaType, tmdbID, changed)
 }
 
-// notifyMediaAvailable sends MEDIA_AVAILABLE to every user with an active
-// (pending/approved) request for the now-available title, one at a time so
-// each gets their own per-user agent (Discord mention/Pushbullet/Pushover),
-// not just the shared admin agents.
-func notifyMediaAvailable(ctx context.Context, pool *pgxpool.Pool, media models.Media) {
+// CompleteAndNotify completes the requests a title now fulfils (see
+// db.CompleteRequests) and sends MEDIA_AVAILABLE for each, one at a time so
+// each requester gets their own per-user agent (Discord mention/Pushbullet/
+// Pushover), not just the shared admin agents. A completed request is never
+// announced again. Both the Plex scan and the import paths call it.
+func CompleteAndNotify(ctx context.Context, pool *pgxpool.Pool, mediaType string, tmdbID int, newlyAvailable bool) {
 	defer func() {
 		if r := recover(); r != nil {
-			applog.Errorf("Plex Sync", "notifyMediaAvailable: recovered from panic: %v", r)
+			applog.Errorf("Requests", "CompleteAndNotify: recovered from panic: %v", r)
 		}
 	}()
 
-	requests, err := db.GetActiveRequestsForMedia(ctx, pool, media.ID)
+	requests, err := db.CompleteRequests(ctx, pool, mediaType, tmdbID, newlyAvailable)
 	if err != nil {
+		applog.Warnf("Requests", "completing requests for %s %d: %v", mediaType, tmdbID, err)
+	}
+	if len(requests) == 0 {
 		return
 	}
+	media := models.Media{MediaType: mediaType, TmdbID: tmdbID}
 	title := fmt.Sprintf("%s #%d", media.MediaType, media.TmdbID)
 	var posterPath string
 	if media.MediaType == "movie" {

@@ -24,7 +24,7 @@ test.describe('Discover', () => {
   test('a movie detail page loads (Big Buck Bunny, tmdb 10378)', async ({ page }) => {
     await page.goto('/movie/10378');
     await expect(page).not.toHaveURL(/\/login/);
-    await expect(page.getByText('Big Buck Bunny')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Big Buck Bunny/ })).toBeVisible();
   });
 
   test('searching from the header returns results', async ({ page }) => {

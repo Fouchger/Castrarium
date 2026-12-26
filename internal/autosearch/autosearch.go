@@ -17,6 +17,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,6 +42,21 @@ type searchPayload struct {
 // why this is a function value instead of a direct import.
 type GrabFunc func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error
 
+// SearchFunc dispatches a search to the right backend for an indexer
+// (internal/httpapi.SearchIndexer) — same function-value pattern as
+// GrabFunc, and for the same reason: without it, this package had no way
+// to reach Cardigann indexers and called the Torznab-only indexers.Search
+// for every one of them regardless of Implementation (#289).
+type SearchFunc func(ctx context.Context, ix db.Indexer, query string, categories []int) ([]indexers.Release, error)
+
+// taskUniqueTTL bounds how long asynq.Unique rejects a second enqueue of
+// the same task type+payload: comfortably longer than either auto-search
+// interval (cmd/server) so the hourly scan and a manual "Search" click
+// can't both queue up a redundant run of the same movie/episode while one
+// is still in flight (#289) -- a search+grab normally finishes in well
+// under this.
+const taskUniqueTTL = 2 * time.Hour
+
 // EnqueueMovie submits a search+grab task for one movie. Both the manual
 // "Search" trigger (internal/httpapi) and the periodic scan (cmd/server)
 // call this rather than searching inline.
@@ -49,22 +65,22 @@ func EnqueueMovie(q *jobqueue.Queue, movieID int) error {
 	if err != nil {
 		return fmt.Errorf("autosearch: encoding payload: %w", err)
 	}
-	return q.Enqueue(asynq.NewTask(TypeSearchMovie, body))
+	return q.Enqueue(asynq.NewTask(TypeSearchMovie, body), asynq.Unique(taskUniqueTTL))
 }
 
 // RegisterHandler wires TypeSearchMovie to a handler that searches,
 // selects and grabs for the task's movie. Call before queue.Start.
-func RegisterHandler(q *jobqueue.Queue, pool *pgxpool.Pool, grab GrabFunc) {
+func RegisterHandler(q *jobqueue.Queue, pool *pgxpool.Pool, search SearchFunc, grab GrabFunc) {
 	q.RegisterHandler(TypeSearchMovie, func(ctx context.Context, t *asynq.Task) error {
 		var p searchPayload
 		if err := json.Unmarshal(t.Payload(), &p); err != nil {
 			return fmt.Errorf("autosearch: decoding payload: %w", err)
 		}
-		return searchAndGrab(ctx, pool, p.MovieID, grab)
+		return searchAndGrab(ctx, pool, p.MovieID, search, grab)
 	})
 }
 
-func searchAndGrab(ctx context.Context, pool *pgxpool.Pool, movieID int, grab GrabFunc) error {
+func searchAndGrab(ctx context.Context, pool *pgxpool.Pool, movieID int, search SearchFunc, grab GrabFunc) error {
 	movie, err := db.GetMovieLibraryEntry(ctx, pool, movieID)
 	if err != nil {
 		return fmt.Errorf("autosearch: loading movie %d: %w", movieID, err)
@@ -100,12 +116,7 @@ func searchAndGrab(ctx context.Context, pool *pgxpool.Pool, movieID int, grab Gr
 		if !ix.Enabled {
 			continue
 		}
-		releases, err := indexers.Search(ctx, indexers.Target{
-			BaseURL:    ix.BaseURL,
-			APIPath:    ix.APIPath,
-			APIKey:     ix.APIKey,
-			Categories: ix.Categories,
-		}, query, nil)
+		releases, err := search(ctx, ix, query, nil)
 		if err != nil {
 			// One indexer being down shouldn't fail the whole search —
 			// log and keep checking the rest, same as

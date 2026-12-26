@@ -38,8 +38,9 @@ func upsertMediaSeasonStatus(ctx context.Context, tx pgx.Tx, mediaID, seasonNumb
 		INSERT INTO media_season (media_id, season_number, status)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (media_id, season_number)
-		DO UPDATE SET status = $3, updated_at = now()`,
-		mediaID, seasonNumber, status,
+		DO UPDATE SET status = $3, updated_at = now()
+		WHERE media_season.status <> $4 OR $3 = $4`,
+		mediaID, seasonNumber, status, models.MediaStatusAvailable,
 	)
 	return err
 }

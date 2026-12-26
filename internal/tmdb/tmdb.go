@@ -4,6 +4,7 @@ package tmdb
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -17,6 +18,9 @@ import (
 // own open-source client (server/api/themoviedb/index.ts) — it ships in
 // their public repo already, so reusing it here preserves 1:1 behavior.
 const apiKey = "431a8708161bcd1f1fbe7536137e61ed"
+
+// httpClient bounds every TMDB call.
+var httpClient = &http.Client{Timeout: 20 * time.Second}
 
 const baseURL = "https://api.themoviedb.org/3"
 
@@ -121,7 +125,7 @@ func get(path string, params url.Values) (*searchResponse, error) {
 	params.Set("api_key", apiKey)
 	key := path + "?" + params.Encode()
 	return cache.Fetch(searchCache, key, func() (*searchResponse, error) {
-		resp, err := http.Get(baseURL + path + "?" + params.Encode())
+		resp, err := httpClient.Get(baseURL + path + "?" + params.Encode())
 		if err != nil {
 			return nil, err
 		}
@@ -320,7 +324,7 @@ type genreListResponse struct {
 }
 
 func getGenres(path string) ([]Genre, error) {
-	resp, err := http.Get(baseURL + path + "?" + url.Values{"api_key": {apiKey}}.Encode())
+	resp, err := httpClient.Get(baseURL + path + "?" + url.Values{"api_key": {apiKey}}.Encode())
 	if err != nil {
 		return nil, err
 	}
@@ -633,7 +637,7 @@ func GetMovieDetails(id int) (MovieDetails, error) {
 			"api_key":            {apiKey},
 			"append_to_response": {"credits,keywords,release_dates,videos,watch/providers"},
 		}
-		resp, err := http.Get(fmt.Sprintf("%s/movie/%d?%s", baseURL, id, params.Encode()))
+		resp, err := httpClient.Get(fmt.Sprintf("%s/movie/%d?%s", baseURL, id, params.Encode()))
 		if err != nil {
 			return rawMovieDetails{}, err
 		}
@@ -750,7 +754,7 @@ func GetTvDetails(id int) (TvDetails, error) {
 			"api_key":            {apiKey},
 			"append_to_response": {"credits,keywords,content_ratings,videos,watch/providers,external_ids"},
 		}
-		resp, err := http.Get(fmt.Sprintf("%s/tv/%d?%s", baseURL, id, params.Encode()))
+		resp, err := httpClient.Get(fmt.Sprintf("%s/tv/%d?%s", baseURL, id, params.Encode()))
 		if err != nil {
 			return rawTvDetails{}, err
 		}
@@ -824,7 +828,7 @@ type rawSeasonDetails struct {
 // /tv/{id}/season/{season_number} endpoint.
 func GetTvSeasonDetails(id, seasonNumber int) (SeasonWithEpisodes, error) {
 	params := url.Values{"api_key": {apiKey}}
-	resp, err := http.Get(fmt.Sprintf("%s/tv/%d/season/%d?%s", baseURL, id, seasonNumber, params.Encode()))
+	resp, err := httpClient.Get(fmt.Sprintf("%s/tv/%d/season/%d?%s", baseURL, id, seasonNumber, params.Encode()))
 	if err != nil {
 		return SeasonWithEpisodes{}, err
 	}
@@ -863,7 +867,7 @@ type rawCompanyDetails struct {
 
 // GetCompanyDetails fetches a production company's name/logo.
 func GetCompanyDetails(id int) (CompanyDetails, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/company/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	resp, err := httpClient.Get(fmt.Sprintf("%s/company/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
 	if err != nil {
 		return CompanyDetails{}, err
 	}
@@ -880,7 +884,7 @@ func GetCompanyDetails(id int) (CompanyDetails, error) {
 
 // GetNetworkDetails fetches a TV network's name/logo.
 func GetNetworkDetails(id int) (CompanyDetails, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/network/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	resp, err := httpClient.Get(fmt.Sprintf("%s/network/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
 	if err != nil {
 		return CompanyDetails{}, err
 	}
@@ -941,7 +945,7 @@ type findResponse struct {
 // error if TMDB has no match.
 func FindByExternalID(externalID, source string) (movieID, tvID int, err error) {
 	params := url.Values{"api_key": {apiKey}, "external_source": {source}}
-	resp, err := http.Get(fmt.Sprintf("%s/find/%s?%s", baseURL, externalID, params.Encode()))
+	resp, err := httpClient.Get(fmt.Sprintf("%s/find/%s?%s", baseURL, externalID, params.Encode()))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -999,7 +1003,7 @@ type rawPersonDetails struct {
 
 // GetPersonDetails fetches a person's biography/birth details.
 func GetPersonDetails(id int) (PersonDetails, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/person/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	resp, err := httpClient.Get(fmt.Sprintf("%s/person/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
 	if err != nil {
 		return PersonDetails{}, err
 	}
@@ -1040,7 +1044,7 @@ type PersonCombinedCredits struct {
 
 // GetPersonCombinedCredits fetches a person's movie+TV cast and crew credits.
 func GetPersonCombinedCredits(id int) (PersonCombinedCredits, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/person/%d/combined_credits?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	resp, err := httpClient.Get(fmt.Sprintf("%s/person/%d/combined_credits?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
 	if err != nil {
 		return PersonCombinedCredits{}, err
 	}
@@ -1091,7 +1095,7 @@ type rawCollectionDetails struct {
 // GetCollectionDetails fetches a movie collection (e.g. "The Avengers
 // Collection") and its member movies.
 func GetCollectionDetails(id int) (CollectionDetails, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/collection/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	resp, err := httpClient.Get(fmt.Sprintf("%s/collection/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
 	if err != nil {
 		return CollectionDetails{}, err
 	}
@@ -1128,7 +1132,7 @@ type Language struct {
 
 // GetRegions mirrors GET /api/v1/regions.
 func GetRegions() ([]Region, error) {
-	resp, err := http.Get(baseURL + "/configuration/countries?" + url.Values{"api_key": {apiKey}}.Encode())
+	resp, err := httpClient.Get(baseURL + "/configuration/countries?" + url.Values{"api_key": {apiKey}}.Encode())
 	if err != nil {
 		return nil, err
 	}
@@ -1146,7 +1150,7 @@ func GetRegions() ([]Region, error) {
 
 // GetLanguages mirrors GET /api/v1/languages.
 func GetLanguages() ([]Language, error) {
-	resp, err := http.Get(baseURL + "/configuration/languages?" + url.Values{"api_key": {apiKey}}.Encode())
+	resp, err := httpClient.Get(baseURL + "/configuration/languages?" + url.Values{"api_key": {apiKey}}.Encode())
 	if err != nil {
 		return nil, err
 	}
@@ -1164,7 +1168,7 @@ func GetLanguages() ([]Language, error) {
 
 // GetWatchProviderRegions mirrors GET /api/v1/watchproviders/regions.
 func GetWatchProviderRegions() ([]Region, error) {
-	resp, err := http.Get(baseURL + "/watch/providers/regions?" + url.Values{"api_key": {apiKey}}.Encode())
+	resp, err := httpClient.Get(baseURL + "/watch/providers/regions?" + url.Values{"api_key": {apiKey}}.Encode())
 	if err != nil {
 		return nil, err
 	}
@@ -1197,7 +1201,7 @@ type rawWatchProviderDetails struct {
 }
 
 func getWatchProviders(path, watchRegion string) ([]WatchProviderDetails, error) {
-	resp, err := http.Get(baseURL + path + "?" + url.Values{"api_key": {apiKey}, "watch_region": {watchRegion}}.Encode())
+	resp, err := httpClient.Get(baseURL + path + "?" + url.Values{"api_key": {apiKey}, "watch_region": {watchRegion}}.Encode())
 	if err != nil {
 		return nil, err
 	}
@@ -1228,13 +1232,19 @@ func GetTvWatchProviders(watchRegion string) ([]WatchProviderDetails, error) {
 	return getWatchProviders("/watch/providers/tv", watchRegion)
 }
 
+// ErrKeywordNotFound means TMDB has no keyword with that id.
+var ErrKeywordNotFound = errors.New("tmdb keyword not found")
+
 // GetKeywordDetails mirrors GET /api/v1/keyword/{keywordId}.
 func GetKeywordDetails(id int) (Keyword, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/keyword/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
+	resp, err := httpClient.Get(fmt.Sprintf("%s/keyword/%d?%s", baseURL, id, url.Values{"api_key": {apiKey}}.Encode()))
 	if err != nil {
 		return Keyword{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return Keyword{}, ErrKeywordNotFound
+	}
 	if resp.StatusCode >= 400 {
 		return Keyword{}, fmt.Errorf("tmdb keyword %d: status %d", id, resp.StatusCode)
 	}
@@ -1258,7 +1268,7 @@ func SearchKeyword(query string, page int) (KeywordSearchResponse, error) {
 	if page < 1 {
 		page = 1
 	}
-	resp, err := http.Get(baseURL + "/search/keyword?" + url.Values{"api_key": {apiKey}, "query": {query}, "page": {itoa(page)}}.Encode())
+	resp, err := httpClient.Get(baseURL + "/search/keyword?" + url.Values{"api_key": {apiKey}, "query": {query}, "page": {itoa(page)}}.Encode())
 	if err != nil {
 		return KeywordSearchResponse{}, err
 	}
@@ -1294,7 +1304,7 @@ func SearchCompany(query string, page int) (CompanySearchResponse, error) {
 	if page < 1 {
 		page = 1
 	}
-	resp, err := http.Get(baseURL + "/search/company?" + url.Values{"api_key": {apiKey}, "query": {query}, "page": {itoa(page)}}.Encode())
+	resp, err := httpClient.Get(baseURL + "/search/company?" + url.Values{"api_key": {apiKey}, "query": {query}, "page": {itoa(page)}}.Encode())
 	if err != nil {
 		return CompanySearchResponse{}, err
 	}
