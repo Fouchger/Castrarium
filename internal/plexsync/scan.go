@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"regexp"
 	"sync"
+	"time"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -115,7 +116,7 @@ func run(ctx context.Context, pool *pgxpool.Pool, token string, plex settingsapi
 	mu.Unlock()
 
 	progress := 0
-	for _, l := range libs {
+	for i, l := range libs {
 		if ctx.Err() != nil {
 			finish()
 			return
@@ -137,8 +138,17 @@ func run(ctx context.Context, pool *pgxpool.Pool, token string, plex settingsapi
 				return
 			}
 
-			items, _, err := client.GetLibraryContents(l.ID, start, bundleSize)
-			if err != nil || len(items) == 0 {
+			items, err := libraryPage(ctx, client, l.ID, start)
+			if err != nil {
+				applog.Errorf("Plex Scan", "library %q: items %d-%d were not scanned: %v", l.Name, start+1, start+bundleSize, err)
+				// Carry on with later pages when the library is known to
+				// have them; without a count there is no telling.
+				if start+bundleSize < counts[i] {
+					continue
+				}
+				break
+			}
+			if len(items) == 0 {
 				break
 			}
 
@@ -166,6 +176,29 @@ func run(ctx context.Context, pool *pgxpool.Pool, token string, plex settingsapi
 	}
 
 	finish()
+}
+
+const pageAttempts = 3
+
+var pageRetryDelay = 2 * time.Second
+
+// libraryPage fetches one page of a library, retrying a failed request.
+func libraryPage(ctx context.Context, client *plexapi.ServerClient, libraryID string, start int) ([]plexapi.LibraryItem, error) {
+	var err error
+	for attempt := 1; attempt <= pageAttempts; attempt++ {
+		var items []plexapi.LibraryItem
+		if items, _, err = client.GetLibraryContents(libraryID, start, bundleSize); err == nil {
+			return items, nil
+		}
+		if attempt < pageAttempts {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(pageRetryDelay):
+			}
+		}
+	}
+	return nil, err
 }
 
 // processItem resolves one Plex library item to a TMDB ID and marks it

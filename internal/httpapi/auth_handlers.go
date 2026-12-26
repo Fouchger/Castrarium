@@ -142,8 +142,9 @@ func (s *Server) handlePlexLogin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 			return
 		}
-		settings.MediaServerType = models.MediaServerTypePlex
-		if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
+		if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
+			m.MediaServerType = models.MediaServerTypePlex
+		}); err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 			return
 		}

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Read parses a .env file into a key->value map. A missing file is not an
@@ -41,12 +42,23 @@ func Read(path string) (map[string]string, error) {
 	return out, scanner.Err()
 }
 
+// writeMu keeps two saves from each rewriting the file from the same old copy.
+var writeMu sync.Mutex
+
 // Write merges updates into the .env file at path, creating it if it
 // doesn't exist. Existing lines (including comments) are kept as-is except
 // for keys present in updates, which are replaced in place; keys in
 // updates that aren't already in the file are appended at the end.
 func Write(path string, updates map[string]string) error {
-	existingLines, _ := readLines(path)
+	writeMu.Lock()
+	defer writeMu.Unlock()
+
+	// A file that exists but cannot be read must not be rewritten: every key
+	// not in updates would be lost.
+	existingLines, err := readLines(path)
+	if err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 
 	var out []string

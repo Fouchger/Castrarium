@@ -44,6 +44,7 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 		take = 25
 	}
 	skip, _ := strconv.Atoi(q.Get("skip"))
+	skip = max(skip, 0)
 
 	result, err := applog.Query(LogFilePath(), applog.QueryOptions{
 		Take:   take,

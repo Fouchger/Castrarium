@@ -17,13 +17,7 @@ import (
 // the app stops redirecting every route to /setup.
 func (s *Server) handleInitializeSettings(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	settings, err := settingsapi.Get(ctx, s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
-		return
-	}
-	settings.Initialized = true
-	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
+	if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) { m.Initialized = true }); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}
@@ -150,21 +144,16 @@ func (s *Server) handleSavePlexSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	settings, err := settingsapi.Get(ctx, s.DB)
+	settings, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
+		m.MediaServerType = models.MediaServerTypePlex
+		m.Plex.Name = identity.FriendlyName
+		m.Plex.MachineID = identity.MachineIdentifier
+		m.Plex.IP = body.IP
+		m.Plex.Port = body.Port
+		m.Plex.UseSSL = body.UseSSL
+		m.Plex.WebAppURL = body.WebAppURL
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
-		return
-	}
-
-	settings.MediaServerType = models.MediaServerTypePlex
-	settings.Plex.Name = identity.FriendlyName
-	settings.Plex.MachineID = identity.MachineIdentifier
-	settings.Plex.IP = body.IP
-	settings.Plex.Port = body.Port
-	settings.Plex.UseSSL = body.UseSSL
-	settings.Plex.WebAppURL = body.WebAppURL
-
-	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}
@@ -199,7 +188,7 @@ func (s *Server) handleSyncPlexLibraries(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	newLibraries := make([]settingsapi.Library, 0, len(libraries))
+	var discovered []settingsapi.Library
 	for _, l := range libraries {
 		if l.Type != "movie" && l.Type != "show" {
 			continue
@@ -207,23 +196,20 @@ func (s *Server) handleSyncPlexLibraries(w http.ResponseWriter, r *http.Request)
 		if l.Agent == "com.plexapp.agents.none" {
 			continue
 		}
-		enabled := false
-		for _, existing := range settings.Plex.Libraries {
-			if existing.ID == l.Key {
-				enabled = existing.Enabled
-				break
-			}
-		}
-		newLibraries = append(newLibraries, settingsapi.Library{
-			ID:      l.Key,
-			Name:    l.Title,
-			Type:    l.Type,
-			Enabled: enabled,
-		})
+		discovered = append(discovered, settingsapi.Library{ID: l.Key, Name: l.Title, Type: l.Type})
 	}
-	settings.Plex.Libraries = newLibraries
-
-	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
+	settings, err = settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
+		enabled := map[string]bool{}
+		for _, existing := range m.Plex.Libraries {
+			enabled[existing.ID] = existing.Enabled
+		}
+		m.Plex.Libraries = make([]settingsapi.Library, 0, len(discovered))
+		for _, l := range discovered {
+			l.Enabled = enabled[l.ID]
+			m.Plex.Libraries = append(m.Plex.Libraries, l)
+		}
+	})
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}
@@ -246,20 +232,15 @@ func (s *Server) handleUpdatePlexLibrary(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	settings, err := settingsapi.Get(ctx, s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
-		return
-	}
-
-	for i := range settings.Plex.Libraries {
-		if settings.Plex.Libraries[i].ID == libraryID {
-			settings.Plex.Libraries[i].Enabled = body.Enabled
-			break
+	settings, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
+		for i := range m.Plex.Libraries {
+			if m.Plex.Libraries[i].ID == libraryID {
+				m.Plex.Libraries[i].Enabled = body.Enabled
+				break
+			}
 		}
-	}
-
-	if err := settingsapi.Save(ctx, s.DB, settings); err != nil {
+	})
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}

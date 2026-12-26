@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/smtp"
 	"net/url"
@@ -452,14 +453,64 @@ func sendEmail(opts settingsapi.NotificationEmail, payload Payload) error {
 	case opts.RequireTLS:
 		return sendEmailStartTLSRequired(addr, opts.SmtpHost, auth, from, payload.NotifyUser.Email, []byte(msg), opts.AllowSelfSigned)
 	default:
-		return smtp.SendMail(addr, auth, from, []string{payload.NotifyUser.Email}, []byte(msg))
+		return sendEmailOpportunisticTLS(addr, opts.SmtpHost, auth, from, payload.NotifyUser.Email, []byte(msg))
 	}
+}
+
+// smtpTimeout bounds a whole SMTP conversation, connect included. A variable
+// so tests can shorten it.
+var smtpTimeout = 30 * time.Second
+
+// dialSMTP connects with a deadline on every read and write, which net/smtp's
+// own Dial and SendMail do not set. A non-nil tlsConfig means implicit TLS.
+func dialSMTP(addr, host string, tlsConfig *tls.Config) (*smtp.Client, error) {
+	conn, err := net.DialTimeout("tcp", addr, smtpTimeout)
+	if err != nil {
+		return nil, err
+	}
+	if err := conn.SetDeadline(time.Now().Add(smtpTimeout)); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if tlsConfig != nil {
+		conn = tls.Client(conn, tlsConfig)
+	}
+	client, err := smtp.NewClient(conn, host)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return client, nil
+}
+
+// sendEmailOpportunisticTLS behaves like smtp.SendMail: it upgrades with
+// STARTTLS when the server offers it.
+func sendEmailOpportunisticTLS(addr, host string, auth smtp.Auth, from, to string, msg []byte) error {
+	client, err := dialSMTP(addr, host, nil)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if ok, _ := client.Extension("STARTTLS"); ok {
+		if err := client.StartTLS(&tls.Config{ServerName: host}); err != nil {
+			return err
+		}
+	}
+	if auth != nil {
+		if ok, _ := client.Extension("AUTH"); !ok {
+			return errors.New("SMTP server does not support AUTH")
+		}
+		if err := client.Auth(auth); err != nil {
+			return err
+		}
+	}
+	return deliverEmail(client, from, to, msg)
 }
 
 // sendEmailNoTLS mirrors smtp.SendMail but never calls StartTLS, even when
 // the server advertises it, for the "None" encryption option.
 func sendEmailNoTLS(addr, host string, auth smtp.Auth, from, to string, msg []byte) error {
-	client, err := smtp.Dial(addr)
+	client, err := dialSMTP(addr, host, nil)
 	if err != nil {
 		return err
 	}
@@ -476,7 +527,7 @@ func sendEmailNoTLS(addr, host string, auth smtp.Auth, from, to string, msg []by
 // silently sending in plaintext when the server doesn't offer STARTTLS,
 // for the "Always use STARTTLS" option.
 func sendEmailStartTLSRequired(addr, host string, auth smtp.Auth, from, to string, msg []byte, allowSelfSigned bool) error {
-	client, err := smtp.Dial(addr)
+	client, err := dialSMTP(addr, host, nil)
 	if err != nil {
 		return err
 	}
@@ -541,12 +592,7 @@ func SendEmail(opts settingsapi.NotificationEmail, payload Payload) error    { r
 func SendWebPush(opts settingsapi.NotificationWebPush, payload Payload) error { return sendWebPush(opts, payload) }
 
 func sendEmailTLS(addr, host string, auth smtp.Auth, from, to string, msg []byte, allowSelfSigned bool) error {
-	conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: host, InsecureSkipVerify: allowSelfSigned})
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	client, err := smtp.NewClient(conn, host)
+	client, err := dialSMTP(addr, host, &tls.Config{ServerName: host, InsecureSkipVerify: allowSelfSigned})
 	if err != nil {
 		return err
 	}

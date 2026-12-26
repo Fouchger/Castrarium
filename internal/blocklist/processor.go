@@ -61,13 +61,12 @@ func ProcessBlocklistedTags(ctx context.Context, pool *pgxpool.Pool) {
 	if cleaned == settings.BlocklistedTags {
 		return
 	}
-	// Reload: the run above is long, and settings may have changed since.
-	latest, err := settingsapi.Get(ctx, pool)
-	if err != nil || latest.BlocklistedTags != settings.BlocklistedTags {
-		return
-	}
-	latest.BlocklistedTags = cleaned
-	if err := settingsapi.Save(ctx, pool, latest); err != nil {
+	// The run above is long: leave the list alone if it was edited meanwhile.
+	if _, err := settingsapi.Update(ctx, pool, func(latest *settingsapi.Main) {
+		if latest.BlocklistedTags == settings.BlocklistedTags {
+			latest.BlocklistedTags = cleaned
+		}
+	}); err != nil {
 		applog.Warnf("Blocklist", "unable to save cleaned tag list: %v", err)
 	}
 }
