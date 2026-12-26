@@ -114,7 +114,7 @@ const Login = () => {
           <Button
             key="castrarium"
             data-testid="castrarium-login-button"
-            className="flex-1 bg-transparent"
+            className="flex-1 bg-transparent dark:bg-transparent"
             onClick={() => setMediaServerLogin(false)}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -129,7 +129,7 @@ const Login = () => {
           <Button
             key="mediaserver"
             data-testid="mediaserver-login-button"
-            className="flex-1 bg-transparent"
+            className="flex-1 bg-transparent dark:bg-transparent"
             onClick={() => setMediaServerLogin(true)}
           >
             <MediaServerLogo />
