@@ -9,6 +9,7 @@ const (
 	UserTypePlex     UserType = 1
 	UserTypeLocal    UserType = 2
 	UserTypeJellyfin UserType = 3
+	UserTypeEmby     UserType = 4
 )
 
 // MediaServerType values, mirrored from Seerr's own enum (server/constants/server.ts).
@@ -55,6 +56,9 @@ type User struct {
 	JellyfinID       *string
 	JellyfinUsername string
 	JellyfinToken    string // never serialized to the client
+	EmbyID           *string
+	EmbyUsername     string
+	EmbyToken        string // never serialized to the client
 	Permissions      int
 	Avatar           string
 	CreatedAt        time.Time
@@ -82,6 +86,7 @@ type PublicUser struct {
 	UserType         UserType            `json:"userType"`
 	PlexUsername     string              `json:"plexUsername,omitempty"`
 	JellyfinUsername string              `json:"jellyfinUsername,omitempty"`
+	EmbyUsername     string              `json:"embyUsername,omitempty"`
 	Permissions      int                 `json:"permissions"`
 	Avatar           string              `json:"avatar"`
 	Warnings         []string            `json:"warnings"`
@@ -112,6 +117,9 @@ func (u User) Public() PublicUser {
 		displayName = u.JellyfinUsername
 	}
 	if displayName == "" {
+		displayName = u.EmbyUsername
+	}
+	if displayName == "" {
 		displayName = u.Email
 	}
 	return PublicUser{
@@ -122,6 +130,7 @@ func (u User) Public() PublicUser {
 		UserType:         u.UserType,
 		PlexUsername:     u.PlexUsername,
 		JellyfinUsername: u.JellyfinUsername,
+		EmbyUsername:     u.EmbyUsername,
 		Permissions:      u.Permissions,
 		Avatar:           u.Avatar,
 		Warnings:         []string{},

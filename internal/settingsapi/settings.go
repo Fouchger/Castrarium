@@ -46,6 +46,16 @@ type JellyfinSettings struct {
 	Libraries []Library `json:"libraries"`
 }
 
+// EmbySettings mirrors JellyfinSettings for an Emby server (#297): Emby's
+// own saved-connection shape is identical to Jellyfin's, since both servers
+// expose the same System/Info and Library/VirtualFolders APIs.
+type EmbySettings struct {
+	Name      string    `json:"name"`
+	ServerID  string    `json:"serverId,omitempty"`
+	URL       string    `json:"url"`
+	Libraries []Library `json:"libraries"`
+}
+
 // Main holds every setting, public and admin-only, in one struct — the
 // public endpoint below picks the subset Seerr's PublicSettingsResponse
 // exposes to unauthenticated clients.
@@ -92,6 +102,7 @@ type Main struct {
 	UI                     UISettings             `json:"uiSettings"`
 	Plex                   PlexSettings           `json:"plex"`
 	Jellyfin               JellyfinSettings       `json:"jellyfin"`
+	Emby                   EmbySettings           `json:"emby"`
 	Tautulli               TautulliSettings       `json:"tautulli"`
 	Notifications          NotificationsSettings  `json:"notifications"`
 	MetadataSettings       MetadataSettings       `json:"metadataSettings"`

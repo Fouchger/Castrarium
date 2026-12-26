@@ -63,6 +63,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   settingsusers: 'Users',
   settingsplex: 'Plex',
   settingsjellyfin: 'Jellyfin',
+  settingsemby: 'Emby',
   settingsmetadata: 'Metadata Providers',
   settingsui: 'UI',
   settingsnotifications: 'Notifications',
@@ -301,6 +302,13 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'settingsjellyfin',
     svgIcon: <TvIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/settings\/jellyfin/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/emby',
+    messagesKey: 'settingsemby',
+    svgIcon: <TvIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/emby/,
     requiredPermission: Permission.ADMIN,
   },
   {

@@ -8,8 +8,10 @@ import LanguagePicker from '@app/components/Layout/LanguagePicker';
 import SettingsExternalMounts from '@app/components/Settings/SettingsExternalMounts';
 import SettingsGluetun from '@app/components/Settings/SettingsGluetun';
 import SettingsQbittorrent from '@app/components/Settings/SettingsQbittorrent';
+import SettingsEmbySetup from '@app/components/Setup/SettingsEmbySetup';
 import SettingsJellyfinSetup from '@app/components/Setup/SettingsJellyfinSetup';
 import SettingsPlexSetup from '@app/components/Setup/SettingsPlexSetup';
+import SetupEmbyLogin from '@app/components/Setup/SetupEmbyLogin';
 import SetupJellyfinLogin from '@app/components/Setup/SetupJellyfinLogin';
 import SetupLogin from '@app/components/Setup/SetupLogin';
 import SetupSteps from '@app/components/Setup/SetupSteps';
@@ -22,9 +24,8 @@ import { useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 
-// A trimmed port of upstream's Setup wizard: Plex and Jellyfin are both
-// wired up (#296); the Emby tile is still shown (for visual parity) but
-// disabled, since Emby support (#297) hasn't landed. External Folders,
+// A trimmed port of upstream's Setup wizard: Plex, Jellyfin (#296) and Emby
+// (#297) are all wired up. External Folders,
 // Gluetun (VPN) and qBittorrent each get their own step, reusing the same
 // admin Settings panels — all three are skippable, not required, since not
 // every install maps extra drives or runs the downloaders profile. The
@@ -36,7 +37,6 @@ const messages = defineMessages('components.Setup', {
   configjellyfin: 'Configure Jellyfin',
   configplex: 'Configure Plex',
   configemby: 'Configure Emby',
-  notsupported: 'Not supported in this build',
   setup: 'Setup',
   finish: 'Finish Setup',
   finishing: 'Finishing…',
@@ -61,16 +61,20 @@ const Setup = () => {
   const intl = useIntl();
   const [isUpdating, setIsUpdating] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
-  const [serverType, setServerType] = useState<'plex' | 'jellyfin'>('plex');
+  const [serverType, setServerType] = useState<'plex' | 'jellyfin' | 'emby'>(
+    'plex'
+  );
   const router = useRouter();
   const settings = useSettings();
 
+  const mediaServerSettingsPath =
+    serverType === 'jellyfin'
+      ? '/api/v1/settings/jellyfin'
+      : serverType === 'emby'
+        ? '/api/v1/settings/emby'
+        : '/api/v1/settings/plex';
   const { data: mediaServerSettings } = useSWR<{ libraries: { enabled: boolean }[] }>(
-    currentStep === 3
-      ? serverType === 'jellyfin'
-        ? '/api/v1/settings/jellyfin'
-        : '/api/v1/settings/plex'
-      : null
+    currentStep === 3 ? mediaServerSettingsPath : null
   );
   const mediaServerSettingsComplete = !!mediaServerSettings?.libraries?.some(
     (library) => library.enabled
@@ -213,15 +217,17 @@ const Setup = () => {
                     </button>
                   </div>
                 </div>
-                <div className="flex flex-col divide-y divide-gray-600 rounded-r border border-gray-600 py-2 opacity-40">
+                <div className="flex flex-col divide-y divide-gray-600 rounded-r border border-gray-600 py-2">
                   <div className="mb-2 flex flex-1 items-center justify-center px-2 py-2">
                     <EmbyLogo className="h-9" />
                   </div>
                   <div className="px-2 pt-2">
                     <button
-                      disabled
-                      title={intl.formatMessage(messages.notsupported)}
-                      className="button-md relative z-10 inline-flex h-full w-full cursor-not-allowed items-center justify-center rounded-md border border-gray-600 bg-transparent px-4 py-2 text-sm font-medium leading-5 text-white"
+                      onClick={() => {
+                        setServerType('emby');
+                        setCurrentStep(2);
+                      }}
+                      className="button-md relative z-10 inline-flex h-full w-full items-center justify-center rounded-md border border-gray-600 bg-transparent px-4 py-2 text-sm font-medium leading-5 text-white transition duration-150 ease-in-out hover:z-20 hover:border-gray-200 focus:z-20 focus:border-gray-100 focus:outline-none active:border-gray-100"
                     >
                       {intl.formatMessage(messages.configemby)}
                     </button>
@@ -236,6 +242,11 @@ const Setup = () => {
                 onCancel={() => setCurrentStep(1)}
                 onComplete={() => setCurrentStep(3)}
               />
+            ) : serverType === 'emby' ? (
+              <SetupEmbyLogin
+                onCancel={() => setCurrentStep(1)}
+                onComplete={() => setCurrentStep(3)}
+              />
             ) : (
               <SetupLogin
                 onCancel={() => setCurrentStep(1)}
@@ -246,6 +257,8 @@ const Setup = () => {
             <div className="p-2">
               {serverType === 'jellyfin' ? (
                 <SettingsJellyfinSetup />
+              ) : serverType === 'emby' ? (
+                <SettingsEmbySetup />
               ) : (
                 <SettingsPlexSetup />
               )}
