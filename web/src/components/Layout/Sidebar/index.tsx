@@ -499,14 +499,14 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     return link ? { type: 'link', link } : null;
   };
 
-  // The sidebar's actual top-to-bottom order: Movies, Series, Discover &
-  // Request, Indexers, Downloaders, Users, Settings, Docker.
+  // The sidebar's actual top-to-bottom order (#324): Discover & Request,
+  // Indexers, Downloaders, Movies, Series, Users, Settings, Docker.
   const navItems: NavItem[] = [
-    groupItem(moviesGroup),
-    groupItem(seriesGroup),
     groupItem(discoverGroup),
     groupItem(indexersGroup),
     groupItem(downloadersGroup),
+    groupItem(moviesGroup),
+    groupItem(seriesGroup),
     linkItem('users'),
     groupItem(settingsGroup),
     linkItem('docker'),
@@ -515,8 +515,12 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
   // Per-group manual override: undefined means "none yet", so a group just
   // follows whether one of its own pages is the active route, letting
   // landing directly on e.g. /discover/movies or /downloaders/gluetun show
-  // it expanded without a click.
-  const [manualExpanded, setManualExpanded] = useState<Record<string, boolean>>({});
+  // it expanded without a click. Discover & Request starts overridden to
+  // collapsed (#324) since '/' is its own active route and would otherwise
+  // always auto-expand it on first load.
+  const [manualExpanded, setManualExpanded] = useState<Record<string, boolean>>({
+    discover: false,
+  });
   const isExpanded = (group: SidebarGroup) => {
     const groupActive = group.links.some((link) => router.pathname.match(link.activeRegExp));
     return manualExpanded[group.key] ?? groupActive;
