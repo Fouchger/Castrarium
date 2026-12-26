@@ -1,9 +1,11 @@
+import EmbyLogo from '@app/assets/services/emby-icon-only.svg';
 import JellyfinLogo from '@app/assets/services/jellyfin-icon.svg';
 import PlexLogo from '@app/assets/services/plex.svg';
 import Button from '@app/components/Common/Button';
 import ImageFader from '@app/components/Common/ImageFader';
 import PageTitle from '@app/components/Common/PageTitle';
 import LanguagePicker from '@app/components/Layout/LanguagePicker';
+import EmbyLogin from '@app/components/Login/EmbyLogin';
 import JellyfinLogin from '@app/components/Login/JellyfinLogin';
 import LocalLogin from '@app/components/Login/LocalLogin';
 import PlexLoginButton from '@app/components/Login/PlexLoginButton';
@@ -80,31 +82,38 @@ const Login = () => {
     revalidateOnFocus: false,
   });
 
-  // Jellyfin is wired up below (#296); Emby support (#297) is still out of
-  // this rewrite's scope, so that branch Seerr has is still trimmed here.
+  // Jellyfin (#296) and Emby (#297) are both wired up below: each signs in
+  // with its own username/password form (JellyfinLogin/EmbyLogin) rather
+  // than an OAuth popup like Plex's.
   const isJellyfin =
     settings.currentSettings.mediaServerType === MediaServerType.JELLYFIN;
+  const isEmby = settings.currentSettings.mediaServerType === MediaServerType.EMBY;
+  const isCredentialsServer = isJellyfin || isEmby;
 
   const mediaServerName =
     settings.currentSettings.mediaServerType === MediaServerType.PLEX
       ? ServerType.PLEX
       : isJellyfin
         ? ServerType.JELLYFIN
-        : undefined;
+        : isEmby
+          ? ServerType.EMBY
+          : undefined;
 
   const MediaServerLogo =
     settings.currentSettings.mediaServerType === MediaServerType.PLEX
       ? PlexLogo
       : isJellyfin
         ? JellyfinLogo
-        : undefined;
+        : isEmby
+          ? EmbyLogo
+          : undefined;
 
   const mediaServerLoginRef = useRef<HTMLDivElement>(null);
   const localLoginRef = useRef<HTMLDivElement>(null);
   const loginRef = mediaServerLogin ? mediaServerLoginRef : localLoginRef;
 
   const loginFormVisible =
-    (isJellyfin && settings.currentSettings.mediaServerLogin) ||
+    (isCredentialsServer && settings.currentSettings.mediaServerLogin) ||
     settings.currentSettings.localLogin;
   const additionalLoginOptions = [
     settings.currentSettings.mediaServerLogin &&
@@ -113,7 +122,7 @@ const Login = () => {
           key="plex"
           isProcessing={isProcessing}
           onAuthToken={(authToken) => setAuthToken(authToken)}
-          large={!isJellyfin && !settings.currentSettings.localLogin}
+          large={!isCredentialsServer && !settings.currentSettings.localLogin}
         />
       ) : (
         settings.currentSettings.localLogin &&
@@ -214,6 +223,8 @@ const Login = () => {
                   <div ref={loginRef} className="button-container">
                     {isJellyfin && mediaServerLogin ? (
                       <JellyfinLogin revalidate={revalidate} />
+                    ) : isEmby && mediaServerLogin ? (
+                      <EmbyLogin revalidate={revalidate} />
                     ) : (
                       settings.currentSettings.localLogin && (
                         <LocalLogin revalidate={revalidate} />

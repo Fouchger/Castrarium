@@ -21,7 +21,8 @@ func scanUser(row pgx.Row) (models.User, error) {
 	err := row.Scan(
 		&u.ID, &u.Email, &u.Username, &u.Password, &u.UserType,
 		&u.PlexID, &u.PlexUsername, &u.PlexToken,
-		&u.JellyfinID, &u.JellyfinUsername, &u.JellyfinToken, &u.Permissions,
+		&u.JellyfinID, &u.JellyfinUsername, &u.JellyfinToken,
+		&u.EmbyID, &u.EmbyUsername, &u.EmbyToken, &u.Permissions,
 		&u.Avatar, &u.CreatedAt, &u.UpdatedAt,
 		&u.Locale, &u.DiscoverRegion, &u.OriginalLanguage, &u.StreamingRegion,
 	)
@@ -31,10 +32,10 @@ func scanUser(row pgx.Row) (models.User, error) {
 	return u, err
 }
 
-// username/password/plex_username/plex_token/jellyfin_username/jellyfin_token
-// are nullable columns scanned into plain (non-pointer) strings, so NULL must
-// be coalesced to "".
-const userColumns = `id, email, COALESCE(username, ''), COALESCE(password, ''), user_type, plex_id, COALESCE(plex_username, ''), COALESCE(plex_token, ''), jellyfin_id, COALESCE(jellyfin_username, ''), COALESCE(jellyfin_token, ''), permissions, avatar, created_at, updated_at, locale, discover_region, original_language, streaming_region`
+// username/password/plex_username/plex_token/jellyfin_username/jellyfin_token/
+// emby_username/emby_token are nullable columns scanned into plain
+// (non-pointer) strings, so NULL must be coalesced to "".
+const userColumns = `id, email, COALESCE(username, ''), COALESCE(password, ''), user_type, plex_id, COALESCE(plex_username, ''), COALESCE(plex_token, ''), jellyfin_id, COALESCE(jellyfin_username, ''), COALESCE(jellyfin_token, ''), emby_id, COALESCE(emby_username, ''), COALESCE(emby_token, ''), permissions, avatar, created_at, updated_at, locale, discover_region, original_language, streaming_region`
 
 // GetUserRequestCount returns how many requests a user has made, for
 // PublicUser.requestCount, mirroring upstream's User.requestCount relation count.
@@ -64,6 +65,11 @@ func GetUserByJellyfinID(ctx context.Context, pool *pgxpool.Pool, jellyfinID str
 	return scanUser(row)
 }
 
+func GetUserByEmbyID(ctx context.Context, pool *pgxpool.Pool, embyID string) (models.User, error) {
+	row := pool.QueryRow(ctx, `SELECT `+userColumns+` FROM "user" WHERE emby_id = $1`, embyID)
+	return scanUser(row)
+}
+
 func CountUsers(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 	var count int
 	err := pool.QueryRow(ctx, `SELECT count(*) FROM "user"`).Scan(&count)
@@ -79,7 +85,7 @@ func ListUsers(ctx context.Context, pool *pgxpool.Pool, query, sort, sortDirecti
 	args := []any{}
 	if query != "" {
 		args = append(args, "%"+strings.ToLower(query)+"%")
-		where = `WHERE lower(email) LIKE $1 OR lower(COALESCE(username, '')) LIKE $1 OR lower(COALESCE(plex_username, '')) LIKE $1 OR lower(COALESCE(jellyfin_username, '')) LIKE $1`
+		where = `WHERE lower(email) LIKE $1 OR lower(COALESCE(username, '')) LIKE $1 OR lower(COALESCE(plex_username, '')) LIKE $1 OR lower(COALESCE(jellyfin_username, '')) LIKE $1 OR lower(COALESCE(emby_username, '')) LIKE $1`
 	}
 
 	var total int
@@ -102,7 +108,9 @@ func ListUsers(ctx context.Context, pool *pgxpool.Pool, query, sort, sortDirecti
 	case "displayname":
 		orderBy = `lower(CASE WHEN COALESCE(username, '') = '' THEN
 			CASE WHEN COALESCE(plex_username, '') = '' THEN
-				CASE WHEN COALESCE(jellyfin_username, '') = '' THEN email ELSE jellyfin_username END
+				CASE WHEN COALESCE(jellyfin_username, '') = '' THEN
+					CASE WHEN COALESCE(emby_username, '') = '' THEN email ELSE emby_username END
+				ELSE jellyfin_username END
 			ELSE plex_username END
 			ELSE username END) ` + dir
 	case "role":
@@ -152,11 +160,11 @@ func UpdateUserProfile(ctx context.Context, pool *pgxpool.Pool, id int, username
 
 func CreateUser(ctx context.Context, pool *pgxpool.Pool, u models.User) (models.User, error) {
 	row := pool.QueryRow(ctx, `
-		INSERT INTO "user" (email, username, password, user_type, plex_id, plex_username, plex_token, jellyfin_id, jellyfin_username, jellyfin_token, permissions, avatar)
-		VALUES (lower($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		INSERT INTO "user" (email, username, password, user_type, plex_id, plex_username, plex_token, jellyfin_id, jellyfin_username, jellyfin_token, emby_id, emby_username, emby_token, permissions, avatar)
+		VALUES (lower($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING `+userColumns,
 		u.Email, u.Username, u.Password, u.UserType, u.PlexID, u.PlexUsername, u.PlexToken,
-		u.JellyfinID, u.JellyfinUsername, u.JellyfinToken, u.Permissions, u.Avatar,
+		u.JellyfinID, u.JellyfinUsername, u.JellyfinToken, u.EmbyID, u.EmbyUsername, u.EmbyToken, u.Permissions, u.Avatar,
 	)
 	return scanUser(row)
 }
@@ -182,6 +190,19 @@ func UpdateUserJellyfinFields(ctx context.Context, pool *pgxpool.Pool, u models.
 		WHERE id = $1
 		RETURNING `+userColumns,
 		u.ID, u.Email, u.JellyfinToken, u.JellyfinID, u.JellyfinUsername, u.Avatar, u.UserType,
+	)
+	return scanUser(row)
+}
+
+// UpdateUserEmbyFields mirrors UpdateUserPlexFields for an Emby account.
+func UpdateUserEmbyFields(ctx context.Context, pool *pgxpool.Pool, u models.User) (models.User, error) {
+	row := pool.QueryRow(ctx, `
+		UPDATE "user" SET
+			email = lower($2), emby_token = $3, emby_id = $4, emby_username = $5,
+			avatar = $6, user_type = $7, updated_at = now()
+		WHERE id = $1
+		RETURNING `+userColumns,
+		u.ID, u.Email, u.EmbyToken, u.EmbyID, u.EmbyUsername, u.Avatar, u.UserType,
 	)
 	return scanUser(row)
 }
