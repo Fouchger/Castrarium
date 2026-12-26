@@ -1,9 +1,15 @@
 import Button from '@app/components/Common/Button';
+import FolderBrowser from '@app/components/Common/FolderBrowser';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import Table from '@app/components/Common/Table';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { FolderPlusIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid';
+import {
+  ChevronRightIcon,
+  FolderPlusIcon,
+  PlusIcon,
+  TrashIcon,
+} from '@heroicons/react/24/solid';
 import axios from 'axios';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -26,7 +32,8 @@ const messages = defineMessages('components.Settings.SettingsExternalMounts', {
   nameplaceholder: 'movies',
   hostpath: 'Host Path',
   hostpathhint:
-    'The real path on the machine running Docker \u2014 not browsable here, since it isn\u2019t visible inside any container until this mapping exists.',
+    'The real path on the machine running Docker. Folders under /mnt and /srv can be browsed; type any other path.',
+  browse: 'Browse host folders',
   hostpathplaceholder: '/mnt/TB10a/movies',
   containers: 'Containers',
   app: 'App',
@@ -57,6 +64,7 @@ const SettingsExternalMounts = () => {
   const [mountQbittorrent, setMountQbittorrent] = useState(true);
   const [error, setError] = useState('');
   const [isAdding, setIsAdding] = useState(false);
+  const [browserOpen, setBrowserOpen] = useState(false);
 
   const addMount = async () => {
     if (!name || !hostPath) return;
@@ -122,11 +130,32 @@ const SettingsExternalMounts = () => {
       <div className="form-row">
         <label className="text-label">{intl.formatMessage(messages.hostpath)}</label>
         <div className="form-input-area">
-          <input
-            type="text"
-            value={hostPath}
-            placeholder={intl.formatMessage(messages.hostpathplaceholder)}
-            onChange={(e) => setHostPath(e.target.value)}
+          <div className="flex space-x-2">
+            <input
+              type="text"
+              className="flex-1"
+              value={hostPath}
+              placeholder={intl.formatMessage(messages.hostpathplaceholder)}
+              onChange={(e) => setHostPath(e.target.value)}
+            />
+            <Button
+              buttonType="default"
+              type="button"
+              aria-label={intl.formatMessage(messages.browse)}
+              onClick={() => setBrowserOpen(true)}
+            >
+              <ChevronRightIcon />
+            </Button>
+          </div>
+          <FolderBrowser
+            hostFilesystem
+            isOpen={browserOpen}
+            initialPath={hostPath || undefined}
+            onSelect={(path) => {
+              setHostPath(path);
+              setBrowserOpen(false);
+            }}
+            onClose={() => setBrowserOpen(false)}
           />
           <p className="mt-1 text-sm text-gray-400">
             {intl.formatMessage(messages.hostpathhint)}

@@ -33,7 +33,9 @@ flowchart LR
 `install.sh` deploys and now matches it service-for-service ([#291](https://github.com/Fouchger/Castrarium/issues/291) fixed the missing Redis);
 `docker-compose.dev.yml` supports local development.
 `docker-compose.override.yml` is generated at runtime from External Folders
-settings.
+settings. The `app` service also mounts the host's `/mnt` and `/srv` read-only under
+`/hostfs`, only so External Folders can browse for a host path
+([#300](https://github.com/Fouchger/Castrarium/issues/300)).
 
 ## Backend
 
