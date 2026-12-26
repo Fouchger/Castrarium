@@ -47,7 +47,7 @@ const messages = defineMessages('components.Setup', {
   configuremediaserver: 'Configure Media Server',
   configureexternalfolders: 'External Folders',
   externalfoldersnote:
-    'Optional: map any host folders you want Castrarium and/or qBittorrent to use \u2014 for example separate drives for movies, TV, music or downloads. Skip this if your library will live on the drive you already picked during install, or you want to set this up later from Settings.',
+    'Optional: map any host folders you want Castrarium and/or qBittorrent to use \u2014 for example separate drives for movies, TV or downloads. Skip this if your library will live on the drive you already picked during install, or you want to set this up later from Settings. Mapping a folder here does not say what it\u2019s for \u2014 once it\u2019s mounted, tag it as Movies or TV Series under Settings > Root Folders so Library Import and auto-approval use the right one. There is no music library yet, so a folder mapped for music has nothing in Castrarium to use it.',
   configuregluetun: 'Configure VPN',
   configureqbittorrent: 'Configure qBittorrent',
   gluetunnote:

@@ -32,6 +32,7 @@ const messages = defineMessages('components.MovieLibraryImport', {
 interface RootFolder {
   id: number;
   path: string;
+  mediaType: 'movie' | 'tv' | 'other';
 }
 
 interface Candidate {
@@ -56,7 +57,8 @@ const MovieLibraryImport = () => {
 
   useEffect(() => {
     if (rootFolders && rootFolders.length > 0 && rootFolderId === null) {
-      setRootFolderId(rootFolders[0].id);
+      const forMovies = rootFolders.find((f) => f.mediaType === 'movie');
+      setRootFolderId((forMovies ?? rootFolders[0]).id);
     }
   }, [rootFolders, rootFolderId]);
 

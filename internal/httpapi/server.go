@@ -275,6 +275,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
 			r.Get("/", s.handleListRootFolders)
 			r.Post("/", s.handleAddRootFolder)
+			r.Patch("/{id}", s.handleUpdateRootFolder)
 			r.Delete("/{id}", s.handleRemoveRootFolder)
 		})
 		r.Route("/libraryimport", func(r chi.Router) {

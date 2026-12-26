@@ -4,9 +4,26 @@ package models
 // docker-compose.yml, same as Radarr's own Root Folders never create a
 // Docker mount themselves. FreeSpaceBytes and Accessible are computed live
 // when listing (internal/httpapi/root_folder_handlers.go), not stored.
+//
+// MediaType is "movie", "tv" or "other" (the default for folders registered
+// before this field existed). It lets Library Import and auto-approval
+// (internal/httpapi/root_folder_default.go) know which folder to use
+// without guessing from the folder's own name.
 type RootFolder struct {
 	ID             int    `json:"id"`
 	Path           string `json:"path"`
+	MediaType      string `json:"mediaType"`
 	Accessible     bool   `json:"accessible"`
 	FreeSpaceBytes int64  `json:"freeSpaceBytes"`
+}
+
+// ValidRootFolderMediaType reports whether mediaType is one of root_folder's
+// media_type check-constraint values.
+func ValidRootFolderMediaType(mediaType string) bool {
+	switch mediaType {
+	case "movie", "tv", "other":
+		return true
+	default:
+		return false
+	}
 }
