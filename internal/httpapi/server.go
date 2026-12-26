@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
@@ -313,6 +314,20 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 	// on, so this route has to exist outside /api/v1 or every poster 404s
 	// (#292).
 	r.Get("/imageproxy/{provider}/*", s.handleImageProxy)
+
+	// qbittorrent's own WebUI, for admins (#327).
+	r.Route(webuiPrefix, func(r chi.Router) {
+		r.Use(auth.RequirePermission(models.PermissionAdmin))
+		// The trailing slash matters: its page loads everything relative to it.
+		r.Get("/", func(w http.ResponseWriter, req *http.Request) {
+			if !strings.HasSuffix(req.URL.Path, "/") {
+				http.Redirect(w, req, webuiPrefix+"/", http.StatusMovedPermanently)
+				return
+			}
+			s.handleQbittorrentWebUI(w, req)
+		})
+		r.HandleFunc("/*", s.handleQbittorrentWebUI)
+	})
 
 	// Everything that isn't /api/v1/* is a frontend route: hand it to Next.
 	r.NotFound(s.proxyToNext)

@@ -37,3 +37,12 @@ test('qBittorrent timezone is picked from a list', async ({ page }) => {
     page.getByRole('option', { name: 'Europe/London', exact: true })
   ).toBeVisible();
 });
+
+// The WebUI's own port is host-only, so the button goes through this app (#327).
+test('Open WebUI links to the WebUI served by this app', async ({ page }) => {
+  await page.goto('/downloaders/qbittorrent');
+  await expect(page.getByRole('link', { name: 'Open WebUI' })).toHaveAttribute(
+    'href',
+    '/qbittorrent/'
+  );
+});

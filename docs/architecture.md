@@ -100,7 +100,8 @@ password reset ends all of them.
 
 The app is published on 5056. The Gluetun control server (8000) and
 qBittorrent WebUI (8080) listen on `127.0.0.1` unless `CASTRARIUM_CONTROL_BIND`
-says otherwise. `socket-proxy` is on its own internal network, shared only with
+says otherwise. The app also serves qBittorrent's WebUI at
+`/qbittorrent/`, to admins only, which is where Open WebUI goes. `socket-proxy` is on its own internal network, shared only with
 the app.
 
 ### Configuration
