@@ -15,6 +15,37 @@ func TestListCatalog(t *testing.T) {
 			t.Fatalf("entries not sorted by name: %q before %q", entries[i-1].Name, entries[i].Name)
 		}
 	}
+
+	var oneThirtySeven CatalogEntry
+	found := false
+	for _, e := range entries {
+		if e.ID == "1337x" {
+			oneThirtySeven = e
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("1337x not found in catalog")
+	}
+	if oneThirtySeven.Language != "en-US" {
+		t.Errorf("1337x.Language = %q, want en-US", oneThirtySeven.Language)
+	}
+	if oneThirtySeven.Privacy != "public" {
+		t.Errorf("1337x.Privacy = %q, want public", oneThirtySeven.Privacy)
+	}
+	if oneThirtySeven.Protocol != "torrent" {
+		t.Errorf("1337x.Protocol = %q, want torrent", oneThirtySeven.Protocol)
+	}
+	wantCategories := []string{"Audio", "Movies", "TV"}
+	if len(oneThirtySeven.Categories) != len(wantCategories) {
+		t.Fatalf("1337x.Categories = %v, want %v", oneThirtySeven.Categories, wantCategories)
+	}
+	for i, c := range wantCategories {
+		if oneThirtySeven.Categories[i] != c {
+			t.Errorf("1337x.Categories[%d] = %q, want %q", i, oneThirtySeven.Categories[i], c)
+		}
+	}
 }
 
 func TestLoadByID(t *testing.T) {
