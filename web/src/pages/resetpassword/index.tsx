@@ -1,8 +1,8 @@
-import RequestResetLink from '@app/components/ResetPassword/RequestResetLink';
+import ResetPassword from '@app/components/ResetPassword';
 import type { NextPage } from 'next';
 
-const RequestResetLinkPage: NextPage = () => {
-  return <RequestResetLink />;
+const ResetPasswordPage: NextPage = () => {
+  return <ResetPassword />;
 };
 
-export default RequestResetLinkPage;
+export default ResetPasswordPage;

@@ -1,12 +1,7 @@
 // Package models holds the application's persisted domain types.
 package models
 
-import (
-	"crypto/md5"
-	"encoding/hex"
-	"strings"
-	"time"
-)
+import "time"
 
 type UserType int
 
@@ -76,32 +71,31 @@ func (u User) HasPermission(permission int) bool {
 // PublicUser is the shape returned to API clients: it excludes password,
 // plexToken and other fields Seerr's User.filter() also strips.
 type PublicUser struct {
-	ID           int       `json:"id"`
-	Email        string    `json:"email"`
-	Username     string    `json:"username,omitempty"`
-	DisplayName  string    `json:"displayName"`
-	UserType     UserType  `json:"userType"`
-	PlexUsername string    `json:"plexUsername,omitempty"`
-	Permissions  int       `json:"permissions"`
-	Avatar       string    `json:"avatar"`
-	Warnings     []string  `json:"warnings"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
-	RequestCount int       `json:"requestCount"`
-	// Settings carries the saved display language, which the frontend applies
-	// on load.
-	Settings *PublicUserSettings `json:"settings,omitempty"`
+	ID           int                  `json:"id"`
+	Email        string               `json:"email"`
+	Username     string               `json:"username,omitempty"`
+	DisplayName  string               `json:"displayName"`
+	UserType     UserType             `json:"userType"`
+	PlexUsername string               `json:"plexUsername,omitempty"`
+	Permissions  int                  `json:"permissions"`
+	Avatar       string               `json:"avatar"`
+	Warnings     []string             `json:"warnings"`
+	CreatedAt    time.Time            `json:"createdAt"`
+	UpdatedAt    time.Time            `json:"updatedAt"`
+	RequestCount int                  `json:"requestCount"`
+	Settings     *PublicUserSettings  `json:"settings,omitempty"`
 }
 
+// PublicUserSettings is the subset of a user's saved preferences the
+// frontend reads off of GET /api/v1/auth/me (e.g. to apply their saved
+// locale on page load, _app.tsx's `user?.settings?.locale`). Without this,
+// #292: a user's saved locale was only ever applied within the tab that
+// just saved it, never on a fresh load/login.
 type PublicUserSettings struct {
-	Locale string `json:"locale"`
-}
-
-// gravatarURL is upstream's avatar for accounts without one of their own
-// (anything not signed in through Plex).
-func gravatarURL(email string) string {
-	sum := md5.Sum([]byte(strings.ToLower(strings.TrimSpace(email))))
-	return "https://www.gravatar.com/avatar/" + hex.EncodeToString(sum[:]) + "?default=mm&size=200"
+	Locale           string `json:"locale,omitempty"`
+	DiscoverRegion   string `json:"discoverRegion,omitempty"`
+	OriginalLanguage string `json:"originalLanguage,omitempty"`
+	StreamingRegion  string `json:"streamingRegion,omitempty"`
 }
 
 func (u User) Public() PublicUser {
@@ -112,16 +106,7 @@ func (u User) Public() PublicUser {
 	if displayName == "" {
 		displayName = u.Email
 	}
-	avatar := u.Avatar
-	if avatar == "" {
-		avatar = gravatarURL(u.Email)
-	}
-	var settings *PublicUserSettings
-	if u.Locale != "" {
-		settings = &PublicUserSettings{Locale: u.Locale}
-	}
 	return PublicUser{
-		Settings:     settings,
 		ID:           u.ID,
 		Email:        u.Email,
 		Username:     u.Username,
@@ -129,9 +114,15 @@ func (u User) Public() PublicUser {
 		UserType:     u.UserType,
 		PlexUsername: u.PlexUsername,
 		Permissions:  u.Permissions,
-		Avatar:       avatar,
+		Avatar:       u.Avatar,
 		Warnings:     []string{},
 		CreatedAt:    u.CreatedAt,
 		UpdatedAt:    u.UpdatedAt,
+		Settings: &PublicUserSettings{
+			Locale:           u.Locale,
+			DiscoverRegion:   u.DiscoverRegion,
+			OriginalLanguage: u.OriginalLanguage,
+			StreamingRegion:  u.StreamingRegion,
+		},
 	}
 }

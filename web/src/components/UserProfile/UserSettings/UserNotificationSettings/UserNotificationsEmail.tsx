@@ -1,13 +1,10 @@
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
-import NotificationTypeSelector, {
-  ALL_NOTIFICATIONS,
-} from '@app/components/NotificationTypeSelector';
+import NotificationTypeSelector from '@app/components/NotificationTypeSelector';
 import useToasts from '@app/hooks/useToasts';
 import { useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowDownOnSquareIcon } from '@heroicons/react/24/outline';
 import axios from 'axios';
 import { Form, Formik } from 'formik';
 import { useRouter } from 'next/router';
@@ -20,9 +17,7 @@ interface UserSettingsNotificationsResponse {
   pushoverApplicationToken?: string;
   pushoverUserKey?: string;
   pushoverSound?: string;
-  telegramBotUsername?: string;
   telegramChatId?: string;
-  telegramMessageThreadId?: string;
   telegramSendSilently: boolean;
   notificationTypes: Record<string, number>;
 }
@@ -35,7 +30,7 @@ const messages = defineMessages(
   }
 );
 
-const UserEmailSettings = () => {
+const UserNotificationsEmail = () => {
   const intl = useIntl();
   const { addToast } = useToasts();
   const router = useRouter();
@@ -55,7 +50,7 @@ const UserEmailSettings = () => {
   return (
     <Formik
       initialValues={{
-        types: data?.notificationTypes.email ?? ALL_NOTIFICATIONS,
+        types: data?.notificationTypes.email ?? 0,
       }}
       enableReinitialize
       onSubmit={async (values) => {
@@ -67,9 +62,9 @@ const UserEmailSettings = () => {
             pushoverUserKey: data?.pushoverUserKey,
             pushoverSound: data?.pushoverSound,
             telegramChatId: data?.telegramChatId,
-            telegramMessageThreadId: data?.telegramMessageThreadId,
             telegramSendSilently: data?.telegramSendSilently,
             notificationTypes: {
+              ...data?.notificationTypes,
               email: values.types,
             },
           });
@@ -87,53 +82,32 @@ const UserEmailSettings = () => {
         }
       }}
     >
-      {({
-        errors,
-        touched,
-        isSubmitting,
-        isValid,
-        values,
-        setFieldValue,
-        setFieldTouched,
-      }) => {
-        return (
-          <Form className="section">
-            <NotificationTypeSelector
-              user={user}
-              currentTypes={values.types}
-              onUpdate={(newTypes) => {
-                setFieldValue('types', newTypes);
-                setFieldTouched('types');
-              }}
-              error={
-                errors.types && touched.types
-                  ? (errors.types as string)
-                  : undefined
-              }
-            />
-            <div className="actions">
-              <div className="flex justify-end">
-                <span className="ml-3 inline-flex rounded-md shadow-sm">
-                  <Button
-                    buttonType="primary"
-                    type="submit"
-                    disabled={isSubmitting || !isValid}
-                  >
-                    <ArrowDownOnSquareIcon />
-                    <span>
-                      {isSubmitting
-                        ? intl.formatMessage(globalMessages.saving)
-                        : intl.formatMessage(globalMessages.save)}
-                    </span>
-                  </Button>
-                </span>
-              </div>
+      {({ errors, touched, isSubmitting, values, setFieldValue, setFieldTouched }) => (
+        <Form className="section">
+          <NotificationTypeSelector
+            user={user}
+            currentTypes={values.types}
+            onUpdate={(newTypes) => {
+              setFieldValue('types', newTypes);
+              setFieldTouched('types');
+            }}
+            error={errors.types && touched.types ? (errors.types as string) : undefined}
+          />
+          <div className="actions">
+            <div className="flex justify-end">
+              <span className="ml-3 inline-flex rounded-md shadow-sm">
+                <Button buttonType="primary" type="submit" disabled={isSubmitting}>
+                  {isSubmitting
+                    ? intl.formatMessage(globalMessages.saving)
+                    : intl.formatMessage(globalMessages.save)}
+                </Button>
+              </span>
             </div>
-          </Form>
-        );
-      }}
+          </div>
+        </Form>
+      )}
     </Formik>
   );
 };
 
-export default UserEmailSettings;
+export default UserNotificationsEmail;

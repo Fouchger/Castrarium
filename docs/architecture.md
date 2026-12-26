@@ -51,10 +51,8 @@ serves itself when "Enable Image Caching" is on. It streams the artwork and,
 unlike Seerr, keeps no copy on disk.
 
 Password recovery (`POST /api/v1/auth/reset-password`, then
-`.../reset-password/{guid}`) needs both the Application URL and the email
-notification server to be set; the link is never built from the request's
-Host header. It is valid once, for 24 hours, and ends the user's sessions.
-Only its SHA-256 is stored.
+`.../reset-password/{guid}`) is for local accounts, and sends mail only when
+the Application URL and email notifications are set up.
 
 | Package | Responsibility |
 |---|---|
@@ -115,12 +113,7 @@ change them together with the Go structs.
 
 It is derived from Seerr. New here: movie and series libraries, imports,
 Wanted, Calendar, Activity, Indexers, downloader and Docker settings. Sidebar
-groups replace Seerr's settings tabs; on narrow screens the bottom bar's
-"More" panel lists the same links.
-
-Movie and series pages stay dark in the light theme (`.detail-page`). The
-last-used theme is applied before first paint by a script in `_document`.
-Web push is not implemented, and its settings tab says so.
+groups replace Seerr's settings tabs.
 
 A `Modal` must be wrapped in a Headless UI `Transition`, or the page crashes
 when it opens. Messages added with `defineMessages` also go in

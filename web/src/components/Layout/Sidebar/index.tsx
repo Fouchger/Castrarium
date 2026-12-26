@@ -421,26 +421,6 @@ const filterLinks = (
       : true
   );
 
-// Every destination, grouped as the sidebar shows them, for the mobile menu.
-export const navSections = (
-  hasPermission: ReturnType<typeof useUser>['hasPermission']
-) =>
-  (
-    [
-      ['movies', moviesGroupLinks],
-      ['series', seriesGroupLinks],
-      ['discoverandrequest', discoverGroupLinks],
-      ['indexers', indexersGroupLinks],
-      ['downloaders', downloadersGroupLinks],
-      ['settings', [...settingsGroupLinks, ...topLevelLinks]],
-    ] as [keyof typeof menuMessages, SidebarLinkProps[]][]
-  )
-    .map(([titleKey, links]) => ({
-      titleKey,
-      links: filterLinks(links, hasPermission),
-    }))
-    .filter((section) => section.links.length > 0);
-
 const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
   const navRef = useRef<HTMLDivElement>(null);
   const router = useRouter();

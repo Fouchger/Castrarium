@@ -197,10 +197,14 @@ const TvDetails = () => {
   const [toggleWatchlist, setToggleWatchlist] = useState<boolean>(
     !tv?.onUserWatchlist
   );
-  // The title loads after the first render.
+
+  // `tv` is still undefined on the first render (before useSWR's data
+  // arrives), so the useState initializer above always seeds this from
+  // `!undefined`, i.e. "show Add", no matter what onUserWatchlist turns
+  // out to be — resync once the real value loads (#292).
   useEffect(() => {
     setToggleWatchlist(!tv?.onUserWatchlist);
-  }, [tv?.id, tv?.onUserWatchlist]);
+  }, [tv?.onUserWatchlist]);
 
   if (!tv && !error) {
     return <LoadingSpinner />;
@@ -273,7 +277,7 @@ const TvDetails = () => {
   const sortedCrew = sortCrewPriority(tv.credits.crew ?? []);
 
   return (
-    <div className="dark detail-page">
+    <div>
       <PageTitle title={tv.name} />
       <RequestModal
         show={showRequestModal}
@@ -405,7 +409,7 @@ const TvDetails = () => {
                     <span>{person.job}</span>
                     <Link
                       href={`/person/${person.id}`}
-                      className="font-normal text-gray-400 hover:underline"
+                      className="font-normal text-gray-600 hover:underline dark:text-gray-400"
                     >
                       {person.name}
                     </Link>
@@ -415,7 +419,7 @@ const TvDetails = () => {
               <div className="mt-4 flex justify-end">
                 <Link
                   href={`/tv/${tv.id}/crew`}
-                  className="flex items-center text-gray-400 transition duration-300 hover:text-gray-100"
+                  className="flex items-center text-gray-600 transition duration-300 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
                 >
                   <span>{intl.formatMessage(messages.viewfullcrew)}</span>
                   <ArrowRightCircleIcon className="ml-1.5 inline-block h-5 w-5" />
@@ -429,7 +433,7 @@ const TvDetails = () => {
                 <Link
                   href={`/discover/tv?keywords=${keyword.id}`}
                   key={`keyword-id-${keyword.id}`}
-                  className="mb-2 mr-2 inline-flex items-center rounded-full border border-gray-600 px-3 py-1 text-xs text-gray-300 last:mr-0 hover:bg-gray-700"
+                  className="mb-2 mr-2 inline-flex items-center rounded-full border border-gray-300 px-3 py-1 text-xs text-gray-700 last:mr-0 hover:bg-gray-200 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
                 >
                   {keyword.name}
                 </Link>

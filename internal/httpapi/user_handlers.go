@@ -2,9 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"crypto/md5"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -14,6 +17,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 )
+
+// gravatarAvatarURL builds a Gravatar URL from an email address, the same
+// default Seerr gives a local user who hasn't set an avatar (#292: local
+// users otherwise get an empty avatar URL and render a broken image).
+func gravatarAvatarURL(email string) string {
+	hash := md5.Sum([]byte(strings.ToLower(strings.TrimSpace(email)))) //nolint:gosec // Gravatar's hash scheme requires MD5, not a security use.
+	return fmt.Sprintf("https://www.gravatar.com/avatar/%x?d=mm&s=200", hash)
+}
 
 // canModifyUser mirrors upstream's canModifyUser: only the owner (id 1) may
 // modify another admin's account.
@@ -110,6 +121,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		Username: body.Username,
 		Password: string(hash),
 		UserType: models.UserTypeLocal,
+		Avatar:   gravatarAvatarURL(body.Email),
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to create user.")

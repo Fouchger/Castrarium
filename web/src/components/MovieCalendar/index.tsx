@@ -39,6 +39,13 @@ const typeColor: Record<CalendarEvent['type'], string> = {
   episode: 'border-teal-500',
 };
 
+// Formats a local Date as the plain YYYY-MM-DD the backend sends, without
+// going through UTC the way toISOString() does (#292).
+const toDateKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+    date.getDate()
+  ).padStart(2, '0')}`;
+
 const MovieCalendar = () => {
   const intl = useIntl();
   const { currentSettings } = useContext(SettingsContext);
@@ -160,13 +167,12 @@ const MovieCalendar = () => {
       ) : (
         <div className="grid grid-cols-7 gap-px overflow-hidden rounded-b-md bg-gray-300 dark:bg-gray-700">
           {days.map((day) => {
-            // The local date: toISOString() is UTC, which east of Greenwich
-            // is still the day before at local midnight.
-            const key = [
-              day.getFullYear(),
-              String(day.getMonth() + 1).padStart(2, '0'),
-              String(day.getDate()).padStart(2, '0'),
-            ].join('-');
+            // `day` is local midnight; toISOString() converts to UTC
+            // first, which rolls back to the previous day for any
+            // positive UTC offset and shows every event a day late east
+            // of UTC (#292). Build the key from the local date parts
+            // instead, matching the plain YYYY-MM-DD the backend sends.
+            const key = toDateKey(day);
             const dayEvents = eventsByDate.get(key) ?? [];
             const inMonth = day.getMonth() === cursor.getMonth();
             return (

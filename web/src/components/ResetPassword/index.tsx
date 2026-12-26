@@ -1,62 +1,48 @@
 import Button from '@app/components/Common/Button';
 import ImageFader from '@app/components/Common/ImageFader';
-import SensitiveInput from '@app/components/Common/SensitiveInput';
-import LanguagePicker from '@app/components/Layout/LanguagePicker';
-import globalMessages from '@app/i18n/globalMessages';
+import PageTitle from '@app/components/Common/PageTitle';
 import defineMessages from '@app/utils/defineMessages';
-import { LifebuoyIcon } from '@heroicons/react/24/outline';
+import { XCircleIcon } from '@heroicons/react/24/solid';
 import axios from 'axios';
-import { Form, Formik } from 'formik';
-import Image from 'next/image';
+import { Field, Form, Formik } from 'formik';
 import Link from 'next/link';
-import { useRouter } from 'next/router';
+import Image from 'next/image';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 import * as Yup from 'yup';
 
 const messages = defineMessages('components.ResetPassword', {
-  passwordreset: 'Password Reset',
-  resetpassword: 'Reset your password',
-  password: 'Password',
-  confirmpassword: 'Confirm Password',
-  validationpasswordrequired: 'You must provide a password',
-  validationpasswordmatch: 'Passwords must match',
-  validationpasswordminchars:
-    'Password is too short; should be a minimum of 8 characters',
-  gobacklogin: 'Return to Sign-In Page',
-  resetpasswordsuccessmessage: 'Password reset successfully!',
+  title: 'Reset Password',
+  email: 'Email Address',
+  emailrequired: 'You must provide a valid email address',
+  requestresetlink: 'Email Reset Link',
+  backtologin: 'Back to Sign In',
+  emailsent:
+    "If that address matches an account, we've sent an email with a link to reset your password.",
+  error: 'Something went wrong while requesting a password reset.',
 });
 
 const ResetPassword = () => {
   const intl = useIntl();
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState('');
+
   const { data: backdrops } = useSWR<string[]>('/api/v1/backdrops', {
     refreshInterval: 0,
     refreshWhenHidden: false,
     revalidateOnFocus: false,
   });
-  const router = useRouter();
-  const [hasSubmitted, setSubmitted] = useState(false);
 
-  const guid = router.query.guid;
-
-  const ResetSchema = Yup.object().shape({
-    password: Yup.string()
-      .required(intl.formatMessage(messages.validationpasswordrequired))
-      .min(8, intl.formatMessage(messages.validationpasswordminchars)),
-    confirmPassword: Yup.string()
-      .required(intl.formatMessage(messages.validationpasswordmatch))
-      .test(
-        'passwords-match',
-        intl.formatMessage(messages.validationpasswordmatch),
-        function (value) {
-          return this.parent.password === value;
-        }
-      ),
+  const Schema = Yup.object().shape({
+    email: Yup.string()
+      .email(intl.formatMessage(messages.emailrequired))
+      .required(intl.formatMessage(messages.emailrequired)),
   });
 
   return (
     <div className="relative flex min-h-screen flex-col bg-gray-900 py-14">
+      <PageTitle title={intl.formatMessage(messages.title)} />
       <ImageFader
         backgroundImages={
           backdrops?.map(
@@ -64,131 +50,92 @@ const ResetPassword = () => {
           ) ?? []
         }
       />
-      <div className="absolute right-4 top-4 z-50">
-        <LanguagePicker />
-      </div>
       <div className="relative z-40 mt-10 flex flex-col items-center px-4 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="relative h-48 w-full max-w-full">
           <Image src="/logo_stacked.svg" alt="Logo" fill />
         </div>
-        <h2 className="mt-12 text-center text-3xl font-extrabold leading-9 text-gray-100">
-          {intl.formatMessage(messages.resetpassword)}
-        </h2>
       </div>
       <div className="relative z-50 mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div
           className="bg-gray-800/50 shadow sm:rounded-lg"
           style={{ backdropFilter: 'blur(5px)' }}
         >
+          {error && (
+            <div className="mb-4 rounded-md bg-red-600 p-4">
+              <div className="flex">
+                <div className="flex-shrink-0">
+                  <XCircleIcon className="h-5 w-5 text-red-300" />
+                </div>
+                <div className="ml-3">
+                  <h3 className="text-sm font-medium text-red-300">{error}</h3>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="px-10 py-8">
-            {hasSubmitted ? (
-              <>
-                <p className="text-md text-gray-300">
-                  {intl.formatMessage(messages.resetpasswordsuccessmessage)}
-                </p>
-                <span className="mt-4 flex justify-center rounded-md shadow-sm">
-                  <Link href="/login" passHref legacyBehavior>
-                    <Button as="a" buttonType="ghost">
-                      {intl.formatMessage(messages.gobacklogin)}
-                    </Button>
-                  </Link>
-                </span>
-              </>
+            <h2 className="mb-6 text-center text-lg font-bold text-neutral-200">
+              {intl.formatMessage(messages.title)}
+            </h2>
+            {submitted ? (
+              <p className="text-center text-sm text-gray-300">
+                {intl.formatMessage(messages.emailsent)}
+              </p>
             ) : (
               <Formik
-                initialValues={{
-                  confirmPassword: '',
-                  password: '',
-                }}
-                validationSchema={ResetSchema}
+                initialValues={{ email: '' }}
+                validationSchema={Schema}
                 onSubmit={async (values) => {
-                  const response = await axios.post(
-                    `/api/v1/auth/reset-password/${guid}`,
-                    {
-                      password: values.password,
-                    }
-                  );
-
-                  if (response.status === 200) {
-                    setSubmitted(true);
+                  setError('');
+                  try {
+                    await axios.post('/api/v1/auth/reset-password', {
+                      email: values.email,
+                    });
+                  } catch {
+                    // Deliberately fall through: the backend always
+                    // responds 204 for this endpoint regardless of
+                    // whether the address matches an account, so only a
+                    // genuine network/server failure reaches here.
+                    setError(intl.formatMessage(messages.error));
+                    return;
                   }
+                  setSubmitted(true);
                 }}
               >
-                {({ errors, touched, isSubmitting, isValid }) => {
-                  return (
-                    <Form>
-                      <div>
-                        <label
-                          htmlFor="password"
-                          className="my-1 block text-sm font-medium leading-5 text-gray-400 sm:mt-px"
-                        >
-                          {intl.formatMessage(messages.password)}
-                        </label>
-                        <div className="mb-2 mt-1 sm:col-span-2 sm:mt-0">
-                          <div className="form-input-field">
-                            <SensitiveInput
-                              as="field"
-                              id="password"
-                              name="password"
-                              type="password"
-                              autoComplete="new-password"
-                              className="form-input-area block w-full min-w-0 flex-1 rounded-md border border-gray-500 bg-gray-700 text-white transition duration-150 ease-in-out sm:text-sm sm:leading-5"
-                            />
-                          </div>
-                          {errors.password &&
-                            touched.password &&
-                            typeof errors.password === 'string' && (
-                              <div className="error">{errors.password}</div>
-                            )}
+                {({ errors, touched, isSubmitting, isValid }) => (
+                  <Form>
+                    <div className="form-row">
+                      <label htmlFor="email" className="text-label">
+                        {intl.formatMessage(messages.email)}
+                      </label>
+                      <div className="form-input-area">
+                        <div className="form-input-field">
+                          <Field id="email" name="email" type="text" />
                         </div>
-                        <label
-                          htmlFor="confirmPassword"
-                          className="my-1 block text-sm font-medium leading-5 text-gray-400 sm:mt-px"
-                        >
-                          {intl.formatMessage(messages.confirmpassword)}
-                        </label>
-                        <div className="mb-2 mt-1 sm:col-span-2 sm:mt-0">
-                          <div className="form-input-field">
-                            <SensitiveInput
-                              as="field"
-                              id="confirmPassword"
-                              name="confirmPassword"
-                              type="password"
-                              autoComplete="new-password"
-                              className="form-input-area block w-full min-w-0 flex-1 rounded-md border border-gray-500 bg-gray-700 text-white transition duration-150 ease-in-out sm:text-sm sm:leading-5"
-                            />
-                          </div>
-                          {errors.confirmPassword &&
-                            touched.confirmPassword && (
-                              <div className="error">
-                                {errors.confirmPassword}
-                              </div>
-                            )}
-                        </div>
+                        {errors.email && touched.email && (
+                          <div className="error">{errors.email}</div>
+                        )}
                       </div>
-                      <div className="mt-4 border-t border-gray-700 pt-5">
-                        <div className="flex justify-end">
-                          <span className="inline-flex rounded-md shadow-sm">
-                            <Button
-                              buttonType="primary"
-                              type="submit"
-                              disabled={isSubmitting || !isValid}
-                            >
-                              <LifebuoyIcon />
-                              <span>
-                                {isSubmitting
-                                  ? intl.formatMessage(globalMessages.saving)
-                                  : intl.formatMessage(globalMessages.save)}
-                              </span>
-                            </Button>
-                          </span>
-                        </div>
-                      </div>
-                    </Form>
-                  );
-                }}
+                    </div>
+                    <Button
+                      buttonType="primary"
+                      type="submit"
+                      className="mt-4 w-full"
+                      disabled={isSubmitting || !isValid}
+                    >
+                      {intl.formatMessage(messages.requestresetlink)}
+                    </Button>
+                  </Form>
+                )}
               </Formik>
             )}
+            <div className="mt-6 text-center text-sm">
+              <Link
+                href="/login"
+                className="text-indigo-500 hover:text-indigo-400"
+              >
+                {intl.formatMessage(messages.backtologin)}
+              </Link>
+            </div>
           </div>
         </div>
       </div>

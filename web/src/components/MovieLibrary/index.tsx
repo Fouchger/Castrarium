@@ -29,13 +29,13 @@ const messages = defineMessages('components.MovieLibrary', {
   unmonitored: 'Unmonitored',
   nofile: 'Missing',
   remove: 'Remove',
+  removemovie: 'Remove Movie',
+  removeconfirm:
+    'Are you sure you want to remove this movie from the library? This cannot be undone.',
   searchplaceholder: 'Search for a movie to add…',
   added: '<strong>{title}</strong> added to the library.',
   alreadyadded: 'This movie is already in the library.',
   addfailed: 'Unable to add this movie.',
-  removetitle: 'Remove {title}?',
-  removeconfirm:
-    'It is removed from the library and no longer searched for. Files on disk are not deleted.',
   removed: '<strong>{title}</strong> removed from the library.',
   qualityprofile: 'Quality Profile',
   cutoffunmet: 'Cutoff Unmet',
@@ -91,6 +91,10 @@ const MovieLibrary = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [addingId, setAddingId] = useState<number | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
+  const [removeModal, setRemoveModal] = useState<{
+    isOpen: boolean;
+    movie?: MovieLibraryEntry;
+  }>({ isOpen: false });
   const [selectedProfileId, setSelectedProfileId] = useState<number | ''>('');
 
   const letters = useMemo(() => {
@@ -185,8 +189,6 @@ const MovieLibrary = () => {
     }
   };
 
-  const [removeTarget, setRemoveTarget] = useState<MovieLibraryEntry | null>(null);
-
   const removeMovie = async (movie: MovieLibraryEntry) => {
     setPendingId(movie.id);
     try {
@@ -206,6 +208,7 @@ const MovieLibrary = () => {
       });
     } finally {
       setPendingId(null);
+      setRemoveModal({ isOpen: false });
     }
   };
 
@@ -309,7 +312,7 @@ const MovieLibrary = () => {
                       buttonSize="sm"
                       disabled={pendingId === movie.id}
                       title={intl.formatMessage(messages.remove)}
-                      onClick={() => setRemoveTarget(movie)}
+                      onClick={() => setRemoveModal({ isOpen: true, movie })}
                     >
                       <TrashIcon className="h-4 w-4" />
                     </Button>
@@ -332,7 +335,7 @@ const MovieLibrary = () => {
         </div>
       )}
 
-      {removeTarget && (
+      {removeModal.isOpen && removeModal.movie && (
         <Transition
           as={Fragment}
           show
@@ -342,16 +345,13 @@ const MovieLibrary = () => {
           enterTo="opacity-100"
         >
           <Modal
-            title={intl.formatMessage(messages.removetitle, {
-              title: removeTarget.title,
-            })}
+            title={intl.formatMessage(messages.removemovie)}
+            subTitle={removeModal.movie.title}
+            onOk={() => removeMovie(removeModal.movie as MovieLibraryEntry)}
             okText={intl.formatMessage(messages.remove)}
             okButtonType="danger"
-            onOk={() => {
-              setRemoveTarget(null);
-              removeMovie(removeTarget);
-            }}
-            onCancel={() => setRemoveTarget(null)}
+            okDisabled={pendingId === removeModal.movie.id}
+            onCancel={() => setRemoveModal({ isOpen: false })}
           >
             {intl.formatMessage(messages.removeconfirm)}
           </Modal>

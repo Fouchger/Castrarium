@@ -5,14 +5,10 @@ import { test, expect } from '@playwright/test';
 test.describe('phone', () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test('the More menu reaches pages the bottom bar does not hold', async ({ page }) => {
+  test('the sidebar, with every page, can be opened', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'More' }).click();
-    const panel = page.locator('#mobile-menu-panel');
-    await expect(panel.getByRole('link', { name: 'Calendar' }).first()).toBeVisible();
-    await panel.getByRole('link', { name: 'Blocklist' }).click();
-    await expect(page).toHaveURL(/\/blocklist/);
-    await expect(panel).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open sidebar' }).click();
+    await expect(page.getByRole('link', { name: 'Blocklist' }).first()).toBeVisible();
   });
 });
 
@@ -50,20 +46,18 @@ test('removing a library movie asks first', async ({ page }) => {
   await page.goto('/movies');
   await page.getByText('Keep Me (2000)').hover();
   await page.getByTitle('Remove').click();
-  await expect(page.getByText('Remove Keep Me?')).toBeVisible();
+  await expect(page.getByTestId('modal-title').first()).toHaveText('Remove Movie');
+  await expect(page.getByText('Keep Me', { exact: true })).toBeVisible();
   expect(deletes).toBe(0);
   await page.getByRole('button', { name: 'Cancel' }).click();
   expect(deletes).toBe(0);
 });
 
-test('a detail page stays dark in the light theme', async ({ page }) => {
-  await page.route('**/api/v1/settings/public', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), theme: 'light' } });
-  });
-  await page.goto('/movie/10378');
+test('a saved light theme is applied before the app loads', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+  await page.route('**/_next/**/*.js', (route) => route.abort());
+  await page.goto('/');
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
-  await expect(page.locator('.detail-page')).toHaveCSS('background-color', 'rgb(17, 24, 39)');
 });
 
 test.describe('signed out', () => {
@@ -72,8 +66,8 @@ test.describe('signed out', () => {
   test('the password reset pages exist', async ({ page }) => {
     await page.goto('/resetpassword');
     await page.getByLabel('Email Address').fill('nobody@example.test');
-    await page.getByRole('button', { name: 'Email Recovery Link' }).click();
-    await expect(page.getByText('if it is associated with a valid user')).toBeVisible();
+    await page.getByRole('button', { name: 'Email Reset Link' }).click();
+    await expect(page.getByText('If that address matches an account')).toBeVisible();
 
     await page.goto('/resetpassword/not-a-real-token');
     await expect(page.getByLabel('Confirm Password')).toBeVisible();
@@ -87,7 +81,7 @@ for (const [path, button] of [['/movies', 'Add Movie'], ['/series', 'Add Series'
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(path);
     await page.getByRole('button', { name: button }).click();
-    await expect(page.getByTestId('modal-title')).toBeVisible();
+    await expect(page.getByTestId('modal-title').first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 }

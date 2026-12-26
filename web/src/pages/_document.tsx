@@ -3,8 +3,8 @@ import Document, { Head, Html, Main, NextScript } from 'next/document';
 
 import type { JSX } from 'react';
 
-// Applies the last-used theme before the first paint, so a saved light or
-// system theme does not flash. Dark is the default. See ThemeContext.
+// Applies the last-used theme before the first paint, so neither the dark
+// default nor a saved light or system theme flashes. See ThemeContext.
 const themeScript = `(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
 var d=t==='light'?false:t==='auto'?matchMedia('(prefers-color-scheme: dark)').matches:true;
 document.documentElement.classList.toggle('dark',d)})()`;

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/jackc/pgx/v5"
@@ -171,6 +172,31 @@ func UpdateUserPermissions(ctx context.Context, pool *pgxpool.Pool, id int, perm
 
 func UpdateUserPassword(ctx context.Context, pool *pgxpool.Pool, id int, bcryptHash string) error {
 	_, err := pool.Exec(ctx, `UPDATE "user" SET password = $2, updated_at = now() WHERE id = $1`, id, bcryptHash)
+	return err
+}
+
+// SetPasswordResetToken stores the one-time guid a /resetpassword email
+// link carries, mirroring upstream's User.resetPasswordGuid/Expires.
+func SetPasswordResetToken(ctx context.Context, pool *pgxpool.Pool, id int, guid string, expiresAt time.Time) error {
+	_, err := pool.Exec(ctx,
+		`UPDATE "user" SET reset_password_guid = $2, reset_password_expires_at = $3 WHERE id = $1`,
+		id, guid, expiresAt)
+	return err
+}
+
+// GetUserByResetToken looks up the user owning an unexpired
+// reset_password_guid, for confirming a password reset.
+func GetUserByResetToken(ctx context.Context, pool *pgxpool.Pool, guid string) (models.User, error) {
+	row := pool.QueryRow(ctx,
+		`SELECT `+userColumns+` FROM "user" WHERE reset_password_guid = $1 AND reset_password_expires_at > now()`,
+		guid)
+	return scanUser(row)
+}
+
+// ClearPasswordResetToken invalidates a reset_password_guid once it's been
+// used (or to cancel an earlier request), so it can't be replayed.
+func ClearPasswordResetToken(ctx context.Context, pool *pgxpool.Pool, id int) error {
+	_, err := pool.Exec(ctx, `UPDATE "user" SET reset_password_guid = NULL, reset_password_expires_at = NULL WHERE id = $1`, id)
 	return err
 }
 
