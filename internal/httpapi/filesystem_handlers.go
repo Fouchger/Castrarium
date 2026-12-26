@@ -39,6 +39,10 @@ func resolveBrowsePath(path string) string {
 // shared drives mounted into it per docker-compose.yml -- instead of
 // typing a path by hand.
 func (s *Server) handleBrowseFilesystem(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("root") == "host" {
+		handleBrowseHostFilesystem(w, r)
+		return
+	}
 	path := resolveBrowsePath(r.URL.Query().Get("path"))
 
 	info, err := os.Stat(path)
