@@ -433,12 +433,13 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 			Success:    err == nil,
 			ElapsedMs:  elapsed,
 		}
-		res := searchResult{IndexerID: ix.ID, IndexerName: ix.Name}
+		// Releases stays an empty list, never null, when an indexer fails.
+		res := searchResult{IndexerID: ix.ID, IndexerName: ix.Name, Releases: []indexers.Release{}}
 		if err != nil {
 			entry.ErrorMessage = err.Error()
 			res.Error = err.Error()
 		} else {
-			res.Releases = releases
+			res.Releases = append(res.Releases, releases...)
 		}
 		_ = db.RecordIndexerHistory(r.Context(), s.DB, entry)
 		results = append(results, res)

@@ -145,13 +145,27 @@ func Notify(ctx context.Context, pool *pgxpool.Pool, notifType int, payload Payl
 	if n.Ntfy.Enabled && hasType(n.Ntfy.Types, notifType) {
 		dispatch("ntfy", func() error { return sendNtfy(n.Ntfy, payload) })
 	}
-	if n.Email.Enabled && hasType(n.Email.Types, notifType) {
+	if n.Email.Enabled && hasType(n.Email.Types, notifType) && userWantsEmail(ctx, pool, notifType, payload.NotifyUser) {
 		dispatch("email", func() error { return sendEmail(n.Email, payload) })
 	}
 
 	if payload.NotifyUser != nil {
 		notifyUserPersonalAgents(ctx, pool, notifType, n, *payload.NotifyUser, payload)
 	}
+}
+
+// userWantsEmail applies the recipient's own Email tab choices. Someone who
+// never saved that tab gets every type, as upstream does.
+func userWantsEmail(ctx context.Context, pool *pgxpool.Pool, notifType int, user *models.User) bool {
+	if user == nil || user.ID == 0 {
+		return true
+	}
+	us, err := db.GetUserNotificationSettings(ctx, pool, user.ID)
+	if err != nil {
+		return true
+	}
+	types, chosen := us.NotificationTypes["email"]
+	return !chosen || hasType(types, notifType)
 }
 
 func notifyUserPersonalAgents(ctx context.Context, pool *pgxpool.Pool, notifType int, n settingsapi.NotificationsSettings, user models.User, payload Payload) {

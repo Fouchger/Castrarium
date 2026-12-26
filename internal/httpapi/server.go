@@ -127,6 +127,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Post("/local", s.handleLocalLogin)
 			r.Post("/plex", s.handlePlexLogin)
 			r.Post("/logout", s.handleLogout)
+			r.Post("/reset-password", s.handleRequestPasswordReset)
+			r.Post("/reset-password/{guid}", s.handleResetPassword)
 			r.With(auth.RequirePermission(0)).Get("/me", s.handleMe)
 		})
 
@@ -196,6 +198,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		})
 
 		r.With(auth.RequirePermission(0)).Get("/media", s.handleListMedia)
+		r.With(auth.RequirePermission(models.PermissionManageRequests)).Delete("/media/{id}", s.handleDeleteMedia)
 
 		r.Route("/watchlist", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Post("/", s.handleAddWatchlist)
@@ -278,7 +281,9 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		})
 	})
 
-	// Everything that isn't /api/v1/* is a frontend route: hand it to Next.
+	r.Get("/imageproxy/{type}/*", s.handleImageProxy)
+
+	// Everything else that isn't /api/v1/* is a frontend route: hand it to Next.
 	r.NotFound(s.proxyToNext)
 
 	return r

@@ -46,7 +46,15 @@ is set), HTTP server.
 
 `internal/httpapi` holds the chi router (`server.go`, the route list of
 record) and handlers. Everything under `/api/v1` is served by Go; all other
-paths are proxied to Next.js.
+paths are proxied to Next.js, except `/imageproxy/{tmdb|tvdb}/...`, which Go
+serves itself when "Enable Image Caching" is on. It streams the artwork and,
+unlike Seerr, keeps no copy on disk.
+
+Password recovery (`POST /api/v1/auth/reset-password`, then
+`.../reset-password/{guid}`) needs both the Application URL and the email
+notification server to be set; the link is never built from the request's
+Host header. It is valid once, for 24 hours, and ends the user's sessions.
+Only its SHA-256 is stored.
 
 | Package | Responsibility |
 |---|---|
@@ -107,7 +115,16 @@ change them together with the Go structs.
 
 It is derived from Seerr. New here: movie and series libraries, imports,
 Wanted, Calendar, Activity, Indexers, downloader and Docker settings. Sidebar
-groups replace Seerr's settings tabs.
+groups replace Seerr's settings tabs; on narrow screens the bottom bar's
+"More" panel lists the same links.
+
+Movie and series pages stay dark in the light theme (`.detail-page`). The
+last-used theme is applied before first paint by a script in `_document`.
+Web push is not implemented, and its settings tab says so.
+
+A `Modal` must be wrapped in a Headless UI `Transition`, or the page crashes
+when it opens. Messages added with `defineMessages` also go in
+`src/i18n/locale/en.json`; nothing extracts them automatically.
 
 ## Data model
 

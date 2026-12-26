@@ -1,7 +1,12 @@
 // Package models holds the application's persisted domain types.
 package models
 
-import "time"
+import (
+	"crypto/md5"
+	"encoding/hex"
+	"strings"
+	"time"
+)
 
 type UserType int
 
@@ -83,6 +88,20 @@ type PublicUser struct {
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
 	RequestCount int       `json:"requestCount"`
+	// Settings carries the saved display language, which the frontend applies
+	// on load.
+	Settings *PublicUserSettings `json:"settings,omitempty"`
+}
+
+type PublicUserSettings struct {
+	Locale string `json:"locale"`
+}
+
+// gravatarURL is upstream's avatar for accounts without one of their own
+// (anything not signed in through Plex).
+func gravatarURL(email string) string {
+	sum := md5.Sum([]byte(strings.ToLower(strings.TrimSpace(email))))
+	return "https://www.gravatar.com/avatar/" + hex.EncodeToString(sum[:]) + "?default=mm&size=200"
 }
 
 func (u User) Public() PublicUser {
@@ -93,7 +112,16 @@ func (u User) Public() PublicUser {
 	if displayName == "" {
 		displayName = u.Email
 	}
+	avatar := u.Avatar
+	if avatar == "" {
+		avatar = gravatarURL(u.Email)
+	}
+	var settings *PublicUserSettings
+	if u.Locale != "" {
+		settings = &PublicUserSettings{Locale: u.Locale}
+	}
 	return PublicUser{
+		Settings:     settings,
 		ID:           u.ID,
 		Email:        u.Email,
 		Username:     u.Username,
@@ -101,7 +129,7 @@ func (u User) Public() PublicUser {
 		UserType:     u.UserType,
 		PlexUsername: u.PlexUsername,
 		Permissions:  u.Permissions,
-		Avatar:       u.Avatar,
+		Avatar:       avatar,
 		Warnings:     []string{},
 		CreatedAt:    u.CreatedAt,
 		UpdatedAt:    u.UpdatedAt,

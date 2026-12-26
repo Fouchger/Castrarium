@@ -46,7 +46,7 @@ import { MediaStatus, MediaType } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 
@@ -209,6 +209,10 @@ const MovieDetails = () => {
   const [toggleWatchlist, setToggleWatchlist] = useState<boolean>(
     !movie?.onUserWatchlist
   );
+  // The title loads after the first render.
+  useEffect(() => {
+    setToggleWatchlist(!movie?.onUserWatchlist);
+  }, [movie?.id, movie?.onUserWatchlist]);
 
   if (!movie && !error) {
     return <LoadingSpinner />;
@@ -282,7 +286,7 @@ const MovieDetails = () => {
   const sortedCrew = sortCrewPriority(movie.credits.crew ?? []);
 
   return (
-    <div>
+    <div className="dark detail-page">
       <PageTitle title={movie.title} />
       <RequestModal
         show={showRequestModal}

@@ -160,7 +160,13 @@ const MovieCalendar = () => {
       ) : (
         <div className="grid grid-cols-7 gap-px overflow-hidden rounded-b-md bg-gray-300 dark:bg-gray-700">
           {days.map((day) => {
-            const key = day.toISOString().slice(0, 10);
+            // The local date: toISOString() is UTC, which east of Greenwich
+            // is still the day before at local midnight.
+            const key = [
+              day.getFullYear(),
+              String(day.getMonth() + 1).padStart(2, '0'),
+              String(day.getDate()).padStart(2, '0'),
+            ].join('-');
             const dayEvents = eventsByDate.get(key) ?? [];
             const inMonth = day.getMonth() === cursor.getMonth();
             return (

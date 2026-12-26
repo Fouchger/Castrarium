@@ -18,7 +18,10 @@ const pages = [
   ...['discord', 'email', 'gotify', 'ntfy', 'pushbullet', 'pushover', 'slack', 'telegram', 'webhook',
     'webpush'].map((c) => `/settings/notifications/${c}`),
   ...['main', 'password', 'permissions', 'linked-accounts', 'notifications/discord',
-    'notifications/pushbullet', 'notifications/pushover'].map((p) => `/profile/settings/${p}`),
+    'notifications/pushbullet', 'notifications/pushover', 'notifications/email',
+    'notifications/telegram', 'notifications/webpush'].map((p) => `/profile/settings/${p}`),
+  ...['discord', 'email', 'pushbullet', 'pushover', 'telegram', 'webpush']
+    .map((c) => `/users/1/settings/notifications/${c}`),
 ];
 
 for (const path of pages) {
