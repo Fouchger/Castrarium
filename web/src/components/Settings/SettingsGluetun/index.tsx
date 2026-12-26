@@ -1,7 +1,8 @@
-import DownloaderControls from '@app/components/DownloaderControls';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import TimezoneSelect from '@app/components/Common/TimezoneSelect';
+import DownloaderControls from '@app/components/DownloaderControls';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
@@ -10,6 +11,7 @@ import axios from 'axios';
 import { Field, Form, Formik } from 'formik';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
+import CountrySelect, { providerCountries } from './CountrySelect';
 
 const messages = defineMessages('components.Settings.SettingsGluetun', {
   gluetun: 'Gluetun',
@@ -27,6 +29,7 @@ const messages = defineMessages('components.Settings.SettingsGluetun', {
   wireguardEndpointIp: 'WireGuard Endpoint IP (optional)',
   wireguardEndpointPort: 'WireGuard Endpoint Port (optional)',
   serverCountries: 'Server Countries (optional)',
+  anyCountry: 'Any country',
   firewall: 'Firewall',
   firewallOn: 'On (recommended)',
   firewallOff: 'Off',
@@ -137,7 +140,7 @@ const SettingsGluetun = () => {
             }
           }}
         >
-          {({ isSubmitting, values }) => (
+          {({ isSubmitting, values, setFieldValue }) => (
             <Form className="section">
               <div className="form-row">
                 <label htmlFor="vpnServiceProvider" className="text-label">
@@ -272,12 +275,25 @@ const SettingsGluetun = () => {
                   {intl.formatMessage(messages.serverCountries)}
                 </label>
                 <div className="form-input-area">
-                  <Field
-                    type="text"
-                    id="serverCountries"
-                    name="serverCountries"
-                    placeholder="Netherlands,Switzerland"
-                  />
+                  {providerCountries(values.vpnServiceProvider) ? (
+                    <CountrySelect
+                      inputId="serverCountries"
+                      countries={
+                        providerCountries(values.vpnServiceProvider) ?? []
+                      }
+                      value={values.serverCountries}
+                      placeholder={intl.formatMessage(messages.anyCountry)}
+                      onChange={(v) => setFieldValue('serverCountries', v)}
+                    />
+                  ) : (
+                    // No country list for this provider (or none chosen).
+                    <Field
+                      type="text"
+                      id="serverCountries"
+                      name="serverCountries"
+                      placeholder="Netherlands,Switzerland"
+                    />
+                  )}
                 </div>
               </div>
 
@@ -298,7 +314,11 @@ const SettingsGluetun = () => {
                   {intl.formatMessage(messages.tz)}
                 </label>
                 <div className="form-input-area">
-                  <Field type="text" id="tz" name="tz" placeholder="Pacific/Auckland" />
+                  <TimezoneSelect
+                    inputId="tz"
+                    value={values.tz}
+                    onChange={(v) => setFieldValue('tz', v)}
+                  />
                 </div>
               </div>
 

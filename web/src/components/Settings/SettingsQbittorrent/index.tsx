@@ -2,6 +2,7 @@ import DownloaderControls from '@app/components/DownloaderControls';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import TimezoneSelect from '@app/components/Common/TimezoneSelect';
 import SettingsQbittorrentAdvanced from '@app/components/Settings/SettingsQbittorrentAdvanced';
 import SettingsQbittorrentCategories from '@app/components/Settings/SettingsQbittorrentCategories';
 import useToasts from '@app/hooks/useToasts';
@@ -122,7 +123,7 @@ const SettingsQbittorrent = () => {
             }
           }}
         >
-          {({ isSubmitting }) => (
+          {({ isSubmitting, values, setFieldValue }) => (
             <Form className="section">
               <div className="form-row">
                 <label htmlFor="puid" className="text-label">
@@ -147,7 +148,11 @@ const SettingsQbittorrent = () => {
                   {intl.formatMessage(messages.tz)}
                 </label>
                 <div className="form-input-area">
-                  <Field type="text" id="tz" name="tz" placeholder="Pacific/Auckland" />
+                  <TimezoneSelect
+                    inputId="tz"
+                    value={values.tz}
+                    onChange={(v) => setFieldValue('tz', v)}
+                  />
                 </div>
               </div>
 
