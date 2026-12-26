@@ -273,9 +273,9 @@ func (s *Server) handleGetUserSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleUpdateUserSettings implements POST /api/v1/user/{id}/settings/main
-// (self or MANAGE_USERS). Plex users keep their Plex-synced email; only
-// local accounts may change it here, matching upstream's "if user type isn't
-// Plex" rule (we have no Jellyfin variant).
+// (self or MANAGE_USERS). Plex and Jellyfin users keep their media-server-
+// synced email; only local accounts may change it here, matching upstream's
+// "if user type isn't Plex" rule, generalized to cover both server types.
 func (s *Server) handleUpdateUserSettings(w http.ResponseWriter, r *http.Request) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -302,7 +302,7 @@ func (s *Server) handleUpdateUserSettings(w http.ResponseWriter, r *http.Request
 	}
 
 	email := target.Email
-	if target.UserType != models.UserTypePlex && body.Email != "" {
+	if target.UserType == models.UserTypeLocal && body.Email != "" {
 		email = body.Email
 	}
 	if existing, err := db.GetUserByEmail(r.Context(), s.DB, email); err == nil && existing.ID != target.ID {

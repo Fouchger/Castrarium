@@ -35,6 +35,17 @@ type Library struct {
 	LastScan *int64 `json:"lastScan,omitempty"`
 }
 
+// JellyfinSettings holds the saved connection to a Jellyfin server (#296).
+// Libraries reuses the same Library shape as Plex (Type normalized to
+// "movie"/"show" on discovery, see handleSyncJellyfinLibraries) so downstream
+// code that already branches on library Type doesn't need a second shape.
+type JellyfinSettings struct {
+	Name      string    `json:"name"`
+	ServerID  string    `json:"serverId,omitempty"`
+	URL       string    `json:"url"`
+	Libraries []Library `json:"libraries"`
+}
+
 // Main holds every setting, public and admin-only, in one struct — the
 // public endpoint below picks the subset Seerr's PublicSettingsResponse
 // exposes to unauthenticated clients.
@@ -80,6 +91,7 @@ type Main struct {
 	// fields.
 	UI                     UISettings             `json:"uiSettings"`
 	Plex                   PlexSettings           `json:"plex"`
+	Jellyfin               JellyfinSettings       `json:"jellyfin"`
 	Tautulli               TautulliSettings       `json:"tautulli"`
 	Notifications          NotificationsSettings  `json:"notifications"`
 	MetadataSettings       MetadataSettings       `json:"metadataSettings"`

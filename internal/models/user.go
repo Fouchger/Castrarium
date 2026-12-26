@@ -6,8 +6,9 @@ import "time"
 type UserType int
 
 const (
-	UserTypePlex  UserType = 1
-	UserTypeLocal UserType = 2
+	UserTypePlex     UserType = 1
+	UserTypeLocal    UserType = 2
+	UserTypeJellyfin UserType = 3
 )
 
 // MediaServerType values, mirrored from Seerr's own enum (server/constants/server.ts).
@@ -51,6 +52,9 @@ type User struct {
 	PlexID           *int
 	PlexUsername     string
 	PlexToken        string // never serialized to the client
+	JellyfinID       *string
+	JellyfinUsername string
+	JellyfinToken    string // never serialized to the client
 	Permissions      int
 	Avatar           string
 	CreatedAt        time.Time
@@ -71,19 +75,20 @@ func (u User) HasPermission(permission int) bool {
 // PublicUser is the shape returned to API clients: it excludes password,
 // plexToken and other fields Seerr's User.filter() also strips.
 type PublicUser struct {
-	ID           int                  `json:"id"`
-	Email        string               `json:"email"`
-	Username     string               `json:"username,omitempty"`
-	DisplayName  string               `json:"displayName"`
-	UserType     UserType             `json:"userType"`
-	PlexUsername string               `json:"plexUsername,omitempty"`
-	Permissions  int                  `json:"permissions"`
-	Avatar       string               `json:"avatar"`
-	Warnings     []string             `json:"warnings"`
-	CreatedAt    time.Time            `json:"createdAt"`
-	UpdatedAt    time.Time            `json:"updatedAt"`
-	RequestCount int                  `json:"requestCount"`
-	Settings     *PublicUserSettings  `json:"settings,omitempty"`
+	ID               int                 `json:"id"`
+	Email            string              `json:"email"`
+	Username         string              `json:"username,omitempty"`
+	DisplayName      string              `json:"displayName"`
+	UserType         UserType            `json:"userType"`
+	PlexUsername     string              `json:"plexUsername,omitempty"`
+	JellyfinUsername string              `json:"jellyfinUsername,omitempty"`
+	Permissions      int                 `json:"permissions"`
+	Avatar           string              `json:"avatar"`
+	Warnings         []string            `json:"warnings"`
+	CreatedAt        time.Time           `json:"createdAt"`
+	UpdatedAt        time.Time           `json:"updatedAt"`
+	RequestCount     int                 `json:"requestCount"`
+	Settings         *PublicUserSettings `json:"settings,omitempty"`
 }
 
 // PublicUserSettings is the subset of a user's saved preferences the
@@ -104,20 +109,24 @@ func (u User) Public() PublicUser {
 		displayName = u.PlexUsername
 	}
 	if displayName == "" {
+		displayName = u.JellyfinUsername
+	}
+	if displayName == "" {
 		displayName = u.Email
 	}
 	return PublicUser{
-		ID:           u.ID,
-		Email:        u.Email,
-		Username:     u.Username,
-		DisplayName:  displayName,
-		UserType:     u.UserType,
-		PlexUsername: u.PlexUsername,
-		Permissions:  u.Permissions,
-		Avatar:       u.Avatar,
-		Warnings:     []string{},
-		CreatedAt:    u.CreatedAt,
-		UpdatedAt:    u.UpdatedAt,
+		ID:               u.ID,
+		Email:            u.Email,
+		Username:         u.Username,
+		DisplayName:      displayName,
+		UserType:         u.UserType,
+		PlexUsername:     u.PlexUsername,
+		JellyfinUsername: u.JellyfinUsername,
+		Permissions:      u.Permissions,
+		Avatar:           u.Avatar,
+		Warnings:         []string{},
+		CreatedAt:        u.CreatedAt,
+		UpdatedAt:        u.UpdatedAt,
 		Settings: &PublicUserSettings{
 			Locale:           u.Locale,
 			DiscoverRegion:   u.DiscoverRegion,

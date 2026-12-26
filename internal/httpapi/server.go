@@ -71,6 +71,12 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/plex/library/{libraryId}", s.handleUpdatePlexLibrary)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/plex/sync", s.handleGetPlexSyncStatus)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/plex/sync", s.handlePlexSyncControl)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/jellyfin", s.handleGetJellyfinSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/jellyfin", s.handleSaveJellyfinSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/jellyfin/library/sync", s.handleSyncJellyfinLibraries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/jellyfin/library/{libraryId}", s.handleUpdateJellyfinLibrary)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/jellyfin/sync", s.handleGetJellyfinSyncStatus)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/jellyfin/sync", s.handleJellyfinSyncControl)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/metadatas", s.handleGetMetadataSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/metadatas", s.handleSaveMetadataSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/metadatas/test", s.handleTestMetadataProviders)
@@ -131,6 +137,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/local", s.handleLocalLogin)
 			r.Post("/plex", s.handlePlexLogin)
+			r.Post("/jellyfin", s.handleJellyfinLogin)
 			r.Post("/logout", s.handleLogout)
 			r.With(auth.RequirePermission(0)).Get("/me", s.handleMe)
 			// Backing the frontend's /resetpassword pages (#292).
