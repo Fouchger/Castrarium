@@ -9,7 +9,7 @@ The file `.env.example` lists every variable with its default and is the authori
 |---|---|
 | `CASTRARIUM_APPDATA` | Host folder that holds every container's settings and data. |
 | `CASTRARIUM_TRUST_PROXY=true` | Believe `X-Forwarded-For`. Set this only behind a reverse proxy you control. It drives the per-IP sign-in limits. |
-| `CASTRARIUM_TMDB_API_KEY` | TMDB key for the sign-in background pictures. A temporary shared key is used when this is not set. |
+| `CASTRARIUM_TMDB_API_KEY` | TMDB key for Discover, title pages and the sign-in pictures. A temporary shared key is used when this is not set; get your own free key from TMDB and set it. |
 | `CASTRARIUM_SECRET_KEY` | Optional. The key that encrypts the media-server tokens Castrarium stores (base64 of 32 random bytes). When it is not set, Castrarium creates one for you. |
 
 ## Back up the secret key
@@ -20,3 +20,10 @@ the stored tokens cannot be read and everyone has to reconnect the media server.
 
 Everything else in `.env.example` can stay at its default for a normal install. Developers: the
 [configuration reference](../design/reference/configuration.md) lists every setting and its default.
+
+## What Castrarium contacts
+
+Besides your media server and TMDB, the Castrarium server asks Rotten Tomatoes (through Algolia) and `api.radarr.video`
+for film and series scores, and `flagcdn.com` for country flag pictures, when someone opens a title page. These
+are optional: if your server cannot reach them, the scores and flags are left out. Your browser never contacts them.
+The [configuration reference](../design/reference/configuration.md#outbound-connections) lists the hosts.

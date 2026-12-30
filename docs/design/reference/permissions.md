@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `224795d` (`dev`), `internal/auth/permissions.go` |
+| Verified against | `e9388c9` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -40,3 +40,24 @@ API clients stay compatible.
 | 8192 | `REQUEST_ADVANCED` | 32768 | `AUTO_APPROVE_4K` |
 | 16384 | `REQUEST_VIEW` | 65536 | `AUTO_APPROVE_4K_MOVIE` |
 | | | 131072 | `AUTO_APPROVE_4K_TV` |
+
+## Where each permission is enforced
+
+Checked on `e9388c9`. A flag not listed here is stored and can be set, but nothing checks it yet.
+
+| Permission | What it controls today |
+|---|---|
+| `ADMIN` | Passes every check |
+| `MANAGE_SETTINGS`, `MANAGE_USERS` | Settings, media-server setup, users ([API](api.md)) |
+| `REQUEST`, `REQUEST_MOVIE`, `REQUEST_TV` | Creating a request (any one that fits the type) |
+| `AUTO_APPROVE`, `AUTO_APPROVE_MOVIE`, `AUTO_APPROVE_TV` | A new request starts approved instead of pending |
+| `MANAGE_REQUESTS` | Approve, decline and delete any request; see all requests; mark available; clear data; the Manage panel |
+| `REQUEST_VIEW` | See other users' requests |
+| `CREATE_ISSUES` | Report an issue (the Report issue button needs this one; the API also accepts `MANAGE_ISSUES`) |
+| `MANAGE_ISSUES` | Create, read, comment on, resolve, reopen and delete any issue |
+| `VIEW_ISSUES` | Read other users' issues (not comment) |
+| `MANAGE_BLOCKLIST` | Add to and remove from the blocklist |
+| `VIEW_BLOCKLIST` | List the blocklist |
+| `REQUEST_4K` and the 4K variants, `AUTO_APPROVE_4K` and variants | Nothing: 4K requests are refused |
+| `RECENT_VIEW`, `WATCHLIST_VIEW` | Nothing: Recently Added and the watchlist are open to every signed-in user |
+| `VOTE`, `REQUEST_ADVANCED`, `AUTO_REQUEST` and variants | Nothing |

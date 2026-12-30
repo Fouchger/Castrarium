@@ -76,7 +76,7 @@ flowchart LR
 | `internal/secrets` | Encrypts media-server tokens and API keys before they are stored |
 | `internal/db` | Migrations |
 | `internal/cache` | Redis helpers |
-| `internal/tmdb` | TMDB client |
+| `internal/tmdb` | TMDB client, with the allow-list of paths the server may fetch |
 | `internal/solver` | Client for the solver sidecar |
 | `internal/modules` | The contract every feature module implements |
 | `internal/config` | Environment-driven configuration |

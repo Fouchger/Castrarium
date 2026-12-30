@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `224795d` (`dev`), `internal/config/config.go`, `.env.example`, `docker-compose.yml` |
+| Verified against | `e9388c9` (`dev`), `internal/config/config.go`, `.env.example`, `docker-compose.yml`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -20,7 +20,7 @@ This page owns what each setting is and its default. `.env.example` is the code-
 | `CASTRARIUM_SOLVER_URL` | empty | Address of the solver sidecar |
 | `CASTRARIUM_LOG_LEVEL` | `info` | Log level |
 | `CASTRARIUM_WEB_DIR` | empty | Serve the UI from this directory instead of the copy embedded in the binary (saves a rebuild while editing the UI) |
-| `CASTRARIUM_TMDB_API_KEY` | empty | TMDB key for the sign-in backdrops. When empty a temporary shared key is used and a warning is logged |
+| `CASTRARIUM_TMDB_API_KEY` | empty | TMDB key for everything that reads TMDB: sign-in backdrops, Discover, title pages, requests. When empty a temporary shared key is used and a warning is logged. Set your own |
 | `CASTRARIUM_TRUST_PROXY` | `false` | `true` makes Castrarium believe `X-Forwarded-For`. Set only behind a reverse proxy you control; it drives the per-IP sign-in limits |
 | `CASTRARIUM_SECRET_KEY` | empty | Key that encrypts stored media-server tokens and API keys: base64 of exactly 32 random bytes. When empty a key file is generated (see below) |
 | `CASTRARIUM_CONFIG_DIR` | `/config` | Folder that holds the generated key file. In Compose this is the `${CASTRARIUM_APPDATA}/castrarium` volume |
@@ -43,8 +43,27 @@ every container's data) and `POSTGRES_PASSWORD`.
 | Media-server calls | Response cap 8 MB; timeout 10 s (6 s for a Plex Media Server); redirects not followed; link-local addresses refused at connect time | `internal/httpx`, `internal/jellyfin`, `internal/plex` |
 | First-run lock | Redis `setup-lock`, 1 minute, one first-run attempt at a time | `internal/server` |
 | Plex PIN | Valid 15 minutes, single use | `internal/server/plex_api.go` |
+| TMDB response cache | 15 minutes for lists, 3 hours for title, season, person and collection pages, 24 hours for lookup lists, 6 hours for the genre slider. See the [data model](data-model.md#redis) | `internal/server/discover_api.go` |
+| TMDB response size and paths | 8 MiB cap; only allow-listed paths (see the [feature design](../features/discover-and-requests.md)) | `internal/tmdb/get.go` |
+| Rating lookups | 5 seconds for the whole lookup, results cached 24 hours | `internal/server/ratings_api.go` |
+| Flag images | 15 second timeout, no redirects, cached 24 hours | `internal/server/flags.go` |
+| TMDB language and region | Text is always English; certifications and streaming services use `US`. The user's language and region settings are stored but not used yet | `internal/server/discover_api.go`, `web/static/js/title.js` |
 | Auth request bodies | 16 KB (10 MB elsewhere) | `internal/server/identity.go` |
 | Secret encryption | AES-256-GCM, stored as `v1:` plus base64. Generated key: `<CASTRARIUM_CONFIG_DIR>/secret.key`, mode 0600, created once. **Back it up**: without it stored tokens cannot be read. When no key can be loaded the media-server routes answer 503 | `internal/secrets` |
+
+## Outbound connections
+
+What the server contacts, so you can allow it through a firewall or proxy. Browsers never contact these hosts.
+
+| Host | Used for | Needed |
+|---|---|---|
+| TMDB (`api.themoviedb.org`, images through our own proxy) | Metadata and pictures | Yes, for Discover and title pages |
+| `79frdp12pn-dsn.algolia.net` | Rotten Tomatoes scores | No. Scores are left out if it cannot be reached |
+| `api.radarr.video` | IMDb scores (a public service run by the Radarr project, asked for the title's IMDb id only) | No. As above |
+| `flagcdn.com` | Country flag pictures | No. Flags are left out |
+| Your Plex, Jellyfin or Emby server, `plex.tv` | Sign-in and library scans | As configured |
+
+Play links on title pages point the user's browser at your media server using the address saved in settings. No new setting is needed for any of this.
 
 ## Application settings (built)
 
