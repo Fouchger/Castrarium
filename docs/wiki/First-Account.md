@@ -1,7 +1,30 @@
 # Create the first account
 
-Signing in with Jellyfin, Emby or Plex is not available yet. Until it is, create the first administrator (the
-*owner*) from the command line. This only works while there are no users.
+The first person to sign in becomes the **owner** of Castrarium. Castrarium does not have its own sign-up: it trusts
+your media server (Plex, Jellyfin or Emby) to say who you are.
+
+## With the setup screen (normal way)
+
+1. Open Castrarium. While it is new, you are taken to the setup screen.
+2. Choose your media server: **Plex**, **Jellyfin** or **Emby**.
+3. Sign in:
+   - **Jellyfin or Emby:** enter the server's address, port, and your username and password. The account must be an
+     **administrator** on that server. An email address is optional.
+   - **Plex:** a Plex window opens. Approve the sign-in there. The account must own the Plex server you choose next.
+4. **Plex only:** choose which of your servers to use.
+5. Choose the libraries Castrarium should use. You can start a scan of them here (see [Libraries](Libraries.md)).
+6. Finish.
+
+Do this before you make Castrarium reachable from the internet. On a brand-new system, whoever signs in first becomes
+the owner.
+
+If two people try at once, the second sees "setup in progress": wait a moment and try again. If setup stops half-way,
+repeat the sign-in with the **same** account to finish it.
+
+## From the command line (emergency way)
+
+If you cannot use the setup screen, create the owner from the command line. This only works while there are no users,
+and it marks Castrarium as set up, so the setup screen is closed afterwards.
 
 ```powershell
 'a-long-password' | docker exec -i castrarium /castrarium user create-owner you@example.com
@@ -9,11 +32,4 @@ Signing in with Jellyfin, Emby or Plex is not available yet. Until it is, create
 
 The password is read from standard input so that it does not appear in your command history.
 
-Then [sign in](Signing-In.md).
-
-## Why this step exists
-
-Castrarium is designed to trust your media server to say who people are, so the first person to sign in through it
-will become the owner. That sign-in is built in later phases; the reasoning is in the
-[auth and first-run design](../design/features/auth-and-first-run.md). This page is replaced by a setup screen when
-it arrives.
+Next: [sign in](Signing-In.md).
