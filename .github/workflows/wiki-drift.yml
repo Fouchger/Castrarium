@@ -1,0 +1,52 @@
+# Reports hand edits to the wiki. The wiki is generated from docs/ (see docs/README.md), so any edit made
+# on github.com is a mistake or tampering. GitHub sends "gollum" when a wiki page is created or edited.
+# Pushes made with the workflow token (our own publish) do not start workflows, so a gollum event here
+# means someone else edited. This workflow reports; the next publish from dev overwrites the edit.
+name: wiki-drift
+on: gollum
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: docs          # shared with the publish workflow so the two never overlap
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ACTOR: ${{ github.actor }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.mod}
+      - name: Build the wiki the docs would publish
+        run: go run ./tools/docsite -out build/wiki
+      - name: Compare with the live wiki
+        id: drift
+        run: |
+          git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki
+          if bash .github/scripts/wiki-drift.sh build/wiki wiki > drift.md; then
+            echo "drift=false" >> "$GITHUB_OUTPUT"
+            echo "Wiki matches docs/."
+          else
+            echo "drift=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Report hand edits
+        if: steps.drift.outputs.drift == 'true'
+        run: |
+          {
+            echo "The wiki was edited by hand (last edit by @${ACTOR}) and no longer matches \`docs/\` on \`dev\`."
+            echo
+            echo "The wiki is generated, so this edit is not the source of truth and will be overwritten by the next publish. If the change is wanted, make it in \`docs/\` through a pull request instead."
+            echo
+            cat drift.md
+          } > body.md
+          gh label create wiki-drift --color d93f0b --description "Wiki edited by hand" 2>/dev/null || true
+          existing=$(gh issue list --label wiki-drift --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "Wiki edited by hand: differs from docs/" --label wiki-drift --assignee Fouchger --body-file body.md
+          fi

@@ -50,6 +50,11 @@ The wiki explains tasks and links to the design docs for detail. Design docs nev
 
 On merge to `dev` the `docs` workflow builds the wiki from `docs/` with `tools/docsite`, checks that every internal
 link and anchor resolves, and pushes the result to the wiki. Files starting with `_` (templates) are not published.
+A second workflow, `wiki-drift`, runs whenever someone edits a wiki page on github.com. It compares the live wiki
+with what `docs/` would publish and, if they differ, opens (or comments on) an issue labelled `wiki-drift` that
+names the editor and the changed pages. It only reports: the next publish overwrites the edit. To restrict who can
+edit at all, use the repository setting *Restrict editing to collaborators only* (Settings, Features, Wikis).
+
 Run the same check locally:
 
 ```powershell
