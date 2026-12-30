@@ -85,3 +85,81 @@ func (s *Settings) Initialized(ctx context.Context) (bool, error) {
 func (s *Settings) SetInitialized(ctx context.Context, v bool) error {
 	return s.set(ctx, "public.initialized", v)
 }
+
+// JellyfinLibrary is one library on the media server and whether Castrarium should use it.
+type JellyfinLibrary struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Type    string `json:"type"` // movie or show
+	Enabled bool   `json:"enabled"`
+}
+
+// Jellyfin is the stored connection to a Jellyfin or Emby server. The API key is encrypted.
+type Jellyfin struct {
+	Name      string            `json:"name"`
+	ServerID  string            `json:"serverId"`
+	Host      string            `json:"ip"`
+	Port      int               `json:"port"`
+	URLBase   string            `json:"urlBase"`
+	UseSSL    bool              `json:"useSsl"`
+	APIKeyEnc string            `json:"apiKeyEnc,omitempty"`
+	Libraries []JellyfinLibrary `json:"libraries"`
+}
+
+func (j Jellyfin) Configured() bool { return j.Host != "" }
+
+func (s *Settings) Jellyfin(ctx context.Context) (Jellyfin, error) {
+	j := Jellyfin{Port: 8096, Libraries: []JellyfinLibrary{}}
+	err := s.get(ctx, "jellyfin", &j)
+	if j.Libraries == nil {
+		j.Libraries = []JellyfinLibrary{}
+	}
+	return j, err
+}
+
+func (s *Settings) SaveJellyfin(ctx context.Context, j Jellyfin) error {
+	return s.set(ctx, "jellyfin", j)
+}
+
+// Plex is the stored connection to a Plex Media Server. Which server it is, is chosen by the owner
+// from the servers their Plex account owns. Tokens are not kept here: the owner's token lives,
+// encrypted, on the owner's user row.
+type Plex struct {
+	Name      string            `json:"name"`
+	MachineID string            `json:"machineId"`
+	Host      string            `json:"ip"`
+	Port      int               `json:"port"`
+	UseSSL    bool              `json:"useSsl"`
+	WebAppURL string            `json:"webAppUrl"`
+	Libraries []JellyfinLibrary `json:"libraries"` // same shape: id, name, type, enabled
+}
+
+func (p Plex) Configured() bool { return p.MachineID != "" }
+
+func (s *Settings) Plex(ctx context.Context) (Plex, error) {
+	p := Plex{Port: 32400, Libraries: []JellyfinLibrary{}}
+	err := s.get(ctx, "plex", &p)
+	if p.Libraries == nil {
+		p.Libraries = []JellyfinLibrary{}
+	}
+	return p, err
+}
+
+func (s *Settings) SavePlex(ctx context.Context, p Plex) error { return s.set(ctx, "plex", p) }
+
+// ClientID is the random identifier this installation presents to plex.tv. It is created once.
+func (s *Settings) ClientID(ctx context.Context, newID func() string) (string, error) {
+	var id string
+	if err := s.get(ctx, "clientId", &id); err != nil {
+		return "", err
+	}
+	if id != "" {
+		return id, nil
+	}
+	id = newID()
+	// Insert only if still absent, so two first callers agree on one id.
+	if _, err := s.db.Exec(ctx, `INSERT INTO settings(key, value, updated_at) VALUES('clientId', to_jsonb($1::text), now()) ON CONFLICT (key) DO NOTHING`, id); err != nil {
+		return "", err
+	}
+	return id, s.get(ctx, "clientId", &id)
+}

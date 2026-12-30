@@ -1,0 +1,198 @@
+// Package scan reads the titles in a media server's enabled libraries into the database, in the
+// background, with progress that the setup wizard and settings pages can show and cancel.
+package scan
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Library is one library to scan.
+type Library struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Type    string `json:"type"` // movie or show
+	Enabled bool   `json:"enabled"`
+}
+
+// Item is one title found on the media server.
+type Item struct {
+	ExternalID string
+	Title      string
+	Year       int
+	TMDB, TVDB int64
+	IMDB       string
+	AddedAt    time.Time
+}
+
+// Source lists the titles of a library, a page at a time. total is the number of titles in the library.
+type Source interface {
+	Items(ctx context.Context, lib Library, start, size int) (items []Item, total int, err error)
+}
+
+// Status is what the progress bar shows: progress through the current library.
+type Status struct {
+	Running        bool      `json:"running"`
+	Progress       int       `json:"progress"`
+	Total          int       `json:"total"`
+	CurrentLibrary *Library  `json:"currentLibrary,omitempty"`
+	Libraries      []Library `json:"libraries"`
+}
+
+const pageSize = 50
+
+// Scanner runs one scan at a time.
+type Scanner struct {
+	db     *pgxpool.Pool
+	mu     sync.Mutex
+	st     Status
+	cancel context.CancelFunc
+	done   chan struct{}
+	err    error
+}
+
+func New(db *pgxpool.Pool) *Scanner { return &Scanner{db: db, st: Status{Libraries: []Library{}}} }
+
+func (s *Scanner) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.st
+	st.Libraries = append([]Library{}, s.st.Libraries...)
+	return st
+}
+
+// Err is the reason the last scan stopped early, if it did.
+func (s *Scanner) Err() error { s.mu.Lock(); defer s.mu.Unlock(); return s.err }
+
+// Run starts a scan of the enabled libraries unless one is already running. It returns at once.
+func (s *Scanner) Run(source string, src Source, libs []Library) {
+	s.mu.Lock()
+	if s.st.Running {
+		s.mu.Unlock()
+		return
+	}
+	var enabled []Library
+	for _, l := range libs {
+		if l.Enabled {
+			enabled = append(enabled, l)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel, s.done, s.err = cancel, make(chan struct{}), nil
+	s.st = Status{Running: true, Libraries: enabled}
+	done := s.done
+	s.mu.Unlock()
+	ready := make(chan struct{})
+	var once sync.Once
+	signal := func() { once.Do(func() { close(ready) }) }
+
+	go func() {
+		defer close(done)
+		defer cancel()
+		defer signal()
+		var err error
+		for i := range enabled {
+			lib := enabled[i]
+			s.mu.Lock()
+			s.st.CurrentLibrary, s.st.Progress, s.st.Total = &lib, 0, 0
+			s.mu.Unlock()
+			if err = s.library(ctx, source, src, lib, signal); err != nil {
+				break
+			}
+		}
+		s.mu.Lock()
+		s.st.Running = false
+		if err != nil && !errors.Is(err, context.Canceled) {
+			slog.Error("library scan stopped", "source", source, "err", err)
+		}
+		s.err = err
+		s.mu.Unlock()
+	}()
+
+	// Answer once the first library reports its size, so the first status already reads "0 of N".
+	select {
+	case <-ready:
+	case <-time.After(5 * time.Second):
+	}
+}
+
+func (s *Scanner) library(ctx context.Context, source string, src Source, lib Library, sized func()) error {
+	for start := 0; ; start += pageSize {
+		items, total, err := src.Items(ctx, lib, start, pageSize)
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.st.Total = total
+		s.mu.Unlock()
+		sized()
+		if err := s.save(ctx, source, lib, items); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.st.Progress = min(start+len(items), total)
+		s.mu.Unlock()
+		if len(items) == 0 || start+len(items) >= total {
+			return nil
+		}
+	}
+}
+
+func (s *Scanner) save(ctx context.Context, source string, lib Library, items []Item) error {
+	if len(items) == 0 {
+		return nil
+	}
+	mediaType := "movie"
+	if lib.Type == "show" {
+		mediaType = "tv"
+	}
+	b := &pgx.Batch{}
+	for _, it := range items {
+		if it.ExternalID == "" || it.Title == "" {
+			continue
+		}
+		var added *time.Time
+		if !it.AddedAt.IsZero() {
+			t := it.AddedAt
+			added = &t
+		}
+		b.Queue(`INSERT INTO media_items(source, external_id, library_id, media_type, title, year, tmdb_id, tvdb_id, imdb_id, added_at)
+			VALUES($1,$2,$3,$4,$5,NULLIF($6,0),NULLIF($7::bigint,0),NULLIF($8::bigint,0),NULLIF($9,''),$10)
+			ON CONFLICT (source, external_id) DO UPDATE SET library_id=EXCLUDED.library_id, media_type=EXCLUDED.media_type, title=EXCLUDED.title,
+			  year=EXCLUDED.year, tmdb_id=EXCLUDED.tmdb_id, tvdb_id=EXCLUDED.tvdb_id, imdb_id=EXCLUDED.imdb_id, added_at=EXCLUDED.added_at, scanned_at=now()`,
+			source, it.ExternalID, lib.ID, mediaType, it.Title, it.Year, it.TMDB, it.TVDB, it.IMDB, added)
+	}
+	res := s.db.SendBatch(ctx, b)
+	defer res.Close()
+	for i := 0; i < b.Len(); i++ {
+		if _, err := res.Exec(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Cancel stops a running scan and waits for it to wind down.
+func (s *Scanner) Cancel() {
+	s.mu.Lock()
+	cancel, done := s.cancel, s.done
+	running := s.st.Running
+	s.mu.Unlock()
+	if !running || cancel == nil {
+		return
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+	}
+}
+
+// ErrCancelled is what a stopped scan reports.
+var ErrCancelled = errors.New("scan cancelled")

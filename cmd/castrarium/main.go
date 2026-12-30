@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -19,6 +20,7 @@ import (
 	"castrarium/internal/config"
 	"castrarium/internal/db"
 	"castrarium/internal/modules"
+	"castrarium/internal/secrets"
 	"castrarium/internal/server"
 	"castrarium/internal/tmdb"
 	"castrarium/web"
@@ -101,6 +103,10 @@ func run(boot *slog.Logger) error {
 		tmdbKey = tmdb.TemporaryDefaultKey
 		log.Warn("using the temporary shared TMDB key; set CASTRARIUM_TMDB_API_KEY to your own")
 	}
+	box, err := secrets.Load(cfg.SecretKey, filepath.Join(cfg.ConfigDir, "secret.key"))
+	if err != nil {
+		return fmt.Errorf("secrets: %w", err)
+	}
 	deps := modules.Deps{DB: pool, Redis: rdb, Blobs: cache.NewBlobs(rdb), TMDB: tmdb.New(tmdbKey, "")}
 	mods := modules.Build(deps)
 	var wg sync.WaitGroup
@@ -122,7 +128,7 @@ func run(boot *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy}).Handler(),
+		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy, Secrets: box}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
