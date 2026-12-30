@@ -1,0 +1,86 @@
+# Architecture overview
+
+| | |
+|---|---|
+| Status | Accepted |
+| Owner | Fouchger |
+| Verified against | `73d9a30` (`dev`) |
+| Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
+
+Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
+and automation modules of Seerr, Radarr, Sonarr, Lidarr, Bazarr, Prowlarr, autobrr, cross-seed and qbit_manage.
+
+## 1. System context
+
+Who and what Castrarium talks to.
+
+```mermaid
+flowchart LR
+    user([User's browser])
+    admin([Administrator])
+    subgraph host[Self-hosted]
+        cast[Castrarium]
+    end
+    ms[(Media server:<br/>Plex, Jellyfin or Emby)]
+    tmdb[TMDB<br/>metadata and artwork]
+    smtp[SMTP server<br/>password-reset email]
+
+    user -->|HTTPS| cast
+    admin -->|HTTPS and CLI| cast
+    cast -->|sign-in, libraries, users| ms
+    cast -->|trending, images| tmdb
+    cast -.->|optional| smtp
+```
+
+*Caption: the media server holds the identities and Castrarium trusts its answer
+([ADR 0001](../adr/0001-media-server-holds-identities.md)).*
+
+## 2. Containers
+
+What runs when you `docker compose up`, taken from `docker-compose.yml`.
+
+```mermaid
+flowchart LR
+    browser([Browser]) -->|:6969| app
+    subgraph compose[Docker Compose]
+        app[castrarium<br/>Go service, serves the UI]
+        pg[(PostgreSQL<br/>durable data)]
+        redis[(Redis<br/>sessions, rate limits, caches)]
+        solver[solver<br/>Cloudflare-bypass sidecar]
+    end
+    app --> pg
+    app --> redis
+    app -->|CASTRARIUM_SOLVER_URL| solver
+```
+
+*Caption: ports and addresses are configuration, see `.env.example`.*
+
+| Container | Holds | Notes |
+|---|---|---|
+| `castrarium` | HTTP API, the embedded plain HTML/CSS/JS UI, background jobs | One binary. The UI needs no build step. |
+| `postgres` | Users, settings, media records | The durable store. |
+| `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches | Loss signs everyone out but loses no data. |
+| `solver` | Browser automation used to get past Cloudflare challenges | Optional for features that do not need it. |
+
+## 3. Code layout
+
+| Path | Responsibility |
+|---|---|
+| `cmd/castrarium` | Entry point and command-line tools (`user create-owner`, `user set-password`) |
+| `internal/server` | HTTP routing, middleware, API handlers |
+| `internal/auth` | Permissions, password hashing, sessions, rate limiting |
+| `internal/store` | Database access for users, settings, reset tokens |
+| `internal/db` | Migrations |
+| `internal/cache` | Redis helpers |
+| `internal/tmdb` | TMDB client |
+| `internal/solver` | Client for the solver sidecar |
+| `internal/modules` | The contract every feature module implements |
+| `internal/config` | Environment-driven configuration |
+| `web/static` | The UI |
+
+## 4. Decisions that shape everything else
+
+- The media server stays external and holds the identities: [ADR 0001](../adr/0001-media-server-holds-identities.md).
+- Documentation has a single source and the wiki is generated: [ADR 0002](../adr/0002-single-source-documentation.md).
+- Phase order of the whole port: see section 12 of the
+  [auth and first-run design](../features/auth-and-first-run.md).
