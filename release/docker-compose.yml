@@ -1,0 +1,71 @@
+# Every container keeps its settings and data in a host folder: ${CASTRARIUM_APPDATA}/<application>.
+# CASTRARIUM_APPDATA defaults to /appdata; set it in .env (for testing: D:/Castrarium_Test/appdata).
+services:
+  castrarium:
+    image: ghcr.io/fouchger/castrarium:${CASTRARIUM_VERSION:-latest}
+    container_name: castrarium
+    networks: [castrarium]
+    restart: unless-stopped
+    env_file: .env
+    ports: ["6969:6969"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/castrarium:/config
+    healthcheck:
+      test: ["CMD", "/castrarium", "healthcheck"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  postgres:
+    image: postgres:19-alpine
+    container_name: castrarium-postgres
+    networks: [castrarium]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: castrarium
+      POSTGRES_DB: castrarium
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-castrarium}
+    ports: ["127.0.0.1:6971:5432"]
+    # PostgreSQL 18+ images keep the versioned data directory under /var/lib/postgresql
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U castrarium"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:8-alpine
+    container_name: castrarium-redis
+    networks: [castrarium]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["127.0.0.1:6972:6379"]
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+  # Anti-bot sidecar (Camoucat/Camouwolf). Enabled with: docker compose --profile solver up
+  solver:
+    profiles: [solver]
+    container_name: castrarium-solver
+    networks: [castrarium]
+    image: ghcr.io/fouchger/castrarium-solver:${CASTRARIUM_VERSION:-latest}
+    ports: ["6970:6970"]
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/solver:/config
+
+# One private bridge network for all containers; they reach each other by service name
+# (postgres, redis, solver). Only the ports listed above are published on the host.
+networks:
+  castrarium:
+    name: castrarium
+    driver: bridge
