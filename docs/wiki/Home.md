@@ -8,7 +8,9 @@ media server.
 1. [Install Castrarium](Installation.md)
 2. [Create the first account](First-Account.md)
 3. [Sign in and reset a password](Signing-In.md)
-4. [Configuration](Configuration.md)
+4. [Users and permissions](Users.md)
+5. [Libraries and scanning](Libraries.md)
+6. [Configuration](Configuration.md)
 
 ## Words used in this manual
 

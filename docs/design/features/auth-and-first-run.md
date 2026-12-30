@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft. Phase 1 is built and this document describes it as built. Sections 15 and 16 (phases 2 and 3) are build notes for code that is not on `dev` yet; they are folded into the sections above when that code lands |
+| Status | Draft. Phases 1 to 3 (local, Jellyfin and Emby, and Plex sign-in, users, library selection and scan) are built and described here as built. Later phases are design only |
 | Owner | Fouchger |
-| Verified against | `814705f` (`dev`) for everything about phase 1 (local sign-in, sessions, permissions, users, reset). Not verified against code: media-server sign-in (sections 2.1, 2.2, 8 and 15 to 16) |
+| Verified against | `224795d` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
 
@@ -94,8 +94,15 @@ Castrarium choices (implementation details that do not change the process):
 2. Local passwords use argon2id instead of bcrypt.
 3. Gaps found in Seerr are closed (section 9).
 4. Seerr's wizard step 4 configures Radarr and Sonarr. Castrarium has those capabilities built in, so this step becomes optional pages for indexers and download clients, all skippable.
+5. The Plex sign-in PIN is created and checked on the server, not in the browser, so the browser never holds a Plex token. A PIN is tied to an opaque handle, works once, and expires after 15 minutes.
+6. Device ids use `BOT_castrarium` for the owner and `base64("BOT_castrarium_" + username)` for other users, instead of `BOT_seerr`. A user who already has a stored device id keeps it.
+7. Owner creation does not require an empty user table. It is allowed while the system is not initialised and no media server is set, which also lets the same account finish a half-finished first run (section 4.1).
+8. A Plex account whose email matches a user already linked to a different Plex id is refused (403 `ACCESS_DENIED`), so a reused email cannot take over an account.
+9. The toggle for creating users on first media-server sign-in is `newMediaServerLogin` (Seerr: `newPlexLogin`), and it covers Plex, Jellyfin and Emby.
+10. No background jobs are started on first sign-in; none exist yet. The only background work is the manual library scan (section 10).
+11. Jellyfin sign-in refreshes the username, device id and stored token, and does not fetch an avatar. Plex stores an avatar only when it is an https URL, and never fetches or proxies it.
 
-Out of scope here: scanning the media server's libraries for availability. The first-run step 3 only selects which libraries are enabled; the scanner belongs to the library design.
+The library scan is built only as far as reading titles into `media_items` (section 10). Availability tracking and matching titles to requests belong to the library design.
 
 ## 4. Process flow
 
@@ -120,18 +127,19 @@ flowchart TD
 ### 4.1 First run
 
 1. `/settings/public` returns `initialized: false`. Every route except `/setup` redirects to `/setup`.
-2. The wizard offers Plex, Jellyfin and Emby. The choice is held in the browser until sign-in succeeds.
+2. The wizard has four steps: choose the media server (Plex, Jellyfin or Emby), sign in, libraries, finish. The choice is held in the browser until sign-in succeeds.
 3. Sign in with that server:
-   - Jellyfin or Emby: host, port, URL base, SSL, username, password and an optional email. The account must be a server administrator.
-   - Plex: the plex.tv PIN popup produces a token, which is posted to Castrarium.
+   - Jellyfin or Emby: host, port, URL base, SSL, username, password and an optional email. The account must be a server administrator. Castrarium creates an API key on the server and stores the server's details. If no email is given, the owner's email is the server username.
+   - Plex: Castrarium creates a PIN, the browser opens the plex.tv page for it in a popup and polls Castrarium until the PIN is approved. The browser never holds a Plex token. The first Plex account on an uninitialised system becomes the owner.
 4. On success the owner exists and the browser is signed in.
-5. Configure the server (Plex: pick the owned server, which records its machine id and name; Jellyfin/Emby: already stored) and enable libraries.
-6. Optional pages: indexers and download clients.
-7. Finish calls `POST /settings/initialize`. From then on setup-only behaviour is refused (server hostnames in the sign-in body, Quick Connect during setup, and so on).
+5. Libraries. For Plex the owner first picks one of the servers their account owns, which records its machine id and name. The wizard lists the libraries and the owner enables the ones to use. A scan of the enabled libraries can be started from this step (section 10).
+6. Finish calls `POST /settings/initialize`. From then on setup-only behaviour is refused: sign-in routes that accept a server address answer 403 `SETUP_CLOSED`, and Quick Connect is refused.
 
-Until media-server sign-in is built (phases 2 and 3), the owner is created from the command line instead: `castrarium user create-owner <email>`, with the password read from stdin. It works only on an empty system and marks the system initialised. When the wizard exists it is the normal path, and `create-owner` stays as an emergency tool.
+Setup is open only while the system is not initialised **and** no media server is configured. A system created with `castrarium user create-owner` is initialised, so nobody can attach a server to it later. That command stays as an emergency tool: it creates the first account from the command line (`castrarium user create-owner <email>`, password read from stdin), works only on an empty system, and marks the system initialised.
 
-Race: two browsers completing step 4 at once must not create two owners. The "table is empty" check and the insert run in one transaction under an advisory lock, and `id 1` is the owner by convention, enforced by a partial unique index.
+Race: two browsers signing in at once must not create two owners. First-run attempts are serialised by a Redis lock (`setup-lock`, 1 minute; a second attempt gets 409 `SETUP_IN_PROGRESS`), and the owner is created in a transaction under a database advisory lock. `id 1` is the owner by convention; the schema does not enforce it. A half-finished attempt (owner created, but the API key or server details not stored) is repaired by repeating the sign-in with the same account: the same Jellyfin user id, or for Plex the same Plex id (or the owner's email before an id is linked). Nobody else can take it over, and nothing can once the server is configured.
+
+Known risk, as in Seerr: on a new system that is reachable from the internet, whoever signs in first becomes the owner. Do the first-run setup before exposing the app. A setup token would remove this risk; it is on the to-do list.
 
 ### 4.2 Every other visit
 
@@ -182,6 +190,54 @@ stateDiagram-v2
 
 *Caption: a session is a Redis key whose lifetime is renewed on use.*
 
+Plex sign-in as built (the browser never holds a Plex token):
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Castrarium
+    participant R as Redis
+    participant T as plex.tv
+    B->>A: POST /auth/plex/pin
+    A->>T: create PIN
+    A->>R: store PIN under an opaque handle (15 minutes)
+    A-->>B: handle and the app.plex.tv URL
+    B->>T: popup: the user approves
+    loop about once a second
+        B->>A: POST /auth/plex/pin/{handle}/check
+        A->>T: has the PIN been approved?
+    end
+    A->>T: account for the token
+    A->>A: apply the Plex rules (section 2.1, with the differences in section 3)
+    A->>R: delete the PIN, create the session
+    A-->>B: user, csrfToken, Set-Cookie
+```
+
+*Caption: the PIN belongs to its handle, so another visitor cannot collect the result, and it works once.*
+
+Jellyfin and Emby first run as built:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Castrarium
+    participant R as Redis
+    participant P as PostgreSQL
+    participant J as Jellyfin or Emby
+    B->>A: POST /auth/jellyfin {address, username, password, email}
+    A->>A: setup open? not initialised and no server set
+    A->>R: take setup-lock (1 minute)
+    A->>J: authenticate by name
+    A->>A: account must be a server administrator
+    A->>P: create the owner under an advisory lock
+    A->>J: create an API key
+    A->>P: store server details, API key and user token (encrypted)
+    A->>R: release lock, create session
+    A-->>B: user, csrfToken, Set-Cookie
+```
+
+*Caption: a failure after the owner is created is repaired by repeating the sign-in with the same account.*
+
 Logout deletes the Redis session, clears the cookie and, for Jellyfin/Emby, removes the user's device registration on the media server with the stored API key (failures are logged, not fatal).
 
 ### 4.4 Password reset (local passwords)
@@ -209,18 +265,23 @@ The routes, who may call them, and how a request is identified (API key, session
 User rules, from Seerr (the routes that enforce them are in the [API reference](../reference/api.md)):
 
 - The owner (id 1) cannot be deleted. Only the owner can edit the owner. Only the owner can edit or delete other admins.
-- A local user needs a unique email and a typed password of 8 to 128 characters. (Seerr can also generate one and email it; that waits for the mailer.) The email cannot be changed afterwards.
+- A local user needs a unique email and a typed password of 8 to 128 characters. (Seerr can also generate one and email it; that waits for the mailer.) A user can change their own email in their settings, except a Plex user (the email comes from plex.tv); an email already in use is refused with `INVALID_EMAIL`.
 - Changing your own password needs the current password when one exists.
 - New users, whether imported or created on first sign-in, receive `defaultPermissions` and `defaultQuotas`. Users with `MANAGE_USERS` are exempt from request limits.
+- Import (`import-from-plex`, `import-from-jellyfin`) takes a list of 1 to 500 chosen users and creates a Castrarium user for each one not already present by media-server id. New users get `defaultPermissions` and no token. Plex import needs the owner's linked Plex token and keeps only users who have access to the configured server and an email. Jellyfin import uses the stored API key and uses the server username as the email. A problem with one user (such as an email already taken) skips that user, and the response lists only the users created. There is no sync-only mode: at least one user must be chosen.
+- Permission changes (`PUT user/{id}`, `settings/permissions`): the owner cannot be changed, you cannot change yourself, only an admin may grant `ADMIN`, and the caller must be allowed to manage the target.
+- Unlinking a media-server account (`DELETE .../linked-accounts/{provider}`) makes the user a local user. It is refused for the owner and for a user with no local password, and it does not end sessions. Linking an account to a local user is not built: the Link Account button says so.
+- Per-user notification details and the watchlist-sync flags are stored. Tokens are encrypted and returned masked. Nothing is delivered and no job acts on the flags until the notifications and requests modules exist.
 
 ## 8. Media-server integration contract
 
-One small interface per server type, so the auth code does not depend on a vendor:
+Each server type has a small client in its own package, so the auth code does not depend on a vendor. All calls go through `internal/httpx`: short timeouts, no redirects, link-local addresses refused when connecting, responses capped at 8 MB.
 
-- Plex: `Account(token)`, `SharedUsers(ownerToken)`, `OwnedServers(ownerToken)`, `ServerStatus(token)`, PIN helpers kept in the browser. All calls go to `plex.tv` or the configured server, sending a stable client identifier and product name.
-- Jellyfin and Emby: `Authenticate(user, pass, deviceId, clientIP)`, `QuickConnect{Initiate,Check,Authenticate}` (Jellyfin only), `Users()`, `Libraries()`, `CreateAPIKey(app)`, `ServerName()`, `DeleteDevice(id)`.
+- Plex (`internal/plex`). plex.tv: `CreatePin`, `PinToken`, `AuthURL`, `Account`, `SharedUsers`, `OwnedServers`. Plex Media Server: `Status`, `Libraries`, `Items`. It sends a stored random client id (settings key `clientId`) and the product name `Castrarium`. PINs are created and checked on the server.
+- Jellyfin and Emby (`internal/jellyfin`): `Login(user, password, clientIP)` (the device id is fixed when the client is built), Quick Connect initiate, check and authenticate (Jellyfin only), `Users`, `Libraries`, `Items`, `CreateAPIKey`, `PublicInfo` (name, version, id), `DeleteDevice`. It sends the client and device name `Castrarium`.
+- Encryption (`internal/secrets`): tokens and API keys are sealed before they are stored ([configuration](../reference/configuration.md)).
 
-Authentication never sends a user's media-server password anywhere except to the configured media server. Passwords are not logged (Seerr redacts them; we do the same).
+Authentication never sends a user's media-server password anywhere except to the media server. During first run that is the address in the request, because none is configured yet. Passwords are not logged.
 
 ## 9. Security requirements
 
@@ -230,13 +291,15 @@ Added here, because Seerr does not do them:
 
 1. Rate limiting and lockout on all sign-in and reset endpoints, per IP and per identity, in Redis. Built: 5 failed sign-ins per identity and per IP in 15 minutes, then a block with a `Retry-After` header; password-reset requests 5 per hour per IP and per address (exact values in [configuration](../reference/configuration.md)). A rising delay is not built. Failures are logged.
 2. A new session ID on every sign-in. A password change or reset ends the user's other sessions.
-3. The media-server host is supplied by an unauthenticated visitor during first run, so the server could be made to call an arbitrary address. Mitigations: the host is accepted only while not initialized and while no users exist, schemes are limited to http and https, redirects are not followed, the response size and time are capped, and the owner confirms the resolved server name before the owner account is created.
-4. Stored media-server tokens and the Jellyfin API key are encrypted at rest.
+3. The media-server address is supplied by an unauthenticated visitor during first run, so the server could be made to call an arbitrary address. Mitigations: addresses are validated (host, port, URL base); the address is accepted only while the system is not initialised and no media server is set; redirects are not followed; responses are capped at 8 MB and calls time out (10 seconds; 6 for a Plex Media Server); and the connection itself refuses link-local addresses such as the cloud metadata address, checked on the IP actually dialled so DNS tricks do not help. Private LAN and localhost addresses are allowed, because that is where media servers live. Not built: asking the owner to confirm the server name before the owner account is created (`auth/jellyfin/server-info` exists for that, but the wizard does not call it).
+4. Stored media-server tokens, the Jellyfin API key and the per-user notification tokens are encrypted at rest (AES-256-GCM) and never returned. Once a media server is configured, its address can only move to a server with the same server id, so stored identities stay valid.
 5. API key stored hashed, compared in constant time. Reset tokens stored hashed, single use.
 6. argon2id for local passwords with parameters recorded in the hash, so they can be raised and rehashed on the next sign-in.
 7. CSRF protection, always on (there is no toggle): a `SameSite=Strict` cookie plus a token held in the Redis session, returned by `auth/local` and `auth/me`, and sent as `X-CSRF-Token` on every state-changing request. Requests that use `X-API-Key` do not need it.
 8. Cookie `Secure` when the request is HTTPS or `X-Forwarded-Proto` is https.
-9. Request bodies are already capped at 10 MB. Auth endpoints use a much smaller limit.
+9. JSON request bodies are limited to 16 KB on the API (10 MB elsewhere).
+10. Failed media-server sign-ins use the same limiter as local sign-in, and a blocked attempt never reaches the media server. Probing an address, starting Quick Connect and creating a Plex PIN are limited to 30 per 10 minutes per IP, and Plex PIN polling to 1000 per 15 minutes.
+11. A half-finished first run can only be completed by the same account, and a Plex account whose email belongs to a user linked to a different Plex id is refused (section 3).
 
 ## 10. UI and UX
 
@@ -244,9 +307,11 @@ Rule: the application UI that is already built stays as it is. That is the Sonar
 
 Screens that follow Seerr (reference: `src/components/Setup`, `src/components/Login`, `src/pages/resetpassword`):
 
-- First-run wizard (`/setup`): a step indicator with four steps (choose server type, sign in, configure media server and libraries, configure services), a language picker, a centred card on a faded backdrop, and a Finish button that calls initialize. Step 4 becomes the optional indexer and download-client pages described in section 3.
+- First-run wizard (`/setup`): a step indicator with four steps (choose server, sign in, libraries, finish), a language picker, a centred card on a faded backdrop, and a Finish button that calls initialize. The libraries step lists the libraries, lets the owner enable them, and has a scan with progress, Start and Cancel. Seerr's fourth step (Radarr and Sonarr) is replaced by the optional indexer and download-client pages described in section 3, which are not built.
 - Login (`/login`): the same card layout, the heading "Sign in to continue", the media-server button or form on top and "Or sign in with" the local form below, the language picker, the Jellyfin/Emby email prompt (`AddEmailModal`) and the Quick Connect modal.
 - Reset password: the request form reached from the login card, and the new-password page at `/resetpassword/{token}`.
+
+Library scan (built, manual): from the libraries step of the wizard (there is no Settings page for it yet, so afterwards only the API), a `MANAGE_SETTINGS` user starts a scan (`POST settings/{plex|jellyfin}/sync`, body `{"start": true}`) and can cancel it. One scan runs at a time per process, in the background, over the enabled libraries only, 50 items per page. Each title is added or updated in `media_items` ([data model](../reference/data-model.md)); titles removed from the server are never deleted. Progress is held in memory (lost on restart) and read with `GET settings/{plex|jellyfin}/sync`. There is no schedule and nothing reads `media_items` yet. The wizard's text "Normally, this will only be run once every 24 hours" is therefore wrong until a schedule exists.
 
 Backdrop (built): the pre-login screens show a rotating backdrop of this week's trending titles, as Seerr does.
 
@@ -287,9 +352,9 @@ The order of the whole port. Each phase ends with its Seerr tests passing and it
 | 7 Issues and notifications | Issues with comments, the 10 notification agents, per-user notification preferences, web push | Issue, IssueComment, UserPushSubscription, notification agents |
 | 8 Completion | Remaining settings pages (metadata, jobs, logs, about, cache), Tautulli, version check, the other 33 locales, API documentation and full OpenAPI conformance | everything left |
 
-First run needs at least one of phases 2 and 3 finished, because the owner can only be created through a media server. Until then the owner is created with `castrarium user create-owner` (section 4.1).
+First run needs at least one of phases 2 and 3, because the owner can only be created through a media server. The `castrarium user create-owner` command (section 4.1) remains as an emergency path.
 
-Phase 1 is built. It deliberately leaves out: encryption of media-server tokens (none are stored yet), user import, Quick Connect, per-user notification settings, and avatars.
+Phases 1 to 3 are built. Left out on purpose: background jobs (none are started; the library scan runs only when started by hand and has no schedule), avatars for Jellyfin and Emby users, linking a media-server account to a local user, and delivery of notifications.
 
 Order of build inside the later phases is flexible, but phase 5 cannot start before phase 4, and phase 6 cannot start before phase 5.
 
@@ -301,7 +366,7 @@ Order of build inside the later phases is flexible, but phase 5 cannot start bef
 
 ## 14. Open questions
 
-1. Which servers in the first release: all three, or Jellyfin and Emby first and Plex after? (The phases above assume Jellyfin and Emby first.)
+1. Which servers in the first release? Answered by the build: Plex, Jellyfin and Emby are all built (Emby uses the Jellyfin client).
 2. The wizard's step 4 in Seerr configures Radarr and Sonarr. Confirm it becomes optional indexer and download-client pages here.
 3. Password minimum length: Seerr uses 8. Keep 8?
 4. Should the API key be settable from the environment for automation, or generated only?
@@ -309,46 +374,3 @@ Order of build inside the later phases is flexible, but phase 5 cannot start bef
 6. The UI for later phases. For this module the decision is made: the existing Sonarr-style shell stays, and only the first-run wizard and login follow Seerr. For later modules (discover, requests, issues and so on) decide per module whether they follow the existing shell or Seerr's screens. Separately, the current plain HTML/CSS/JS has no build step; if the UI grows large, a small framework built inside the Docker image (nothing needed on the host) can be considered before phase 4.
 7. Confirm routing requests to either external Radarr/Sonarr or the built-in managers (section 1.1) is the intended meaning of "port Seerr 100%" for the services feature.
 
-## 15. Phase 2 build notes (Jellyfin and Emby)
-
-> Status: describes code that is not on `dev` yet, so it is not verified here. When that code is merged these notes are folded into sections 2, 4, 7 and 9 and this section is removed.
-
-Built and tested with a stub Jellyfin server (`internal/server/jellyfin_api_test.go`). Not yet exercised against a real Jellyfin or Emby server.
-
-- `internal/jellyfin`: client (sign-in by name with `X-Forwarded-For` and retry, Quick Connect, API key creation, users, libraries, device removal, public info). `internal/secrets`: AES-256-GCM sealing; the key comes from `CASTRARIUM_SECRET_KEY` or a generated `secret.key` in the `/config` volume (back it up: without it stored tokens cannot be read).
-- Endpoints: `auth/jellyfin` (first run and normal sign-in), `auth/jellyfin/server-info` (wizard connection test, only while setup is open), the three Quick Connect endpoints, `settings/jellyfin` (read, change address), `settings/jellyfin/library` (`?sync=true`, `?enable=id,id`), `settings/jellyfin/users`, `user/import-from-jellyfin`. Logout removes the device registration.
-- Wizard (`/setup`): choose server, connect and sign in (with a "Test connection" step that shows the server's name), libraries, finish. Login shows the media-server form and, for Jellyfin, Quick Connect, above the local form.
-
-Security choices beyond Seerr:
-
-1. Setup is open only while the system is not initialised and no media server is set. A system created with `create-owner` is initialised, so nobody can attach a server to it later.
-2. First-run attempts are serialised with a Redis lock; the owner is created under a database advisory lock. A half-finished attempt (owner created, API key failed) is repaired by repeating the sign-in, and cannot be taken over once the server is configured.
-3. Addresses are validated (host, port, URL base), redirects are not followed, responses are capped at 8 MB with 10-second timeouts, and the connection itself refuses link-local addresses such as the cloud metadata address (checked on the dialled IP, so DNS tricks do not help). Private LAN and localhost addresses are allowed, because that is where media servers live.
-4. The address in Settings can only move to a server with the same server id, so stored identities stay valid.
-5. The Jellyfin token of each user and the API key are encrypted at rest and never returned.
-6. Failed media-server sign-ins use the same limiter as local sign-in; a blocked attempt does not reach the media server. Probing the server address is limited to 30 per 10 minutes per IP.
-
-Differences: the owner's device id is `BOT_castrarium`; Emby has no Quick Connect; the first-run email defaults to the media-server username as in Seerr; avatars are not fetched yet.
-
-## 16. Phase 3 build notes (Plex)
-
-> Status: describes code that is not on `dev` yet, so it is not verified here. When that code is merged these notes are folded into sections 2, 4, 7 and 9 and this section is removed.
-
-Built and tested with stub plex.tv and Plex Media Server (`internal/server/plex_api_test.go`). Not yet exercised against the real plex.tv or a real server.
-
-- `internal/plex`: plex.tv client (PIN create and poll, account, shared users, owned servers) and a Plex Media Server client (status, libraries). `internal/httpx` holds the HTTP client both Plex and Jellyfin use (short timeouts, no redirects, link-local addresses refused at connect time).
-- Sign-in is the PIN flow, run on the server so the browser never holds a Plex token: `POST auth/plex/pin` creates the PIN and returns an opaque handle plus the `app.plex.tv` URL; the browser opens that URL in a popup and polls `POST auth/plex/pin/{handle}/check`; when Plex reports approval the server signs the user in. A PIN is bound to its handle, so another visitor cannot collect the result, and it is used once. `POST auth/plex {authToken}` also exists, as in Seerr.
-- Rules follow section 2.1: the first Plex account on an uninitialised system becomes the owner; later sign-ins need to be the owner, or a user the owner shared the configured server with; unknown users are created only when `newMediaServerLogin` is on; users are matched by Plex id or email.
-- Settings: `settings/plex` (read, choose server), `settings/plex/devices/servers` (servers the owner's account owns, with each connection tested), `settings/plex/library`, `settings/plex/users`, `user/import-from-plex`. The server choice is accepted only if its machine id is one the owner's account owns.
-- Wizard: Plex button, popup sign-in, server selection, libraries, finish. Login: "Sign in with Plex".
-- Tokens (the owner's and each user's) are encrypted at rest.
-
-Choices beyond Seerr:
-
-1. A Plex account whose email matches an existing user that is already linked to a different Plex id is refused, so a reused email address cannot take over an account.
-2. A half-finished first run can only be completed by the same account (Jellyfin: same Jellyfin id; Plex: same Plex id, or the owner's email before an id is linked). Before, any administrator could have taken it over.
-3. PIN polling is limited per IP (1000 requests per 15 minutes) and PIN creation to 30 per 10 minutes.
-
-Known risk, as in Seerr: on a new system that is reachable from the internet, whoever signs in with Plex first becomes the owner. Do the first-run setup before exposing the app. A setup token would remove this; it is on the to-do list.
-
-Differences: avatars are only stored when they are https URLs; the Plex "watchlist sync", library scanning and token refresh jobs are later phases.

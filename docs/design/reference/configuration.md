@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `814705f` (`dev`), `internal/config/config.go`, `.env.example`, `docker-compose.yml` |
+| Verified against | `224795d` (`dev`), `internal/config/config.go`, `.env.example`, `docker-compose.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -22,6 +22,8 @@ This page owns what each setting is and its default. `.env.example` is the code-
 | `CASTRARIUM_WEB_DIR` | empty | Serve the UI from this directory instead of the copy embedded in the binary (saves a rebuild while editing the UI) |
 | `CASTRARIUM_TMDB_API_KEY` | empty | TMDB key for the sign-in backdrops. When empty a temporary shared key is used and a warning is logged |
 | `CASTRARIUM_TRUST_PROXY` | `false` | `true` makes Castrarium believe `X-Forwarded-For`. Set only behind a reverse proxy you control; it drives the per-IP sign-in limits |
+| `CASTRARIUM_SECRET_KEY` | empty | Key that encrypts stored media-server tokens and API keys: base64 of exactly 32 random bytes. When empty a key file is generated (see below) |
+| `CASTRARIUM_CONFIG_DIR` | `/config` | Folder that holds the generated key file. In Compose this is the `${CASTRARIUM_APPDATA}/castrarium` volume |
 
 Compose-level variables (read by `docker-compose.yml`, not by the application): `CASTRARIUM_APPDATA` (host folder for
 every container's data) and `POSTGRES_PASSWORD`.
@@ -37,6 +39,12 @@ every container's data) and `POSTGRES_PASSWORD`.
 | Sign-in failures | 5 per identity and 5 per IP in 15 minutes, then blocked (`Retry-After` is sent) | `internal/server/auth_api.go` |
 | Password-reset requests | 5 per hour per IP and per address | `internal/server/auth_api.go` |
 | Password-reset link | valid 24 hours, single use | `internal/server/auth_api.go` |
+| Media-server probing | 30 per 10 minutes per IP for address tests, Quick Connect starts and Plex PIN creation (each has its own counter); Plex PIN polling 1000 per 15 minutes per IP | `internal/server/auth_api.go` |
+| Media-server calls | Response cap 8 MB; timeout 10 s (6 s for a Plex Media Server); redirects not followed; link-local addresses refused at connect time | `internal/httpx`, `internal/jellyfin`, `internal/plex` |
+| First-run lock | Redis `setup-lock`, 1 minute, one first-run attempt at a time | `internal/server` |
+| Plex PIN | Valid 15 minutes, single use | `internal/server/plex_api.go` |
+| Auth request bodies | 16 KB (10 MB elsewhere) | `internal/server/identity.go` |
+| Secret encryption | AES-256-GCM, stored as `v1:` plus base64. Generated key: `<CASTRARIUM_CONFIG_DIR>/secret.key`, mode 0600, created once. **Back it up**: without it stored tokens cannot be read. When no key can be loaded the media-server routes answer 503 | `internal/secrets` |
 
 ## Application settings (built)
 
@@ -58,6 +66,5 @@ Stored in the database (see [data model](data-model.md)) and edited in Settings 
 |---|---|
 | `CASTRARIUM_SESSION_TTL` | Make the session lifetime configurable (default `720h`) |
 | `CASTRARIUM_COOKIE_SECURE` | Force the cookie's `Secure` flag (default `auto`) |
-| `CASTRARIUM_SECRET_KEY` | Key for encrypting media-server tokens, from the environment or a generated file under the data directory |
 | `CASTRARIUM_API_KEY` | Optional fixed API key. Today the key is generated in Settings and only its hash is stored |
 | `defaultQuotas`, SMTP settings, `network.trustProxy`, `network.csrfProtection` | Arrive with the request and notification modules. CSRF protection is always on today |

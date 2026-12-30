@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `73d9a30` (`dev`) |
+| Verified against | `224795d` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -70,6 +70,10 @@ flowchart LR
 | `internal/server` | HTTP routing, middleware, API handlers |
 | `internal/auth` | Permissions, password hashing, sessions, rate limiting |
 | `internal/store` | Database access for users, settings, reset tokens |
+| `internal/jellyfin`, `internal/plex` | Clients for Jellyfin and Emby, and for plex.tv and a Plex Media Server: sign-in, access checks, libraries, user import |
+| `internal/httpx` | The HTTP client used for those calls (short timeouts, no redirects, link-local addresses refused) |
+| `internal/scan` | Background scan that reads the titles in enabled libraries into the database, with progress and cancel |
+| `internal/secrets` | Encrypts media-server tokens and API keys before they are stored |
 | `internal/db` | Migrations |
 | `internal/cache` | Redis helpers |
 | `internal/tmdb` | TMDB client |

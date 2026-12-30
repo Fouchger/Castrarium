@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `04407fd` (`dev`), read from Seerr 3.5.x source and a Seerr 3.3.0 walkthrough |
+| Verified against | `224795d` (`dev`), read from Seerr 3.5.x source and a Seerr 3.3.0 walkthrough |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [First run, sign-in, sessions and users](../features/auth-and-first-run.md) |
 
