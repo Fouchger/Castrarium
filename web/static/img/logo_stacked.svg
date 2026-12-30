@@ -1,0 +1,18 @@
+<svg width="198" height="170" viewBox="0 0 198 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="paint0_linear_311_206" x1="51" y1="0" x2="147" y2="96" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C395FC"/>
+<stop offset="1" stop-color="#4F65F5"/>
+</linearGradient>
+<clipPath id="clip0_mark"><circle cx="99" cy="48" r="48"/></clipPath>
+</defs>
+<g clip-path="url(#clip0_mark)">
+<circle cx="99" cy="48" r="48" fill="url(#paint0_linear_311_206)"/>
+<circle cx="99" cy="48" r="32" fill="#131928"/>
+<circle cx="133" cy="48" r="27" fill="url(#paint0_linear_311_206)"/>
+</g>
+<rect x="125" y="28" width="6" height="40" fill="#131928"/>
+<rect x="133" y="28" width="6" height="40" fill="#131928"/>
+<path d="M141 26L141 70L147 48Z" fill="#131928"/>
+<text x="99" y="158" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="30" letter-spacing="0.5" fill="#fff">CASTRARIUM</text>
+</svg>

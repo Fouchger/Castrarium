@@ -1,0 +1,127 @@
+/* Castrarium layout. Structure follows Sonarr's: header, sidebar, toolbar, page body. */
+:root { --sidebarWidth: 220px; --headerHeight: 56px; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font: 14px/1.45 Inter, "Segoe UI", system-ui, sans-serif;
+  background: var(--pageBackground);
+  color: var(--textColor);
+}
+a { color: var(--linkColor); text-decoration: none; }
+a:hover { color: var(--linkHoverColor); }
+
+/* Header */
+.header {
+  position: sticky; top: 0; z-index: 20;
+  height: var(--headerHeight);
+  display: flex; align-items: center; gap: 16px;
+  padding-right: 20px;
+  background-color: var(--pageHeaderBackgroundColor);
+  background-image: var(--pageHeaderBackgroundImage);
+  color: var(--pageHeaderColor);
+  border-bottom: 1px solid var(--pageHeaderBorderColor);
+}
+.logo { flex: 0 0 var(--sidebarWidth); padding-left: 16px; line-height: 0; display: block; }
+.header-search {
+  width: 320px; max-width: 40vw; border: 1px solid var(--pageHeaderSearchBorderColor);
+  border-radius: 4px; padding: 7px 10px; font: inherit; color: inherit;
+  background: var(--pageHeaderSearchBackgroundColor);
+  outline: none;
+}
+.header-search::placeholder { color: var(--pageHeaderMutedColor); }
+.header-search:hover { background: var(--pageHeaderSearchHoverBackgroundColor); }
+.header-search:focus {
+  background: var(--pageHeaderSearchFocusBackgroundColor);
+  border-color: var(--pageHeaderSearchFocusBorderColor);
+  color: var(--textColor);
+}
+.header-search:focus::placeholder { color: var(--pageHeaderSearchFocusPlaceholderColor); }
+.header-actions { margin-left: auto; display: flex; gap: 4px; }
+.icon-btn {
+  background: none; border: 0; color: var(--pageHeaderColor); cursor: pointer;
+  padding: 7px 10px; border-radius: 4px; font: inherit;
+}
+.icon-btn:hover { background: var(--pageHeaderHoverBackgroundColor); }
+
+/* Shell */
+.shell { display: flex; min-height: calc(100vh - var(--headerHeight)); }
+.sidebar {
+  flex: 0 0 var(--sidebarWidth);
+  background: var(--sidebarBackgroundColor); color: var(--sidebarColor);
+  padding: 8px 0; position: sticky; top: var(--headerHeight);
+  height: calc(100vh - var(--headerHeight)); overflow-y: auto;
+}
+.nav-link {
+  display: block; padding: 9px 20px; color: inherit;
+  border-left: 3px solid transparent;
+}
+.nav-link:hover { background: var(--menuItemHoverBackgroundColor); color: var(--menuItemHoverColor); }
+.nav-link.active {
+  background: var(--sidebarActiveBackgroundColor);
+  border-left-color: var(--accentDeep); font-weight: 600;
+}
+.nav-sub { padding-left: 36px; font-size: 13px; }
+.nav-sub.active { font-weight: 500; }
+
+.page { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 10px 32px;
+  background: var(--toolbarBackgroundColor); color: var(--toolbarColor);
+  border-bottom: 1px solid var(--borderColor);
+}
+.toolbar .sep { width: 1px; height: 24px; background: var(--borderColor); margin: 0 4px; }
+.page-body { padding: 32px; flex: 1; }
+.page-title { margin: 0 0 20px; font-size: 24px; font-weight: 500; color: var(--ink); }
+.lead { color: var(--helpTextColor); margin: -12px 0 20px; }
+
+/* Buttons */
+.btn {
+  border: 1px solid var(--defaultBorderColor); border-radius: 4px;
+  padding: 6px 12px; font: inherit; cursor: pointer;
+  background: var(--defaultBackgroundColor); color: var(--defaultButtonTextColor);
+  transition: background var(--transitionSmooth), border-color var(--transitionSmooth);
+}
+.btn:hover { background: var(--defaultHoverBackgroundColor); border-color: var(--defaultHoverBorderColor); }
+.btn.primary { background: var(--primaryBackgroundColor); border-color: var(--primaryBorderColor); color: var(--primaryButtonColor); }
+.btn.primary:hover { background: var(--primaryHoverBackgroundColor); border-color: var(--primaryHoverBorderColor); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Poster grid */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
+.card { background: var(--cardBackgroundColor); box-shadow: 0 1px 3px var(--cardShadowColor); border-radius: 6px; overflow: hidden; }
+.card .art { aspect-ratio: 2/3; background: linear-gradient(160deg, var(--accent), var(--accentDeep)); }
+.card .progress { height: 5px; }
+.card p { margin: 0; padding: 8px 10px; }
+
+/* Empty state, tables, alerts */
+.empty {
+  border: 1px dashed var(--hairlineStrong); border-radius: 8px; padding: 48px 24px;
+  text-align: center; color: var(--helpTextColor); background: var(--paperCard);
+}
+.empty h3 { margin: 0 0 6px; color: var(--ink); font-weight: 500; }
+table.table { width: 100%; border-collapse: collapse; }
+.table th { text-align: left; font-weight: 600; color: var(--inkMuted); }
+.table th, .table td { padding: 10px 12px; border-bottom: 1px solid var(--borderColor); }
+.table tbody tr:hover { background: var(--tableRowHoverBackgroundColor); }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 12px; color: #fff; }
+.pill.ok { background: var(--successBackgroundColor); }
+.pill.bad { background: var(--dangerBackgroundColor); }
+.pill.dim { background: var(--statusHiatus); }
+.alert { border: 1px solid; border-radius: 4px; padding: 10px 14px; margin-bottom: 16px; }
+.alert.info { border-color: var(--alertInfoBorderColor); background: var(--alertInfoBackgroundColor); color: var(--alertInfoColor); }
+.alert.danger { border-color: var(--alertDangerBorderColor); background: var(--alertDangerBackgroundColor); color: var(--alertDangerColor); }
+
+@media (max-width: 760px) {
+  .sidebar { display: none; }
+  .logo { flex: 0 0 auto; }
+  .header-search { width: 100%; max-width: none; }
+  .toolbar, .page-body { padding-left: 16px; padding-right: 16px; }
+}
+
+/* logo_stacked has white text: it is only legible on dark surfaces. */
+.logo-stacked { display: none; float: right; margin-top: -56px; }
+[data-theme=dark] .logo-stacked { display: block; }
+.user-name { color: var(--primaryButtonColor, #fff); font-size: 14px; margin-right: 8px; align-self: center; }

@@ -1,0 +1,87 @@
+// Package store is the PostgreSQL access layer for users and settings.
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"castrarium/internal/auth"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Media server types (Seerr's values).
+const (
+	MediaServerPlex          = 1
+	MediaServerJellyfin      = 2
+	MediaServerEmby          = 3
+	MediaServerNotConfigured = 4
+)
+
+// Main is the "main" settings group. Missing fields take the defaults below.
+type Main struct {
+	ApplicationTitle    string `json:"applicationTitle"`
+	ApplicationURL      string `json:"applicationUrl"`
+	LocalLogin          bool   `json:"localLogin"`
+	MediaServerLogin    bool   `json:"mediaServerLogin"`
+	NewMediaServerLogin bool   `json:"newMediaServerLogin"`
+	DefaultPermissions  int64  `json:"defaultPermissions"`
+	MediaServerType     int    `json:"mediaServerType"`
+	APIKeyHash          string `json:"apiKeyHash,omitempty"`
+}
+
+func DefaultMain() Main {
+	return Main{
+		ApplicationTitle:    "Castrarium",
+		LocalLogin:          true,
+		MediaServerLogin:    true,
+		NewMediaServerLogin: true,
+		DefaultPermissions:  int64(auth.Request),
+		MediaServerType:     MediaServerNotConfigured,
+	}
+}
+
+type Settings struct{ db *pgxpool.Pool }
+
+func NewSettings(db *pgxpool.Pool) *Settings { return &Settings{db: db} }
+
+func (s *Settings) get(ctx context.Context, key string, into any) error {
+	var raw []byte
+	err := s.db.QueryRow(ctx, `SELECT value FROM settings WHERE key=$1`, key).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, into)
+}
+
+func (s *Settings) set(ctx context.Context, key string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `INSERT INTO settings(key, value, updated_at) VALUES($1,$2,now())
+		ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, key, b)
+	return err
+}
+
+// Main loads the main settings with defaults applied to anything not stored.
+func (s *Settings) Main(ctx context.Context) (Main, error) {
+	m := DefaultMain() // json.Unmarshal only overwrites the fields present
+	return m, s.get(ctx, "main", &m)
+}
+
+func (s *Settings) SaveMain(ctx context.Context, m Main) error { return s.set(ctx, "main", m) }
+
+func (s *Settings) Initialized(ctx context.Context) (bool, error) {
+	var v bool
+	return v, s.get(ctx, "public.initialized", &v)
+}
+
+func (s *Settings) SetInitialized(ctx context.Context, v bool) error {
+	return s.set(ctx, "public.initialized", v)
+}

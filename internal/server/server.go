@@ -1,0 +1,69 @@
+// Package server builds the HTTP API and serves the UI.
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"castrarium/internal/modules"
+)
+
+type Server struct {
+	deps    modules.Deps
+	mux     *http.ServeMux
+	handler http.Handler
+}
+
+// New wires routes and middleware. ui is the filesystem the web UI is served from.
+func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, opts Options) *Server {
+	s := &Server{deps: deps, mux: http.NewServeMux()}
+	s.mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	s.mux.HandleFunc("GET /readyz", s.ready)
+	s.mux.HandleFunc("GET /healthz", s.ready) // alias, used by the UI's System page
+	api := newAuthAPI(deps.DB, deps.Redis, opts, log)
+	api.routes(s.mux)
+	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))
+	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandler(tmdbImageBase, deps.Blobs, nil, log))
+	s.mux.HandleFunc("GET /api/v1/modules", func(w http.ResponseWriter, _ *http.Request) {
+		names := make([]string, 0, len(mods))
+		for _, m := range mods {
+			names = append(names, m.Name())
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"modules": names})
+	})
+	for _, m := range mods {
+		m.Routes(s.mux, "/api/v1/"+m.Name())
+	}
+	s.mux.Handle("GET /", staticHandler(ui))
+	s.handler = chain(api.identify(s.mux), log)
+	return s
+}
+
+func (s *Server) Handler() http.Handler { return s.handler }
+
+// ready reports dependency status; 503 when Postgres or Redis is unreachable.
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	status, code := map[string]string{"postgres": "ok", "redis": "ok"}, http.StatusOK
+	if err := s.deps.DB.Ping(ctx); err != nil {
+		status["postgres"], code = "unavailable", http.StatusServiceUnavailable
+	}
+	if err := s.deps.Redis.Ping(ctx).Err(); err != nil {
+		status["redis"], code = "unavailable", http.StatusServiceUnavailable
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, code, status)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
