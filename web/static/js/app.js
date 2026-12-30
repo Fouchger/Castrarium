@@ -4,7 +4,9 @@
 
   // Sidebar structure. Each entry becomes a route. `sub` entries are indented children.
   var NAV = [
-    { path: '/discover', title: 'Discover', blurb: 'Browse trending and popular titles to request.' },
+    { path: "/discover", title: "Discover", blurb: "Browse trending and popular titles to request." },
+    { path: "/discover/movies", title: "Movies", sub: true, blurb: "Browse and filter movies on TMDB." },
+    { path: "/discover/tv", title: "Series", sub: true, blurb: "Browse and filter series on TMDB." },
     { path: '/requests', title: 'Requests', blurb: 'Requests from users, waiting for approval or in progress.',
       tools: ['Approve', 'Decline'] },
     { path: '/series', title: 'Series', blurb: 'TV series in your library.',
@@ -41,7 +43,7 @@
   }
 
   function currentPath() {
-    return (location.hash.replace(/^#/, '') || '/series').split('?')[0];
+    return (location.hash.replace(/^#/, '') || "/discover").split('?')[0];
   }
 
   function query() {
@@ -115,6 +117,23 @@
       if (rest.indexOf('notifications') === 0) return ['notifications', rest.split('/')[1] || 'pushbullet'];
       return [rest];
     }
+    var D = window.Discover;
+    if (path === "/discover") { open("Discover", "/discover", function (p) { D.home(p); }); return true; }
+    if (path === "/discover/movies") { open("Movies", "/discover/movies", function (p) { D.browse(p, "movie"); }); return true; }
+    if (path === "/discover/tv") { open("Series", "/discover/tv", function (p) { D.browse(p, "tv"); }); return true; }
+    if (path === "/discover/trending") { open("Trending", null, function (p) { D.trending(p); }); return true; }
+    if (path === "/discover/watchlist") { open("Your Watchlist", null, function (p) { D.watchlist(p); }); return true; }
+    if (path === "/discover/movies/upcoming") { open("Upcoming Movies", null, function (p) { D.upcoming(p, "movie"); }); return true; }
+    if (path === "/discover/tv/upcoming") { open("Upcoming Series", null, function (p) { D.upcoming(p, "tv"); }); return true; }
+    if (path === "/discover/movies/genres") { open("Movie Genres", null, function (p) { D.genreList(p, "movie"); }); return true; }
+    if (path === "/discover/tv/genres") { open("Series Genres", null, function (p) { D.genreList(p, "tv"); }); return true; }
+    if (path === "/discover/movies/keyword") { open("Keyword", null, function (p) { D.keyword(p, "movie"); }); return true; }
+    if (path === "/discover/tv/keyword") { open("Keyword", null, function (p) { D.keyword(p, "tv"); }); return true; }
+    if ((m = path.match(/^\/discover\/(movies|tv)\/genre\/(\d+)$/))) { open("Genre", null, function (p) { D.genre(p, m[1], m[2]); }); return true; }
+    if ((m = path.match(/^\/discover\/movies\/studio\/(\d+)$/))) { open("Studio", null, function (p) { D.studio(p, m[1]); }); return true; }
+    if ((m = path.match(/^\/discover\/tv\/network\/(\d+)$/))) { open("Network", null, function (p) { D.network(p, m[1]); }); return true; }
+    if ((m = path.match(/^\/discover\/(movies|tv)\/language\/([a-z]{2,3})$/))) { open("Language", null, function (p) { D.language(p, m[1], m[2]); }); return true; }
+    if ((m = path.match(/^\/(movie|tv|person|collection)\/(\d+)(?:\/(cast|crew|recommendations|similar))?$/)) && (!m[3] || m[1] === "movie" || m[1] === "tv")) { open("Title", null, function (p) { D.title(p, m[1], m[2], m[3]); }); return true; }
     if (path === '/users') {
       if (!can(8)) { location.replace('#/'); return true; }
       open('Users', '/users', function (p) { window.Users.list(p, query()); });
@@ -163,7 +182,7 @@
   function route() {
     var path = currentPath();
     if (dynamic(path)) return;
-    var n = NAV.filter(function (x) { return x.path === path; })[0] || NAV[2];
+    var n = NAV.filter(function (x) { return x.path === path; })[0] || NAV[0];
     renderNav(n.path);
     document.title = n.title + ' · Castrarium';
     if (n.path === '/system') return system(n);

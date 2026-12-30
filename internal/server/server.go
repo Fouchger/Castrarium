@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"castrarium/internal/modules"
+	"castrarium/internal/store"
 )
 
 type Server struct {
@@ -28,8 +29,11 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	s.mux.HandleFunc("GET /healthz", s.ready) // alias, used by the UI's System page
 	api := newAuthAPI(deps.DB, deps.Redis, opts, log)
 	api.routes(s.mux)
+	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB)}
+	da.routes(s.mux)
 	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))
 	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandler(tmdbImageBase, deps.Blobs, nil, log))
+	s.mux.HandleFunc("GET /imageproxy/flags/{size}/{file}", flagProxyHandler(deps.Blobs, nil, log))
 	s.mux.HandleFunc("GET /api/v1/modules", func(w http.ResponseWriter, _ *http.Request) {
 		names := make([]string, 0, len(mods))
 		for _, m := range mods {
