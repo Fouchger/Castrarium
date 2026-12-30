@@ -1,0 +1,19 @@
+# Castrarium user manual
+
+Castrarium is one self-hosted application that brings together requesting, library management and automation for your
+media server.
+
+## Start here
+
+1. [Install Castrarium](Installation.md)
+2. [Create the first account](First-Account.md)
+3. [Sign in and reset a password](Signing-In.md)
+4. [Configuration](Configuration.md)
+
+## Words used in this manual
+
+The [glossary](../design/architecture/glossary.md) explains terms such as owner, media server and local user.
+
+## For developers
+
+How Castrarium is built is in the [design documentation](../design/README.md).

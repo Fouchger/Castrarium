@@ -1,0 +1,43 @@
+# Runs once when a pull request that touches the documentation is merged into dev.
+# Checks that every link and anchor resolves, then regenerates the GitHub wiki from docs/.
+# The wiki is generated and read-only: never edit it on github.com (see docs/README.md).
+# One-off setup: create the wiki's first page on github.com so the wiki repository exists.
+name: docs
+on:
+  pull_request:
+    types: [closed]
+    branches: [dev]
+    paths: ["docs/**", "tools/docsite/**", ".github/workflows/docs.yml"]
+permissions:
+  contents: write   # pushing to the wiki repository
+concurrency:
+  group: docs
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.pull_request.merge_commit_sha }}"}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - name: Check links and anchors
+        run: go run ./tools/docsite -check
+      - name: Build the wiki pages
+        run: go run ./tools/docsite -out build/wiki
+      - name: Publish to the wiki
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          git clone "https://x-access-token:${TOKEN}@github.com/${REPO}.wiki.git" wiki
+          find wiki -maxdepth 1 -name '*.md' -delete
+          cp build/wiki/*.md wiki/
+          cd wiki
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "wiki already up to date"; exit 0; fi
+          git commit -m "Publish docs from ${GITHUB_SHA::7}"
+          git push

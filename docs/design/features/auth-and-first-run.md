@@ -1,5 +1,13 @@
 # Design: first run, sign-in, sessions and users (the Seerr model)
 
+| | |
+|---|---|
+| Status | Draft (phase 1 built; sections 15 onwards record what was built and where it differs, to be folded into the sections above) |
+| Owner | Fouchger |
+| Verified against | `73d9a30` (`dev`), sections 1 to 14 not yet re-verified against the code |
+| Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
+| Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
+
 Status: draft for review (revision 3: media server is external and holds the identities, as in Seerr; the whole of Seerr is to be ported)
 Scope: this document designs the first slice of a 100% port of Seerr: first-run setup and the signed-in-user lifecycle (setup, media-server sign-in, local sign-in, sessions, permissions, user management, password reset). Section 1.1 inventories the rest of Seerr and section 12 orders the whole port.
 Source of the behaviour: Seerr, commit `40978f2` (2026-12-29), read from `.upstream_apps/seerr` (not committed). File references below are paths inside that repository.

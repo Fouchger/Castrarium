@@ -3,3 +3,4 @@
 .env
 *.log
 /.upstream_apps/
+/build/
