@@ -2,7 +2,7 @@
 # CASTRARIUM_APPDATA defaults to /appdata; set it in .env (for testing: D:/Castrarium_Test/appdata).
 services:
   castrarium:
-    build: .
+    image: ghcr.io/fouchger/castrarium:${CASTRARIUM_VERSION:-latest}
     container_name: castrarium
     networks: [castrarium]
     restart: unless-stopped
@@ -14,7 +14,6 @@ services:
     stop_grace_period: 20s
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/castrarium:/config
-      # To edit the UI without rebuilding: add "- ./web/static:/web:ro" and set CASTRARIUM_WEB_DIR=/web in .env
     healthcheck:
       test: ["CMD", "/castrarium", "healthcheck"]
       interval: 15s
@@ -59,7 +58,7 @@ services:
     profiles: [solver]
     container_name: castrarium-solver
     networks: [castrarium]
-    build: ./solver
+    image: ghcr.io/fouchger/castrarium-solver:${CASTRARIUM_VERSION:-latest}
     ports: ["6970:6970"]
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/solver:/config

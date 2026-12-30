@@ -1,5 +1,0 @@
-/bin/
-/data/
-.env
-*.log
-/.upstream_apps/
