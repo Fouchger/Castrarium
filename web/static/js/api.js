@@ -32,5 +32,41 @@
 
   function clearSession() { sessionStorage.removeItem(KEY); }
 
-  window.CastrariumAPI = { call: api, state: state, clearSession: clearSession };
+  // Plex sign-in. The popup must be opened in the click handler itself, or browsers block it, so
+  // call this directly from the click. Returns {promise, cancel}; the promise resolves with the
+  // sign-in response (the same shape as call()), and cancel() stops waiting.
+  function plexLogin() {
+    var stopped = false, w = 600, h = 700;
+    // Centred over this window, as Seerr does; the loading page keeps the browser from blocking it.
+    var left = (window.innerWidth || document.documentElement.clientWidth || screen.width) / 2 - w / 2 + (window.screenLeft != null ? window.screenLeft : window.screenX);
+    var top = (window.innerHeight || document.documentElement.clientHeight || screen.height) / 2 - h / 2 + (window.screenTop != null ? window.screenTop : window.screenY);
+    var popup = window.open("/plexauth.html", "Plex Auth", "scrollbars=yes, width=" + w + ", height=" + h + ", top=" + top + ", left=" + left);
+    if (popup) popup.focus();
+    function close() { try { if (popup) popup.close(); } catch (e) {} }
+    var promise = new Promise(function (resolve) {
+      if (!popup) { resolve({ ok: false, status: 0, data: { error: "POPUP_BLOCKED" } }); return; }
+      new Promise(function (go) { setTimeout(go, 1500); }).then(function () { // Seerr waits 1.5 s before asking for the PIN
+        return stopped ? { ok: false, status: 0, data: { error: "CANCELLED" } } : api("POST", "/auth/plex/pin");
+      }).then(function (p) {
+        if (stopped) { close(); resolve({ ok: false, status: 0, data: { error: "CANCELLED" } }); return; }
+        if (!p.ok) { close(); resolve(p); return; }
+        popup.location.href = p.data.authUrl;
+        var deadline = Date.now() + p.data.expiresIn * 1000;
+        (function poll() {
+          if (stopped) { resolve({ ok: false, status: 0, data: { error: "CANCELLED" } }); return; }
+          api("POST", "/auth/plex/pin/" + encodeURIComponent(p.data.handle) + "/check").then(function (r) {
+            if (r.ok && r.data.authenticated === false) {
+              if (Date.now() > deadline) { close(); resolve({ ok: false, status: 404, data: { error: "PIN_EXPIRED" } }); } else setTimeout(poll, 1000);
+              return;
+            }
+            close();
+            resolve(r);
+          }).catch(function () { setTimeout(poll, 1000); });
+        })();
+      }).catch(function () { close(); resolve({ ok: false, status: 0, data: { error: "CONNECTION_ERROR" } }); });
+    });
+    return { promise: promise, cancel: function () { stopped = true; close(); } };
+  }
+
+  window.CastrariumAPI = { call: api, state: state, clearSession: clearSession, plexLogin: plexLogin };
 })();

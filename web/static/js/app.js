@@ -24,6 +24,7 @@
       tools: ['Add downloader'] },
     { path: '/subtitles', title: 'Subtitles', blurb: 'Subtitle providers, languages and missing subtitles.' },
     { path: '/automation', title: 'Automation', blurb: 'IRC/RSS release filters, cross-seeding and torrent housekeeping.' },
+    { path: '/users', title: 'Users', blurb: 'Manage users and their permissions.', perm: 8 },
     { path: '/settings', title: 'Settings', blurb: 'Media management, quality profiles, general and UI settings.',
       tools: ['Save'] },
     { path: '/system', title: 'System', blurb: 'Service health, modules, logs and tasks.', tools: ['Refresh'] },
@@ -40,12 +41,19 @@
   }
 
   function currentPath() {
-    var h = location.hash.replace(/^#/, '') || '/series';
-    return h;
+    return (location.hash.replace(/^#/, '') || '/series').split('?')[0];
+  }
+
+  function query() {
+    var q = {}, s = location.hash.split('?')[1] || '';
+    s.split('&').forEach(function (p) {
+      if (p) { var kv = p.split('='); q[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || ''); }
+    });
+    return q;
   }
 
   function renderNav(active) {
-    sidebar.innerHTML = NAV.map(function (n) {
+    sidebar.innerHTML = NAV.filter(function (n) { return !n.perm || window.Users.hasAny(window.App.me, [n.perm]); }).map(function (n) {
       var cls = 'nav-link' + (n.sub ? ' nav-sub' : '') + (n.path === active ? ' active' : '');
       return '<a class="' + cls + '" href="#' + n.path + '">' + esc(n.title) + '</a>';
     }).join('');
@@ -96,8 +104,65 @@
     });
   }
 
+  // Pages with an id or tab in the path (users, profile, settings). Returns true when it handled the route.
+  function dynamic(path) {
+    var me = window.App.me, m;
+    function can(bit) { return window.Users.hasAny(me, [bit]); }
+    function open(title, nav, fn) { renderNav(nav); document.title = title + ' · Castrarium'; fn(page); }
+    function tab(rest) {
+      rest = (rest || '').replace(/^\//, '');
+      if (!rest || rest === 'main') return ['main'];
+      if (rest.indexOf('notifications') === 0) return ['notifications', rest.split('/')[1] || 'pushbullet'];
+      return [rest];
+    }
+    if (path === '/users') {
+      if (!can(8)) { location.replace('#/'); return true; }
+      open('Users', '/users', function (p) { window.Users.list(p, query()); });
+      return true;
+    }
+    if (path === '/profile') { open('Profile', '/profile', function (p) { window.Profile.profile(p, null); }); return true; }
+    if (path === '/profile/watchlist') { open('Watchlist', '/profile', function (p) { window.Profile.stub(p, me.id, 'watchlist'); }); return true; }
+    if ((m = path.match(/^\/profile\/settings(\/.*)?$/))) {
+      var t = tab(m[1]);
+      open('User Settings', '/profile', function (p) { window.Profile.settings(p, null, t[0], t[1]); });
+      return true;
+    }
+    if ((m = path.match(/^\/users\/(\d+)$/))) { open('Users', '/users', function (p) { window.Profile.profile(p, +m[1]); }); return true; }
+    if ((m = path.match(/^\/users\/(\d+)\/(requests|watchlist)$/))) {
+      open('Users', '/users', function (p) { window.Profile.stub(p, +m[1], m[2]); });
+      return true;
+    }
+    if ((m = path.match(/^\/users\/(\d+)\/settings(\/.*)?$/))) {
+      if (!can(8)) { location.replace('#/'); return true; }
+      var t2 = tab(m[2]);
+      open('User Settings', '/users', function (p) { window.Profile.settings(p, +m[1], t2[0], t2[1]); });
+      return true;
+    }
+    return false;
+  }
+
+  // The avatar menu in the header: Profile, Requests, Settings, Sign Out.
+  function userMenu() {
+    var me = window.App.me, K = window.K, h = K.h, host = document.getElementById('user-menu');
+    host.textContent = '';
+    var email = me.email && me.displayName.toLowerCase() !== me.email.toLowerCase() ? me.email : '';
+    var menu = h('div', { class: 'um-menu', hidden: true },
+      h('div', { class: 'um-top' }, K.avatar(me, 40), h('div', {}, h('div', { class: 'n', text: me.displayName }), email ? h('div', { class: 'e', text: email }) : null)),
+      h('a', { href: '#/profile' }, K.icon('user'), 'Profile'),
+      h('a', { href: window.Users.hasAny(me, [16, 16384]) ? '#/users/' + me.id + '/requests?filter=all' : '#/requests' }, K.icon('clock'), 'Requests'),
+      h('a', { href: '#/profile/settings' }, K.icon('cog'), 'Settings'),
+      h('button', { type: 'button', onclick: function () {
+        window.CastrariumAPI.call('POST', '/auth/logout').then(function () { window.CastrariumAPI.clearSession(); location.replace('/login'); });
+      } }, K.icon('signout'), 'Sign Out'));
+    var btn = h('button', { class: 'um-btn', type: 'button', 'aria-label': 'User menu', onclick: function (e) { e.stopPropagation(); menu.hidden = !menu.hidden; } }, K.avatar(me, 34));
+    menu.addEventListener('click', function () { menu.hidden = true; });
+    document.addEventListener('click', function () { menu.hidden = true; });
+    host.appendChild(btn); host.appendChild(menu);
+  }
+
   function route() {
     var path = currentPath();
+    if (dynamic(path)) return;
     var n = NAV.filter(function (x) { return x.path === path; })[0] || NAV[2];
     renderNav(n.path);
     document.title = n.title + ' · Castrarium';
@@ -119,15 +184,8 @@
   window.CastrariumAPI.state().then(function (s) {
     if (!s.pub.initialized) { location.replace("/setup"); return; }
     if (!s.me) { location.replace("/login"); return; }
-    document.getElementById("user-name").textContent = s.me.displayName;
-    var out = document.getElementById("logout");
-    out.hidden = false;
-    out.addEventListener("click", function () {
-      window.CastrariumAPI.call("POST", "/auth/logout").then(function () {
-        window.CastrariumAPI.clearSession();
-        location.replace("/login");
-      });
-    });
+    window.App = { me: s.me, pub: s.pub, refreshMenu: userMenu };
+    userMenu();
     document.body.style.visibility = "";
     route();
   }).catch(function () {

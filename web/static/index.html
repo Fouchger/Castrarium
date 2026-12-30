@@ -6,6 +6,7 @@
 <title>Castrarium</title>
 <link rel="stylesheet" href="/css/theme.css">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/users.css">
 <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -13,8 +14,7 @@
   <a class="logo" href="#/" aria-label="Castrarium home"><img src="/img/logo_full.svg" alt="Castrarium" width="175" height="40"></a>
   <input class="header-search" type="search" placeholder="Search" aria-label="Search">
   <div class="header-actions">
-    <span class="user-name" id="user-name"></span>
-    <button class="icon-btn" id="logout" title="Sign out" hidden>Sign out</button>
+    <div class="um" id="user-menu"></div>
     <button class="icon-btn" id="theme-toggle" title="Toggle light / dark">Light / dark</button>
   </div>
 </header>
@@ -23,6 +23,13 @@
   <main class="page" id="page"></main>
 </div>
 <script src="/js/api.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/kit.js"></script>
+<script src="/js/perms.js"></script>
+<script src="/js/users.js"></script>
+<script src="/js/linkaccount.js"></script>
+<script src="/js/notify.js"></script>
+<script src="/js/profile.js"></script>
 <script src="/js/app.js"></script>
 </body>
 </html>

@@ -15,6 +15,8 @@ type Config struct {
 	WebDir      string // optional: serve the UI from disk instead of the embedded copy
 	TMDBAPIKey  string // TMDB API key; falls back to tmdb.TemporaryDefaultKey
 	TrustProxy  bool   // believe X-Forwarded-For; only behind a proxy you control
+	SecretKey   string // CASTRARIUM_SECRET_KEY: base64 of 32 bytes; otherwise a key file in ConfigDir is used
+	ConfigDir   string // where the generated key file lives (the /config volume)
 }
 
 func Load() (Config, error) {
@@ -27,6 +29,8 @@ func Load() (Config, error) {
 		WebDir:      os.Getenv("CASTRARIUM_WEB_DIR"),
 		TMDBAPIKey:  os.Getenv("CASTRARIUM_TMDB_API_KEY"),
 		TrustProxy:  os.Getenv("CASTRARIUM_TRUST_PROXY") == "true",
+		SecretKey:   os.Getenv("CASTRARIUM_SECRET_KEY"),
+		ConfigDir:   get("CASTRARIUM_CONFIG_DIR", "/config"),
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("CASTRARIUM_DATABASE_URL is required")

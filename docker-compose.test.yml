@@ -1,0 +1,38 @@
+# Throw-away Jellyfin, Emby and Seerr (the reference we port) servers for testing sign-in. Not part of the product.
+#   docker compose -f docker-compose.test.yml up -d
+# Reach them from Castrarium (same network) as jellyfin:8096 and emby:8096,
+# or from the host on http://localhost:6981 (Jellyfin), 6982 (Emby) and 6983 (Seerr).
+name: castrarium-test
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: castrarium-test-jellyfin
+    restart: unless-stopped
+    ports: ["127.0.0.1:6981:8096"]
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/jellyfin/config:/config
+      - ${CASTRARIUM_APPDATA:-/appdata}/jellyfin/cache:/cache
+      - ${CASTRARIUM_APPDATA:-/appdata}/jellyfin/media:/media
+    networks: { castrarium: { aliases: [jellyfin] } }
+  emby:
+    image: emby/embyserver:latest
+    container_name: castrarium-test-emby
+    restart: unless-stopped
+    ports: ["127.0.0.1:6982:8096"]
+    environment: { UID: "1000", GID: "100" }
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/emby/config:/config
+      - ${CASTRARIUM_APPDATA:-/appdata}/emby/media:/media
+    networks: { castrarium: { aliases: [emby] } }
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: castrarium-test-seerr
+    restart: unless-stopped
+    init: true
+    ports: ["127.0.0.1:6983:5055"]
+    environment: { TZ: "UTC", LOG_LEVEL: "debug" }
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/seerr/config:/app/config
+    networks: { castrarium: { aliases: [seerr] } }
+networks:
+  castrarium: { external: true, name: castrarium }

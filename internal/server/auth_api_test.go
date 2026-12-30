@@ -18,6 +18,7 @@ import (
 	"castrarium/internal/auth"
 	"castrarium/internal/db"
 	"castrarium/internal/modules"
+	"castrarium/internal/secrets"
 	"castrarium/internal/store"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -57,7 +58,9 @@ type env struct {
 	mailer *fakeMailer
 }
 
-func setup(t *testing.T) *env {
+func setup(t *testing.T) *env { return setupWith(t, nil) }
+
+func setupWith(t *testing.T, tweak func(*Options)) *env {
 	dbURL, redisURL := os.Getenv("CASTRARIUM_TEST_DATABASE_URL"), os.Getenv("CASTRARIUM_TEST_REDIS_URL")
 	if dbURL == "" || redisURL == "" {
 		t.Skip("set CASTRARIUM_TEST_DATABASE_URL and CASTRARIUM_TEST_REDIS_URL to run the database tests")
@@ -96,7 +99,11 @@ func setup(t *testing.T) *env {
 	t.Cleanup(func() { rdb.FlushDB(ctx); rdb.Close() })
 
 	m := &fakeMailer{}
-	s := New(modules.Deps{DB: pool, Redis: rdb}, nil, fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, Options{Mailer: m})
+	opts := Options{Mailer: m, Secrets: secrets.NewRandom()}
+	if tweak != nil {
+		tweak(&opts)
+	}
+	s := New(modules.Deps{DB: pool, Redis: rdb}, nil, fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, opts)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	return &env{t: t, srv: srv, pool: pool, users: store.NewUsers(pool), mailer: m}
@@ -264,8 +271,11 @@ func TestUserRules(t *testing.T) {
 	want(t, "plain login", p.login("plain@example.com", "password-123"), 200)
 	code, _ = p.do("GET", "/api/v1/user", nil)
 	want(t, "plain list", code, 403)
-	code, _ = p.do("GET", fmt.Sprintf("/api/v1/user/%d", int(mgr)), nil)
-	want(t, "plain reads other", code, 403)
+	code, other := p.do("GET", fmt.Sprintf("/api/v1/user/%d", int(mgr)), nil)
+	want(t, "plain reads other (profile pages are open to every signed-in user)", code, 200)
+	if other["email"] != "" {
+		t.Fatalf("plain user must not see another user's email, got %v", other["email"])
+	}
 	code, _ = p.do("GET", fmt.Sprintf("/api/v1/user/%d", int(plain)), nil)
 	want(t, "plain reads self", code, 200)
 	code, _ = p.do("PUT", fmt.Sprintf("/api/v1/user/%d", int(plain)), map[string]any{"permissions": int64(auth.Admin)})
