@@ -57,7 +57,18 @@ func (a *authAPI) listUsers(w http.ResponseWriter, r *http.Request) {
 	if skip < 0 {
 		skip = 0
 	}
-	list, total, err := a.users.List(r.Context(), q.Get("sort"), take, skip)
+	sort := q.Get("sort")
+	switch sort {
+	case "created", "updated", "displayname", "requests", "usertype", "role":
+	default:
+		sort = "created"
+	}
+	opts := store.ListOpts{Q: q.Get("q"), Sort: sort, Take: take, Skip: skip}
+	if d := q.Get("sortDirection"); d == "asc" || d == "desc" {
+		desc := d == "desc"
+		opts.Desc = &desc
+	}
+	list, total, err := a.users.List(r.Context(), opts)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to list users")
 		return
@@ -122,11 +133,11 @@ func (a *authAPI) getUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	v := view(u)
 	if !isSelf(r, u) && !auth.Has(identityOf(r).User.Permissions, auth.ManageUsers) {
-		writeErr(w, http.StatusForbidden, "you do not have permission to do this")
-		return
+		v.Email = "" // the profile page is open to every signed-in user, but addresses are not
 	}
-	writeJSON(w, http.StatusOK, view(u))
+	writeJSON(w, http.StatusOK, v)
 }
 
 // permissionChange checks whether actor may set target's permissions to want.
@@ -333,6 +344,7 @@ func (a *authAPI) getUserSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"username": u.Username, "email": u.Email, "locale": us.Locale, "discoverRegion": us.DiscoverRegion,
 		"streamingRegion": us.StreamingRegion, "originalLanguage": us.OriginalLanguage,
+		"watchlistSyncMovies": us.WatchlistSyncMovies, "watchlistSyncTv": us.WatchlistSyncTV,
 	})
 }
 
@@ -342,11 +354,14 @@ func (a *authAPI) saveUserSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Username         *string `json:"username"`
-		Locale           string  `json:"locale"`
-		DiscoverRegion   string  `json:"discoverRegion"`
-		StreamingRegion  string  `json:"streamingRegion"`
-		OriginalLanguage string  `json:"originalLanguage"`
+		Username            *string `json:"username"`
+		Email               string  `json:"email"`
+		Locale              string  `json:"locale"`
+		DiscoverRegion      string  `json:"discoverRegion"`
+		StreamingRegion     string  `json:"streamingRegion"`
+		OriginalLanguage    string  `json:"originalLanguage"`
+		WatchlistSyncMovies bool    `json:"watchlistSyncMovies"`
+		WatchlistSyncTV     bool    `json:"watchlistSyncTv"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -358,22 +373,101 @@ func (a *authAPI) saveUserSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	name := ""
 	if body.Username != nil {
-		name := strings.TrimSpace(*body.Username)
+		name = strings.TrimSpace(*body.Username)
 		if len(name) > 100 {
 			writeErr(w, http.StatusBadRequest, "username is too long")
 			return
 		}
+	}
+	// Plex accounts take their address from plex.tv. An empty address leaves the current one, as in Seerr.
+	// The address is checked first so a refused address does not leave a half-saved form behind.
+	if em := store.NormalizeEmail(body.Email); em != "" && u.UserType != store.UserTypePlex && em != u.Email {
+		if !validEmail(em) {
+			writeErr(w, http.StatusBadRequest, "a valid email address is required")
+			return
+		}
+		if err := a.users.SetEmail(ctx, u.ID, em); err == store.ErrEmailTaken {
+			writeErr(w, http.StatusBadRequest, "INVALID_EMAIL")
+			return
+		} else if err != nil {
+			writeErr(w, http.StatusInternalServerError, "unable to save")
+			return
+		}
+	}
+	if body.Username != nil {
 		if err := a.users.SetUsername(ctx, u.ID, name); err != nil {
 			writeErr(w, http.StatusInternalServerError, "unable to save")
 			return
 		}
 	}
 	err := a.users.SaveSettings(ctx, u.ID, store.UserSettings{Locale: body.Locale, DiscoverRegion: body.DiscoverRegion,
-		StreamingRegion: body.StreamingRegion, OriginalLanguage: body.OriginalLanguage})
+		StreamingRegion: body.StreamingRegion, OriginalLanguage: body.OriginalLanguage,
+		WatchlistSyncMovies: body.WatchlistSyncMovies, WatchlistSyncTV: body.WatchlistSyncTV})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to save")
 		return
 	}
 	a.getUserSettings(w, r)
+}
+
+// getUserPermissions is GET /user/{id}/settings/permissions.
+func (a *authAPI) getUserPermissions(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.target(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"permissions": u.Permissions})
+}
+
+// saveUserPermissions is POST /user/{id}/settings/permissions: the same rules as PUT /user/{id}.
+func (a *authAPI) saveUserPermissions(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.target(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Permissions int64 `json:"permissions"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	want := auth.Sanitize(body.Permissions)
+	if msg, ok := permissionChange(identityOf(r).User, u, want); !ok {
+		writeErr(w, http.StatusForbidden, msg)
+		return
+	}
+	if err := a.users.SetPermissions(r.Context(), u.ID, want); err != nil {
+		writeErr(w, http.StatusInternalServerError, "unable to save")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"permissions": want})
+}
+
+// unlinkAccount is DELETE /user/{id}/settings/linked-accounts/{provider}: the account becomes a
+// local one. It needs a local password, or the person could not sign in afterwards.
+func (a *authAPI) unlinkAccount(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.ownProfile(w, r)
+	if !ok {
+		return
+	}
+	provider := r.PathValue("provider")
+	if provider != "plex" && provider != "jellyfin" {
+		writeErr(w, http.StatusNotFound, "unknown account type")
+		return
+	}
+	switch {
+	case u.ID == store.OwnerID:
+		writeErr(w, http.StatusBadRequest, "Cannot unlink media server accounts for the primary administrator.")
+		return
+	case u.PasswordHash == "":
+		writeErr(w, http.StatusBadRequest, "User does not have a local email or password set.")
+		return
+	}
+	if err := a.users.Unlink(r.Context(), u.ID, provider); err != nil {
+		writeErr(w, http.StatusInternalServerError, "unable to unlink the account")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

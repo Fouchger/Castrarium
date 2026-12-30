@@ -129,7 +129,15 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		// same-origin-allow-popups, not same-origin: the Plex sign-in popup goes to plex.tv, and with
+		// same-origin the browser cuts our link to it, so the page could no longer close it.
+		if r.URL.Path == "/plexauth.html" {
+			// The popup page itself must not set a policy: it navigates on to plex.tv, and if its policy differs
+			// from plex.tv's (none) the browser puts it in a new group and the opener can no longer close it.
+			h.Set("Cross-Origin-Opener-Policy", "unsafe-none")
+		} else {
+			h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+		}
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		h.Set("Content-Security-Policy", csp)
 		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {

@@ -3,36 +3,59 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign in · Castrarium</title>
-<link rel="stylesheet" href="/css/theme.css">
-<link rel="stylesheet" href="/css/app.css">
+<title>Sign In - Castrarium</title>
 <link rel="stylesheet" href="/css/auth.css">
-<script src="/js/theme.js"></script>
 </head>
-<body>
-<main class="auth-screen">
+<body style="margin:0">
+<main class="auth-screen signin">
   <div class="fader" aria-hidden="true"></div>
-  <section class="auth-card">
-    <div class="auth-logo">
-      <img class="on-light" src="/img/logo_full_light.svg" alt="Castrarium">
-      <img class="on-dark" src="/img/logo_full.svg" alt="Castrarium">
+  <div class="logo-box"><img src="/img/logo_stacked.svg" alt="Logo"></div>
+  <div class="card-wrap">
+    <div class="login-card">
+      <div class="err" id="err" role="alert" hidden><div class="err-row"><span data-icon="xcircle"></span><span id="err-t"></span></div></div>
+      <div class="inner">
+        <div id="forms">
+          <!-- Jellyfin / Emby -->
+          <form id="media" novalidate hidden>
+            <h2 class="login-h" id="media-h">Login with Jellyfin</h2>
+            <div class="field"><input id="jf-username" class="soft" type="text" placeholder="Username" autocomplete="username"></div>
+            <div class="field tight"><div class="pw-wrap"><input id="jf-password" class="soft" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" data-for="jf-password" aria-label="Show password"></button></div></div>
+            <div class="row-end"><div class="grow"></div></div>
+            <button class="btn primary btn-full" type="submit" id="media-submit"><span data-icon="login"></span><span id="media-submit-t">Sign In</span></button>
+            <div style="margin-top:16px" id="qc-wrap" hidden><button class="btn ghost" type="button" id="qc-start" style="width:100%"><span data-icon="qr"></span><span>Quick Connect</span></button></div>
+          </form>
+
+          <!-- local -->
+          <form id="local" novalidate hidden>
+            <h2 class="login-h" id="local-h">Login with Castrarium</h2>
+            <div class="field"><input id="email" class="soft" type="text" inputmode="email" placeholder="Email Address" autocomplete="username"><div class="hint" id="local-hint" hidden></div><div class="error" id="e-email" hidden></div></div>
+            <div class="field tight"><div class="pw-wrap"><input id="password" class="soft" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" data-for="password" aria-label="Show password"></button></div><div class="row-end"><div class="error" id="e-password" hidden></div><div class="grow"></div><button type="button" class="link" id="toggle-forgot" hidden>Forgot Password?</button></div></div>
+            <button class="btn primary btn-full" type="submit" id="local-submit"><span data-icon="login"></span><span id="local-submit-t">Sign In</span></button>
+          </form>
+
+          <!-- forgot password -->
+          <form id="forgot" novalidate hidden>
+            <h2 class="login-h">Forgot Password?</h2>
+            <p class="forgot-text">Enter your email address. If it belongs to an account and email is set up, you will get a link to choose a new password.</p>
+            <div class="field"><input id="forgot-email" class="soft" type="text" inputmode="email" placeholder="Email Address" autocomplete="username"></div>
+            <button class="btn primary btn-full" type="submit" id="forgot-submit"><span>Send Reset Link</span></button>
+            <div style="text-align:center;margin-top:8px"><button type="button" class="link acc" id="back-signin">Back to sign in</button></div>
+          </form>
+        </div>
+
+        <div class="divider" id="or" hidden><span>Or sign in with</span></div>
+        <h2 class="login-h" id="signin-header" style="margin-bottom:24px" hidden>Sign in to continue</h2>
+        <div class="login-options" id="options">
+          <button class="btn plex" type="button" id="plex-login"><span id="plex-text"></span><img src="/img/plex.svg" alt="Plex"><span class="spin" id="plex-spin" hidden></span></button>
+          <button class="btn alt" type="button" id="alt-login" hidden></button>
+        </div>
+      </div>
     </div>
-    <h1 class="auth-title">Sign in to continue</h1>
-    <div id="msg" class="alert danger auth-msg" role="alert" hidden></div>
-    <div id="media-server" hidden></div>
-    <form id="local" class="auth-form" novalidate hidden>
-      <label>Email<input id="email" type="email" autocomplete="username" required></label>
-      <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
-      <button class="btn primary" type="submit">Sign in</button>
-    </form>
-    <form id="forgot" class="auth-form" novalidate hidden>
-      <p class="auth-lead">Enter your email address. If it belongs to an account and email is set up, you will get a link to choose a new password.</p>
-      <label>Email<input id="forgot-email" type="email" autocomplete="username" required></label>
-      <button class="btn primary" type="submit">Send reset link</button>
-    </form>
-    <p class="auth-links"><button type="button" id="toggle-forgot" hidden>Forgot your password?</button></p>
-  </section>
+  </div>
 </main>
+<div id="toasts"></div>
+<div id="qc-modal"></div>
+<script src="/js/ui.js"></script>
 <script src="/js/backdrop.js"></script>
 <script src="/js/api.js"></script>
 <script src="/js/login.js"></script>

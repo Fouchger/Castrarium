@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"castrarium/internal/auth"
+	"castrarium/internal/scan"
+	"castrarium/internal/secrets"
 	"castrarium/internal/store"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,14 +21,20 @@ import (
 const resetTTL = 24 * time.Hour
 
 type authAPI struct {
-	users    *store.Users
-	settings *store.Settings
-	sessions *auth.Sessions
-	login    *auth.Limiter // failed sign-ins and password checks
-	reset    *auth.Limiter // reset requests and attempts
-	mailer   Mailer
-	trust    bool
-	log      *slog.Logger
+	users     *store.Users
+	settings  *store.Settings
+	sessions  *auth.Sessions
+	login     *auth.Limiter // failed sign-ins and password checks
+	reset     *auth.Limiter // reset requests and attempts
+	probe     *auth.Limiter // server-info probes before setup
+	poll      *auth.Limiter // Plex PIN polling
+	plexTVURL string
+	scanner   *scan.Scanner
+	rdb       *redis.Client
+	box       *secrets.Box
+	mailer    Mailer
+	trust     bool
+	log       *slog.Logger
 }
 
 func newAuthAPI(db *pgxpool.Pool, rdb *redis.Client, opts Options, log *slog.Logger) *authAPI {
@@ -36,8 +44,11 @@ func newAuthAPI(db *pgxpool.Pool, rdb *redis.Client, opts Options, log *slog.Log
 	}
 	return &authAPI{
 		users: store.NewUsers(db), settings: store.NewSettings(db), sessions: auth.NewSessions(rdb),
-		login:  auth.NewLimiter(rdb, "login-fail:", 5, 15*time.Minute),
-		reset:  auth.NewLimiter(rdb, "reset-try:", 5, time.Hour),
+		login: auth.NewLimiter(rdb, "login-fail:", 5, 15*time.Minute),
+		reset: auth.NewLimiter(rdb, "reset-try:", 5, time.Hour),
+		probe: auth.NewLimiter(rdb, "probe:", 30, 10*time.Minute),
+		poll:  auth.NewLimiter(rdb, "poll:", 1000, 15*time.Minute), plexTVURL: opts.PlexTVURL, scanner: scan.New(db),
+		rdb: rdb, box: opts.Secrets,
 		mailer: m, trust: opts.TrustProxy, log: log,
 	}
 }
@@ -55,6 +66,9 @@ func (a *authAPI) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/settings/main", need(a.saveMain, auth.ManageSettings))
 	mux.Handle("POST /api/v1/settings/main/regenerate", need(a.regenerateKey, auth.Admin))
 
+	a.jellyfinRoutes(mux)
+	a.plexRoutes(mux)
+	a.scanAPIRoutes(mux)
 	mux.Handle("GET /api/v1/user", need(a.listUsers, auth.ManageUsers))
 	mux.Handle("POST /api/v1/user", need(a.createUser, auth.ManageUsers))
 	mux.Handle("PUT /api/v1/user", need(a.bulkUpdate, auth.ManageUsers))
@@ -65,16 +79,26 @@ func (a *authAPI) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/user/{id}/settings/password", need(a.changePassword))
 	mux.Handle("GET /api/v1/user/{id}/settings/main", need(a.getUserSettings))
 	mux.Handle("POST /api/v1/user/{id}/settings/main", need(a.saveUserSettings))
+	mux.Handle("GET /api/v1/user/{id}/settings/notifications", need(a.getUserNotifications))
+	mux.Handle("POST /api/v1/user/{id}/settings/notifications", need(a.saveUserNotifications))
+	mux.Handle("GET /api/v1/user/{id}/settings/permissions", need(a.getUserPermissions, auth.ManageUsers))
+	mux.Handle("POST /api/v1/user/{id}/settings/permissions", need(a.saveUserPermissions, auth.ManageUsers))
+	mux.Handle("DELETE /api/v1/user/{id}/settings/linked-accounts/{provider}", need(a.unlinkAccount))
 }
 
 type userView struct {
 	store.User
-	DisplayName string `json:"displayName"`
-	HasPassword bool   `json:"hasPassword"`
+	DisplayName      string `json:"displayName"`
+	HasPassword      bool   `json:"hasPassword"`
+	PlexUsername     string `json:"plexUsername"`
+	JellyfinUsername string `json:"jellyfinUsername"`
+	JellyfinUserID   string `json:"jellyfinUserId"`
+	RequestCount     int    `json:"requestCount"` // there are no requests yet, so always 0
 }
 
 func view(u store.User) userView {
-	return userView{User: u, DisplayName: u.DisplayName(), HasPassword: u.PasswordHash != ""}
+	return userView{User: u, DisplayName: u.DisplayName(), HasPassword: u.PasswordHash != "",
+		PlexUsername: u.PlexUsername, JellyfinUsername: u.JellyfinUsername, JellyfinUserID: u.JellyfinUserID}
 }
 
 func (a *authAPI) publicSettings(w http.ResponseWriter, r *http.Request) {
@@ -85,14 +109,23 @@ func (a *authAPI) publicSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "unable to read settings")
 		return
 	}
+	jf, _ := a.settings.Jellyfin(ctx)
+	jfName := jf.Name
+	if m.MediaServerType == store.MediaServerPlex {
+		pl, _ := a.settings.Plex(ctx)
+		jfName = pl.Name
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"initialized":      init,
-		"applicationTitle": m.ApplicationTitle,
-		"localLogin":       m.LocalLogin,
-		"mediaServerLogin": m.MediaServerLogin,
-		"mediaServerType":  m.MediaServerType,
-		"emailConfigured":  a.mailer.Configured(),
+		"initialized":         init,
+		"applicationTitle":    m.ApplicationTitle,
+		"localLogin":          m.LocalLogin,
+		"mediaServerLogin":    m.MediaServerLogin,
+		"mediaServerType":     m.MediaServerType,
+		"emailConfigured":     a.mailer.Configured(),
+		"mediaServerName":     jfName,
+		"newMediaServerLogin": m.NewMediaServerLogin,
+		"applicationUrl":      m.ApplicationURL,
 	})
 }
 
@@ -186,6 +219,7 @@ func (a *authAPI) me(w http.ResponseWriter, r *http.Request) {
 
 func (a *authAPI) logout(w http.ResponseWriter, r *http.Request) {
 	if id := identityOf(r); id != nil && id.SessionID != "" {
+		go a.removeDevice(id.User)
 		_ = a.sessions.Destroy(r.Context(), id.SessionID, id.User.ID)
 	}
 	a.clearSessionCookie(w, r)

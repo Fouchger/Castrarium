@@ -1,0 +1,8 @@
+<svg width="96" height="96" viewBox="51 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="g" x1="51" y1="0" x2="147" y2="96" gradientUnits="userSpaceOnUse"><stop stop-color="#C395FC"/><stop offset="1" stop-color="#4F65F5"/></linearGradient>
+<clipPath id="c"><circle cx="99" cy="48" r="48"/></clipPath>
+</defs>
+<g clip-path="url(#c)"><circle cx="99" cy="48" r="48" fill="url(#g)"/><circle cx="99" cy="48" r="32" fill="#131928"/><circle cx="133" cy="48" r="27" fill="url(#g)"/></g>
+<rect x="125" y="28" width="6" height="40" fill="#131928"/><rect x="133" y="28" width="6" height="40" fill="#131928"/><path d="M141 26L141 70L147 48Z" fill="#131928"/>
+</svg>
