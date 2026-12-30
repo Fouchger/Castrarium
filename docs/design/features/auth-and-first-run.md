@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft (phase 1 built; sections 15 onwards record what was built and where it differs, to be folded into the sections above) |
+| Status | Draft. Phase 1 is built and this document describes it as built. Sections 15 and 16 (phases 2 and 3) are build notes for code that is not on `dev` yet; they are folded into the sections above when that code lands |
 | Owner | Fouchger |
-| Verified against | `73d9a30` (`dev`), sections 1 to 14 not yet re-verified against the code |
+| Verified against | `814705f` (`dev`) for everything about phase 1 (local sign-in, sessions, permissions, users, reset). Not verified against code: media-server sign-in (sections 2.1, 2.2, 8 and 15 to 16) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
 
@@ -129,6 +129,8 @@ flowchart TD
 6. Optional pages: indexers and download clients.
 7. Finish calls `POST /settings/initialize`. From then on setup-only behaviour is refused (server hostnames in the sign-in body, Quick Connect during setup, and so on).
 
+Until media-server sign-in is built (phases 2 and 3), the owner is created from the command line instead: `castrarium user create-owner <email>`, with the password read from stdin. It works only on an empty system and marks the system initialised. When the wizard exists it is the normal path, and `create-owner` stays as an emergency tool.
+
 Race: two browsers completing step 4 at once must not create two owners. The "table is empty" check and the insert run in one transaction under an advisory lock, and `id 1` is the owner by convention, enforced by a partial unique index.
 
 ### 4.2 Every other visit
@@ -139,109 +141,75 @@ Race: two browsers completing step 4 at once must not create two owners. The "ta
 
 ### 4.3 Sign in and out
 
-The login page shows the methods allowed by settings: the media server's button or form (`mediaServerLogin`), and email plus password (`localLogin`). Quick Connect appears for Jellyfin once setup is finished.
+The login page shows the methods allowed by settings: the media server's button or form (`mediaServerLogin`), and email plus password (`localLogin`). Quick Connect appears for Jellyfin once setup is finished. Local sign-in cannot be turned off while no media server is configured (it would lock everyone out), and at least one method must stay on.
+
+Local sign-in as built (phase 1):
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Castrarium
+    participant R as Redis
+    participant P as PostgreSQL
+    B->>A: POST /auth/local {email, password}
+    A->>R: failures for this IP and email under the limit?
+    A->>P: load user by email
+    A->>A: verify argon2id hash
+    alt wrong, unknown or blocked
+        A-->>B: 403 generic error (429 with Retry-After when blocked)
+        A->>R: count the failure
+    else correct
+        A->>R: store session (30 days) and add to the user's session set
+        A-->>B: user, csrfToken, Set-Cookie castrarium.sid
+    end
+    B->>A: POST /api/v1/... with cookie and X-CSRF-Token
+    A->>R: read session, extend its lifetime
+```
+
+*Caption: the CSRF token lives in the session and is returned by `auth/local` and `auth/me`. Requests that use `X-API-Key` need no token.*
+
+A session's life:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: sign in
+    Active --> Active: any request (lifetime extended to 30 days)
+    Active --> Ended: sign out
+    Active --> Ended: password change or reset (all the user's sessions)
+    Active --> Ended: 30 days without use
+    Ended --> [*]
+```
+
+*Caption: a session is a Redis key whose lifetime is renewed on use.*
 
 Logout deletes the Redis session, clears the cookie and, for Jellyfin/Emby, removes the user's device registration on the media server with the stored API key (failures are logged, not fatal).
 
 ### 4.4 Password reset (local passwords)
 
-- `POST /auth/reset-password {email}` always answers ok. If the user exists and email is configured, a random token is stored hashed with a 24-hour expiry and a link is emailed.
+- `POST /auth/reset-password {email}` always answers ok. If the user exists, email (SMTP) is configured and the application URL is set, a random token is stored hashed with a 24-hour expiry and a link is emailed. The link is built from the stored application URL, never from the request's `Host` header. SMTP settings arrive with the notifications module, so until then reset is done from the command line (below).
 - `POST /auth/reset-password/:token {password}` checks token and expiry, enforces the minimum length, sets the password, clears the token and ends the user's sessions.
 - The owner can add a local password in their profile. That is the recovery path if the media server is unreachable or its token is invalidated. As in Seerr, signing in again with the media server refreshes the owner's stored credentials.
 - Until SMTP is configured, `castrarium user set-password <email>` resets a local password from the command line.
 
-## 5. Data model (PostgreSQL)
+## 5. Data model
 
-```sql
-users (
-  id                  bigserial primary key,
-  email               citext not null unique,
-  username            text,
-  password_hash       text,                        -- argon2id, null when no local password
-  user_type           smallint not null,           -- 1 plex, 2 local, 3 jellyfin, 4 emby (Seerr values)
-  permissions         bigint   not null default 0,
-  avatar              text     not null default '',
-  avatar_etag         text, avatar_version text,
-  movie_quota_limit   int, movie_quota_days int,
-  tv_quota_limit      int, tv_quota_days    int,
-  plex_id bigint, plex_username text, plex_token text,
-  jellyfin_user_id text, jellyfin_username text,
-  jellyfin_device_id text, jellyfin_auth_token text,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-)
-user_settings (
-  user_id bigint primary key references users on delete cascade,
-  locale text not null default '', discover_region text, streaming_region text,
-  original_language text, notification_types jsonb not null default '{}'
-)
-password_resets (
-  user_id bigint references users on delete cascade,
-  token_hash text primary key, expires_at timestamptz not null
-)
-settings (key text primary key, value jsonb not null, ...)   -- exists
-```
+Tables, Redis keys and settings keys are in the [data model](../reference/data-model.md). Rules that belong to this feature:
 
-Tokens (`plex_token`, `jellyfin_auth_token`, the Jellyfin API key) are secrets stored in the database. They are encrypted at rest with a key from the environment or a generated key file (see section 11), and are never included in API responses (Seerr's `filteredFields` list is the model).
-
-Settings keys: `public.initialized`, `main.mediaServerType` (1 Plex, 2 Jellyfin, 3 Emby, 4 not configured), `main.apiKeyHash`, `main.applicationUrl`, `main.localLogin`, `main.mediaServerLogin`, `main.newMediaServerLogin` (Seerr's `newPlexLogin`), `main.defaultPermissions` (default `REQUEST`), `main.defaultQuotas`, `plex.{machineId,name,...}`, `jellyfin.{name,serverId,ip,port,urlBase,useSsl,apiKeyEnc}`, `clientId` (random id sent to plex.tv), `network.trustProxy`, `network.csrfProtection`.
-
-Redis keys: `sess:<id>` (JSON with `userId`, TTL 30 days, sliding), `user-sessions:<userId>` (set of session ids, to end all of a user's sessions), `login-fail:ip:<ip>` and `login-fail:id:<identity>` (rate limiting), `qc:<secretHash>` (Quick Connect state if we need to hold any).
+- Sessions live in Redis; durable data lives in PostgreSQL.
+- Tokens (`plex_token`, `jellyfin_auth_token`, the Jellyfin API key) are secrets. They are encrypted at rest with a key from the environment or a generated key file (see [configuration](../reference/configuration.md), planned), and are never included in API responses (Seerr's `filteredFields` list is the model). Phase 1 stores none of them.
 
 ## 6. Permissions
 
-Same bit values as Seerr. A check passes if the user has `ADMIN`, or (for several permissions) all of them (`and`, default) or any (`or`).
-
-| Bit | Name | Bit | Name |
-|---|---|---|---|
-| 2 | ADMIN | 262144 | REQUEST_MOVIE |
-| 4 | MANAGE_SETTINGS | 524288 | REQUEST_TV |
-| 8 | MANAGE_USERS | 1048576 | MANAGE_ISSUES |
-| 16 | MANAGE_REQUESTS | 2097152 | VIEW_ISSUES |
-| 32 | REQUEST | 4194304 | CREATE_ISSUES |
-| 64 | VOTE | 8388608 | AUTO_REQUEST |
-| 128 | AUTO_APPROVE | 16777216 | AUTO_REQUEST_MOVIE |
-| 256 | AUTO_APPROVE_MOVIE | 33554432 | AUTO_REQUEST_TV |
-| 512 | AUTO_APPROVE_TV | 67108864 | RECENT_VIEW |
-| 1024 | REQUEST_4K | 134217728 | WATCHLIST_VIEW |
-| 2048 | REQUEST_4K_MOVIE | 268435456 | MANAGE_BLOCKLIST |
-| 4096 | REQUEST_4K_TV | 1073741824 | VIEW_BLOCKLIST |
-| 8192 | REQUEST_ADVANCED | 32768 | AUTO_APPROVE_4K |
-| 16384 | REQUEST_VIEW | 65536 | AUTO_APPROVE_4K_MOVIE |
-| | | 131072 | AUTO_APPROVE_4K_TV |
-
-All values fit in a Go `int64`. Flags for features not built yet stay defined so stored values stay valid.
+Permissions are Seerr's integer bitmask with the same bit values, listed in [permissions](../reference/permissions.md). A check passes if the user has `ADMIN`, or has all (`and`, the default) or any (`or`) of the wanted permissions. Flags for features not built yet stay defined so stored values stay valid.
 
 ## 7. API surface
 
-| Method and path | Auth | Purpose |
-|---|---|---|
-| `GET /api/v1/settings/public` | none | `initialized`, `applicationTitle`, `localLogin`, `mediaServerLogin`, `mediaServerType`, server display name, forgot-password URL |
-| `POST /api/v1/auth/plex` | none | Plex sign-in, body `{authToken}` |
-| `POST /api/v1/auth/jellyfin` | none | Jellyfin/Emby sign-in |
-| `POST /api/v1/auth/jellyfin/quickconnect/initiate` | none | start Quick Connect |
-| `GET /api/v1/auth/jellyfin/quickconnect/check` | none | poll, `?secret=` |
-| `POST /api/v1/auth/jellyfin/quickconnect/authenticate` | none | sign in with the secret |
-| `POST /api/v1/auth/local` | none | local email and password |
-| `GET /api/v1/auth/me` | session or key | current user |
-| `POST /api/v1/auth/logout` | none | sign out |
-| `POST /api/v1/auth/reset-password`, `/{token}` | none | request and complete a reset |
-| `POST /api/v1/settings/initialize` | `ADMIN` | mark initialized |
-| `GET/POST /api/v1/settings/plex`, `/plex/devices/servers`, `/plex/library`, `/plex/library/sync` | `MANAGE_SETTINGS` | Plex server, owned servers, libraries |
-| `GET/POST /api/v1/settings/jellyfin`, `/jellyfin/library`, `/jellyfin/library/sync`, `/jellyfin/users` | `MANAGE_SETTINGS` | Jellyfin/Emby server, libraries, users |
-| `GET/POST /api/v1/settings/main`, `/network`; `POST /settings/main/regenerate` | `MANAGE_SETTINGS`, `ADMIN` for regenerate | login toggles, defaults, API key |
-| `GET/POST /api/v1/user` | `MANAGE_USERS` | list, create local user |
-| `PUT /api/v1/user` | `MANAGE_USERS` | bulk permission update |
-| `GET/PUT/DELETE /api/v1/user/{id}` | `MANAGE_USERS` | read, edit, delete |
-| `POST /api/v1/user/import-from-plex`, `/import-from-jellyfin` | `MANAGE_USERS` | import media-server users |
-| `GET/POST /api/v1/user/{id}/settings/password`, `/main` | own profile or `MANAGE_USERS` | password status and change, locale, regions, notification types |
+The routes, who may call them, and how a request is identified (API key, session cookie, CSRF token) are in the [API reference](../reference/api.md). Routes for phases 2 and 3 are listed there as planned until that code is on `dev`.
 
-Request identity: `X-API-Key` (constant-time comparison against the stored hash) acts as user 1, or as the user in `X-API-User`. Otherwise the session cookie. The locale is the user's setting, then the global default.
-
-User rules, from Seerr:
+User rules, from Seerr (the routes that enforce them are in the [API reference](../reference/api.md)):
 
 - The owner (id 1) cannot be deleted. Only the owner can edit the owner. Only the owner can edit or delete other admins.
-- A local user needs a unique email and either a typed password (minimum 8 characters) or, when email is configured, a generated one that is emailed. The email cannot be changed afterwards.
+- A local user needs a unique email and a typed password of 8 to 128 characters. (Seerr can also generate one and email it; that waits for the mailer.) The email cannot be changed afterwards.
 - Changing your own password needs the current password when one exists.
 - New users, whether imported or created on first sign-in, receive `defaultPermissions` and `defaultQuotas`. Users with `MANAGE_USERS` are exempt from request limits.
 
@@ -260,13 +228,13 @@ Carried over from Seerr: generic login errors, an enumeration-safe reset endpoin
 
 Added here, because Seerr does not do them:
 
-1. Rate limiting and lockout on all sign-in and reset endpoints, per IP and per identity, in Redis (for example 5 failures in 15 minutes, then a rising delay). Failures are logged.
+1. Rate limiting and lockout on all sign-in and reset endpoints, per IP and per identity, in Redis. Built: 5 failed sign-ins per identity and per IP in 15 minutes, then a block with a `Retry-After` header; password-reset requests 5 per hour per IP and per address (exact values in [configuration](../reference/configuration.md)). A rising delay is not built. Failures are logged.
 2. A new session ID on every sign-in. A password change or reset ends the user's other sessions.
 3. The media-server host is supplied by an unauthenticated visitor during first run, so the server could be made to call an arbitrary address. Mitigations: the host is accepted only while not initialized and while no users exist, schemes are limited to http and https, redirects are not followed, the response size and time are capped, and the owner confirms the resolved server name before the owner account is created.
 4. Stored media-server tokens and the Jellyfin API key are encrypted at rest.
 5. API key stored hashed, compared in constant time. Reset tokens stored hashed, single use.
 6. argon2id for local passwords with parameters recorded in the hash, so they can be raised and rehashed on the next sign-in.
-7. CSRF protection on by default: `SameSite=Strict` cookie plus a header token for state-changing requests.
+7. CSRF protection, always on (there is no toggle): a `SameSite=Strict` cookie plus a token held in the Redis session, returned by `auth/local` and `auth/me`, and sent as `X-CSRF-Token` on every state-changing request. Requests that use `X-API-Key` do not need it.
 8. Cookie `Secure` when the request is HTTPS or `X-Forwarded-Proto` is https.
 9. Request bodies are already capped at 10 MB. Auth endpoints use a much smaller limit.
 
@@ -302,14 +270,7 @@ Pages in this module: `/setup`, `/login`, `/resetpassword/{token}` (Seerr style)
 
 ## 11. Configuration
 
-| Setting | Source | Default |
-|---|---|---|
-| `CASTRARIUM_ADDR` | env | `:6969` |
-| `CASTRARIUM_SESSION_TTL` | env | `720h` |
-| `CASTRARIUM_COOKIE_SECURE` | env | `auto` |
-| `CASTRARIUM_SECRET_KEY` | env, or generated file under the data directory | generated |
-| `CASTRARIUM_API_KEY` | env, optional | generated on first run |
-| Application URL, SMTP | Settings | empty |
+Environment variables, fixed values (session lifetime, limits, password hashing) and application settings are in the [configuration reference](../reference/configuration.md), which marks what is built and what is planned.
 
 ## 12. Phases
 
@@ -326,7 +287,9 @@ The order of the whole port. Each phase ends with its Seerr tests passing and it
 | 7 Issues and notifications | Issues with comments, the 10 notification agents, per-user notification preferences, web push | Issue, IssueComment, UserPushSubscription, notification agents |
 | 8 Completion | Remaining settings pages (metadata, jobs, logs, about, cache), Tautulli, version check, the other 33 locales, API documentation and full OpenAPI conformance | everything left |
 
-First run needs at least one of phases 2 and 3 finished, because the owner can only be created through a media server.
+First run needs at least one of phases 2 and 3 finished, because the owner can only be created through a media server. Until then the owner is created with `castrarium user create-owner` (section 4.1).
+
+Phase 1 is built. It deliberately leaves out: encryption of media-server tokens (none are stored yet), user import, Quick Connect, per-user notification settings, and avatars.
 
 Order of build inside the later phases is flexible, but phase 5 cannot start before phase 4, and phase 6 cannot start before phase 5.
 
@@ -346,28 +309,9 @@ Order of build inside the later phases is flexible, but phase 5 cannot start bef
 6. The UI for later phases. For this module the decision is made: the existing Sonarr-style shell stays, and only the first-run wizard and login follow Seerr. For later modules (discover, requests, issues and so on) decide per module whether they follow the existing shell or Seerr's screens. Separately, the current plain HTML/CSS/JS has no build step; if the UI grows large, a small framework built inside the Docker image (nothing needed on the host) can be considered before phase 4.
 7. Confirm routing requests to either external Radarr/Sonarr or the built-in managers (section 1.1) is the intended meaning of "port Seerr 100%" for the services feature.
 
-## 15. Phase 1 build notes (what exists, and where it differs from this document)
+## 15. Phase 2 build notes (Jellyfin and Emby)
 
-Built and tested (unit tests, plus integration tests against real PostgreSQL and Redis in `internal/server/auth_api_test.go`; they run when `CASTRARIUM_TEST_DATABASE_URL` and `CASTRARIUM_TEST_REDIS_URL` are set):
-
-- Migration `0002_users.sql`, `internal/auth` (permissions with Seerr's bit values, argon2id, Redis sessions, rate limiter), `internal/store` (users, settings, reset tokens), `internal/server/{identity,auth_api,users_api}.go`.
-- Endpoints: `settings/public`, `auth/local`, `auth/me`, `auth/logout`, `auth/reset-password` and `/{token}`, `settings/initialize`, `settings/main` (+ `/regenerate`), `user` (list, create local, bulk edit), `user/{id}` (read, edit, delete), `user/{id}/settings/password` and `/main`.
-- Screens: `/login` (local sign-in, forgot password), `/resetpassword/{token}`, `/setup` (shows the wizard's first step; media-server sign-in is disabled until phases 2 and 3), and the app shell now redirects to `/setup` or `/login` and has a Sign out button.
-- Command line: `castrarium user create-owner <email>` and `castrarium user set-password <email>`, password from stdin (see README).
-
-Differences from the design:
-
-1. Email is stored lower-case with a unique index, instead of the `citext` type. Same effect, no extension needed.
-2. Settings are stored as two keys, `main` (one JSON object holding the toggles, defaults and API key hash) and `public.initialized`.
-3. The CSRF token is stored in the Redis session and returned by `auth/login` and `auth/me`; the browser sends it as `X-CSRF-Token`. There is no separate CSRF cookie. Requests that use `X-API-Key` do not need it. The `network.csrfProtection` toggle is not built; protection is always on.
-4. Rate limits: 5 failed sign-ins per identity and 5 per IP within 15 minutes, then a 15-minute block (`Retry-After` is sent). Reset requests: 5 per hour per IP and per address. The rising delay is not built.
-5. `create-owner` is an addition for this period only. It creates the first account without a media server, only on an empty system, and marks the system initialised. When phases 2 and 3 land, the wizard replaces it as the normal path (it stays as an emergency tool).
-6. A reset e-mail is only sent when SMTP is configured and the application URL is set. SMTP settings come with the notifications module, so until then reset is done with `user set-password`. The reset link is built from the stored application URL, never from the request's `Host` header.
-7. Local sign-in cannot be turned off while no media server is configured (it would lock everyone out), and at least one sign-in method must stay on.
-8. Local-user creation requires a typed password. Generating one and e-mailing it waits for the mailer.
-9. Not built yet: encryption of media-server tokens (no such tokens exist yet), user import, Quick Connect, per-user notification settings, avatars.
-
-## 16. Phase 2 build notes (Jellyfin and Emby)
+> Status: describes code that is not on `dev` yet, so it is not verified here. When that code is merged these notes are folded into sections 2, 4, 7 and 9 and this section is removed.
 
 Built and tested with a stub Jellyfin server (`internal/server/jellyfin_api_test.go`). Not yet exercised against a real Jellyfin or Emby server.
 
@@ -386,7 +330,9 @@ Security choices beyond Seerr:
 
 Differences: the owner's device id is `BOT_castrarium`; Emby has no Quick Connect; the first-run email defaults to the media-server username as in Seerr; avatars are not fetched yet.
 
-## 17. Phase 3 build notes (Plex)
+## 16. Phase 3 build notes (Plex)
+
+> Status: describes code that is not on `dev` yet, so it is not verified here. When that code is merged these notes are folded into sections 2, 4, 7 and 9 and this section is removed.
 
 Built and tested with stub plex.tv and Plex Media Server (`internal/server/plex_api_test.go`). Not yet exercised against the real plex.tv or a real server.
 

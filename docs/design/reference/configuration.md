@@ -1,0 +1,63 @@
+# Reference: configuration
+
+| | |
+|---|---|
+| Status | Implemented (the Planned section is design only) |
+| Owner | Fouchger |
+| Verified against | `814705f` (`dev`), `internal/config/config.go`, `.env.example`, `docker-compose.yml` |
+| Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
+| Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
+
+This page owns what each setting is and its default. `.env.example` is the code-side list of what can be set.
+
+## Environment variables (built)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CASTRARIUM_ADDR` | `:6969` | Address the HTTP server listens on |
+| `CASTRARIUM_DATABASE_URL` | none, **required** | PostgreSQL connection string |
+| `CASTRARIUM_REDIS_URL` | none, **required** | Redis connection string |
+| `CASTRARIUM_SOLVER_URL` | empty | Address of the solver sidecar |
+| `CASTRARIUM_LOG_LEVEL` | `info` | Log level |
+| `CASTRARIUM_WEB_DIR` | empty | Serve the UI from this directory instead of the copy embedded in the binary (saves a rebuild while editing the UI) |
+| `CASTRARIUM_TMDB_API_KEY` | empty | TMDB key for the sign-in backdrops. When empty a temporary shared key is used and a warning is logged |
+| `CASTRARIUM_TRUST_PROXY` | `false` | `true` makes Castrarium believe `X-Forwarded-For`. Set only behind a reverse proxy you control; it drives the per-IP sign-in limits |
+
+Compose-level variables (read by `docker-compose.yml`, not by the application): `CASTRARIUM_APPDATA` (host folder for
+every container's data) and `POSTGRES_PASSWORD`.
+
+## Fixed values (not configurable yet)
+
+| Value | Setting | Where |
+|---|---|---|
+| Session lifetime | 30 days, extended on use | `internal/auth/session.go` |
+| Session cookie | `castrarium.sid`, `HttpOnly`, `SameSite=Strict`, `Secure` when the request is HTTPS or `X-Forwarded-Proto` is https | `internal/server/identity.go` |
+| Password length | 8 to 128 characters | `internal/auth/password.go` |
+| Password hashing | argon2id, 19 MiB memory, 2 passes, 1 thread. The parameters are stored in each hash, so they can be raised later | `internal/auth/password.go` |
+| Sign-in failures | 5 per identity and 5 per IP in 15 minutes, then blocked (`Retry-After` is sent) | `internal/server/auth_api.go` |
+| Password-reset requests | 5 per hour per IP and per address | `internal/server/auth_api.go` |
+| Password-reset link | valid 24 hours, single use | `internal/server/auth_api.go` |
+
+## Application settings (built)
+
+Stored in the database (see [data model](data-model.md)) and edited in Settings or through `settings/main`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `applicationTitle` | `Castrarium` | Name shown in the UI |
+| `applicationUrl` | empty | Public address. Reset links are built from this, never from the request's `Host` header. Reset email is sent only when this and SMTP are set |
+| `localLogin` | `true` | Allow email and password sign-in. Cannot be turned off while no media server is configured |
+| `mediaServerLogin` | `true` | Allow media-server sign-in. At least one of the two sign-in methods must stay on |
+| `newMediaServerLogin` | `true` | Allow new users to be created on their first media-server sign-in (Seerr's `newPlexLogin`) |
+| `defaultPermissions` | `REQUEST` | Permissions given to new users. See [permissions](permissions.md) |
+| `mediaServerType` | `4` | 1 Plex, 2 Jellyfin, 3 Emby, 4 not configured |
+
+## Planned (designed, not built on `dev`)
+
+| Variable or setting | Intended meaning |
+|---|---|
+| `CASTRARIUM_SESSION_TTL` | Make the session lifetime configurable (default `720h`) |
+| `CASTRARIUM_COOKIE_SECURE` | Force the cookie's `Secure` flag (default `auto`) |
+| `CASTRARIUM_SECRET_KEY` | Key for encrypting media-server tokens, from the environment or a generated file under the data directory |
+| `CASTRARIUM_API_KEY` | Optional fixed API key. Today the key is generated in Settings and only its hash is stored |
+| `defaultQuotas`, SMTP settings, `network.trustProxy`, `network.csrfProtection` | Arrive with the request and notification modules. CSRF protection is always on today |
