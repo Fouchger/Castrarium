@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `b3367cd` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `c49a11a` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -249,10 +249,11 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `PUT /api/v1/library/albums/{id}/monitor` | `MANAGE_SETTINGS` | `{monitored}`. Returns the album as stored (it does not fetch a tracklist) |
 | `GET /api/v1/library/covers/albums/{id}/{size}` | sign-in | An album cover (an image) from disk, `Cache-Control: private, max-age=86400`. `size` is 250 or 500. Never downloads on request: an album that is not in the library, a bad size or a cover not stored is 404 (`Cover not found.` for a bad size, `No cover.` for a missing file) |
 | `GET /api/v1/library/covers/artists/{id}/{size}` | sign-in | An artist's cover: the cover of its latest album, as above. 404 `Cover not found.` when the artist has no such album |
+| `GET /api/v1/library/cover-proxy/{hash}` | sign-in | The cover of an artist that is not in the library yet (Library Import candidates carry this address as `cover`). `hash` must be one the server issued in the last 24 hours (404 `Cover not found.` otherwise). Looks the cover up when asked, streams the 250 size image and stores nothing; 404 `No cover.` when the artist has none |
 | `GET /api/v1/libraryimport/music/folders` | sign-in | Music root folders `{id, path, label, mediaType, accessible, freeSpace, unmappedFolders}` |
 | `GET /api/v1/libraryimport/music/folders/{id}/artists` | `MANAGE_SETTINGS` | Every unmapped folder `{total, results: [{folderName, path, parsed: {title, mbid}}]}`; no scan, no MusicBrainz call |
-| `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, up to five `candidates` and `selected` (exact name only). 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. There is no `language` parameter |
-| `GET /api/v1/libraryimport/music/lookup?term=` | `MANAGE_SETTINGS` | Search box: an artist name, `mbid:<id>` or a bare id; 1 to 200 characters (400 `Enter an artist name or mbid:<id>.`) |
+| `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, up to five `candidates` (each with a `cover` address, see the cover-proxy route) and `selected` (exact name only). 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. There is no `language` parameter |
+| `GET /api/v1/libraryimport/music/lookup?term=` | `MANAGE_SETTINGS` | Search box: an artist name, `mbid:<id>` or a bare id; 1 to 200 characters (400 `Enter an artist name or mbid:<id>.`). Each candidate has a `cover` address |
 | `POST /api/v1/libraryimport/music` | `MANAGE_SETTINGS` | `[{path, mbid, monitor?, monitorNewAlbums?}]`, 1 to 10. Always 200 with a `status` per item: 201 (with `id`), 400, 404, 409 (folder or artist already in the library, with the path), 502, 500. `noChange` is refused. An artist already in the library without a folder is given the folder |
 
 ## Other
