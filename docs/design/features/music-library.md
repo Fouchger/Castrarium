@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `ebc0861` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
+| Verified against | `b3367cd` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Series library](series-library.md) and [Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-music-library), [data model](../reference/data-model.md), [configuration](../reference/configuration.md#outbound-connections) |
 
@@ -23,7 +23,7 @@ Import, Unmapped Files, custom filters, an "Add artist" search, and any music re
 | Data | Source | Who fetches it |
 |---|---|---|
 | Artist, release groups (albums), tracklists, ratings, genres | MusicBrainz web service, `https://musicbrainz.org/ws/2` | The server |
-| Album covers | `https://coverartarchive.org/release-group/<id>/front-250` (lists) and `front-500` (headers) | **The server**, on the first request for a cover, then kept on disk (see Covers). It follows the archive's redirect to archive.org hosts only |
+| Album covers | `https://coverartarchive.org/release-group/<id>/front-250` (lists) and `front-500` (headers) | **The server**, when an artist is added, imported or refreshed (never when a page asks), then kept on disk (see Covers). It follows the archive's redirect to archive.org hosts only |
 
 **MusicBrainz client.** No key. One request at a time through a single limiter, 1.1 seconds apart. On HTTP 429 or 503 it
 retries up to three times after 3, 6 and 9 seconds (it does not read `Retry-After`). Answers are cached **in memory** for 15
@@ -31,7 +31,7 @@ minutes (dropped entirely above 400 entries); a refresh skips the cache. Timeout
 addresses refused. It can only call `/artist`, `/release-group` and `/release` with lower-case UUIDs, so user input reaches
 only query values. The `User-Agent` is `Castrarium/<version> ( https://github.com/Fouchger/Castrarium )`. The version is `server.Version`, set at build time (`-ldflags -X`, Docker `ARG VERSION`). The `dev-merge` workflow builds with `dev-<first 7 characters of the commit>`, a local build says `dev`, and a release re-tags the image built on `dev`, so a published release also reports `dev-<commit>`, not its release number. `inc` lists are sent with a literal `+` (`genres+ratings`), the way MusicBrainz reads them. The base URL, rate and cache time are not settings.
 
-**Covers.** The page loads `/api/v1/library/covers/{mbid}/{size}` as lazy `<img>` tags (size 250 for lists, 500 for headers; any other size is 404). The server downloads the cover from `https://coverartarchive.org/release-group/<mbid>/front-<size>` the first time anyone asks, and keeps it in `<CASTRARIUM_CONFIG_DIR>/covers/<mbid>-<size>.<ext>` (the way Lidarr keeps its MediaCover folder). The archive sees only this server's address; a visitor's browser never contacts it. Redirects are followed only to archive.org (up to 3); the answer must be an image (jpeg, png, webp or gif) of at most 4 MB. "No cover" is remembered for 24 hours (404, a `.none` file); any other failure is 502 `The cover could not be fetched.`. A stored cover is served with `Cache-Control: private, max-age=604800`. Nothing is downloaded at import time. A cover that fails to load becomes a grey gradient. The links on the pages to
+**Covers.** Covers belong to library albums, the way Lidarr keeps its MediaCover folder (`MediaCoverService.cs`). The page loads `/api/v1/library/covers/albums/{id}/{size}` for an album and `/api/v1/library/covers/artists/{id}/{size}` for an artist (its cover is the cover of its latest album) as lazy `<img>` tags, with the library ids (size 250 for lists, 500 for headers; any other size is 404). The routes only serve files already on disk, to any signed-in user, and answer 404 for anything not in the library, so a visitor cannot make the server download an arbitrary MusicBrainz id. The server fetches the covers when an artist is added, imported or refreshed (`storeAlbums`, the one place albums are written), at both sizes, from `https://coverartarchive.org/release-group/<mbid>/front-<size>`, in the background, so a cover can appear a moment after the artist is added (a reload shows it). Only what is missing is fetched. Files are kept in `<CASTRARIUM_CONFIG_DIR>/covers/albums/<album id>/cover-<size>.<ext>`. The archive sees only this server's address; a visitor's browser never contacts it. Redirects are followed only to archive.org (up to 3); the answer must be an image (jpeg, png, webp or gif) of at most 4 MB. "No cover" is kept as `cover-<size>.none` and tried again after 24 hours, at the next refresh; a failed download is tried again at the next refresh. A stored cover is served with `Cache-Control: private, max-age=86400`. Deleting an artist, or a refresh that drops an album MusicBrainz no longer lists, removes the album's cover folder. Once at start-up, and at the end of Update All, the cover folder is cleaned: files of the older layout (`<mbid>-<size>.<ext>`, straight in the folder) and folders of albums that no longer exist are removed, so after an upgrade each artist's covers are fetched again at its next refresh. A cover that fails to load becomes a grey gradient. The links on the pages to
 MusicBrainz, Last.fm and Discogs only open when clicked.
 
 **Artists have no photo.** The picture is the front cover of the latest album released on or before today (else the
@@ -160,6 +160,6 @@ stub). The test stub rejects an `inc` sent as `%2B`, but the live service was no
 ## 13. Known gaps
 
 - Monitoring has no effect yet; there is no downloading, search, rename or retag.
-- The cover route is open to any signed-in user for any well-formed MusicBrainz id, not only albums in the library, and each distinct cover is stored with no limit or clean-up.
+- Import and search candidates show no cover (the server never sent one for them): a Lidarr-style cover proxy is [#144](https://github.com/Fouchger/Castrarium/issues/144).
 - The `inc=genres+ratings` encoding (a literal `+`) has not been checked against the live service.
 - A release image reports `dev-<commit>` in its `User-Agent`, not its release number.
