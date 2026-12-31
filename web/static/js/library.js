@@ -326,7 +326,7 @@
 
   // ---- Library Import ----
   // ---- Library Import: the layout and behaviour of Sonarr's and Radarr's import pages, for movies ----
-  // Start page: tips, the folders that can be imported (path, free space, unmapped folders, remove) and Choose Another Folder.
+  // Start page: tips, the folders that can be imported (path, free space, unmapped folders) and Import All Folders. Folders are added and removed in Settings > Folders.
   // Scan page: every folder of the chosen root on one page; Find Movie looks one up, Search N Folders looks them all up,
   // a bar at the bottom holds the defaults, the counters, Compact rows, Metadata Settings and Import N Movies.
   var LANGS = [['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'],
@@ -340,44 +340,6 @@
     LANGS.forEach(function (l) { var o = h('option', { value: l[0], text: l[1] }); if (l[0] === value) o.selected = true; s.appendChild(o); });
     s.addEventListener('change', function () { onchange(s.value); });
     return s;
-  }
-
-  // The File Browser dialog of Radarr/Sonarr: a path box and the folders under it; Ok adds the folder and opens its import.
-  function chooseFolder(cfg) {
-    var current = '/data', input = h('input', { type: 'text', class: 'lb-path-in', placeholder: 'Start typing or select a path below', spellcheck: 'false' });
-    var list = h('div', { class: 'lb-fb' }), msgBox = h('div', { class: 'lb-rowerr', hidden: true });
-    function go(p) {
-      A.call('GET', '/filesystem?path=' + encodeURIComponent(p || '/data')).then(function (r) {
-        list.textContent = '';
-        if (!r.ok) { msgBox.hidden = false; msgBox.textContent = msg(r, 'Could not list that folder.'); return; }
-        msgBox.hidden = true;
-        current = r.data.path; input.value = current;
-        var head = h('div', { class: 'lb-fb-head' }, h('span', { text: 'Type' }), h('span', { text: 'Name' }));
-        list.appendChild(head);
-        if (r.data.parent) list.appendChild(h('button', { type: 'button', class: 'lb-fb-row', onclick: function () { go(r.data.parent); } }, K.icon('left'), h('span', { text: '..' })));
-        (r.data.directories || []).forEach(function (n) {
-          list.appendChild(h('button', { type: 'button', class: 'lb-fb-row', onclick: function () { go(current.replace(/\/+$/, '') + '/' + n); } }, K.icon('folder'), h('span', { text: n })));
-        });
-        if (!(r.data.directories || []).length) list.appendChild(h('div', { class: 'dc-sub lb-fb-none', text: 'No sub-folders.' }));
-      });
-    }
-    input.addEventListener('change', function () { go(input.value.trim()); });
-    var mo = K.modal({
-      title: 'File Browser', okText: 'Ok',
-      body: h('div', {}, input, msgBox, list,
-        h('p', { class: 'dc-sub' }, 'Only folders under /data can be chosen. To make a folder of another drive or a NAS visible first, use ', h('a', { href: '#/settings/folders', text: 'Settings > Folders' }), '.')),
-      onOk: function () {
-        var p = input.value.trim() || current;
-        mo.busy(true);
-        A.call('POST', '/rootfolder', { path: p, mediaType: cfg.mediaType, label: p.split('/').filter(Boolean).pop() || p }).then(function (r) {
-          mo.busy(false);
-          if (!r.ok) { msgBox.hidden = false; msgBox.textContent = msg(r, 'Could not add this folder.'); return; }
-          mo.close();
-          location.hash = cfg.importBase + '/' + r.data.id;
-        });
-      }
-    });
-    go('/data');
   }
 
   function importFolders(container, cfg) {
@@ -395,38 +357,26 @@
           h('code', { text: cfg.music ? cfg.oneEg : (cfg.tv ? '/tv/show name' : '/movies/the matrix') }), '. Additionally, each ' + cfg.lower + ' must be in its own folder within the root/library folder.'),
         h('li', {}, 'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.'),
         h('li', {}, 'Files are never moved or renamed.'))));
-    wrap.appendChild(h('h2', { class: 'lb-h2', text: 'Recent Folders' }));
+    wrap.appendChild(h('h2', { class: 'lb-h2', text: 'Folders' }));
     var box = h('div', {}, K.spinner());
     wrap.appendChild(box);
-    wrap.appendChild(h('button', { class: 'k-btn primary lb-choose', type: 'button', onclick: function () { chooseFolder(cfg); } }, K.icon('folder'), 'Choose Another Folder'));
+    // Folders are added and removed in Settings > Folders. This does what clicking a path does, for every folder listed.
+    var allBtn = h('button', { class: 'k-btn primary lb-choose', type: 'button', hidden: true, onclick: function () { location.hash = cfg.importBase + '/all'; } }, K.icon('folder'), 'Import All Folders');
+    wrap.appendChild(allBtn);
 
-    function remove(f) {
-      var mo = K.modal({
-        title: 'Remove Root Folder', okText: 'Remove', okClass: 'danger',
-        body: h('p', {}, 'Are you sure you want to remove the root folder ', h('code', { text: f.path }), '? Files and folders will not be deleted from disk, and ' + cfg.lowerMany + ' already imported from it stay in the library.'),
-        onOk: function () {
-          mo.busy(true);
-          A.call('DELETE', '/rootfolder/' + f.id).then(function (r) {
-            mo.busy(false);
-            if (!r.ok) { toast('error', msg(r, 'Could not remove this folder.')); return; }
-            mo.close(); load();
-          });
-        }
-      });
-    }
     function load() {
       A.call('GET', cfg.folders).then(function (r) {
         box.textContent = '';
         var rows = r.ok ? (r.data || []) : [];
-        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', { text: 'No folders yet. Choose the folder that holds your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + '.' }))); return; }
-        var t = h('table', { class: 'lb-table' }, h('thead', {}, h('tr', {}, h('th', { text: 'Path' }), h('th', { text: 'Free Space' }), h('th', { text: 'Unmapped Folders' }), h('th', {}))));
+        allBtn.hidden = !rows.length;
+        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'No folders yet. Add the folder that holds your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ' in ', h('a', { href: '#/settings/folders', text: 'Settings > Folders' }), '.'))); return; }
+        var t = h('table', { class: 'lb-table' }, h('thead', {}, h('tr', {}, h('th', { text: 'Path' }), h('th', { text: 'Free Space' }), h('th', { text: 'Unmapped Folders' }))));
         var tb = h('tbody');
         rows.forEach(function (f) {
           tb.appendChild(h('tr', {},
             h('td', { class: 'lb-path' }, h('a', { href: cfg.importBase + '/' + f.id, text: f.path })),
             h('td', { text: f.accessible === false ? 'Not accessible' : (f.freeSpace > 0 ? size(f.freeSpace) : '—') }),
-            h('td', { text: f.unmappedFolders ? String(f.unmappedFolders) : '-' }),
-            h('td', { class: 'lb-x' }, h('button', { class: 'lb-ic', type: 'button', title: 'Remove root folder', 'aria-label': 'Remove root folder', onclick: function () { remove(f); } }, K.icon('x')))));
+            h('td', { text: f.unmappedFolders ? String(f.unmappedFolders) : '-' })));
         });
         t.appendChild(tb); box.appendChild(h('div', { class: 'lb-table-wrap' }, t));
       });
@@ -589,7 +539,7 @@
     // ---- looking up ----
     function findOne(it) {
       it.state = 'loading'; it.error = ''; paintRow(it); bar();
-      return A.call('GET', cfg.lookup(rootId) + '?name=' + encodeURIComponent(it.name) + (cfg.music ? '' : '&language=' + encodeURIComponent(lang))).then(function (r) {
+      return A.call('GET', cfg.lookup(it.rootId) + '?name=' + encodeURIComponent(it.name) + (cfg.music ? '' : '&language=' + encodeURIComponent(lang))).then(function (r) {
         if (!r.ok) { it.state = 'pending'; it.error = msg(r, 'The lookup failed.'); paintRow(it); bar(); return; }
         var d = r.data;
         var nm = cfg.norm || function (x) { return x; };
@@ -652,14 +602,25 @@
     }
     function empty() {
       if (items.length) return;
-      listEl.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'Nothing left to import in this folder. '), h('a', { href: cfg.base, text: 'Go to ' + (cfg.crumb || (cfg.tv ? 'Series' : 'Movies')) })));
+      listEl.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, rootId === 'all' ? 'Nothing left to import in these folders. ' : 'Nothing left to import in this folder. '), h('a', { href: cfg.base, text: 'Go to ' + (cfg.crumb || (cfg.tv ? 'Series' : 'Movies')) })));
       sub.textContent = '';
     }
 
-    A.call('GET', cfg.list(rootId)).then(function (r) {
-      if (!r.ok) { sub.textContent = msg(r, 'Could not read this folder.'); barEl.hidden = true; return; }
-      items = (r.data.results || []).map(function (x) {
-        return { name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.modes || cfg.tv ? 'all' : true, seriesType: 'standard', seasonFolder: true };
+    // One folder, or "all": every folder of this kind, listed together (each item remembers the folder it is in).
+    var roots = rootId === 'all'
+      ? A.call('GET', cfg.folders).then(function (r) { return r.ok ? (r.data || []).map(function (f) { return f.id; }) : null; })
+      : Promise.resolve([rootId]);
+    roots.then(function (ids) {
+      if (!ids) return [{ ok: false, data: { error: 'Could not read the folders.' } }];
+      return Promise.all(ids.map(function (id) { return A.call('GET', cfg.list(id)).then(function (r) { r.rootId = id; return r; }); }));
+    }).then(function (rs) {
+      var bad = rs.filter(function (r) { return !r.ok; })[0];
+      if (bad) { sub.textContent = msg(bad, 'Could not read this folder.'); barEl.hidden = true; return; }
+      items = [];
+      rs.forEach(function (r) {
+        (r.data.results || []).forEach(function (x) {
+          items.push({ rootId: r.rootId, name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.modes || cfg.tv ? 'all' : true, seriesType: 'standard', seasonFolder: true });
+        });
       });
       sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Files are never moved or renamed.' : '';
       items.forEach(paintRow); bar(); empty();
