@@ -340,13 +340,24 @@
         var sel = h('select', { class: 'lb-match', onchange: function () { it.selected = it.candidates.filter(function (c) { return String(c.tmdbId) === sel.value; })[0] || null; if (!it.selected) picked[i] = false; paint(); } },
           h('option', { value: '', text: it.candidates.length ? 'Select a match…' : 'No match found' }));
         it.candidates.forEach(function (c) {
-          var o = h('option', { value: String(c.tmdbId), text: c.title + (c.year ? ' (' + c.year + ')' : '') + ' · tmdb ' + c.tmdbId });
+          var o = h('option', { value: String(c.tmdbId), text: c.title + (c.year ? ' (' + c.year + ')' : '') + ' · tmdb ' + c.tmdbId + (c.inLibrary ? ' · requested or in library' : '') });
           if (it.selected && it.selected.tmdbId === c.tmdbId) o.selected = true;
           sel.appendChild(o);
         });
         var cb = h('input', { type: 'checkbox', disabled: !it.selected, checked: !!(picked[i] && it.selected), onchange: function () { picked[i] = cb.checked; } });
+        var term = h('input', { type: 'search', class: 'lb-lookup', placeholder: 'Search TMDB: title, year, tt… or tmdb:123', value: it.searchText || '' });
+        function runLookup() {
+          var q = term.value.trim(); if (!q) return;
+          it.searchText = q; term.disabled = true;
+          A.call('GET', '/libraryimport/lookup?term=' + encodeURIComponent(q)).then(function (r) {
+            if (!r.ok) { term.disabled = false; toast('error', msg(r, 'The search failed.')); return; }
+            it.candidates = r.data || []; it.selected = it.candidates[0] || null; it.error = it.candidates.length ? '' : 'Nothing found for "' + q + '".';
+            picked[i] = !!it.selected; paint();
+          });
+        }
+        term.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); runLookup(); } });
         tb.appendChild(h('tr', {}, h('td', {}, cb), h('td', { class: 'lb-path', text: it.folderName }),
-          h('td', {}, it.selected ? h('img', { class: 'lb-mini', src: poster(it.selected.posterPath, 'w300'), alt: '' }) : null, sel),
+          h('td', {}, it.selected ? h('img', { class: 'lb-mini', src: poster(it.selected.posterPath, 'w300'), alt: '' }) : null, sel, h('div', { class: 'lb-lookuprow' }, term, h('button', { class: 'k-btn', type: 'button', onclick: runLookup }, K.icon('search'), 'Search')), it.error ? h('div', { class: 'lb-rowerr', text: it.error }) : null),
           h('td', { text: it.quality || '' }), h('td', { text: it.size ? size(it.size) : '' })));
       });
       t.appendChild(tb); tbl.appendChild(t);
@@ -357,13 +368,21 @@
     }
 
     function doImport() {
-      var chosen = items.map(function (it, i) { return picked[i] && it.selected ? { path: it.path, tmdbId: it.selected.tmdbId, monitored: true } : null; }).filter(Boolean);
+      var idx = [];
+      var chosen = items.map(function (it, i) { if (picked[i] && it.selected) { idx.push(i); return { path: it.path, tmdbId: it.selected.tmdbId, monitored: true }; } return null; }).filter(Boolean);
       A.call('POST', '/libraryimport/movies', chosen).then(function (r) {
         if (!r.ok) { toast('error', msg(r, 'Import failed.')); return; }
         var res = Array.isArray(r.data) ? r.data : (r.data.results || []);
-        var okN = res.filter(function (x) { return !x.error && x.status !== 409; }).length;
-        toast('success', 'Imported ' + okN + (okN === 1 ? ' movie.' : ' movies.'));
-        picked = {}; load(1);
+        var okN = 0, failed = 0;
+        res.forEach(function (x, k) {
+          if (x.status === 201) { okN++; if (items[idx[k]]) items[idx[k]].done = true; }
+          else { failed++; var it = items[idx[k]]; if (it) { it.error = x.error || 'Could not be imported.'; picked[idx[k]] = false; } }
+        });
+        if (okN) toast('success', 'Imported ' + okN + (okN === 1 ? ' movie.' : ' movies.'));
+        if (failed) toast('error', failed + (failed === 1 ? ' folder was not imported; the reason is shown under it.' : ' folders were not imported; the reasons are shown under them.'));
+        if (!failed) { picked = {}; load(1); return; }
+        // Keep the failed rows on screen with their reasons; the imported ones leave the list on the next load.
+        items = items.filter(function (it) { return !it.done; }); picked = {}; paint();
       });
     }
 

@@ -400,3 +400,6 @@ a.dc-stitle:hover { color: var(--accentDeep); }
 .fd-formacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fd-table select { min-width: 110px; }
 .fd-status { font-weight: 600; } .fd-status.ok { color: #16a34a; } .fd-status.bad { color: #dc2626; } .fd-status.warn { color: #d97706; }
+
+.lb-lookuprow { display: flex; gap: 6px; margin-top: 6px; } .lb-lookup { flex: 1; min-width: 160px; padding: 5px 8px; border: 1px solid var(--hairlineStrong); border-radius: 4px; background: var(--paperCard); color: var(--ink); font: inherit; font-size: 13px; }
+.lb-rowerr { margin-top: 4px; font-size: 13px; color: #dc2626; }
