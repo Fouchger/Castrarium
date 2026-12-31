@@ -29,7 +29,7 @@ What it does, in order:
 2. Installs Docker with Docker's own convenience script if Docker is missing.
 3. Creates the install folder (`~/castrarium` of the person who ran `sudo`, or `/root/castrarium` when run as root) with
    `appdata/`, `data/` and `scripts/` inside it.
-4. Downloads `docker-compose.yml` and, on a first install, `.env`. A new `.env` gets a **random database password** when the database folder (`appdata/postgres`) is still empty.
+4. Downloads `docker-compose.yml` and, on a first install, `.env`. A new `.env` gets a **random database password** when the database folder (`appdata/postgres`) is still empty. If your `.env` still has the published default password (`castrarium`), for example from an older install or one filled in by hand, the installer prints a warning. It cannot change the password for you, because the database already holds it: set `POSTGRES_PASSWORD` and the same password inside `CASTRARIUM_DATABASE_URL` yourself (as in [Install](Installation.md), step 2). Postgres and Redis only listen on `127.0.0.1`.
 5. Sets the file permissions (below), pulls the images, starts Castrarium and waits up to two minutes for it to report
    healthy.
 6. Prints the address, where the files are, and how to see the logs.
