@@ -124,6 +124,7 @@ type artistCandidate struct {
 	BeginYear      int    `json:"beginYear"`
 	Score          int    `json:"score"`
 	InLibrary      bool   `json:"inLibrary"`
+	Cover          string `json:"cover"` // a server-made address for the artist's cover (see library_music_coverproxy.go)
 }
 
 func candidateOf(a musicbrainz.Artist) artistCandidate {
@@ -139,7 +140,9 @@ func (d *discoverAPI) artistCandidates(ctx context.Context, term, mbid string) (
 	if mbid != "" {
 		a, err := d.mb.Artist(ctx, mbid)
 		if err == nil {
-			return []artistCandidate{candidateOf(a)}, nil
+			c := candidateOf(a)
+			c.Cover = d.coverProxyURL(c.MBID)
+			return []artistCandidate{c}, nil
 		}
 		if !errors.Is(err, musicbrainz.ErrNotFound) {
 			return nil, err
@@ -157,7 +160,9 @@ func (d *discoverAPI) artistCandidates(ctx context.Context, term, mbid string) (
 	}
 	out := make([]artistCandidate, 0, len(found))
 	for _, a := range found {
-		out = append(out, candidateOf(a))
+		c := candidateOf(a)
+		c.Cover = d.coverProxyURL(c.MBID)
+		out = append(out, c)
 	}
 	return out, nil
 }
