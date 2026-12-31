@@ -165,7 +165,7 @@ func (s *stubJellyfin) addr() map[string]any {
 
 func (s *stubJellyfin) setup(c *client, user, pw string) (int, map[string]any) {
 	b := s.addr()
-	b["username"], b["password"] = user, pw
+	b["username"], b["password"], b["email"] = user, pw, user+"@example.com"
 	return c.do("POST", "/api/v1/auth/jellyfin", b)
 }
 
@@ -207,6 +207,11 @@ func TestFirstRunCreatesOwnerFromJellyfinAdmin(t *testing.T) {
 		t.Fatalf("out = %v", out)
 	}
 
+	// the owner's email is required, as the setup form requires it
+	nb := jf.addr()
+	nb["username"], nb["password"] = "admin", "adminpw"
+	code, out = c.do("POST", "/api/v1/auth/jellyfin", nb)
+	want(t, "first run without an email", code, 400)
 	code, out = jf.setup(c, "admin", "adminpw")
 	want(t, "first run", code, 200)
 	c.csrf, _ = out["csrfToken"].(string)
@@ -227,7 +232,7 @@ func TestFirstRunCreatesOwnerFromJellyfinAdmin(t *testing.T) {
 
 	code, me := c.do("GET", "/api/v1/auth/me", nil)
 	want(t, "signed in", code, 200)
-	if me["email"] != "admin" {
+	if me["email"] != "admin@example.com" {
 		t.Fatalf("me = %v", me)
 	}
 	_, pub := c.do("GET", "/api/v1/settings/public", nil)
