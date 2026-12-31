@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `b0d124d` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `c19d86f` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -23,7 +23,7 @@ This page owns what each setting is and its default. `.env.example` lists the co
 | `CASTRARIUM_TMDB_API_KEY` | empty | TMDB key for everything that reads TMDB: sign-in backdrops, Discover, title pages, requests. When empty a temporary shared key is used and a warning is logged. Set your own |
 | `CASTRARIUM_TRUST_PROXY` | `false` | `true` makes Castrarium believe `X-Forwarded-For`. Set only behind a reverse proxy you control; it drives the per-IP sign-in limits |
 | `CASTRARIUM_SECRET_KEY` | empty | Key that encrypts stored media-server tokens and API keys: base64 of exactly 32 random bytes. When empty a key file is generated (see below) |
-| `CASTRARIUM_CONFIG_DIR` | `/config` | Folder that holds the generated key file. In Compose this is the `${CASTRARIUM_APPDATA}/castrarium` volume |
+| `CASTRARIUM_CONFIG_DIR` | `/config` | Folder that holds the generated key file and the album cover cache (`covers/`, safe to delete: covers are fetched again). In Compose this is the `${CASTRARIUM_APPDATA}/castrarium` volume |
 
 Compose-level variables (read by `docker-compose.yml`, not by the application): `CASTRARIUM_APPDATA` (host folder for
 every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for the app, default `6969`) and
@@ -63,7 +63,7 @@ What the server contacts, so you can allow it through a firewall or proxy. Brows
 |---|---|---|
 | TMDB (`api.themoviedb.org`, images through our own proxy) | Metadata and pictures | Yes, for Discover and title pages |
 | MusicBrainz (`musicbrainz.org`, `/ws/2`) | Artists, albums and tracklists for the [Music library](../features/music-library.md). One request at a time, 1.1 seconds apart, no key | Only when the Music library is used |
-| Cover Art Archive (`coverartarchive.org`, which redirects to archive.org) | Album covers. **The browser loads these directly, not the server**, so it needs to reach them and they see the visitor's address | No: a grey tile is shown without them |
+| Cover Art Archive (`coverartarchive.org`, which redirects to archive.org) | Album covers. **The server** fetches each cover once and keeps it in `<CASTRARIUM_CONFIG_DIR>/covers`; browsers never contact it | No: a grey tile is shown without them |
 | `79frdp12pn-dsn.algolia.net` | Rotten Tomatoes scores | No. Scores are left out if it cannot be reached |
 | TMDB `search/movie` and `find/<imdb id>` | Matching folders in Library Import and filling in library movies | Only when you use the Movies library |
 | `api.radarr.video` | IMDb scores (a public service run by the Radarr project, asked for the title's IMDb id only) | No. As above |

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `b0d124d` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `c19d86f` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -245,6 +245,7 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `PUT /api/v1/library/artists/{id}/albums/monitor` | `MANAGE_SETTINGS` | `{albumIds, monitored}`. 400 `Choose at least one album.`; other artists' ids are ignored. Monitoring also monitors the artist |
 | `GET /api/v1/library/albums/{id}` | sign-in | One album with tracks, files and the previous and next album. **For a caller with `MANAGE_SETTINGS` it reads the tracklist from MusicBrainz and saves it the first time**; anyone else gets what is stored. If MusicBrainz fails the answer is still 200 with `tracksFetched: false` |
 | `PUT /api/v1/library/albums/{id}/monitor` | `MANAGE_SETTINGS` | `{monitored}`. Returns the album as stored (it does not fetch a tracklist) |
+| `GET /api/v1/library/covers/{mbid}/{size}` | sign-in | An album cover (an image). `size` is 250 or 500, `mbid` a MusicBrainz id; anything else is 404. Downloaded from the Cover Art Archive on the first request and kept on disk; 404 `No cover.` (remembered 24 hours); 502 `The cover could not be fetched.` |
 | `GET /api/v1/libraryimport/music/folders` | sign-in | Music root folders `{id, path, label, mediaType, accessible, freeSpace, unmappedFolders}` |
 | `GET /api/v1/libraryimport/music/folders/{id}/artists` | `MANAGE_SETTINGS` | Every unmapped folder `{total, results: [{folderName, path, parsed: {title, mbid}}]}`; no scan, no MusicBrainz call |
 | `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, up to five `candidates` and `selected` (exact name only). 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. There is no `language` parameter |
