@@ -23,7 +23,11 @@ jobs:
         with: {fetch-depth: 2}
       - id: chg
         name: Did anything besides docs change?
-        run: echo "code=$(.github/scripts/code-changed.sh HEAD^1 HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          code=$(bash .github/scripts/code-changed.sh HEAD^1 HEAD)
+          [[ "$code" == true || "$code" == false ]] || { echo "::error::code-changed.sh answered '$code'"; exit 1; }
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code changed: $code"
       - if: steps.chg.outputs.code == 'true'
         uses: actions/setup-go@v7
         with: {go-version-file: go.mod}
