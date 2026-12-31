@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `c695fb6` (`dev`), `internal/server/*_api.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `cf6c16d` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -168,6 +168,35 @@ All need a signed-in user, plus what the table says. `take` is 1 to 100 (default
 What the rules mean (statuses, who may see or change what, what "clear data" deletes) is in the
 [feature design](../features/discover-and-requests.md#5-rules). A status or permission check on `{id}` routes is
 made after the id is checked, so an unknown id is 404 and a known id you may not see is 403.
+
+## Folders and the Movies library
+
+Errors are `{"error": "<message>"}`. Folder and mount routes need `MANAGE_SETTINGS`. Details: [feature design](../features/folders-and-movies.md).
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/rootfolder` | `MANAGE_SETTINGS` | Root folders, `?mediaType=` (`movie`, `tv`, `music`, `other`; else 400). Each `{id, path, mediaType, label, freeSpace, totalSpace, accessible}` |
+| `POST /api/v1/rootfolder` | `MANAGE_SETTINGS` | Body `{path, mediaType, label}`. 201. 400 for a bad kind, label (100 characters, no control characters), a path outside `/data` or `/data` itself, a path that is not a folder, or one that resolves outside `/data`; 409 if already a root or nested in or containing another root |
+| `PUT /api/v1/rootfolder/{id}` | `MANAGE_SETTINGS` | Body `{mediaType, label}`. 404 `Root folder not found.`; 409 `Library items still use this folder, so its type cannot change.` |
+| `DELETE /api/v1/rootfolder/{id}` | `MANAGE_SETTINGS` | 204. 409 `Library items still use this folder. Remove or move them first.` |
+| `GET /api/v1/filesystem?path=` | `MANAGE_SETTINGS` | Sub-folder names below `/data` (empty path is `/data`), `{path, parent, directories}`. 400 for `..`, a path outside `/data` or a symlink that leaves it |
+| `GET /api/v1/settings/externalmounts` | `MANAGE_SETTINGS` | Mapped host folders `{id, name, hostPath, mediaType, containerPath, rootFolderId, accessible, freeSpace, totalSpace, createdAt}` |
+| `GET /api/v1/settings/externalmounts/status` | `MANAGE_SETTINGS` | `{available, reason, hostDir, mounts}`; `reason` says what is missing when `available` is false |
+| `GET /api/v1/settings/externalmounts/browse?path=` | `MANAGE_SETTINGS` | Folder names below the host's `/mnt` and `/srv` only, read through `/hostfs`. 400 for any other path, when `/hostfs` is not mounted, or for a symlink that leaves it |
+| `POST /api/v1/settings/externalmounts` | `MANAGE_SETTINGS` | Body `{name, hostPath, mediaType}`. Creates the mount and a root folder `/data/<name>`, rewrites the override file and restarts the app. 201 `{..., applied, message}`. 400 name or host path; 409 name or host path already used, or overlaps a root folder; 503 when Docker access is unavailable (checked first); 500 if the override cannot be written (rolled back). If only the restart fails, still 201 with `applied: false` |
+| `PATCH /api/v1/settings/externalmounts/{id}` | `MANAGE_SETTINGS` | Body `{hostPath?, mediaType?}`. Restarts only when the host path changes. 400 `Nothing to change...`; 404; 409; 503 |
+| `DELETE /api/v1/settings/externalmounts/{id}` | `MANAGE_SETTINGS` | Removes the mount and its root folder, rewrites the override, restarts. 200 `{applied, message}`. 409 if library items use it. Host files are not touched |
+| `GET /api/v1/library/movies` | sign-in | `page`, `pageSize` (1 to 200, default 50), `filter` (`monitored`, `unmonitored`, `missing`, `downloaded`, `requested`), `q`, `sort` (`title`, `added`, `year`, `size`, `release`), `dir`. Reply `{pageInfo, results}` |
+| `GET /api/v1/library/movies/{id}` | sign-in | One movie with `files` and `requests`. 404 `Movie not found.` |
+| `GET /api/v1/library/movies/lookup?tmdbId=` | sign-in | `{id, tmdbId}`. 400 `tmdbId is required.`; 404 |
+| `GET /api/v1/library/movies/refresh/status` | sign-in | `{running, total, done, errors, startedAt, finishedAt}` (in memory, lost on restart) |
+| `POST /api/v1/library/movies/refresh` | `MANAGE_SETTINGS` | Add pending request movies, then refresh and rescan every movie in the background (4 at a time, 6 hours at most). 202 |
+| `POST /api/v1/library/movies/{id}/refresh` | `MANAGE_SETTINGS` | Refresh one movie's metadata (not cached) and rescan it. 200 |
+| `PUT /api/v1/library/movies/{id}` | `MANAGE_SETTINGS` | Body `{monitored?, rootFolderId?, path?}`. 400 not a movie root, or path not inside it; 409 `Another movie already uses this path.`. An empty `path` clears it. Rescans after a change |
+| `DELETE /api/v1/library/movies/{id}?deleteFiles=` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the movie's folder is **deleted from disk** if it is strictly inside a movie root and no other movie is in it (409 `Another movie lives inside this folder.`) |
+| `GET /api/v1/libraryimport/folders` | sign-in | Movie root folders `{id, path, label, accessible, freeSpace, unmappedFolders}`; `freeSpace` is -1 when unknown |
+| `GET /api/v1/libraryimport/folders/{id}/movies` | `MANAGE_SETTINGS` | `page`, `pageSize` (1 to 100, default 25). Unmapped folders with their parsed name, quality, size and up to five TMDB `candidates`, and `selected`; `lookupFailed` if any lookup errored. Changes nothing |
+| `POST /api/v1/libraryimport/movies` | `MANAGE_SETTINGS` | Body `[{path, tmdbId, monitored?}]`, 1 to 200. Always 200 with a `status` per item (201, 400, 404, 409, 500, 502). Reads and writes the database only |
 
 ## Other
 

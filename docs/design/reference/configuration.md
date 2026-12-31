@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `c695fb6` (`dev`), `internal/config/config.go`, `.env.example`, `docker-compose.yml`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `cf6c16d` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -44,6 +44,7 @@ every container's data) and `POSTGRES_PASSWORD`.
 | First-run lock | Redis `setup-lock`, 1 minute, one first-run attempt at a time | `internal/server` |
 | Plex PIN | Valid 15 minutes, single use | `internal/server/plex_api.go` |
 | TMDB response cache | 15 minutes for lists, 3 hours for title, season, person and collection pages, 24 hours for lookup lists, 6 hours for the genre slider. See the [data model](data-model.md#redis) | `internal/server/discover_api.go` |
+| Library movie limits | Movie list page up to 200; import list page up to 100 and import call up to 200 folders; refresh and import lookups 4 at a time, refresh job 6 hours at most; request pick-up 25 titles and 20 seconds per pass; no file size or time limit when scanning files | `internal/server/library_movies_*.go` |
 | TMDB response size and paths | 8 MiB cap; only allow-listed paths (see the [feature design](../features/discover-and-requests.md)) | `internal/tmdb/get.go` |
 | Rating lookups | 5 seconds for the whole lookup, results cached 24 hours | `internal/server/ratings_api.go` |
 | Flag images | 15 second timeout, no redirects, cached 24 hours | `internal/server/flags.go` |
@@ -59,11 +60,29 @@ What the server contacts, so you can allow it through a firewall or proxy. Brows
 |---|---|---|
 | TMDB (`api.themoviedb.org`, images through our own proxy) | Metadata and pictures | Yes, for Discover and title pages |
 | `79frdp12pn-dsn.algolia.net` | Rotten Tomatoes scores | No. Scores are left out if it cannot be reached |
+| TMDB `search/movie` and `find/<imdb id>` | Matching folders in Library Import and filling in library movies | Only when you use the Movies library |
 | `api.radarr.video` | IMDb scores (a public service run by the Radarr project, asked for the title's IMDb id only) | No. As above |
 | `flagcdn.com` | Country flag pictures | No. Flags are left out |
 | Your Plex, Jellyfin or Emby server, `plex.tv` | Sign-in and library scans | As configured |
 
 Play links on title pages point the user's browser at your media server using the address saved in settings. No new setting is needed for any of this.
+
+## External Folders and Docker access
+
+Read [ADR 0003](../adr/0003-docker-access-for-external-folders.md) first: these settings give the app a route to the Docker API.
+External Folders is reported unavailable, with the reason, until all of them are set and the proxy answers.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CASTRARIUM_HOST_DIR` | none | The project folder (the one with `docker-compose.yml` and `.env`) as the **Docker host** sees it: an absolute path, for example `/srv/castrarium` or `D:/castrarium`. It is mounted at `/workspace` in the app and also used for `/data`. Must be writable by uid 65532, because the app writes `docker-compose.override.yml` there. Required for External Folders |
+| `CASTRARIUM_HOSTFS_MNT` | an empty folder | Linux only: set to `/mnt` to let the host-folder picker browse the host's `/mnt` (mounted read-only at `/hostfs/mnt`). Leave unset on Windows and macOS |
+| `CASTRARIUM_HOSTFS_SRV` | an empty folder | As above, for `/srv` |
+| `COMPOSE_PROJECT_NAME` | read from the app container's own label | The compose project name, if it must be set by hand |
+| `COMPOSE_PROJECT_DIR` | `/workspace` | Where the app finds `docker-compose.yml` inside its container |
+| `DOCKER_HOST` | set in `docker-compose.yml` to `tcp://socket-proxy:2375` | Where the app finds the Docker socket proxy. Must start with `tcp://` |
+| `CASTRARIUM_SOCKET_NETWORK` | `<project>_socket` | The network the recreate helper joins to reach the proxy |
+
+Compose services and mounts that go with it: a `socket-proxy` service (`tecnativa/docker-socket-proxy:latest`, every install, no compose profile, on the internal network `castrarium_socket` with no published port) is the only service that mounts `/var/run/docker.sock`; the app container mounts the project folder at `/workspace` and `/data` at `/data`, both read-write. The app image is Alpine with `docker-cli` and `docker-cli-compose`, running as uid 65532 with a read-only root file system, all capabilities dropped and `no-new-privileges`.
 
 ## Application settings (built)
 

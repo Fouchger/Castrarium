@@ -11,6 +11,8 @@ The file `.env.example` lists every variable with its default and is the authori
 | `CASTRARIUM_TRUST_PROXY=true` | Believe `X-Forwarded-For`. Set this only behind a reverse proxy you control. It drives the per-IP sign-in limits. |
 | `CASTRARIUM_TMDB_API_KEY` | TMDB key for Discover, title pages and the sign-in pictures. A temporary shared key is used when this is not set; get your own free key from TMDB and set it. |
 | `CASTRARIUM_SECRET_KEY` | Optional. The key that encrypts the media-server tokens Castrarium stores (base64 of 32 random bytes). When it is not set, Castrarium creates one for you. |
+| `CASTRARIUM_HOST_DIR` | Needed for External Folders. The Castrarium folder (the one with `docker-compose.yml` and `.env`) as the Docker host sees it, an absolute path such as `/srv/castrarium` or `D:/castrarium`. It must be writable by the app (user id 65532). See [Folders](Folders.md). |
+| `CASTRARIUM_HOSTFS_MNT`, `CASTRARIUM_HOSTFS_SRV` | Linux only, optional. Set to `/mnt` and `/srv` so the folder picker can browse those host folders. Leave them unset on Windows and macOS. |
 
 ## Back up the secret key
 

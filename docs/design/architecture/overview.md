@@ -47,10 +47,12 @@ flowchart LR
         pg[(PostgreSQL<br/>durable data)]
         redis[(Redis<br/>sessions, rate limits, caches)]
         solver[solver<br/>Cloudflare-bypass sidecar]
+        proxy[socket-proxy<br/>limited Docker API]
     end
     app --> pg
     app --> redis
     app -->|CASTRARIUM_SOLVER_URL| solver
+    app -->|"internal network, External Folders only"| proxy
 ```
 
 *Caption: ports and addresses are configuration, see `.env.example`.*
@@ -61,6 +63,7 @@ flowchart LR
 | `postgres` | Users, settings, media records | The durable store. |
 | `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches | Loss signs everyone out but loses no data. |
 | `solver` | Browser automation used to get past Cloudflare challenges | Optional for features that do not need it. |
+| `socket-proxy` | The only service that mounts the Docker socket. The app uses it to recreate itself when an External Folder changes | Runs in every install. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
 
 ## 3. Code layout
 
@@ -77,6 +80,7 @@ flowchart LR
 | `internal/db` | Migrations |
 | `internal/cache` | Redis helpers |
 | `internal/tmdb` | TMDB client, with the allow-list of paths the server may fetch |
+| `internal/dockerctl` | Runs the Docker CLI through the socket proxy to recreate the app with a new `docker-compose.override.yml` (External Folders) |
 | `internal/solver` | Client for the solver sidecar |
 | `internal/modules` | The contract every feature module implements |
 | `internal/config` | Environment-driven configuration |
@@ -86,5 +90,6 @@ flowchart LR
 
 - The media server stays external and holds the identities: [ADR 0001](../adr/0001-media-server-holds-identities.md).
 - Documentation has a single source and the wiki is generated: [ADR 0002](../adr/0002-single-source-documentation.md).
+- The app reaches Docker through a socket proxy to map External Folders: [ADR 0003](../adr/0003-docker-access-for-external-folders.md).
 - Phase order of the whole port: see section 12 of the
   [auth and first-run design](../features/auth-and-first-run.md).

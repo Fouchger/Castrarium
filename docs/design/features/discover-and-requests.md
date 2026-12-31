@@ -4,9 +4,9 @@
 |---|---|
 | Status | Implemented (Discover, title pages, requests and the Requests page, issues, watchlist and blocklist; see section 3 for what is not built) |
 | Owner | Fouchger |
-| Verified against | `c695fb6` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
+| Verified against | `cf6c16d` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
-| Related | [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
+| Related | [Folders, External Folders and the Movies library](folders-and-movies.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
 
 ## 1. Summary
 
@@ -33,7 +33,7 @@ Non-goals today: sending requests to Radarr or Sonarr, 4K requests, quotas, noti
 | Quotas | Per user | None |
 | Partial availability | Computed from seasons | Built, season level only: see 4.2. Existing libraries stay Available until they are scanned again |
 | TMDB language and region | From the user's settings | Built: user setting, then the global setting, then `en` and `US`. Some lookups still use `en` (season totals, request edits), and dates and number formats in the browser are fixed to US English |
-| Library state | Radarr and Sonarr availability | Titles found by the [library scan](auth-and-first-run.md) (`media_items`, with their seasons) or marked by hand (`media_overrides`) |
+| Library state | Radarr and Sonarr availability | Titles found by the [library scan](auth-and-first-run.md) (`media_items`, with their seasons), movies with a file in the [Movies library](folders-and-movies.md), or titles marked by hand (`media_overrides`) |
 | Slider editor, hide-available and hide-requested settings, header search | Yes | Not built |
 | Issues list page, issue thread page, blocklist page | Yes | Not built. The API exists for all of them |
 | Profile and user watchlist pages | Yes | Placeholders (`#/profile/watchlist`, `#/users/{id}/watchlist`). The watchlist list page `#/discover/watchlist` works |
@@ -69,7 +69,7 @@ flowchart TD
     o{"Hand-marked row<br/>(media_overrides)?"} -->|yes| s5["5 Available"]
     o -->|no| p{"Series in the library with some,<br/>but not all, TMDB seasons?"}
     p -->|yes| s4["4 Partially available"]
-    p -->|no| a{"Row in the library<br/>(media_items)?"}
+    p -->|no| a{"Row in the library (media_items)<br/>or a movie file in the<br/>Movies library?"}
     a -->|yes| s5
     a -->|no| b{"On the blocklist?"}
     b -->|yes| s6["6 Blocklisted"]
@@ -84,6 +84,8 @@ flowchart TD
 
 `mediaInfo` is attached to every movie and tv card and to the title page when the status is not 0. Each request
 inside it carries its own status on a different scale (section 5).
+
+A movie counts as in the library if the media-server scan found it or the Movies library holds at least one video file for it. Approving a movie request also adds it to the Movies library as Requested.
 
 **Partial availability** is decided per season. The library scan records which seasons each series has (one extra call
 per series to Plex or Jellyfin, 4 at a time). TMDB's season list is fetched when needed and kept for 7 days. A series is
@@ -135,7 +137,7 @@ The cache key includes them, so users with different settings do not share an en
 - A series request names seasons (`"all"` or a list). Season 0 (specials) is never requested. Seasons already
   covered by a pending, approved or completed request, marked available by hand, or held by the library, are dropped;
   if none are left the answer is 409. Declined and failed requests do not block a new one.
-- A movie is "already available" when any library row exists for it, or it was marked by hand. A series is only when
+- A movie is "already available" when any library row exists for it, a file of it is in the [Movies library](folders-and-movies.md), or it was marked by hand. A series is only when
   it is not partial.
 - **Approve and decline** need `MANAGE_REQUESTS` and act only on a pending request (409 otherwise).
 - **Retry** needs `MANAGE_REQUESTS` and acts only on a failed request (409 otherwise). It sets the request to approved

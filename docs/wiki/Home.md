@@ -12,7 +12,9 @@ media server.
 5. [Libraries and scanning](Libraries.md)
 6. [Discover: browsing films and series](Discover.md)
 7. [Requests, issues and watchlist](Requests.md)
-8. [Configuration](Configuration.md)
+8. [Movies](Movies.md)
+9. [Folders and External Folders](Folders.md)
+10. [Configuration](Configuration.md)
 
 ## Words used in this manual
 

@@ -18,7 +18,7 @@ You need the **Request** permission (or **Request Movies** or **Request Series**
 - **Series:** tick the seasons you want (there is a select-all box), then confirm. Seasons that are already requested or
   in your library are greyed out. Specials (season 0) cannot be requested.
 
-If you have an Auto Approve permission, your request is approved straight away. Otherwise it waits as **Pending**.
+If you have an Auto Approve permission, your request is approved straight away. Otherwise it waits as **Pending**. An approved movie request is also added to the [Movies](Movies.md) library as Requested.
 
 You cannot request a title that:
 
