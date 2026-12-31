@@ -1044,8 +1044,57 @@ func (d *discoverAPI) ensureRequestedSeries(ctx context.Context) {
 		}
 		if err := d.storeEpisodes(ctx, sid, m); err != nil {
 			d.log.Warn("library: could not store the episodes of a requested series", "tmdbId", id, "err", err)
+			continue
+		}
+		if err := d.monitorRequestedSeasons(ctx, sid, id); err != nil {
+			d.log.Warn("library: could not apply the requested seasons", "tmdbId", id, "err", err)
 		}
 	}
+}
+
+// monitorRequestedSeasons makes a series that was just added from requests monitor the seasons that were asked for
+// (all the approved and completed requests together) and no others. A request that names no seasons, or a movie-style
+// request, asks for everything, which is how the series was stored before.
+func (d *discoverAPI) monitorRequestedSeasons(ctx context.Context, seriesID, tmdbID int64) error {
+	rows, err := d.db.Query(ctx, `SELECT seasons FROM media_requests WHERE media_type='tv' AND tmdb_id=$1 AND status IN (2,5)`, tmdbID)
+	if err != nil {
+		return err
+	}
+	want := map[int32]bool{}
+	all := false
+	for rows.Next() {
+		var s []int32
+		if err := rows.Scan(&s); err != nil {
+			rows.Close()
+			return err
+		}
+		if len(s) == 0 {
+			all = true
+		}
+		for _, n := range s {
+			want[n] = true
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || all || len(want) == 0 {
+		return err
+	}
+	seasons := make([]int32, 0, len(want))
+	for n := range want {
+		seasons = append(seasons, n)
+	}
+	tx, err := d.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE library_seasons SET monitored = (season_number = ANY($2)) WHERE series_id=$1`, seriesID, seasons); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE library_episodes e SET monitored = COALESCE((SELECT s.monitored FROM library_seasons s WHERE s.series_id=e.series_id AND s.season_number=e.season_number), false) WHERE e.series_id=$1`, seriesID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // fillMissingEpisodes reads the episodes of series that have none (a TMDB read that failed when the series was added),

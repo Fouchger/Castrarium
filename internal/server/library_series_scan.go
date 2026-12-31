@@ -475,7 +475,11 @@ type foundEpisodeFile struct {
 
 // findEpisodeFiles walks dir (a real path inside a root folder) for the series' episode files, leaving out extras,
 // trailers and samples. Links are not followed and not listed. Files whose name holds no episode number are skipped.
-func findEpisodeFiles(dir string) ([]foundEpisodeFile, error) {
+func findEpisodeFiles(dir string) ([]foundEpisodeFile, error) { return findEpisodeFilesWith(dir, nil) }
+
+// findEpisodeFilesWith is findEpisodeFiles with a second chance for a file the S01E02 rules cannot read: fallback
+// (daily or anime numbering, see numberingFor) may name its season and episodes. It may be nil.
+func findEpisodeFilesWith(dir string, fallback func(name string) (int, []int, bool)) ([]foundEpisodeFile, error) {
 	var out []foundEpisodeFile
 	err := filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
@@ -496,6 +500,9 @@ func findEpisodeFiles(dir string) ([]foundEpisodeFile, error) {
 			dirSeason = seasonOfDir(parent)
 		}
 		season, eps, ok := parseEpisodes(e.Name(), dirSeason)
+		if !ok && fallback != nil {
+			season, eps, ok = fallback(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())))
+		}
 		if !ok {
 			return nil
 		}
@@ -518,9 +525,13 @@ func seriesFolderName(title string, year int) string { return folderName(title, 
 func (d *discoverAPI) scanSeries(ctx context.Context, id int64) error {
 	var path *string
 	var rootID *int64
-	var title string
+	var title, seriesType string
 	var year int
-	if err := d.db.QueryRow(ctx, `SELECT path, root_folder_id, title, year FROM library_series WHERE id=$1`, id).Scan(&path, &rootID, &title, &year); err != nil {
+	if err := d.db.QueryRow(ctx, `SELECT path, root_folder_id, title, year, series_type FROM library_series WHERE id=$1`, id).Scan(&path, &rootID, &title, &year, &seriesType); err != nil {
+		return err
+	}
+	numbering, err := d.numberingFor(ctx, id, seriesType)
+	if err != nil {
 		return err
 	}
 	roots, err := d.tvRoots(ctx)
@@ -548,7 +559,7 @@ func (d *discoverAPI) scanSeries(ctx context.Context, id int64) error {
 		real, _, err := safeDirIn(roots, *path)
 		switch {
 		case err == nil:
-			if files, err = findEpisodeFiles(real); err != nil {
+			if files, err = findEpisodeFilesWith(real, numbering); err != nil {
 				return err
 			}
 		case errors.Is(err, os.ErrNotExist) || errors.Is(err, fs.ErrNotExist):
