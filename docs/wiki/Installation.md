@@ -18,6 +18,8 @@ You need Docker with Docker Compose.
 
 4. Open <http://localhost:6969>.
 
+Castrarium also starts a small helper service (a Docker socket proxy) and mounts its own folder into the app. They are what lets **Settings > Folders > External Folders** recreate the app with new folders. They are on in every install. Read [Folders and External Folders](Folders.md#before-you-turn-this-on-it-gives-castrarium-access-to-docker) before you run Castrarium on a machine you share or expose to the internet.
+
 Each container keeps its data in `${CASTRARIUM_APPDATA}/<application>`, so you can back up that one folder.
 
 Next: [create the first account](First-Account.md).

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `c695fb6` (`dev`), migrations `0001` to `0008`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `cf6c16d` (`dev`), migrations `0001` to `0011`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -120,6 +120,40 @@ erDiagram
         int_array seasons "tv: the seasons marked"
         bigint created_by FK "set null on delete"
     }
+    root_folders ||--o{ library_movies : "holds (restrict delete)"
+    library_movies ||--o{ library_movie_files : "has (cascade delete)"
+    root_folders {
+        bigserial id PK
+        text path "unique, under /data"
+        text media_type "movie, tv, music or other"
+        text label
+    }
+    external_mounts {
+        bigserial id PK
+        text name "unique, shown as /data/name"
+        text host_path "absolute host path"
+        text media_type
+    }
+    library_movies {
+        bigserial id PK
+        bigint tmdb_id "unique"
+        text title
+        int year
+        bool monitored
+        bigint root_folder_id FK
+        text path "unique when set"
+        text source "import, request or manual"
+        timestamptz last_scan_at
+        timestamptz metadata_at
+    }
+    library_movie_files {
+        bigserial id PK
+        bigint movie_id FK
+        text relative_path "unique per movie"
+        bigint size
+        text quality
+        text_array languages
+    }
     media_items ||--o{ media_item_seasons : "has (cascade delete)"
     media_item_seasons {
         bigint media_item_id PK "FK to media_items"
@@ -147,7 +181,7 @@ erDiagram
     }
 ```
 
-*Caption: tables created by migrations 0001 to 0008. `settings`, `media_items`, `media_blocklist` and `media_overrides`
+*Caption: tables created by migrations 0001 to 0011. `settings`, `media_items`, `media_blocklist` and `media_overrides`
 have no relations to the others except the user references shown. `media_items` is unique on (`source`, `external_id`).
 The request, issue, watchlist, blocklist and override tables are described in [Discover, requests and watchlist](../features/discover-and-requests.md).*
 
@@ -169,6 +203,8 @@ Notes:
   media table. A title is "in the library" when `media_items` has a row for it, whichever source or library.
 - `media_requests.status` and `issues.status` are Seerr's numbers. The status shown on a title (`mediaInfo.status`: 2, 3, 4, 5, 6)
   is derived at read time and is not stored. See the feature design.
+- `root_folders` are the places the library reads, as the app sees them (under `/data`). `external_mounts` are host folders mapped into the app at `/data/<name>`; the app writes `docker-compose.override.yml` from these rows. Neither stores any credential. See [folders and movies](../features/folders-and-movies.md).
+- `library_movies` is the movie library, keyed by TMDB id (about 25 columns of TMDB metadata, plus the release dates, collection, monitored flag, folder and path). `source` is `request` or `import`; nothing writes `manual`. `library_movie_files` holds one row per video file found on disk. A movie with at least one file row is Available on title pages and the request filters, independently of `media_items`.
 - `media_item_seasons` holds, for each scanned series, the seasons the library has (written by the scan, one extra call per series, replaced on every scan of that series). `tv_season_totals` caches TMDB's season list for a series, refreshed lazily when older than 7 days. Together they decide Partially Available. A series scanned before migration 0008 has no seasons and stays Available until it is scanned again.
 - `media_overrides` holds titles marked available by hand. For a series, `seasons` lists the seasons marked. Any row makes the
   whole title Available.

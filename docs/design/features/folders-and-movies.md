@@ -1,0 +1,175 @@
+# Feature: folders, External Folders and the Movies library
+
+| | |
+|---|---|
+| Status | Implemented (Movies only; Series and Music are not built) |
+| Owner | Fouchger |
+| Verified against | `cf6c16d` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
+| Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
+
+## 1. Summary
+
+An administrator registers **root folders**: places under `/data` that hold one kind of media. A host folder (a local
+disk path, or a NAS share mounted on the host) is first made visible to the app as an **External Folder**. The Movies
+page lists a **library** of movies kept in the database: approved movie requests appear in it as *Requested*, and
+**Library Import** adds movies already sitting in a root folder. A video file found in a movie's folder makes the
+title *Available* everywhere in the app. The user's wording is in [Folders](../../wiki/Folders.md) and
+[Movies](../../wiki/Movies.md).
+
+## 2. Goals and non-goals
+
+Goals: a library that works without Radarr and without a media server's own scan; folders chosen in Settings instead
+of by editing compose files.
+
+Non-goals today: Series and Music library pages (their routes remain placeholders), downloading, searching indexers,
+any Radarr or Sonarr call, renaming or moving files, watching folders for new files, scheduled scans.
+
+## 3. Folders
+
+```mermaid
+flowchart LR
+    host["Host folder<br/>/mnt/nas/movies"] -->|"External Folder:<br/>bind mount, app restarts"| data["/data/movies<br/>in the app"]
+    data -->|"Root Folder (holds Movies)"| lib["Movies library"]
+    data2["/data (the data folder itself)"] -.->|"not allowed as a root"| lib
+```
+
+*Caption: a host folder must be mapped in before it can be a root folder. A root folder must be inside `/data` and
+not be `/data` itself.*
+
+**Root folder** (`root_folders`): a path, a kind (`movie`, `tv`, `music` or `other`) and a label. Rules on adding:
+absolute, inside `/data`, not `/data` itself, exists as a folder, still inside `/data` after symlinks are resolved,
+unique, and **not nested in or containing another root of any type**. Writability is not checked. Free and total space
+come from the file system on every read (zero on Windows). A root cannot be deleted, or have its kind changed, while
+library movies use it. Only `movie` roots are used by anything today.
+
+**External Folder** (`external_mounts`): a name (`a-z`, `0-9`, `-`, `_`, up to 63) and an absolute **host path**. It
+appears in the app as `/data/<name>`, and a root folder is created there. Adding, changing the host path and removing
+one each rewrite `docker-compose.override.yml` in the project folder and restart the app (a few seconds). Changing only
+the kind does not restart. Nothing on the host is touched, and the host path's existence is not checked (Docker normally creates a missing bind source as an empty folder). If the restart fails the mapping stays saved and the page says to run
+`docker compose up -d` on the host. External Folders are unavailable, with the reason shown, unless the Docker access
+in [ADR 0003](../adr/0003-docker-access-for-external-folders.md) is configured (`DOCKER_HOST`, `CASTRARIUM_HOST_DIR`, the
+project folder mounted and the proxy reachable). All of this needs `MANAGE_SETTINGS`, and every change is logged with
+the user's id.
+
+**Browsing.** Two pickers list folder names only (never files): inside the app, below `/data`; and on the host, only
+below `/mnt` and `/srv`, through read-only mounts at `/hostfs/mnt` and `/hostfs/srv` that exist only when
+`CASTRARIUM_HOSTFS_MNT` and `CASTRARIUM_HOSTFS_SRV` are set. Dot-folders are hidden and symlinks that lead outside are
+refused. On Windows and macOS there is nothing to browse: the host path is typed (`D:/media/movies`). A typed host
+path is **not** limited to `/mnt` and `/srv`.
+
+**Mounting a NAS.** `scripts/setup-shared-drive.sh` is an optional script for a Linux host. As root it installs
+`cifs-utils`, asks for the NAS address, shares, and a user name and password, writes the credentials to
+`/etc/samba/credentials-<host>` (mode 600), adds `cifs` lines to `/etc/fstab` and runs `mount -a`. It is SMB only, does
+not touch Docker, is not run by the installer, and has not been tested against a real NAS. A Windows version is not
+written (see `TODO.md`).
+
+## 4. The Movies library
+
+Tables: `library_movies` (one row per movie, keyed by TMDB id) and `library_movie_files` (one row per video file found).
+
+**How a movie gets in.**
+
+1. *A movie request is approved* (by auto-approve, by Approve, or by Retry), or already was: the movie is added with
+   source `request`, monitored, in the first movie root (lowest id) or none, with metadata from TMDB. This also runs when
+   the Movies list is opened, on Update All, and once at startup. Each pass looks up at most 25 titles (20 seconds); a
+   backlog clears over several passes, and when TMDB fails the row is a placeholder `Movie <id>` that a later pass fills in.
+2. *Library Import* (section 5).
+3. Nothing else. There is no scan for new movies in the folders, no file watcher and no schedule. **Update All** and
+   **Refresh & Scan** only look again at movies already in the library.
+
+**Finding files.** For a movie with a folder, the folder is walked (symlinks are not followed) for files ending in
+`.mkv .mp4 .avi .m4v .mov .ts .wmv .m2ts .mpg .mpeg`. Extras, samples, trailers and similar folders and names are
+skipped (`extras`, `featurettes`, `sample`, `trailers`, `deleted scenes`, dot-folders, `@eaDir` and so on). A movie
+without a folder, whose root is known, adopts the folder `<root>/<Title (Year)>` if it exists and no other movie uses it;
+nothing is ever created on disk. Quality, resolution, source, codecs, languages and release group are read from the
+file name (falling back to the folder name), not from the file. After a scan, file rows for files that are gone are
+deleted; if the whole folder is gone, all of them are. The movie stays.
+
+**Status.** `downloaded` (at least one file), else `requested` (the movie came from a request, or has an approved or
+completed request), else `missing`. The list also offers monitored and unmonitored filters. "Requested by" names show
+only to callers who can view all requests.
+
+**Availability elsewhere.** A library movie with at least one file is **Available** (status 5) on Discover, title
+pages and the request filters, and a new request for it is refused as already available. This does not depend on the
+media-server scan (`media_items`); either one is enough. An approved request whose movie has no file stays Processing
+(3) on title pages and Requested in the library.
+
+**Deleting.** `DELETE /library/movies/{id}` removes the row (and its file rows) and leaves requests and files alone.
+With `deleteFiles=true` and a path set, it **deletes the movie's whole folder from disk** (`RemoveAll`), but only if the
+folder resolves, symlinks included, to somewhere strictly inside a registered movie root and no other library movie
+lives in it. This is the only place the library deletes files.
+
+## 5. Library Import
+
+Admins only (the folder list is readable by any signed-in user, the rest needs `MANAGE_SETTINGS`).
+
+1. Pick a movie root. The page counts its *unmapped* folders: immediate sub-folders that are not hidden, not a
+   recycle-bin or system folder, and not the path of a library movie.
+2. A page of up to 25 folders is read and each is matched on TMDB: from a TMDB id in the name (`tmdb-603`, `{tmdb-603}`),
+   else an IMDb id (`tt0133093`), else a search on the cleaned title and year (retried without the year), up to five
+   candidates. A candidate is preselected only if its title matches the folder's exactly (letters and digits only) and the
+   year is within one year. Preselected rows are ticked.
+3. The admin checks the matches and presses Import. Each folder is added as source `import`, monitored, and scanned for files.
+
+Import **reads and writes only the database**. It never moves, renames, copies or deletes a file. Up to 200 folders go
+in one call; the answer gives a status for each (created, already in the library, folder missing, TMDB does not know
+the movie, and so on).
+
+## 6. Pages
+
+- `#/settings/folders` and `#/settings/folders/external`: Root Folders and External Folders (needs `MANAGE_SETTINGS`;
+  others go to Discover). There is no screen for changing an External Folder's host path, though the API allows it.
+- `#/movies`: posters or table, sorted by title, added, year, release date or size, filtered, with an A to Z bar and
+  *Load more* (200 at a time); choices are remembered in the browser (`library-view-settings`).
+- `#/movies/{id}`: details, files, requesters, and (with `MANAGE_SETTINGS`) Refresh & Scan, Edit (monitored, root folder,
+  path) and Delete, which offers "Delete the movie folder on disk", unticked.
+- `#/movies/import` and `#/movies/import/{rootId}`: Library Import (`MANAGE_SETTINGS`).
+- `#/series` and `#/music` are still placeholders.
+
+## 7. Data
+
+[Data model](../reference/data-model.md): `root_folders`, `external_mounts`, `library_movies`, `library_movie_files`.
+`library_movies.root_folder_id` restricts deletion of a root folder; deleting a movie deletes its file rows.
+
+## 8. API
+
+[HTTP API reference](../reference/api.md#folders-and-the-movies-library).
+
+## 9. Security
+
+The Docker access that External Folders needs, and what it exposes, is in
+[ADR 0003](../adr/0003-docker-access-for-external-folders.md); read it before enabling this on a shared or
+internet-facing host.
+
+- Every folder, mount and library write route needs `MANAGE_SETTINGS`. Reading the movie list, a movie and the import folder
+  list needs only a signed-in user.
+- Folder paths are checked against traversal, shape and symlink escape (tests cover `..`, NUL, `:`, quotes, symlinks that
+  point outside `/data`, and `/mnt/../etc`). The Docker command line is built by the app from fixed parts; the host path
+  reaches Docker only as text in the override file, with `$` doubled.
+- The host path has no allow-list and no read-only option: an admin can mount almost any host folder read-write.
+- Library responses hide requester names from users who cannot view all requests.
+
+## 10. Configuration
+
+Environment variables for External Folders and the host-folder pickers are in the
+[configuration reference](../reference/configuration.md#external-folders-and-docker-access).
+
+## 11. Tests
+
+`folders_api_test.go`, `library_movies_test.go` (name parsing, quality parsing, request pickup, import, scan, delete) and
+`dockerctl_test.go`. Tested with a fake Docker runner and stub TMDB; never against a real NAS, a real Docker host or live
+TMDB.
+
+## 12. Known gaps
+
+- Series and Music libraries, scheduled or automatic scans, and any download or Radarr step are not built.
+- Update All's toast only says the job started; progress is at `GET /library/movies/refresh/status` and the page does not poll.
+- `GET /libraryimport/folders` returns a free space of `-1` when unknown, and the page would show it as a negative size.
+- Library Import's confirmation toast counts "imported" without reporting per-folder errors.
+- The "requested by" count includes pending requests, while the *Requested* status needs an approved or completed one.
+- The Windows version of the shared-drive script, and the shared-drive script's own header (no origin or licence note), are open.
+
+## 13. Open questions
+
+- Should the Docker proxy and the project-folder mount be off unless External Folders is switched on? See the ADR.

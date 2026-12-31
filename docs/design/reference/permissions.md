@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `c695fb6` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
+| Verified against | `cf6c16d` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -43,12 +43,12 @@ API clients stay compatible.
 
 ## Where each permission is enforced
 
-Checked on `c695fb6`. A flag not listed here is stored and can be set, but nothing checks it yet.
+Checked on `cf6c16d`. A flag not listed here is stored and can be set, but nothing checks it yet.
 
 | Permission | What it controls today |
 |---|---|
 | `ADMIN` | Passes every check |
-| `MANAGE_SETTINGS`, `MANAGE_USERS` | Settings, media-server setup, users ([API](api.md)). `MANAGE_USERS` also lets a caller move a request to another user |
+| `MANAGE_SETTINGS`, `MANAGE_USERS` | Settings, media-server setup, users ([API](api.md)). `MANAGE_SETTINGS` also covers root folders, External Folders (including the Docker access behind them, see [ADR 0003](../adr/0003-docker-access-for-external-folders.md)), editing, refreshing and deleting library movies, and Library Import. `MANAGE_USERS` also lets a caller move a request to another user |
 | `REQUEST`, `REQUEST_MOVIE`, `REQUEST_TV` | Creating a request (any one that fits the type) |
 | `AUTO_APPROVE`, `AUTO_APPROVE_MOVIE`, `AUTO_APPROVE_TV` | A new request starts approved instead of pending |
 | `MANAGE_REQUESTS` | Approve, decline, retry, edit and delete any request; see all requests; mark available; clear data; the Manage panel; the pending-count badge and Recent Requests slider |

@@ -41,6 +41,16 @@ so they have no entry. **qBittorrent** and **Gluetun** are only run as their off
 through their published APIs; none of their source is copied, so they need no entry. The Go modules in `go.mod`
 and the container images in `docker-compose.yml` are not covered by this ledger; see `TODO.md`.
 
+## Code from the owner's own V1 repository
+
+These files were ported from [Castrarium_V1](https://github.com/Fouchger/Castrarium_V1), which has the same author, so
+they are GPL-3.0 like the rest of Castrarium and need no third-party notice. They are listed so the origin is not lost.
+
+| Castrarium file | Ported from | Origin statement in the file |
+|---|---|---|
+| `internal/dockerctl/dockerctl.go` | V1 `internal/dockerctl` | Yes: "Ported from Castrarium V1 (internal/dockerctl), same author, GPL-3.0" |
+| `scripts/setup-shared-drive.sh` | V1 branch `V1_20261228`, `scripts/setup-shared-drive.sh` (small wording changes), per the developer who ported it; not checked by the docs owner | **None.** No licence, copyright or V1 line in its header (open item in [`TODO.md`](../TODO.md)) |
+
 ## Rules for a port
 
 1. A file that closely translates or copies an upstream file says so in its own header comment, naming the project
