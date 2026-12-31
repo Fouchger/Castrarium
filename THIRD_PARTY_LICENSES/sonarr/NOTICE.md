@@ -4,7 +4,7 @@
 - **Licence:** GPL-3.0
 - **Copyright:** Held by the project's contributors (the licence file carries only the standard FSF text)
 - **Verified:** 2026-12-31, by reading the `LICENSE.md` file of a local clone at `47a64489a6ae` (commit date 2026-12-29)
-- **Status in Castrarium:** Planned, nothing copied
+- **Status in Castrarium:** Partly ported (series library, see Ports)
 
 ## Compatibility with Castrarium's GPL-3.0
 
@@ -12,10 +12,17 @@ GPL-3.0 is the same licence as Castrarium's own ([`LICENSE`](../../LICENSE)), so
 
 ## What Castrarium takes from it
 
-Nothing copied yet. This entry exists so the licence is checked before any code is ported. The series library, quality profiles, decision rules, naming and import behaviour are the reference for Castrarium's own series management.
+Episode-number parsing and the "Monitor" choices for the series library are translated from it. The series library, quality profiles, decision rules, naming and import behaviour are the reference for Castrarium's own series management.
 
 ## When code is ported
 
 Follow the [rules in the ledger](../README.md#rules-for-a-port): name this project and the upstream file in the
 ported file's header, add a dated row here with the upstream commit, and add the licence text to `../LICENSES/` if
 it is not GPL-3.0.
+
+## Ports
+
+| Date | Castrarium file | Upstream file (commit `47a64489a6ae`) | What |
+|---|---|---|---|
+| 2026-12-31 | `internal/server/library_series_scan.go` | `src/NzbDrone.Core/Parser/Parser.cs`, `Tv/MonitoringOptions`, `Tv/EpisodeMonitoredService.cs` | Season and episode numbers in a file name (S01E02, S01E02E03, ranges, 1x02); what each "Monitor" choice selects |
+| 2026-12-31 | `internal/server/library_series_import.go` | `src/NzbDrone.Core/RootFolders/RootFolderService.cs`, `MetadataSource/SkyHook/SkyHookProxy.cs` | Unmapped folders of a root folder, and looking each up on TMDB (Castrarium's own code, same behaviour) |

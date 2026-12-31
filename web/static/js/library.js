@@ -9,6 +9,28 @@
   var FILTERS = [['all', 'All'], ['monitored', 'Monitored Only'], ['unmonitored', 'Unmonitored Only'], ['missing', 'Missing'], ['downloaded', 'Downloaded'], ['requested', 'Requested']];
   var VIEWS = [['posters', 'Posters'], ['table', 'Table']];
 
+  // The two kinds of Library Import share their pages; the words, the endpoints and the options of a folder differ.
+  var MONITOR_MODES = [['all', 'All Episodes'], ['future', 'Future Episodes'], ['missing', 'Missing Episodes'], ['existing', 'Existing Episodes'], ['recent', 'Recent Episodes'],
+    ['pilot', 'Pilot Episode'], ['firstSeason', 'First Season'], ['lastSeason', 'Last Season'], ['monitorSpecials', 'Monitor Specials'], ['unmonitorSpecials', 'Unmonitor Specials'], ['none', 'None']];
+  var SERIES_TYPES = [['standard', 'Standard'], ['daily', 'Daily'], ['anime', 'Anime']];
+  var IMPORT_MOVIE = {
+    tv: false, mediaType: 'movie', one: 'Movie', many: 'Movies', lower: 'movie', lowerMany: 'movies', base: '#/movies', importBase: '#/movies/import', tmdb: 'movie', find: 'Find Movie', chunk: 100,
+    folders: '/libraryimport/folders?mediaType=movie', search: '/libraryimport/lookup', post: '/libraryimport/movies',
+    list: function (id) { return '/libraryimport/folders/' + id + '/movies?lookup=false'; }, lookup: function (id) { return '/libraryimport/folders/' + id + '/lookup'; }
+  };
+  var IMPORT_TV = {
+    tv: true, mediaType: 'tv', one: 'Series', many: 'Series', lower: 'series', lowerMany: 'series', base: '#/series', importBase: '#/series/import', tmdb: 'tv', find: 'Find Series', chunk: 25,
+    folders: '/libraryimport/series/folders', search: '/libraryimport/series/lookup', post: '/libraryimport/series',
+    list: function (id) { return '/libraryimport/series/folders/' + id + '/series'; }, lookup: function (id) { return '/libraryimport/series/folders/' + id + '/lookup'; }
+  };
+  function fieldLabel(text, ctl) { return h('label', {}, h('span', { text: text }), ctl); }
+  function selectOf(options, value, on) {
+    var sel = h('select', { class: 'lb-sel' });
+    options.forEach(function (o) { sel.appendChild(h('option', { value: o[0], text: o[1] })); });
+    sel.value = value; sel.addEventListener('change', function () { on(sel.value); });
+    return sel;
+  }
+
   function can() { var me = window.App && window.App.me; return !!me && window.Users.hasAny(me, [4]); }
   function poster(p, size) { return p ? '/imageproxy/tmdb/t/p/' + (size || 'w300') + p : '/img/poster-empty.svg'; }
   function toast(kind, text) { if (window.UI && UI.toast) UI.toast(text, kind); }
@@ -48,7 +70,7 @@
         var on = it[0] === current();
         pop.appendChild(h('button', { type: 'button', class: on ? 'on' : '', onclick: function (e) {
           e.stopPropagation(); pop.hidden = true; onPick(it[0]); paint();
-        } }, h('span', { class: 'tick' }, on ? K.icon('check') : null), it[1]));
+        } }, h('span', { class: 'tick' }, on ? K.icon(o && o.tickIcon ? o.tickIcon() : 'check') : null), it[1]));
       });
       if (o && o.dirToggle) {
         pop.appendChild(h('hr'));
@@ -310,7 +332,7 @@
   }
 
   // The File Browser dialog of Radarr/Sonarr: a path box and the folders under it; Ok adds the folder and opens its import.
-  function chooseFolder() {
+  function chooseFolder(cfg) {
     var current = '/data', input = h('input', { type: 'text', class: 'lb-path-in', placeholder: 'Start typing or select a path below', spellcheck: 'false' });
     var list = h('div', { class: 'lb-fb' }), msgBox = h('div', { class: 'lb-rowerr', hidden: true });
     function go(p) {
@@ -336,40 +358,41 @@
       onOk: function () {
         var p = input.value.trim() || current;
         mo.busy(true);
-        A.call('POST', '/rootfolder', { path: p, mediaType: 'movie', label: p.split('/').filter(Boolean).pop() || p }).then(function (r) {
+        A.call('POST', '/rootfolder', { path: p, mediaType: cfg.mediaType, label: p.split('/').filter(Boolean).pop() || p }).then(function (r) {
           mo.busy(false);
           if (!r.ok) { msgBox.hidden = false; msgBox.textContent = msg(r, 'Could not add this folder.'); return; }
           mo.close();
-          location.hash = '#/movies/import/' + r.data.id;
+          location.hash = cfg.importBase + '/' + r.data.id;
         });
       }
     });
     go('/data');
   }
 
-  function importFolders(container) {
+  function importFolders(container, cfg) {
+    cfg = cfg || IMPORT_MOVIE;
     container.textContent = '';
     var wrap = h('div', { class: 'dc-page lb-imp' });
     container.appendChild(wrap);
-    wrap.appendChild(h('h1', { class: 'dc-h1', text: 'Import Movies' }));
-    wrap.appendChild(h('p', { class: 'dc-sub lb-lead', text: 'Import an existing organized library to add movies to Castrarium' }));
+    wrap.appendChild(h('h1', { class: 'dc-h1', text: 'Import ' + cfg.many }));
+    wrap.appendChild(h('p', { class: 'dc-sub lb-lead', text: 'Import an existing organized library to add ' + cfg.lowerMany + ' to Castrarium' }));
     wrap.appendChild(h('div', { class: 'lb-tips' },
       h('div', { class: 'lb-tips-h', text: 'Some tips to ensure the import goes smoothly:' }),
       h('ul', {},
-        h('li', {}, 'Make sure that your files include the quality in their filenames. e.g. ', h('code', { text: 'movie.2008.bluray.mkv' })),
-        h('li', {}, 'Point Castrarium to the folder containing all of your movies, not a specific one. e.g. ', h('code', { text: '/movies' }), ' and not ', h('code', { text: '/movies/the matrix' }),
-          '. Additionally, each movie must be in its own folder within the root/library folder.'),
+        h('li', {}, 'Make sure that your files include the quality in their filenames. e.g. ', h('code', { text: cfg.tv ? 'episode.s02e15.bluray.mkv' : 'movie.2008.bluray.mkv' })),
+        h('li', {}, 'Point Castrarium to the folder containing all of your ' + (cfg.tv ? 'TV shows' : 'movies') + ', not a specific one. e.g. ', h('code', { text: cfg.tv ? '/tv' : '/movies' }), ' and not ',
+          h('code', { text: cfg.tv ? '/tv/show name' : '/movies/the matrix' }), '. Additionally, each ' + cfg.lower + ' must be in its own folder within the root/library folder.'),
         h('li', {}, 'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.'),
         h('li', {}, 'Files are never moved or renamed.'))));
     wrap.appendChild(h('h2', { class: 'lb-h2', text: 'Recent Folders' }));
     var box = h('div', {}, K.spinner());
     wrap.appendChild(box);
-    wrap.appendChild(h('button', { class: 'k-btn primary lb-choose', type: 'button', onclick: chooseFolder }, K.icon('folder'), 'Choose Another Folder'));
+    wrap.appendChild(h('button', { class: 'k-btn primary lb-choose', type: 'button', onclick: function () { chooseFolder(cfg); } }, K.icon('folder'), 'Choose Another Folder'));
 
     function remove(f) {
       var mo = K.modal({
         title: 'Remove Root Folder', okText: 'Remove', okClass: 'danger',
-        body: h('p', {}, 'Are you sure you want to remove the root folder ', h('code', { text: f.path }), '? Files and folders will not be deleted from disk, and movies already imported from it stay in the library.'),
+        body: h('p', {}, 'Are you sure you want to remove the root folder ', h('code', { text: f.path }), '? Files and folders will not be deleted from disk, and ' + cfg.lowerMany + ' already imported from it stay in the library.'),
         onOk: function () {
           mo.busy(true);
           A.call('DELETE', '/rootfolder/' + f.id).then(function (r) {
@@ -381,15 +404,15 @@
       });
     }
     function load() {
-      A.call('GET', '/libraryimport/folders?mediaType=movie').then(function (r) {
+      A.call('GET', cfg.folders).then(function (r) {
         box.textContent = '';
         var rows = r.ok ? (r.data || []) : [];
-        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', { text: 'No folders yet. Choose the folder that holds your movies.' }))); return; }
+        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', { text: 'No folders yet. Choose the folder that holds your ' + (cfg.tv ? 'TV shows' : 'movies') + '.' }))); return; }
         var t = h('table', { class: 'lb-table' }, h('thead', {}, h('tr', {}, h('th', { text: 'Path' }), h('th', { text: 'Free Space' }), h('th', { text: 'Unmapped Folders' }), h('th', {}))));
         var tb = h('tbody');
         rows.forEach(function (f) {
           tb.appendChild(h('tr', {},
-            h('td', { class: 'lb-path' }, h('a', { href: '#/movies/import/' + f.id, text: f.path })),
+            h('td', { class: 'lb-path' }, h('a', { href: cfg.importBase + '/' + f.id, text: f.path })),
             h('td', { text: f.accessible === false ? 'Not accessible' : (f.freeSpace > 0 ? size(f.freeSpace) : '—') }),
             h('td', { text: f.unmappedFolders ? String(f.unmappedFolders) : '-' }),
             h('td', { class: 'lb-x' }, h('button', { class: 'lb-ic', type: 'button', title: 'Remove root folder', 'aria-label': 'Remove root folder', onclick: function () { remove(f); } }, K.icon('x')))));
@@ -400,16 +423,17 @@
     load();
   }
 
-  function importScan(container, rootId) {
+  function importScan(container, rootId, cfg) {
+    cfg = cfg || IMPORT_MOVIE;
     container.textContent = '';
     var wrap = h('div', { class: 'dc-page lb-imp lb-scan' });
     container.appendChild(wrap);
-    wrap.appendChild(h('div', { class: 'lb-crumb' }, h('a', { href: '#/movies', text: 'Movies' }), ' · ', h('a', { href: '#/movies/import', text: 'Import Movies' })));
+    wrap.appendChild(h('div', { class: 'lb-crumb' }, h('a', { href: cfg.base, text: cfg.tv ? 'Series' : 'Movies' }), ' · ', h('a', { href: cfg.importBase, text: 'Import ' + cfg.many })));
     var sub = h('p', { class: 'dc-sub', text: 'Reading the folder…' });
     var listEl = h('div', { class: 'lb-imp-list' });
     wrap.appendChild(sub); wrap.appendChild(listEl);
 
-    var items = [], lang = store('importLang') || 'en', defMonitor = true, compact = store('importCompact') === '1';
+    var items = [], lang = store('importLang') || 'en', defMonitor = cfg.tv ? 'all' : true, defType = 'standard', defFolder = true, compact = store('importCompact') === '1';
     var searching = false, stopFlag = false, importing = false;
     if (compact) listEl.classList.add('compact');
     var dismiss = null;
@@ -421,11 +445,16 @@
     var readyTxt = h('span', { class: 'lb-b-dot ok' }), pendTxt = h('span', { class: 'lb-b-dot warn' });
     var compactCb = h('input', { type: 'checkbox', checked: compact, onchange: function () {
       compact = compactCb.checked; store('importCompact', compact ? '1' : '0'); listEl.classList.toggle('compact', compact); } });
-    var monSel = h('select', { class: 'lb-sel', onchange: function () { defMonitor = monSel.value === '1'; } },
-      h('option', { value: '1', text: 'Monitored' }), h('option', { value: '0', text: 'Unmonitored' }));
+    function monSelect(val, on) {
+      var opts = cfg.tv ? MONITOR_MODES : [['1', 'Monitored'], ['0', 'Unmonitored']];
+      return selectOf(opts, typeof val === 'boolean' ? (val ? '1' : '0') : val, function (v) { on(cfg.tv ? v : v === '1'); });
+    }
+    var monSel = monSelect(defMonitor, function (v) { defMonitor = v; });
+    var typeSel = selectOf(SERIES_TYPES, defType, function (v) { defType = v; });
+    var folderSel = selectOf([['1', 'Yes'], ['0', 'No']], '1', function (v) { defFolder = v === '1'; });
     var langSel = langSelect(lang, setLang);
     var applyBtn = h('button', { class: 'k-btn', type: 'button', text: 'Apply to Selected', onclick: function () {
-      items.forEach(function (it) { if (it.picked && it.selected) { it.monitored = defMonitor; paintRow(it); } }); } });
+      items.forEach(function (it) { if (it.picked && it.selected) { it.monitored = defMonitor; if (cfg.tv) { it.seriesType = defType; it.seasonFolder = defFolder; } paintRow(it); } }); } });
     var metaBtn = h('button', { class: 'k-btn', type: 'button', text: 'Metadata Settings', onclick: metadataSettings });
     var importBtn = h('button', { class: 'k-btn', type: 'button', onclick: doImport });
     var searchBtn = h('button', { class: 'k-btn primary', type: 'button', onclick: function () { if (searching) stopFlag = true; else searchAll(); } });
@@ -437,6 +466,11 @@
         h('label', { class: 'lb-b-chk' }, compactCb, h('span', { text: 'Compact rows' })),
         h('span', { class: 'lb-b-fill' }), metaBtn, importBtn, searchBtn));
     wrap.appendChild(barEl);
+    if (cfg.tv) {
+      var defs = barEl.querySelector('.lb-imp-defaults');
+      defs.insertBefore(fieldLabel('Series Type', typeSel), applyBtn);
+      defs.insertBefore(fieldLabel('Season Folder', folderSel), applyBtn);
+    }
 
     function setLang(v) { lang = v; store('importLang', v); langSel.value = v; }
     function counts() {
@@ -449,7 +483,7 @@
       selTxt.textContent = c.selected + ' of ' + c.total + ' selected';
       selAll.checked = c.ready > 0 && c.selected === c.ready; selAll.disabled = !c.ready || importing;
       readyTxt.textContent = c.ready + ' ready'; pendTxt.textContent = c.pending + ' pending';
-      importBtn.textContent = 'Import ' + c.selected + (c.selected === 1 ? ' Movie' : ' Movies'); importBtn.disabled = !c.selected || importing || searching;
+      importBtn.textContent = 'Import ' + c.selected + (c.selected === 1 ? ' ' + cfg.one : ' ' + cfg.many); importBtn.disabled = !c.selected || importing || searching;
       searchBtn.textContent = searching ? 'Stop' : 'Search ' + c.pending + (c.pending === 1 ? ' Folder' : ' Folders');
       searchBtn.disabled = importing || (!searching && !c.pending);
       metaBtn.disabled = searching || importing; applyBtn.disabled = !c.selected;
@@ -463,7 +497,7 @@
     }
 
     // ---- one row ----
-    function tmdbLink(c) { return h('a', { class: 'lb-ic', href: 'https://www.themoviedb.org/movie/' + c.tmdbId, target: '_blank', rel: 'noopener noreferrer', title: 'Open on TMDB', 'aria-label': 'Open on TMDB' }, K.icon('external')); }
+    function tmdbLink(c) { return h('a', { class: 'lb-ic', href: 'https://www.themoviedb.org/' + cfg.tmdb + '/' + c.tmdbId, target: '_blank', rel: 'noopener noreferrer', title: 'Open on TMDB', 'aria-label': 'Open on TMDB' }, K.icon('external')); }
     function paintRow(it) {
       var row = h('div', { class: 'lb-imp-row' + (it.selected ? '' : ' attn') + (it.state === 'loading' ? ' loading' : '') });
       var cb = h('input', { type: 'checkbox', 'aria-label': 'Select row', checked: !!(it.picked && it.selected), disabled: !it.selected || importing,
@@ -472,7 +506,7 @@
       var main = h('div', { class: 'lb-imp-main' }), side = h('div', { class: 'lb-imp-side' });
       if (it.editing || it.state === 'nomatch') {
         main.appendChild(searchBox(it));
-        if (it.state === 'nomatch' && !it.editing) main.appendChild(h('div', { class: 'lb-rowerr', text: it.error || 'No match found. Search for the movie.' }));
+        if (it.state === 'nomatch' && !it.editing) main.appendChild(h('div', { class: 'lb-rowerr', text: it.error || 'No match found. Search for the ' + cfg.lower + '.' }));
         main.appendChild(h('div', { class: 'p', text: it.path }));
       } else if (it.selected) {
         var c = it.selected;
@@ -482,25 +516,27 @@
           h('button', { class: 'lb-ic', type: 'button', title: 'Search for another match', 'aria-label': 'Search for another match', onclick: function () { it.editing = true; paintRow(it); } }, K.icon('search')),
           tmdbLink(c), c.inLibrary ? h('span', { class: 'lb-pill', text: 'requested or in library' }) : null));
         main.appendChild(h('div', { class: 'p', text: it.name }));
-        var mon = h('select', { class: 'lb-sel', onchange: function () { it.monitored = mon.value === '1'; } },
-          h('option', { value: '1', text: 'Monitored' }), h('option', { value: '0', text: 'Unmonitored' }));
-        mon.value = it.monitored ? '1' : '0';
-        main.appendChild(h('div', { class: 'lb-imp-opts' }, h('label', {}, h('span', { text: 'Monitor' }), mon)));
+        var opts = h('div', { class: 'lb-imp-opts' }, fieldLabel('Monitor', monSelect(it.monitored, function (v) { it.monitored = v; })));
+        if (cfg.tv) {
+          opts.appendChild(fieldLabel('Series Type', selectOf(SERIES_TYPES, it.seriesType, function (v) { it.seriesType = v; })));
+          opts.appendChild(fieldLabel('Season Folder', selectOf([['1', 'Yes'], ['0', 'No']], it.seasonFolder ? '1' : '0', function (v) { it.seasonFolder = v === '1'; })));
+        }
+        main.appendChild(opts);
       } else {
         main.appendChild(h('div', { class: 't' }, h('b', { text: it.name })));
         main.appendChild(h('div', { class: 'p', text: it.path }));
         if (it.state === 'loading') main.appendChild(h('div', { class: 'p' }, K.spinner(), ' Looking up…'));
       }
       if (it.error && it.state !== 'nomatch') main.appendChild(h('div', { class: 'lb-rowerr', text: it.error }));
-      if (it.scanned) side.appendChild(h('div', { class: 'lb-imp-q' }, h('div', { text: it.quality }), h('div', { class: 'dc-sub', text: (it.size ? size(it.size) : '0 B') + ' · ' + it.fileCount + (it.fileCount === 1 ? ' file' : ' files') })));
-      if (it.state === 'pending' && !it.editing) side.appendChild(h('button', { class: 'k-btn', type: 'button', text: 'Find Movie', disabled: importing, onclick: function () { findOne(it); } }));
+      if (it.scanned) side.appendChild(h('div', { class: 'lb-imp-q' }, h('div', { text: it.quality }), h('div', { class: 'dc-sub', text: (it.size ? size(it.size) : '0 B') + ' · ' + it.fileCount + (it.fileCount === 1 ? ' file' : ' files') + (cfg.tv && it.seasonCount ? ' · ' + it.seasonCount + (it.seasonCount === 1 ? ' season' : ' seasons') : '') })));
+      if (it.state === 'pending' && !it.editing) side.appendChild(h('button', { class: 'k-btn', type: 'button', text: cfg.find, disabled: importing, onclick: function () { findOne(it); } }));
       row.appendChild(main); row.appendChild(side);
       if (it.el && it.el.parentNode) it.el.parentNode.replaceChild(row, it.el); else listEl.appendChild(row);
       it.el = row;
     }
     // Search-as-you-type for a row, like Sonarr's: results in a list below the box; picking one makes it the match.
     function searchBox(it) {
-      var input = h('input', { type: 'search', class: 'lb-lookup', placeholder: 'Search for movies…', value: it.searchText || it.name, 'aria-label': 'Search for movies' });
+      var input = h('input', { type: 'search', class: 'lb-lookup', placeholder: 'Search for ' + cfg.lowerMany + '…', value: it.searchText || it.name, 'aria-label': 'Search for ' + cfg.lowerMany });
       var drop = h('div', { class: 'lb-drop', hidden: true });
       var seq = 0;
       function show(list) {
@@ -517,7 +553,7 @@
       function run() {
         var q = input.value.trim(); if (q.length < 2) { drop.hidden = true; return; }
         it.searchText = q; var mine = ++seq;
-        A.call('GET', '/libraryimport/lookup?term=' + encodeURIComponent(q) + '&language=' + encodeURIComponent(lang)).then(function (r) {
+        A.call('GET', cfg.search + '?term=' + encodeURIComponent(q) + '&language=' + encodeURIComponent(lang)).then(function (r) {
           if (mine !== seq) return;
           if (!r.ok) { toast('error', msg(r, 'The search failed.')); return; }
           it.candidates = r.data || []; show(it.candidates);
@@ -538,12 +574,12 @@
     // ---- looking up ----
     function findOne(it) {
       it.state = 'loading'; it.error = ''; paintRow(it); bar();
-      return A.call('GET', '/libraryimport/folders/' + rootId + '/lookup?name=' + encodeURIComponent(it.name) + '&language=' + encodeURIComponent(lang)).then(function (r) {
+      return A.call('GET', cfg.lookup(rootId) + '?name=' + encodeURIComponent(it.name) + '&language=' + encodeURIComponent(lang)).then(function (r) {
         if (!r.ok) { it.state = 'pending'; it.error = msg(r, 'The lookup failed.'); paintRow(it); bar(); return; }
         var d = r.data;
-        it.candidates = d.candidates || []; it.quality = d.quality; it.size = d.size; it.fileCount = d.fileCount; it.scanned = true;
+        it.candidates = d.candidates || []; it.quality = d.quality; it.size = d.size; it.fileCount = d.fileCount; it.seasonCount = d.seasonCount || 0; it.scanned = true;
         it.selected = d.selected || null; it.picked = !!it.selected; it.state = it.selected ? 'ready' : 'nomatch';
-        it.editing = false; it.error = it.selected ? '' : (it.candidates.length ? 'No exact match. Pick one or search.' : 'No match found. Search for the movie.');
+        it.editing = false; it.error = it.selected ? '' : (it.candidates.length ? 'No exact match. Pick one or search.' : 'No match found. Search for the ' + cfg.lower + '.');
         paintRow(it); bar();
       });
     }
@@ -573,14 +609,17 @@
       var okN = 0, failed = 0, i = 0;
       function finish() {
         importing = false;
-        if (okN) toast('success', 'Imported ' + okN + (okN === 1 ? ' movie.' : ' movies.'));
+        if (okN) toast('success', 'Imported ' + okN + (okN === 1 ? ' ' + cfg.lower + '.' : ' ' + cfg.lowerMany + '.'));
         if (failed) toast('error', failed + (failed === 1 ? ' folder was not imported; the reason is shown under it.' : ' folders were not imported; the reasons are shown under them.'));
         items.forEach(paintRow); bar(); empty();
       }
       function chunk() {
         if (i >= sel.length) { finish(); return; }
-        var part = sel.slice(i, i + 100); i += 100;
-        A.call('POST', '/libraryimport/movies', part.map(function (it) { return { path: it.path, tmdbId: it.selected.tmdbId, monitored: it.monitored }; })).then(function (r) {
+        var part = sel.slice(i, i + cfg.chunk); i += cfg.chunk;
+        A.call('POST', cfg.post, part.map(function (it) {
+          return cfg.tv ? { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, seriesType: it.seriesType, seasonFolder: it.seasonFolder, language: lang }
+            : { path: it.path, tmdbId: it.selected.tmdbId, monitored: it.monitored };
+        })).then(function (r) {
           if (!r.ok) { part.forEach(function (it) { it.error = msg(r, 'Import failed.'); it.picked = false; failed++; }); chunk(); return; }
           var res = Array.isArray(r.data) ? r.data : (r.data.results || []);
           part.forEach(function (it, k) {
@@ -596,19 +635,23 @@
     }
     function empty() {
       if (items.length) return;
-      listEl.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'Nothing left to import in this folder. '), h('a', { href: '#/movies', text: 'Go to Movies' })));
+      listEl.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'Nothing left to import in this folder. '), h('a', { href: cfg.base, text: 'Go to ' + (cfg.tv ? 'Series' : 'Movies') })));
       sub.textContent = '';
     }
 
-    A.call('GET', '/libraryimport/folders/' + rootId + '/movies?lookup=false').then(function (r) {
+    A.call('GET', cfg.list(rootId)).then(function (r) {
       if (!r.ok) { sub.textContent = msg(r, 'Could not read this folder.'); barEl.hidden = true; return; }
       items = (r.data.results || []).map(function (x) {
-        return { name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: true };
+        return { name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.tv ? 'all' : true, seriesType: 'standard', seasonFolder: true };
       });
-      sub.textContent = items.length ? 'Find the movie for each folder, tick the ones to import, then press Import. Files are never moved or renamed.' : '';
+      sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Files are never moved or renamed.' : '';
       items.forEach(paintRow); bar(); empty();
     });
   }
 
-  window.Library = { movies: movies, movie: movie, importFolders: importFolders, importScan: importScan };
+  window.Library = {
+    movies: movies, movie: movie, importFolders: importFolders, importScan: importScan, IMPORT_TV: IMPORT_TV,
+    // pieces the Series pages use
+    kit: { tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
+  };
 })();

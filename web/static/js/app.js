@@ -9,8 +9,8 @@
     { path: "/discover/tv", title: "Series", sub: true, blurb: "Browse and filter series on TMDB." },
     { path: '/requests', title: 'Requests', blurb: 'Requests from users, waiting for approval or in progress.',
       tools: ['Approve', 'Decline'] },
-    { path: '/series', title: 'Series', blurb: 'TV series in your library.',
-      tools: ['Update all', 'RSS sync', '|', 'Add series'], grid: true, empty: 'No series yet' },
+    { path: '/series', title: 'Series', blurb: 'TV series in your library.' },
+    { path: '/series/import', title: 'Library Import', sub: true, perm: 4, blurb: 'Bring in series you already have.' },
     { path: '/movies', title: 'Movies', blurb: 'Movies in your library.' },
     { path: '/movies/import', title: 'Library Import', sub: true, perm: 4, blurb: 'Bring in movies you already have.' },
     { path: '/music', title: 'Music', blurb: 'Artists and albums in your library.',
@@ -136,6 +136,10 @@
     var D = window.Discover;
     if (path === "/requests") { open("Requests", "/requests", function (p) { window.RequestList.page(p, {}); }); return true; }
     if (path === "/discover") { open("Discover", "/discover", function (p) { D.home(p); }); return true; }
+    if (path === "/series") { open("Series", "/series", function (p) { window.Series.list(p); }); return true; }
+    if (path === "/series/import") { if (!can(4)) { location.hash = "#/series"; return true; } open("Library Import", "/series/import", function (p) { window.Library.importFolders(p, window.Library.IMPORT_TV); }); return true; }
+    if ((m = path.match(/^\/series\/import\/(\d+)$/))) { if (!can(4)) { location.hash = "#/series"; return true; } open("Library Import", "/series/import", function (p) { window.Library.importScan(p, +m[1], window.Library.IMPORT_TV); }); return true; }
+    if ((m = path.match(/^\/series\/(\d+)$/))) { open("Series", "/series", function (p) { window.Series.detail(p, +m[1]); }); return true; }
     if (path === "/movies") { open("Movies", "/movies", function (p) { window.Library.movies(p); }); return true; }
     if (path === "/movies/import") { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importFolders(p); }); return true; }
     if ((m = path.match(/^\/movies\/import\/(\d+)$/))) { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importScan(p, +m[1]); }); return true; }

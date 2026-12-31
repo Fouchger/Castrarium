@@ -1,0 +1,362 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"testing/fstest"
+
+	"castrarium/internal/auth"
+	"castrarium/internal/cache"
+	"castrarium/internal/modules"
+	"castrarium/internal/secrets"
+	"castrarium/internal/tmdb"
+
+	"github.com/redis/go-redis/v9"
+)
+
+func TestParseEpisodes(t *testing.T) {
+	cases := []struct {
+		name      string
+		dirSeason int
+		season    int
+		eps       []int
+		ok        bool
+	}{
+		{"Show.S01E02.1080p.WEB-DL.mkv", -1, 1, []int{2}, true},
+		{"Show - s02e10 - Title.mkv", -1, 2, []int{10}, true},
+		{"Show.S01E02E03.mkv", -1, 1, []int{2, 3}, true},
+		{"Show.S01E02-E04.mkv", -1, 1, []int{2, 3, 4}, true},
+		{"Show.S01E02-03.mkv", -1, 1, []int{2, 3}, true},
+		{"Show 3x07.mkv", -1, 3, []int{7}, true},
+		{"E05.mkv", 2, 2, []int{5}, true},
+		{"Episode 05.mkv", 2, 2, []int{5}, true},
+		{"E05.mkv", -1, 0, nil, false},
+		{"Show.mkv", -1, 0, nil, false},
+		{"Show.2020.1080p.mkv", -1, 0, nil, false},
+	}
+	for _, c := range cases {
+		s, e, ok := parseEpisodes(c.name, c.dirSeason)
+		if ok != c.ok || (ok && (s != c.season || !reflect.DeepEqual(e, c.eps))) {
+			t.Errorf("%q (dir %d): got %d %v %v, want %d %v %v", c.name, c.dirSeason, s, e, ok, c.season, c.eps, c.ok)
+		}
+	}
+	for name, want := range map[string]int{"Season 1": 1, "season 02": 2, "Series 3": 3, "S4": 4, "Specials": 0, "Extras": -1, "Show": -1} {
+		if got := seasonOfDir(name); got != want {
+			t.Errorf("seasonOfDir(%q) = %d, want %d", name, got, want)
+		}
+	}
+}
+
+// setupSeriesLibrary is setup plus a TMDB stub that knows two series.
+func setupSeriesLibrary(t *testing.T) *env {
+	e := setup(t)
+	tm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		series := func(id int, name, first, status, imdb string, seasons string) {
+			fmt.Fprintf(w, `{"id":%d,"name":%q,"overview":"About %s","status":%q,"first_air_date":%q,"last_air_date":"2019-05-19","episode_run_time":[60],
+				"original_language":"en","origin_country":["US"],"vote_average":8.4,"poster_path":"/p%d.jpg","backdrop_path":null,
+				"genres":[{"name":"Drama"}],"networks":[{"name":"HBO"}],"seasons":%s,
+				"external_ids":{"imdb_id":%q,"tvdb_id":121361},"content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-MA"}]}}`,
+				id, name, name, status, first, id, seasons, imdb)
+		}
+		switch r.URL.Path {
+		case "/tv/1399":
+			series(1399, "Game Show", "2011-04-17", "Ended", "tt0944947", `[{"season_number":0},{"season_number":1},{"season_number":2}]`)
+		case "/tv/1399/season/0":
+			w.Write([]byte(`{"episodes":[{"episode_number":1,"name":"Special","air_date":"2010-01-01","runtime":20}]}`))
+		case "/tv/1399/season/1":
+			w.Write([]byte(`{"episodes":[{"episode_number":1,"name":"One","air_date":"2011-04-17","runtime":60},
+				{"episode_number":2,"name":"Two","air_date":"2011-04-24","runtime":60},
+				{"episode_number":3,"name":"Three","air_date":"2011-05-01","runtime":60,"episode_type":"finale"}]}`))
+		case "/tv/1399/season/2":
+			w.Write([]byte(`{"episodes":[{"episode_number":1,"name":"Four","air_date":"2012-04-01","runtime":60},
+				{"episode_number":2,"name":"Five","air_date":"2099-01-01","runtime":60,"episode_type":"finale"}]}`))
+		case "/tv/2000":
+			series(2000, "Other Show", "2020-01-01", "Returning Series", "tt0000002", `[{"season_number":1}]`)
+		case "/tv/2000/season/1":
+			w.Write([]byte(`{"episodes":[{"episode_number":1,"name":"Pilot","air_date":"2020-01-01"}]}`))
+		case "/search/tv":
+			switch r.URL.Query().Get("query") {
+			case "Game Show":
+				w.Write([]byte(`{"results":[{"id":1399,"name":"Game Show","first_air_date":"2011-04-17","poster_path":"/g.jpg","overview":"o"},{"id":1400,"name":"Game Show 2","first_air_date":"2030-01-01"}]}`))
+			default:
+				w.Write([]byte(`{"results":[]}`))
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(tm.Close)
+	ro, err := redis.ParseURL(os.Getenv("CASTRARIUM_TEST_REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(ro)
+	t.Cleanup(func() { rdb.Close() })
+	s := New(modules.Deps{DB: e.pool, Redis: rdb, TMDB: tmdb.New("k", tm.URL), Blobs: &cache.MemBlobs{}}, nil,
+		fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, Options{Mailer: e.mailer, Secrets: secrets.NewRandom()})
+	e.srv.Close()
+	e.srv = httptest.NewServer(s.Handler())
+	t.Cleanup(e.srv.Close)
+	return e
+}
+
+func (e *env) addTVRoot(t *testing.T, path string) int64 {
+	t.Helper()
+	var id int64
+	if err := e.pool.QueryRow(context.Background(), `INSERT INTO root_folders(path, media_type) VALUES($1,'tv') RETURNING id`, path).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestSeriesLibraryImportEditDelete(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+
+	root := t.TempDir()
+	rootID := e.addTVRoot(t, root)
+	show := filepath.Join(root, "Game Show (2011)")
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.mkv"), 1000)
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E02-E03.1080p.WEB-DL.mkv"), 2000)
+	writeFile(t, filepath.Join(show, "Season 2", "Game.Show.S02E01.720p.HDTV.mkv"), 500)
+	writeFile(t, filepath.Join(show, "Season 2", "sample.mkv"), 5)
+	writeFile(t, filepath.Join(show, "Extras", "Game.Show.S01E01.behind.mkv"), 5)
+	writeFile(t, filepath.Join(show, "readme.mkv"), 5)
+	writeFile(t, filepath.Join(root, "Unknown Thing", "a.S01E01.mkv"), 10)
+	writeFile(t, filepath.Join(root, ".hidden", "a.mkv"), 10)
+
+	// permissions
+	code, _ := viewer.do("GET", "/api/v1/library/series", nil)
+	want(t, "any signed-in user reads", code, 200)
+	code, _ = viewer.do("POST", "/api/v1/library/series/refresh", nil)
+	want(t, "refresh needs ManageSettings", code, 403)
+	code, _ = viewer.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399}})
+	want(t, "import needs ManageSettings", code, 403)
+	code, _ = viewer.do("GET", fmt.Sprintf("/api/v1/libraryimport/series/folders/%d/series", rootID), nil)
+	want(t, "import list needs ManageSettings", code, 403)
+	code, _ = viewer.do("PUT", "/api/v1/library/series/editor", map[string]any{"seriesIds": []int64{1}, "monitored": false})
+	want(t, "editor needs ManageSettings", code, 403)
+
+	// root folders and the list of folders
+	code, folders := o.doList("GET", "/api/v1/libraryimport/series/folders")
+	want(t, "folders", code, 200)
+	if len(folders) != 1 || folders[0]["unmappedFolders"].(float64) != 2 || folders[0]["mediaType"] != "tv" {
+		t.Fatalf("folders: %v", folders)
+	}
+	code, all := o.do("GET", fmt.Sprintf("/api/v1/libraryimport/series/folders/%d/series", rootID), nil)
+	want(t, "list all", code, 200)
+	if res := all["results"].([]any); len(res) != 2 || all["total"].(float64) != 2 {
+		t.Fatalf("list all: %v", all)
+	}
+	code, one := o.do("GET", fmt.Sprintf("/api/v1/libraryimport/series/folders/%d/lookup?name=Game%%20Show%%20(2011)", rootID), nil)
+	want(t, "folder lookup", code, 200)
+	if one["fileCount"].(float64) != 3 || one["seasonCount"].(float64) != 2 || one["quality"] != "WEBDL-1080p" || one["size"].(float64) != 3500 ||
+		one["selected"].(map[string]any)["tmdbId"].(float64) != 1399 || len(one["candidates"].([]any)) != 2 {
+		t.Fatalf("folder lookup: %v", one)
+	}
+	for _, bad := range []string{"", "..", "a%2Fb"} {
+		code, _ = o.do("GET", fmt.Sprintf("/api/v1/libraryimport/series/folders/%d/lookup?name=%s", rootID, bad), nil)
+		want(t, "bad name "+bad, code, 400)
+	}
+	code, _ = o.do("GET", fmt.Sprintf("/api/v1/libraryimport/series/folders/%d/lookup?name=Nope", rootID), nil)
+	want(t, "missing folder", code, 404)
+	code, found := o.doList("GET", "/api/v1/libraryimport/series/lookup?term=Game%20Show")
+	want(t, "search", code, 200)
+	if len(found) != 2 {
+		t.Fatalf("search: %v", found)
+	}
+
+	// import: only the episodes that have a file are monitored
+	code, res := o.do("POST", "/api/v1/libraryimport/series", []map[string]any{
+		{"path": show, "tmdbId": 1399, "monitor": "existing"},
+		{"path": filepath.Join(root, "Unknown Thing"), "tmdbId": 1399},
+		{"path": "/etc", "tmdbId": 1399},
+		{"path": filepath.Join(root, "Unknown Thing"), "tmdbId": 1399, "monitor": "bogus"},
+	})
+	want(t, "import", code, 200)
+	rs := res["results"].([]any)
+	for i, wantCode := range []float64{201, 409, 400, 400} {
+		if rs[i].(map[string]any)["status"].(float64) != wantCode {
+			t.Fatalf("import result %d: %v", i, rs[i])
+		}
+	}
+	id := int64(rs[0].(map[string]any)["id"].(float64))
+
+	code, list := o.do("GET", "/api/v1/library/series", nil)
+	want(t, "list", code, 200)
+	items := list["results"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("list: %v", list)
+	}
+	s := items[0].(map[string]any)
+	if s["title"] != "Game Show" || s["totalEpisodeCount"].(float64) != 6 || s["episodeFileCount"].(float64) != 4 || s["sizeOnDisk"].(float64) != 3500 ||
+		s["seasonCount"].(float64) != 2 || s["status"] != "ended" || s["network"] != "HBO" || s["quality"] != "WEBDL-1080p" || s["nextAiring"] != "2099-01-01" {
+		t.Fatalf("series: %v", s)
+	}
+	// "existing" monitors the episodes that have files: S01E01 S01E02 S01E03 S02E01
+	if s["episodeCount"].(float64) != 4 || s["monitored"] != true {
+		t.Fatalf("existing monitoring: %v", s)
+	}
+
+	code, d := o.do("GET", fmt.Sprintf("/api/v1/library/series/%d", id), nil)
+	want(t, "detail", code, 200)
+	seasons, eps := d["seasons"].([]any), d["episodes"].([]any)
+	if len(seasons) != 3 || len(eps) != 6 || len(d["files"].([]any)) != 3 {
+		t.Fatalf("detail: %d seasons, %d episodes, %d files", len(seasons), len(eps), len(d["files"].([]any)))
+	}
+	ep := func(season, number int) map[string]any {
+		for _, x := range eps {
+			m := x.(map[string]any)
+			if int(m["seasonNumber"].(float64)) == season && int(m["episodeNumber"].(float64)) == number {
+				return m
+			}
+		}
+		t.Fatalf("no episode S%dE%d", season, number)
+		return nil
+	}
+	if ep(1, 3)["hasFile"] != true || ep(1, 3)["finale"] != "season" || ep(2, 2)["finale"] != "series" || ep(2, 2)["hasFile"] != false ||
+		ep(0, 1)["monitored"] != false || ep(1, 1)["monitored"] != true || ep(2, 2)["monitored"] != false {
+		t.Fatalf("episodes: %v", eps)
+	}
+	if sm := seasons[1].(map[string]any); sm["seasonNumber"].(float64) != 1 || sm["monitored"] != true || sm["episodeFileCount"].(float64) != 3 || sm["totalEpisodeCount"].(float64) != 3 {
+		t.Fatalf("season 1: %v", sm)
+	}
+
+	// Episode Monitoring
+	mon := func(mode string) map[string]any {
+		code, d := o.do("PUT", fmt.Sprintf("/api/v1/library/series/%d/monitoring", id), map[string]any{"monitor": mode})
+		want(t, "monitoring "+mode, code, 200)
+		return d
+	}
+	count := func(d map[string]any) (n int) {
+		for _, x := range d["episodes"].([]any) {
+			if x.(map[string]any)["monitored"] == true {
+				n++
+			}
+		}
+		return
+	}
+	for _, c := range []struct {
+		mode string
+		n    int
+	}{{"all", 5}, {"future", 1}, {"missing", 1}, {"existing", 4}, {"monitorSpecials", 5}, {"unmonitorSpecials", 4}, {"pilot", 1}, {"firstSeason", 3}, {"lastSeason", 2}, {"recent", 1}} {
+		if got := count(mon(c.mode)); got != c.n {
+			t.Errorf("monitor %s: %d monitored, want %d", c.mode, got, c.n)
+		}
+	}
+	d = mon("none")
+	if count(d) != 0 || d["monitored"] != false {
+		t.Fatalf("none: %v", d["monitored"])
+	}
+	d = mon("noChange")
+	if d["monitored"] != false {
+		t.Fatal("noChange changed something")
+	}
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/series/%d/monitoring", id), map[string]any{"monitor": "bogus"})
+	want(t, "bad monitoring", code, 400)
+
+	// one episode, one season
+	code, d = o.do("PUT", fmt.Sprintf("/api/v1/library/series/%d/episodes/monitor", id), map[string]any{"episodeIds": []any{ep(2, 1)["id"]}, "monitored": true})
+	want(t, "monitor an episode", code, 200)
+	if count(d) != 1 || d["seasons"].([]any)[2].(map[string]any)["monitored"] != true {
+		t.Fatalf("episode monitoring: %v", d["seasons"])
+	}
+	code, d = o.do("PUT", fmt.Sprintf("/api/v1/library/series/%d/seasons/1/monitor", id), map[string]any{"monitored": true})
+	want(t, "monitor a season", code, 200)
+	if count(d) != 4 || d["monitored"] != true {
+		t.Fatalf("season monitoring: %d monitored, series %v", count(d), d["monitored"])
+	}
+
+	// edit
+	code, d = o.do("PUT", fmt.Sprintf("/api/v1/library/series/%d", id), map[string]any{"tags": []string{"B", " a", "b"}, "seriesType": "anime", "seasonFolder": false, "monitorNewSeasons": "none", "language": "fr"})
+	want(t, "edit", code, 200)
+	if !reflect.DeepEqual(d["tags"], []any{"a", "b"}) || d["seriesType"] != "anime" || d["seasonFolder"] != false || d["monitorNewSeasons"] != "none" || d["language"] != "fr" {
+		t.Fatalf("edit: %v", d)
+	}
+	for _, bad := range []map[string]any{{"seriesType": "x"}, {"monitorNewSeasons": "x"}, {"language": "xx-yy"}, {"episodeOrder": "dvd"}, {"rootFolderId": 9999}, {"path": "/etc"}, {"path": filepath.Join(root, "..", "x")}} {
+		code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/series/%d", id), bad)
+		want(t, fmt.Sprintf("bad edit %v", bad), code, 400)
+	}
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/series/%d", id), map[string]any{"monitored": false})
+	want(t, "unmonitor", code, 200)
+	code, d = o.do("GET", fmt.Sprintf("/api/v1/library/series/%d", id), nil)
+	want(t, "detail again", code, 200)
+	if count(d) != 0 {
+		t.Fatal("an unmonitored series keeps monitored episodes")
+	}
+	code, upd := o.do("PUT", "/api/v1/library/series/editor", map[string]any{"seriesIds": []int64{id}, "monitored": true, "tags": []string{"c"}, "applyTags": "add"})
+	want(t, "editor", code, 200)
+	if upd["updated"].(float64) != 1 {
+		t.Fatal(upd)
+	}
+	code, d = o.do("GET", fmt.Sprintf("/api/v1/library/series/%d", id), nil)
+	want(t, "detail after editor", code, 200)
+	if !reflect.DeepEqual(d["tags"], []any{"a", "b", "c"}) || d["monitored"] != true {
+		t.Fatalf("editor: %v", d["tags"])
+	}
+	code, _ = o.do("PUT", "/api/v1/library/series/editor", map[string]any{"seriesIds": []int64{}, "monitored": true})
+	want(t, "editor needs ids", code, 400)
+
+	// refresh keeps the monitoring and picks up a new file
+	writeFile(t, filepath.Join(show, "Season 2", "Game.Show.S02E02.1080p.WEB-DL.mkv"), 700)
+	code, d = o.do("POST", fmt.Sprintf("/api/v1/library/series/%d/refresh", id), nil)
+	want(t, "refresh", code, 200)
+	if d["episodeFileCount"].(float64) != 5 || d["totalEpisodeCount"].(float64) != 6 || d["sizeOnDisk"].(float64) != 4200 {
+		t.Fatalf("refresh: %v", d)
+	}
+	code, _ = o.do("POST", "/api/v1/library/series/99999/refresh", nil)
+	want(t, "refresh missing", code, 404)
+
+	// the same series cannot be imported twice, and a lookup finds it
+	code, res = o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399}})
+	want(t, "import again", code, 200)
+	if res["results"].([]any)[0].(map[string]any)["status"].(float64) != 409 {
+		t.Fatalf("import again: %v", res)
+	}
+	code, lk := o.do("GET", "/api/v1/library/series/lookup?tmdbId=1399", nil)
+	want(t, "lookup", code, 200)
+	if int64(lk["id"].(float64)) != id {
+		t.Fatal(lk)
+	}
+	code, _ = o.do("GET", "/api/v1/library/series/lookup?tmdbId=5", nil)
+	want(t, "lookup missing", code, 404)
+	code, found = o.doList("GET", "/api/v1/libraryimport/series/lookup?term=Game%20Show")
+	want(t, "search marks the library", code, 200)
+	if found[0]["inLibrary"] != true || found[1]["inLibrary"] != false {
+		t.Fatalf("inLibrary: %v", found)
+	}
+
+	// a root folder with a series cannot be removed
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/rootfolder/%d", rootID), nil)
+	want(t, "root folder in use", code, 409)
+
+	// delete: the folder goes only when asked
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/library/series/%d", id), nil)
+	want(t, "delete", code, 204)
+	if _, err := os.Stat(show); err != nil {
+		t.Fatal("the folder must stay:", err)
+	}
+	code, res = o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399}})
+	want(t, "import after delete", code, 200)
+	id = int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	code, del := o.do("POST", "/api/v1/library/series/editor/delete", map[string]any{"seriesIds": []int64{id, 424242}, "deleteFiles": true})
+	want(t, "editor delete", code, 200)
+	if del["removed"].(float64) != 1 || len(del["errors"].([]any)) != 1 {
+		t.Fatalf("editor delete: %v", del)
+	}
+	if _, err := os.Stat(show); !os.IsNotExist(err) {
+		t.Fatal("the folder should be gone")
+	}
+	if _, err := os.Stat(filepath.Join(root, "Unknown Thing")); err != nil {
+		t.Fatal("another folder was touched:", err)
+	}
+}
