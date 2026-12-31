@@ -136,7 +136,7 @@ func (t tmdbResult) candidate() movieCandidate {
 // title and year. TMDB's answers are cached, so scrolling back through a big root folder costs nothing.
 func (d *discoverAPI) candidates(ctx context.Context, t movieTerm, lang string) ([]movieCandidate, error) {
 	if t.TmdbID > 0 {
-		if m, err := d.movieDetails(ctx, t.TmdbID, false); err == nil {
+		if m, err := d.movieDetailsIn(ctx, t.TmdbID, lang, false); err == nil {
 			return []movieCandidate{{TmdbID: m.TmdbID, Title: m.Title, Year: m.Year, PosterPath: m.Poster, Overview: m.Overview}}, nil
 		} else if !errors.Is(err, tmdb.ErrNotFound) {
 			return nil, err

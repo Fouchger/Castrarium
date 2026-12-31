@@ -1,7 +1,7 @@
-# Throw-away Jellyfin, Emby and Seerr (the reference we port) servers for testing sign-in. Not part of the product.
+# Throw-away Jellyfin, Emby, Seerr (the reference we port), Radarr and Sonarr servers for testing sign-in and the libraries. Not part of the product.
 #   docker compose -f docker-compose.test.yml up -d
-# Reach them from Castrarium (same network) as jellyfin:8096 and emby:8096,
-# or from the host on http://localhost:6981 (Jellyfin), 6982 (Emby) and 6983 (Seerr).
+# Reach them from Castrarium (same network) as jellyfin:8096 and emby:8096, or from the host on
+# http://localhost:6981 (Jellyfin), 6982 (Emby), 6983 (Seerr), 6984 (Radarr) and 6985 (Sonarr).
 name: castrarium-test
 services:
   jellyfin:

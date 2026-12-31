@@ -242,8 +242,13 @@ func metaFromTMDB(b []byte) (movieMeta, error) {
 
 // movieDetails reads a movie from TMDB. fresh skips the cache (used by refresh).
 func (d *discoverAPI) movieDetails(ctx context.Context, tmdbID int64, fresh bool) (movieMeta, error) {
+	return d.movieDetailsIn(ctx, tmdbID, "en", fresh)
+}
+
+// movieDetailsIn is movieDetails with the titles and overviews in the given language.
+func (d *discoverAPI) movieDetailsIn(ctx context.Context, tmdbID int64, lang string, fresh bool) (movieMeta, error) {
 	path := "/movie/" + strconv.FormatInt(tmdbID, 10)
-	q := url.Values{"language": {"en"}, "append_to_response": {"release_dates"}}
+	q := url.Values{"language": {lang}, "append_to_response": {"release_dates"}}
 	var b []byte
 	var err error
 	if fresh {
