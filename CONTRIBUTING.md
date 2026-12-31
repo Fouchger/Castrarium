@@ -24,4 +24,4 @@
 
 ## Reviews
 
-Fouchger is the only administrator and merges every PR. Until a second GitHub user can develop, the checks stand in for review. When one joins, add them to `.github/CODEOWNERS`, require one approval and code-owner review on `dev`, and give them Write access. They work as everyone else does, on a branch of this repository.
+Fouchger is the only administrator. `dev` and `main` require one approval and a code-owner review (`.github/CODEOWNERS`), and the administrator may bypass both, so Fouchger can still merge their own PRs. A second GitHub user needs Write access and a CODEOWNERS entry for what they own; their PRs then need Fouchger's approval, and the `test`, `enforce-branch-policy` and `require-linked-issue` checks. They work as everyone else does, on a branch of this repository.
