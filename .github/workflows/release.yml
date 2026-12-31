@@ -35,6 +35,7 @@ jobs:
           set -euo pipefail
           sha=$(git -C src rev-parse HEAD)
           docker manifest inspect "ghcr.io/fouchger/castrarium:sha-$sha" >/dev/null || { echo "No image for dev $sha yet: a merge to dev builds it first (wait for dev-merge to finish)"; exit 1; }
+          docker manifest inspect "ghcr.io/fouchger/castrarium-solver:sha-$sha" >/dev/null || { echo "No solver image for dev $sha yet (dev-merge tags one on every merge)"; exit 1; }
           if git -C pkg ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then echo "Version $VERSION is already released"; exit 1; fi
           find pkg -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           cp src/release/docker-compose.yml src/release/.env.example src/release/README.md src/release/install.sh src/LICENSE pkg/
@@ -67,6 +68,12 @@ jobs:
           version=$(sed -n 's/^version=//p' RELEASE); source=$(sed -n 's/^source=//p' RELEASE)
           [[ "$version" == "$VERSION" ]] || { echo "main holds release '$version', not '$VERSION'. Merge the release/v$VERSION pull request first."; exit 1; }
           [[ "$source" =~ ^[0-9a-f]{40}$ ]] || { echo "RELEASE has no valid source commit"; exit 1; }
+          # The commit on main must come from the merged release/v$VERSION pull request, not from anything else.
+          head_ref=$(gh api "repos/${{ github.repository }}/commits/$(git rev-parse HEAD)/pulls" --jq '[.[]|select(.merged_at != null)|.head.ref][0] // empty')
+          [[ "$head_ref" == "release/v$VERSION" ]] || { echo "main's latest commit is not the merged release/v$VERSION pull request (found: '${head_ref:-none}')."; exit 1; }
           docker buildx imagetools create -t "ghcr.io/fouchger/castrarium:$VERSION" -t ghcr.io/fouchger/castrarium:latest "ghcr.io/fouchger/castrarium:sha-$source"
-          docker buildx imagetools create -t "ghcr.io/fouchger/castrarium-solver:$VERSION" -t ghcr.io/fouchger/castrarium-solver:latest ghcr.io/fouchger/castrarium-solver:dev
-          gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "v$VERSION" --generate-notes
+          docker buildx imagetools create -t "ghcr.io/fouchger/castrarium-solver:$VERSION" -t ghcr.io/fouchger/castrarium-solver:latest "ghcr.io/fouchger/castrarium-solver:sha-$source"
+          # Running publish again for the same version must work: re-tagging is repeatable, the release is created once.
+          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "Release v$VERSION already exists; images re-tagged again, nothing else to do."; else
+            gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "v$VERSION" --generate-notes
+          fi

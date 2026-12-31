@@ -22,6 +22,8 @@ services:
       # The compose project as this container sees it (the /workspace mount below) and as the host sees it.
       COMPOSE_PROJECT_DIR: /workspace
       CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
+      # The release number goes into the User-Agent of the services Castrarium calls (the image itself is the dev build).
+      CASTRARIUM_VERSION: ${CASTRARIUM_VERSION:-latest}
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/castrarium:/config
       # Settings > Folders reads docker-compose.yml here and writes docker-compose.override.yml (the extra /data/<name>
