@@ -466,7 +466,7 @@
     var folderSel = selectOf([['1', 'Yes'], ['0', 'No']], '1', function (v) { defFolder = v === '1'; });
     var langSel = langSelect(lang, setLang);
     var applyBtn = h('button', { class: 'k-btn', type: 'button', text: 'Apply to Selected', onclick: function () {
-      items.forEach(function (it) { if (it.picked && it.selected) { it.monitored = defMonitor; if (cfg.tv) { it.seriesType = defType; it.seasonFolder = defFolder; } paintRow(it); } }); } });
+      items.forEach(function (it) { if (it.picked && it.selected) { it.monitored = defMonitor; if (cfg.tv) { it.seriesType = defType; it.seasonFolder = defFolder; it.language = lang; } paintRow(it); } }); } });
     var metaBtn = h('button', { class: 'k-btn', type: 'button', text: 'Metadata Settings', onclick: metadataSettings });
     var importBtn = h('button', { class: 'k-btn', type: 'button', onclick: doImport });
     var searchBtn = h('button', { class: 'k-btn primary', type: 'button', onclick: function () { if (searching) stopFlag = true; else searchAll(); } });
@@ -513,38 +513,48 @@
       var name = cfg.music ? 'MusicBrainz' : 'TMDB', url = cfg.music ? 'https://musicbrainz.org/artist/' + c.mbid : 'https://www.themoviedb.org/' + cfg.tmdb + '/' + c.tmdbId;
       return h('a', { class: 'lb-ic', href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Open on ' + name, 'aria-label': 'Open on ' + name }, K.icon('external'));
     }
+    // One row, laid out like Sonarr's import card: tick box, poster (a dashed "?" until matched), the name and folder,
+    // and on the right either the settings of the match (each with its label above) or "Pending" and the lookup button.
     function paintRow(it) {
-      var row = h('div', { class: 'lb-imp-row' + (it.selected ? '' : ' attn') + (it.state === 'loading' ? ' loading' : '') });
+      var matched = !!it.selected && !it.editing && it.state !== 'nomatch';
+      var row = h('div', { class: 'lb-imp-row' + (matched ? ' matched' : ' attn') + (it.editing ? ' searching' : '') + (it.state === 'loading' ? ' loading' : '') });
       var cb = h('input', { type: 'checkbox', 'aria-label': 'Select row', checked: !!(it.picked && it.selected), disabled: !it.selected || importing,
         onchange: function () { it.picked = cb.checked; bar(); } });
       row.appendChild(h('label', { class: 'lb-imp-sel' }, cb));
+      var c = it.selected;
+      var pic = c && c.posterPath ? h('img', { src: poster(c.posterPath, 'w300'), alt: '' })
+        : (c && c.coverMbid ? h('img', { class: 'mu-sqimg', src: '/api/v1/library/covers/' + c.coverMbid + '/250', alt: '' }) : null);
+      row.appendChild(h('div', { class: 'lb-imp-poster' + (pic ? '' : ' ph') }, pic || '?'));
       var main = h('div', { class: 'lb-imp-main' }), side = h('div', { class: 'lb-imp-side' });
       if (it.editing || it.state === 'nomatch') {
         main.appendChild(searchBox(it));
         if (it.state === 'nomatch' && !it.editing) main.appendChild(h('div', { class: 'lb-rowerr', text: it.error || 'No match found. Search for the ' + cfg.lower + '.' }));
         main.appendChild(h('div', { class: 'p', text: it.path }));
-      } else if (it.selected) {
-        var c = it.selected;
+      } else if (c) {
         main.appendChild(h('div', { class: 't' },
-          c.posterPath ? h('img', { class: 'lb-mini', src: poster(c.posterPath, 'w300'), alt: '' }) : (c.coverMbid ? h('img', { class: 'lb-mini mu-sqimg', src: '/api/v1/library/covers/' + c.coverMbid + '/250', alt: '' }) : null),
           h('b', { text: c.title }), c.year ? h('span', { class: 'y', text: ' (' + c.year + ')' }) : null,
           h('button', { class: 'lb-ic', type: 'button', title: 'Search for another match', 'aria-label': 'Search for another match', onclick: function () { it.editing = true; paintRow(it); } }, K.icon('search')),
           tmdbLink(c), c.inLibrary ? h('span', { class: 'lb-pill', text: cfg.music ? 'in library' : 'requested or in library' }) : null));
-        main.appendChild(h('div', { class: 'p', text: it.name }));
+        var facts = [];
+        if (c.network) facts.push(c.network);
+        if (it.scanned) facts.push(it.quality, (it.size ? size(it.size) : '0 B') + ' · ' + it.fileCount + (it.fileCount === 1 ? ' file' : ' files') + (cfg.tv && it.seasonCount ? ' · ' + it.seasonCount + (it.seasonCount === 1 ? ' season' : ' seasons') : '') + (cfg.music && it.albumCount ? ' · ' + it.albumCount + (it.albumCount === 1 ? ' album' : ' albums') : ''));
+        main.appendChild(h('div', { class: 'p' }, h('span', { text: it.name }), facts.filter(Boolean).length ? h('span', { class: 'lb-imp-facts', text: ' · ' + facts.filter(Boolean).join(' · ') }) : null));
         var opts = h('div', { class: 'lb-imp-opts' }, fieldLabel('Monitor', monSelect(it.monitored, function (v) { it.monitored = v; })));
         if (cfg.tv) {
           opts.appendChild(fieldLabel('Series Type', selectOf(SERIES_TYPES, it.seriesType, function (v) { it.seriesType = v; })));
+          opts.appendChild(fieldLabel('Episode Order', selectOf([['aired', 'Aired Order']], 'aired', function () {})));
+          opts.appendChild(fieldLabel('Metadata Language', selectOf(LANGS, it.language || lang, function (v) { it.language = v; })));
           opts.appendChild(fieldLabel('Season Folder', selectOf([['1', 'Yes'], ['0', 'No']], it.seasonFolder ? '1' : '0', function (v) { it.seasonFolder = v === '1'; })));
         }
-        main.appendChild(opts);
+        side.appendChild(opts);
       } else {
         main.appendChild(h('div', { class: 't' }, h('b', { text: it.name })));
         main.appendChild(h('div', { class: 'p', text: it.path }));
         if (it.state === 'loading') main.appendChild(h('div', { class: 'p' }, K.spinner(), ' Looking up…'));
+        side.appendChild(h('span', { class: 'lb-label warn', text: 'Pending' }));
+        if (it.state === 'pending') side.appendChild(h('button', { class: 'k-btn', type: 'button', text: cfg.find, disabled: importing, onclick: function () { findOne(it); } }));
       }
       if (it.error && it.state !== 'nomatch') main.appendChild(h('div', { class: 'lb-rowerr', text: it.error }));
-      if (it.scanned) side.appendChild(h('div', { class: 'lb-imp-q' }, h('div', { text: it.quality }), h('div', { class: 'dc-sub', text: (it.size ? size(it.size) : '0 B') + ' · ' + it.fileCount + (it.fileCount === 1 ? ' file' : ' files') + (cfg.tv && it.seasonCount ? ' · ' + it.seasonCount + (it.seasonCount === 1 ? ' season' : ' seasons') : '') + (cfg.music && it.albumCount ? ' · ' + it.albumCount + (it.albumCount === 1 ? ' album' : ' albums') : '') })));
-      if (it.state === 'pending' && !it.editing) side.appendChild(h('button', { class: 'k-btn', type: 'button', text: cfg.find, disabled: importing, onclick: function () { findOne(it); } }));
       row.appendChild(main); row.appendChild(side);
       if (it.el && it.el.parentNode) it.el.parentNode.replaceChild(row, it.el); else listEl.appendChild(row);
       it.el = row;
@@ -634,7 +644,7 @@
         var part = sel.slice(i, i + cfg.chunk); i += cfg.chunk;
         A.call('POST', cfg.post, part.map(function (it) {
           return cfg.music ? { path: it.path, mbid: it.selected.mbid, monitor: it.monitored }
-            : cfg.tv ? { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, seriesType: it.seriesType, seasonFolder: it.seasonFolder, language: lang }
+            : cfg.tv ? { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, seriesType: it.seriesType, seasonFolder: it.seasonFolder, language: it.language || lang }
             : { path: it.path, tmdbId: it.selected.tmdbId, monitored: it.monitored };
         })).then(function (r) {
           if (!r.ok) { part.forEach(function (it) { it.error = msg(r, 'Import failed.'); it.picked = false; failed++; }); chunk(); return; }
