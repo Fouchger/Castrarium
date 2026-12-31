@@ -27,7 +27,7 @@ This page owns what each setting is and its default. `.env.example` lists the co
 
 Compose-level variables (read by `docker-compose.yml`, not by the application): `CASTRARIUM_APPDATA` (host folder for
 every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for the app, default `6969`) and
-`CASTRARIUM_VERSION` (image tag of the published compose file, default `latest`). The Linux installer
+`CASTRARIUM_VERSION` (image tag of the published compose file, default `latest`; in the source tree's `docker-compose.yml` it is the build name passed as the image's `VERSION` build argument, default `dev`, and shows in the `User-Agent`). The Linux installer
 (`release/install.sh`, see [Production deployment](../../wiki/Production-Deployment.md)) reads `CASTRARIUM_DIR`, `CASTRARIUM_VERSION`,
 `CASTRARIUM_PORT` and `CASTRARIUM_REPO_RAW` from its own environment and writes the settings above into `.env`.
 

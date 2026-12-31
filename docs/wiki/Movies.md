@@ -50,7 +50,7 @@ Discover page.
    matches are ticked for you.
 3. If a folder has no match or the wrong one, use the search box on its row: a title and year, an IMDb id or `tmdb:603`.
    Matches already in your library show "requested or in library".
-4. Choose whether to import as Monitored or Unmonitored, and the metadata language (it changes the language of searches),
+4. Choose whether to import as Monitored or Unmonitored, and the metadata language (it changes the language of searches and of folders named with a TMDB id),
    tick the ones you want and press **Import**. Any folder that could not be imported stays on the page with the reason
    under it, so you can fix it and try again.
 
