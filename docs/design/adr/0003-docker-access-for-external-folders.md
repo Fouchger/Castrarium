@@ -20,15 +20,15 @@ castrarium`. To do that the app image contains the Docker CLI and the compose pl
 at `/workspace`, and a **socket-proxy** service (`tecnativa/docker-socket-proxy`) is the only service that mounts the
 Docker socket. The app talks to the proxy over an internal network that only the two of them join.
 
-## What this exposes (as built, commit `b0d124d`)
+## What this exposes (as built, commit `9972843`)
 
 Read this as the plain worst case.
 
 - **Every install has it.** The proxy has no compose profile, the CLI is in the image, and `/workspace` is mounted
   whether or not anyone uses External Folders. Only the CLI calls are conditional: they run when an admin adds,
   changes or removes an External Folder.
-- **The proxy lets the app create and start containers.** It enables containers, images, networks, volumes, auth and
-  `POST`; exec, build, swarm and secrets are off. That is enough to start a privileged container with host bind mounts,
+- **The proxy lets the app create and start containers.** It enables containers, images, networks, volumes and
+  `POST`; exec, build, swarm, secrets and the registry-login endpoint (`AUTH`, removed in #145 because Castrarium never logs in to a registry) are off. That is enough to start a privileged container with host bind mounts,
   which is root on the host. The compose file says so itself. The `:ro` on the socket mount only makes the socket file
   read-only; it does not limit what the Docker API will do.
 - **A Manage Settings admin cannot ask for that through the interface.** The app builds every `docker` command itself.
@@ -47,7 +47,7 @@ Read this as the plain worst case.
 - The app image is now Alpine with a shell and a package manager, no longer distroless.
 
 What limits it: the proxy is not published to the host and is on an internal network that has no route out; the app
-container keeps `read_only`, all capabilities dropped and `no-new-privileges`; the External Folders page and routes
+container keeps `read_only`, all capabilities dropped and `no-new-privileges`, and since #145 so does the proxy container (`read_only` with `tmpfs` on `/run` and `/tmp`, `cap_drop: [ALL]`, `no-new-privileges`; it still runs as root to read the socket, but with no capability that gives it nothing else to do); the External Folders page and routes
 need `MANAGE_SETTINGS`; every change is written to the log with the user's id; browsing the host shows folder names
 only (see the [feature design](../features/folders-and-movies.md#9-security)).
 
