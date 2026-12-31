@@ -4,16 +4,44 @@ This branch holds only what you need to **run** Castrarium. There is no source c
 on the `dev` branch and in feature branches. Do not commit to this branch directly. It is updated only when a
 release is approved by the administrator.
 
-## Run
+## Quick install (Linux)
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/install.sh)"
+```
+
+Works on Debian/Ubuntu hosts, VMs and Proxmox LXC containers (an LXC needs `nesting=1` and, if unprivileged,
+`keyctl=1`: `pct set <id> --features nesting=1,keyctl=1`). It installs Docker if needed, writes `docker-compose.yml`
+and `.env` into `~/castrarium` (change it with `CASTRARIUM_DIR`), pulls the published images and starts the stack
+at `http://<host>:6969`. Re-run it to upgrade; an existing `.env` keeps its values.
+See [Production Deployment](https://github.com/Fouchger/Castrarium/wiki/Production-Deployment) for what this does,
+manual/advanced setup, environment variables, reverse proxy, and backups.
+
+## Mounting a NAS for the library Folders (optional)
+
+If your movies live on a network share rather than local disk, `scripts/setup-shared-drive.sh` is an optional helper
+that mounts an SMB/CIFS share on the host so it can be registered under
+[Settings > Folders](https://github.com/Fouchger/Castrarium/wiki/Folders):
+
+```bash
+sudo ./scripts/setup-shared-drive.sh
+```
+
+Not run by `install.sh`, and not needed if your movies already live under the install directory's `data/` folder.
+In an unprivileged LXC, mount the share on the Proxmox host and pass the folder in with `pct set <id> -mp0 ...`.
+
+## Run by hand (any OS)
 
 ```powershell
-Copy-Item .env.example .env      # then edit CASTRARIUM_APPDATA and the passwords
+Copy-Item .env.example .env      # then edit CASTRARIUM_APPDATA, CASTRARIUM_HOST_DIR and the passwords
 docker compose up -d
 ```
 
 The app is at http://localhost:6969. Every container keeps its data in `${CASTRARIUM_APPDATA}/<application>`.
 Pin a release with `CASTRARIUM_VERSION=<tag>` in `.env` (default `latest`). The anti-bot sidecar is optional:
-`docker compose --profile solver up -d`.
+`docker compose --profile solver up -d`. Mapping folders in Settings > Folders needs `CASTRARIUM_HOST_DIR` (the
+absolute path of this folder) and a folder the app (uid 65532) can write to. On Windows, Docker cannot see mapped
+network drives (`X:`): use a Linux host for a NAS library.
 
 ## First account
 
