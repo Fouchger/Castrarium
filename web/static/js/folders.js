@@ -136,7 +136,7 @@
         var st = res[0].ok ? res[0].data : { available: false, reason: msg(res[0], 'The status could not be read.') };
         var mounts = res[1].ok ? (res[1].data || []) : [], roots = res[2].ok ? (res[2].data || []) : [];
         alerts.textContent = '';
-        if (!st.available) alerts.appendChild(K.alert('warning', 'External Folders cannot change mounts here: ' + (st.reason || 'the Docker socket proxy is not reachable.') + ' Folders already under /data can still be registered.'));
+        if (!st.available) alerts.appendChild(K.alert('warning', 'External Folders cannot change mounts here: ' + (st.reason || 'the Docker socket proxy is off or not reachable.') + ' Folders already under /data can still be registered.'));
         if (Object.keys(pending).length) alerts.appendChild(K.alert('info', 'Applying changes: the app restarts for a few seconds so Docker can mount the folders. This page updates when they are live.'));
         addBtn.disabled = !st.available || Object.keys(pending).length > 0;
 

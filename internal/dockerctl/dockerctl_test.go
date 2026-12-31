@@ -155,7 +155,7 @@ func TestAvailable(t *testing.T) {
 		fr   *fakeRunner
 		want string
 	}{
-		"no proxy":    {Config{ProjectDir: dir, HostDir: "/h"}, &fakeRunner{}, "socket proxy missing"},
+		"no proxy":    {Config{ProjectDir: dir, HostDir: "/h"}, &fakeRunner{}, "socket proxy is off"},
 		"no cli":      {full, &fakeRunner{noDocker: true}, "docker CLI"},
 		"no host dir": {Config{ProjectDir: dir, DockerHost: "tcp://x:1"}, &fakeRunner{}, "CASTRARIUM_HOST_DIR"},
 		"no compose":  {Config{ProjectDir: t.TempDir(), HostDir: "/h", DockerHost: "tcp://x:1"}, &fakeRunner{}, "docker-compose.yml"},
@@ -195,6 +195,14 @@ func TestRecreateApp(t *testing.T) {
 			t.Errorf("missing %q in\n%s", w, joined)
 		}
 	}
+	// the folders file is named too when the install has it
+	if err := os.WriteFile(filepath.Join(dir, FoldersFile), []byte("services: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.composeUpArgs("p"), " "); !strings.Contains(got, "-f docker-compose.yml -f docker-compose.folders.yml -f docker-compose.override.yml") {
+		t.Errorf("the folders file must be named before the override: %s", got)
+	}
+	os.Remove(filepath.Join(dir, FoldersFile))
 	// without an override file only the base file is named; env project name wins over the label
 	os.Remove(filepath.Join(dir, OverrideFile))
 	cfg.ProjectName = "fromenv"

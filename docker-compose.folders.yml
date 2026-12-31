@@ -1,0 +1,65 @@
+# Settings > Folders: map host folders (a NAS share, a disk) into the app as /data/<name> without editing compose files.
+#
+# This is OFF by default, because it gives the app control of Docker. Turn it on by starting the stack with this file too:
+#   docker compose -f docker-compose.yml -f docker-compose.folders.yml up -d
+# and set CASTRARIUM_HOST_DIR in .env to this folder's absolute path as the Docker host sees it (see .env.example).
+# Without this file the app has no Docker access: no socket proxy, no project-folder mount, no docker CLI calls, and
+# external folders are added by hand as bind mounts under /data in your own compose override.
+#
+# What turning it on exposes: the socket proxy lets the app create and start containers, which is root on the host
+# for anyone who controls the app (an admin account with Manage Settings, or a flaw in the app). See ADR 0003.
+services:
+  castrarium:
+    networks: [castrarium, socket]
+    environment:
+      HOME: /tmp # the docker CLI needs a writable HOME; the root file system is read-only
+      # The Docker API is reached only through socket-proxy (below), never through docker.sock directly.
+      DOCKER_HOST: tcp://socket-proxy:2375
+      # The compose project as this container sees it (the /workspace mount below) and as the host sees it.
+      COMPOSE_PROJECT_DIR: /workspace
+      CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
+    volumes:
+      # Settings > Folders reads docker-compose.yml and this file here and writes docker-compose.override.yml (the extra
+      # /data/<name> mounts), then recreates the app container. It is the whole project folder, read-write, because
+      # compose also reads .env from it. The folder must be writable by uid 65532 (chown it, or run the app with
+      # `user: "<uid>:<gid>"`). Use an absolute CASTRARIUM_HOST_DIR: the helper container that recreates the app
+      # mounts the same host folder, and a relative path would not mean the same thing there.
+      - ${CASTRARIUM_HOST_DIR:-.}:/workspace
+      # The Docker host's /mnt and /srv, read-only, only so the Folders page can browse them. Point these
+      # at /mnt and /srv on a Linux host (see .env.example). The default is an empty folder, which is what
+      # you want on Windows or macOS where those paths do not exist: browsing is then empty and you type the path.
+      - ${CASTRARIUM_HOSTFS_MNT:-${CASTRARIUM_HOST_DIR:-.}/data/.hostfs-empty}:/hostfs/mnt:ro
+      - ${CASTRARIUM_HOSTFS_SRV:-${CASTRARIUM_HOST_DIR:-.}/data/.hostfs-empty}:/hostfs/srv:ro
+    depends_on:
+      socket-proxy: {condition: service_healthy}
+  # Fronts the real Docker socket for the app. The app can only call the API areas enabled below (containers,
+  # images, networks, volumes, registry login, and POST, which compose needs to create and start containers);
+  # exec, build, swarm, secrets, plugins and the rest stay off because this image disables every area not listed.
+  # It still lets an admin of this app start containers on the host, so only admins (Manage Settings) reach it.
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy@sha256:db498882be4d6725fecebfe4654e69738ace919c783702d7116dd650aeeda57a
+    container_name: castrarium-socket-proxy
+    networks: [socket]
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      AUTH: 1
+      POST: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:2375/_ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+networks:
+  # Only the app and socket-proxy are on this network, and it has no route out. The helper container that recreates
+  # the app joins it by name, so the name is fixed.
+  socket:
+    name: castrarium_socket
+    internal: true
