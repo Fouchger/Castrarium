@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `ebc0861` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `98da309` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -22,7 +22,7 @@ Non-goals today: downloading, indexer search, quality profiles, renaming, Manage
 
 1. **Request pick-up.** A TV request with status 2 (approved) or 5 (completed) and no library row is added as source
    `request`, monitored, with no folder, in the **first TV root folder** (lowest id; none if there is none), with every
-   season and episode read from TMDB (cached). Season choices in the request are ignored: all seasons are stored. Up to 8
+   season and episode read from TMDB (cached). Every season and episode is stored, but only the seasons named by the approved or completed requests for that series (all such requests together) are monitored; a request with no seasons asks for all. This is applied once, when the series is first added: a later request for more seasons does not change an existing series. Up to 8
    series per pass, 20 seconds. It runs at startup (30 seconds, needs the database and TMDB), on every `GET
    /library/series` and on `POST /library/series/refresh`. A TMDB failure skips that series until a later pass. A series that was deleted from the library is not added again until its request is updated later (section 6). Each pass also reads the episodes of up to 8 series that have none (a TMDB read that failed earlier). There is no timer.
 2. **Library Import** (section 5). Source `import`.
@@ -42,8 +42,7 @@ read from its name:
 3. Inside a season folder (`Season 1`, `Series 1`, `S01`, or `Specials` for season 0, the file's *immediate* folder):
    `E05`, `Ep05` or `Episode 05`.
 
-A name with an `S01E02` wins over the folder. **Daily (date-based) and anime (absolute) numbering is not read**, though
-those series types exist. Quality, codecs, languages and release group come from the file name as for movies.
+A name with an `S01E02` wins over the folder. For a series whose type is **daily**, a file the `S01E02` rules cannot read is matched by air date (`Show.2024.03.15.mkv`) against the series' episodes. For **anime**, it is matched by absolute number (`[Group] Show - 012 [1080p].mkv`, or a range `012-014`; also `E012`, `Ep012`, `Episode 012`): the absolute number counts regular seasons (not Specials) in aired order from 1, and a range does not cross seasons (`library_series_numbering.go`). Standard series are unchanged. Quality, codecs, languages and release group come from the file name as for movies.
 
 A rescan upserts the files found and **deletes the file rows that are no longer there**; if the folder is missing or the
 series has no path, all its file rows go. Episodes, seasons and monitoring are never touched. A missing (for example
@@ -76,7 +75,7 @@ series monitored. A **new season** found on refresh is monitored only if the ser
 and "Monitor New Seasons" is `all`; existing episodes keep their flags on refresh. Setting a series to unmonitored clears
 every episode and season; setting it monitored again re-monitors every season and episode **except Specials**, whatever they were before. Only a real change of the series' monitored flag does this: saving the Edit window with the switch unchanged leaves episodes alone.
 
-`seriesType` (standard, daily, anime), "season folder" and `episodeOrder` (only `aired`) are stored and have no effect.
+`seriesType` (standard, daily, anime) decides how files are numbered when they have no `S01E02` (see section 3). "Season folder" and `episodeOrder` (only `aired`) are stored and have no effect: Castrarium creates and moves no files.
 Tags are free text kept on the series (lower-cased, trimmed, 50 characters at most, de-duplicated, sorted).
 
 ## 5. Library Import for TV
@@ -145,9 +144,9 @@ refresh routes.
 
 ## 12. Known gaps
 
-- Monitoring has no effect yet, and there is no downloading, search or rename. Series type, season folder and episode
+- Monitoring has no effect yet, and there is no downloading, search or rename. Season folder and episode
   order do nothing.
 - Changing the root folder (bulk or single) never moves files or the path. Changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
 - Update Monitoring on several series sends one request per series (Music now has a single bulk route). The page never polls the refresh status route.
 - The Series page loads the whole library at once (the route supports `limit` and `offset`, the page does not use them).
-- A TV request is picked up by TMDB id only, and pending (status 1) or declined requests are not.
+- A TV request is picked up by TMDB id only, and pending (status 1) or declined requests are not. Season choices only set the monitoring when the series is first added.
