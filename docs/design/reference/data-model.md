@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `f61581a` (`dev`), migrations `0001` to `0012`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `95e5f58` (`dev`), migrations `0001` to `0013`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -194,6 +194,47 @@ erDiagram
         bigint size
         text quality
     }
+    library_artists ||--o{ library_albums : "has (cascade delete)"
+    library_albums ||--o{ library_tracks : "has (cascade delete)"
+    library_artists ||--o{ library_track_files : "has (cascade delete)"
+    library_tracks ||--o{ library_track_files : "matched (set null)"
+    root_folders ||--o{ library_artists : "holds (restrict delete)"
+    library_artists {
+        bigserial id PK
+        text mbid "MusicBrainz id, unique"
+        text name
+        text status "continuing or ended"
+        bool monitored
+        text monitor_new_albums "all or none"
+        text cover_mbid "latest album, used as the picture"
+        bigint root_folder_id FK
+        text path "unique when set"
+        text source "import (request and manual are never written)"
+    }
+    library_albums {
+        bigserial id PK
+        bigint artist_id FK
+        text mbid "release-group id, unique per artist"
+        text primary_type
+        date release_date
+        bool monitored
+        bool tracks_fetched
+    }
+    library_tracks {
+        bigserial id PK
+        bigint album_id FK
+        int disc
+        int number
+        text title
+    }
+    library_track_files {
+        bigserial id PK
+        bigint artist_id FK
+        bigint album_id FK
+        bigint track_id FK
+        text relative_path "unique per artist"
+        text quality "from the file extension"
+    }
     media_items ||--o{ media_item_seasons : "has (cascade delete)"
     media_item_seasons {
         bigint media_item_id PK "FK to media_items"
@@ -221,7 +262,7 @@ erDiagram
     }
 ```
 
-*Caption: tables created by migrations 0001 to 0012. `settings`, `media_items`, `media_blocklist` and `media_overrides`
+*Caption: tables created by migrations 0001 to 0013. `settings`, `media_items`, `media_blocklist` and `media_overrides`
 have no relations to the others except the user references shown. `media_items` is unique on (`source`, `external_id`).
 The request, issue, watchlist, blocklist and override tables are described in [Discover, requests and watchlist](../features/discover-and-requests.md).*
 
@@ -244,6 +285,7 @@ Notes:
 - `media_requests.status` and `issues.status` are Seerr's numbers. The status shown on a title (`mediaInfo.status`: 2, 3, 4, 5, 6)
   is derived at read time and is not stored. See the feature design.
 - `root_folders` are the places the library reads, as the app sees them (under `/data`). `external_mounts` are host folders mapped into the app at `/data/<name>`; the app writes `docker-compose.override.yml` from these rows. Neither stores any credential. See [folders and movies](../features/folders-and-movies.md).
+- `library_artists` is the music library, keyed by the MusicBrainz id; `library_albums` (one per MusicBrainz release group, an Album, EP or Single), `library_tracks` (read from MusicBrainz when an album is first opened) and `library_track_files` (one row per audio file found, linked to its track when disc and number match). Only `source = import` is ever written. Everything cascades from the artist; a root folder cannot be deleted while an artist uses it. See [the Music library](../features/music-library.md).
 - `library_series` is the series library, keyed by TMDB id; `library_seasons` and `library_episodes` hold the seasons and episodes read from TMDB with their monitored flags; `library_episode_files` holds one row per video file found on disk (a file with several episodes lists them all in `episode_numbers`). Tags are a text array on the series, not a table. Everything cascades from the series; a root folder cannot be deleted while a series uses it. See [the Series library](../features/series-library.md).
 - `library_movies` is the movie library, keyed by TMDB id (about 25 columns of TMDB metadata, plus the release dates, collection, monitored flag, folder and path). `source` is `request` or `import`; nothing writes `manual`. `library_movie_files` holds one row per video file found on disk. A movie with at least one file row is Available on title pages and the request filters, independently of `media_items`.
 - `media_item_seasons` holds, for each scanned series, the seasons the library has (written by the scan, one extra call per series, replaced on every scan of that series). `tv_season_totals` caches TMDB's season list for a series, refreshed lazily when older than 7 days. Together they decide Partially Available. A series scanned before migration 0008 has no seasons and stays Available until it is scanned again.

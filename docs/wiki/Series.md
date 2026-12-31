@@ -58,4 +58,4 @@ and press **Import**. For each series you can choose how to monitor it, the seri
 and the metadata language. Up to 25 are sent at a time. **Files are never moved, renamed or copied.** A requested series
 that has no folder is given the folder instead of being added twice.
 
-Music is not built yet.
+Music works the same way: see [Music](Music.md).

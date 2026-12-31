@@ -20,7 +20,7 @@ A dash in Free Space also means the size could not be read (for example on Windo
 ## Root folders
 
 A root folder is a folder the app can see, under `/data`, that holds one kind of media: Movies, TV Series, Music or Other.
-Only **Movies** and **TV Series** folders are used today (by [Movies](Movies.md) and [Series](Series.md)); Music and Other are saved but nothing reads them yet.
+**Movies**, **TV Series** and **Music** folders are used today (by [Movies](Movies.md), [Series](Series.md) and [Music](Music.md)); Other is saved but nothing reads it yet.
 
 - A folder already under `/data` is added with **Register a folder already under /data**: pick it in the picker, choose
   what it holds, and add an optional label (for example "NAS 2"). It shows as *Built-in*.

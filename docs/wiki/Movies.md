@@ -61,4 +61,4 @@ one. A movie that already has a folder is refused, and the message says where it
 movie its own folder, named `Title (Year)`, with the quality in the file name (for example `movie.2008.bluray.mkv`). Only
 folders directly inside the root are looked at, and files such as trailers, samples and extras are ignored.
 
-Series work the same way: see [Series](Series.md). The Music page is not built yet.
+Series and Music work the same way: see [Series](Series.md) and [Music](Music.md).
