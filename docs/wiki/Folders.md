@@ -3,25 +3,43 @@
 Castrarium keeps its movies in **root folders**. You set them up in **Settings > Folders**. You need the **Manage
 Settings** permission.
 
+## The Folders page
+
+One page, with an **Add Folder** form on top and one table below it that lists every folder the library can use. Each row
+shows the path in the app, the host path (or *Built-in* for a folder that already sits under `/data`), what it holds
+(change it with the drop-down in the row), free space and a status:
+
+| Status | Meaning |
+|---|---|
+| Accessible | The app can read the folder |
+| Not Accessible | The app cannot read it. Free space shows a dash |
+| Applying… | You just added or removed a folder and the app is restarting to apply it |
+
+A dash in Free Space also means the size could not be read (for example on Windows).
+
 ## Root folders
 
-A root folder is a folder the app can see, under `/data`, that holds one kind of media: Movies, Series, Music or Other.
+A root folder is a folder the app can see, under `/data`, that holds one kind of media: Movies, TV Series, Music or Other.
 Only **Movies** folders are used today; the other kinds are saved but nothing reads them yet.
 
-- Pick the folder in the picker, or type its path, choose what it holds, and add an optional label (for example "NAS 2").
+- A folder already under `/data` is added with **Register a folder already under /data**: pick it in the picker, choose
+  what it holds, and add an optional label (for example "NAS 2"). It shows as *Built-in*.
 - It must be inside `/data` (not `/data` itself) and must already exist.
 - Root folders cannot sit inside one another.
-- The table shows free space. A red **Not found** means the app cannot see the folder.
 - You cannot delete a root folder, or change what it holds, while movies in your library use it.
 
 ## External Folders
 
-A folder on your computer or NAS is not visible to Castrarium until you map it in. **External Folders** does that: give
-it a name (for example `movies2`) and the folder's path on the **host** (the machine that runs Docker). It then appears
-in the app as `/data/<name>`, and Castrarium makes a root folder there for you.
+A folder on your computer or NAS is not visible to Castrarium until you map it in. Fill in the **Add Folder** form: a name
+(for example `movies2`), the folder's path on the **host** (the machine that runs Docker) and what it holds. It then
+appears in the app as `/data/<name>`, and Castrarium makes a root folder there for you.
 
-- **The app restarts** for a few seconds each time you add, change or remove an External Folder. The page reconnects
-  by itself.
+- **The app restarts** for a few seconds each time you add or remove an External Folder (changing only what it holds does
+  not restart it). The page shows a notice, checks every couple of seconds until the app is back and the folder is
+  readable, then says the folder is live and refreshes. It gives up after 90 seconds and tells you the folder did not
+  come up. While it waits, **Add Folder** is switched off.
+- **Accessible** means Docker mounted the path and the app can read it. A host path that Docker cannot see, for example
+  a mapped network drive on Windows, can end up as an empty folder that still reads as Accessible.
 - Nothing on the host is changed, copied or deleted.
 - On Linux, the picker can browse the host's `/mnt` and `/srv` if you set `CASTRARIUM_HOSTFS_MNT` and
   `CASTRARIUM_HOSTFS_SRV` (see [Configuration](Configuration.md)). Anywhere else, type the path: `D:/media/movies` on

@@ -45,7 +45,10 @@ Discover page.
 2. Castrarium reads each sub-folder name and looks it up on TMDB. A name with `tmdb-603`, `{tmdb-603}` or an IMDb id
    (`tt0133093`) matches exactly; otherwise it searches the title and year. Check or change the match for each folder.
    Matches that are exact are pre-ticked.
-3. Tick the ones you want and press **Import**. Up to 200 at a time.
+   If a folder has no match or the wrong one, use the search box on its row: a title and year, an IMDb id (`tt0133093`) or `tmdb:603`.
+3. Tick the ones you want and press **Import**. Up to 200 at a time. Any folder that could not be imported stays on the page with the reason under it, so you can fix it and try again.
+
+If you imported a movie that was only requested, Castrarium gives that existing entry the folder instead of adding a second one. A movie that already has a folder is refused, and the message says where it is.
 
 **Files are never moved, renamed or copied.** Import only records the movies in Castrarium. For the best matches, name
 folders `Title (Year)`. Only folders directly inside the root are looked at, and files such as trailers, samples and
