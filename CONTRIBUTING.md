@@ -4,13 +4,13 @@
 
 - **`dev`** is the default branch and where all work comes together. Nobody commits to it directly.
 - **`main`** holds only the published release package (compose file, install script, README). It is never merged into by hand.
-- Every change lives on its own branch cut from `dev`, named `type/topic`: `feat/`, `fix/`, `docs/`, `chore/`, `revert/`.
-- One task per branch, and one git worktree per branch (`git worktree add ../Castrarium_topic -b fix/topic origin/dev`). Remove the worktree and branch after the merge.
+- Every change lives on a branch cut from `dev`, named `type/topic`: `feat/`, `fix/`, `docs/`, `chore/`, `revert/`.
+- One worktree per branch. A developer may group several related tasks on one branch (one theme, for example `fix/series-gaps`), which means fewer PRs, test runs and image builds. Keep unrelated work on separate branches. Remove the worktree and branch after the merge. Create with `git worktree add ../Castrarium_topic -b fix/topic origin/dev`.
 
 ## Flow
 
 1. **Issue.** Every piece of work has an issue, made with the Task form (blank issues are off).
-2. **Branch and PR into `dev`.** The description says `Closes #N`, the PR is assigned to Fouchger and names the developer or session that made it. The `test`, `enforce-branch-policy` and `require-linked-issue` checks must pass.
+2. **Branch and PR into `dev`.** The description closes every issue it covers (`Closes #1, closes #2`), the PR is assigned to Fouchger and names the developer or session that made it. The `test`, `enforce-branch-policy` and `require-linked-issue` checks must pass.
 3. **Merge.** The administrator merges. The merge builds the images once (`dev-merge`).
 4. **Release.** Run the `release` workflow by hand with `step=propose` and a version. It opens a `release/vX.Y.Z` branch and a PR into `main`. After the administrator merges that PR, run it again with `step=publish`. Images are re-tagged, never rebuilt.
 
