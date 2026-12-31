@@ -9,3 +9,5 @@ Seerr, Radarr, Sonarr, Lidarr, Bazarr, Prowlarr, autobrr, cross-seed and qbit_ma
 - **Building Castrarium:** [Design documentation](docs/design/README.md) (architecture, features, decisions).
 - **Writing documentation:** [Documentation guide](docs/README.md). There is one copy of everything in `docs/`;
   the GitHub wiki is generated from it.
+- **Where it comes from:** [Third-party licences](THIRD_PARTY_LICENSES/README.md) (the upstream projects Castrarium
+  is built from, their licences, and what was taken).

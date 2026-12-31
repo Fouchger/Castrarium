@@ -1,0 +1,53 @@
+# Seerr
+
+- **Upstream:** https://github.com/seerr-team/seerr (a community fork of Overseerr)
+- **Licence:** MIT
+- **Copyright:** Copyright (c) 2020 sct
+- **Verified:** 2026-12-31, by reading the `LICENSE` file of a local clone at `40978f217a84` (commit date 2026-12-29)
+- **Local copy of the licence text:** [`../LICENSES/MIT-seerr.txt`](../LICENSES/MIT-seerr.txt)
+- **Status in Castrarium:** In use. Castrarium is a port of Seerr's behaviour and parts of its look, and uses some of its files as they are
+
+## Compatibility with Castrarium's GPL-3.0
+
+MIT is permissive and can be included in a GPL-3.0 work ([`LICENSE`](../../LICENSE)). The condition is that the
+copyright and permission notice travel with "all copies or substantial portions". The licence text is kept in
+`../LICENSES/`, and this page is the notice for what was taken.
+
+## What is taken
+
+Seerr is in Node and React; Castrarium is Go and plain JavaScript. Almost everything is a translation of behaviour,
+shapes and numbers, not a copy of source. Each Go file that does this says so in its own header comment
+("Seerr's …", "mirrors Seerr's …"), which remains the record for any one file. This table lists what was checked
+on the audit date.
+
+| Castrarium file(s) | Taken from Seerr | How |
+|---|---|---|
+| `internal/auth/permissions.go` | The permission bit values and names | Values copied so stored data and API clients stay compatible |
+| `internal/db/migrations/0002_users.sql`, `0006_requests_issues.sql`, `0007_media_overrides.sql` | User-type numbers, request, issue and media status numbers, table and column shapes | Values and shapes mirrored |
+| `internal/server/discover_api.go`, `title_api.go`, `title_state.go` | The `/discover`, `/movie`, `/tv`, `/person`, `/collection` routes, their query names and result shapes, and `mediaInfo` with its status numbers | Translated to Go |
+| `internal/server/requests_api.go`, `issues_api.go`, `watchlist_api.go`, `media_api.go` | The `/request`, `/issue`, `/watchlist`, `/blocklist` and manage-media routes, defaults, filters and error cases | Translated to Go |
+| `internal/server/ratings_api.go` | Rotten Tomatoes and IMDb response shapes, and the title-matching scores (`inexactTitleFactor`, `perYearPenalty`, `minimumScore` and the rest) | Algorithm and constants translated to Go |
+| `internal/server/plex_api.go`, `internal/jellyfin/client.go` | The Plex access rule, and the Jellyfin error codes the UI knows | Rules and strings mirrored |
+| `web/static/css/auth.css`, `discover.css`, `users.css` | Layout, spacing and behaviour of the sign-in, setup, Discover and Users screens | Re-written in Castrarium's colours; the class and layout ideas follow Seerr |
+| `web/static/js/login.js`, `discover.js`, `title.js`, `request.js`, `kit.js`, `api.js` | Page structure, behaviour and English text | Re-written in plain JavaScript |
+| `web/static/img/ext/imdb.svg`, `rt.svg`, `rt_fresh.svg`, `rt_rotten.svg`, `rt_aud_fresh.svg`, `rt_aud_rotten.svg`, `tmdb.svg`, `tmdb_logo.svg`, `trakt.svg`, `tvdb.svg` | Ten image files | **Byte-identical copies** of files under `src/assets/` in Seerr (checked by hash). See the note on brand marks in the [ledger README](../README.md#bundled-images) |
+| `internal/tmdb/defaultkey.go` | The TMDB API key published in Seerr's source | Used only when `CASTRARIUM_TMDB_API_KEY` is empty. See the note below |
+| `docs/design/upstream/seerr-*.md` | Analyses of Seerr's pages, quoting its English strings | Documentation of Seerr, not shipped in the program |
+
+## Open points
+
+- **The temporary TMDB key** belongs to the Seerr project, and its rate limit is shared with every Seerr install.
+  The code and [`TODO.md`](../../TODO.md) already call it temporary. Whether another product may use it under TMDB's
+  terms is for the owner to check. Replace it with a key of Castrarium's own.
+- **English strings.** The user interface text follows Seerr's `en.json`. Short UI strings are weak ground for
+  copyright, but they are Seerr's text; this notice covers them.
+
+## Upstream reference
+
+Audit baseline: `40978f217a84` on the default branch, 2026-12-29. Record the upstream commit in the table for each
+new port.
+
+## Ported later
+
+Add a row to the table for any file that is a close port or copy, with the date and the upstream file. Files that
+only follow Seerr's behaviour are covered by the header comment convention in the ledger rules.
