@@ -159,6 +159,14 @@
       onOk: function () {
         if (sel.value === 'noChange') { mo.close(); return; }
         mo.busy(true);
+        if (ids.length > 1) { // one request for all of them
+          A.call('PUT', '/library/artists/editor/monitoring', { artistIds: ids, monitor: sel.value }).then(function (r) {
+            mo.busy(false); mo.close();
+            if (!r.ok) toast('error', msg(r, 'Could not update the monitoring.')); else if (r.data.updated < ids.length) toast('error', (ids.length - r.data.updated) + ' could not be updated.');
+            done(null);
+          });
+          return;
+        }
         var i = 0, failed = 0, last = null;
         (function next() {
           if (i >= ids.length) { mo.busy(false); mo.close(); if (failed) toast('error', failed + ' could not be updated.'); done(last); return; }

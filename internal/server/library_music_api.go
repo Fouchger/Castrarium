@@ -39,6 +39,7 @@ func (lm *libraryMusic) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/library/artists/refresh", write(lm.refreshAll))
 	mux.Handle("PUT /api/v1/library/artists/editor", write(lm.editor))
 	mux.Handle("POST /api/v1/library/artists/editor/delete", write(lm.editorDelete))
+	mux.Handle("PUT /api/v1/library/artists/editor/monitoring", write(lm.editorMonitoring))
 	mux.Handle("GET /api/v1/library/artists/{id}", read(lm.get))
 	mux.Handle("PUT /api/v1/library/artists/{id}", write(lm.update))
 	mux.Handle("DELETE /api/v1/library/artists/{id}", write(lm.remove))
@@ -507,10 +508,31 @@ type artistEdit struct {
 	Tags             *[]string `json:"tags"`
 }
 
+// validateArtistEdit checks what an edit says apart from any one artist: the monitoring option and the root folder.
+func validateArtistEdit(in artistEdit, roots []rootRow) (bad string, status int) {
+	if in.MonitorNewAlbums != nil && *in.MonitorNewAlbums != "all" && *in.MonitorNewAlbums != "none" {
+		return "monitorNewAlbums must be all or none.", http.StatusBadRequest
+	}
+	if in.RootFolderID != nil {
+		for _, r := range roots {
+			if r.ID == *in.RootFolderID {
+				return "", 0
+			}
+		}
+		return "That is not a music root folder.", http.StatusBadRequest
+	}
+	return "", 0
+}
+
+// outsideRoot says whether an artist's folder lies outside a root folder (an artist without a folder does not).
+func outsideRoot(path *string, root rootRow) bool {
+	return path != nil && !within(filepath.Clean(root.Path), filepath.Clean(*path))
+}
+
 // applyEdit validates and writes the changes of one artist. It returns a message for a bad request and an error for a failure.
 func (lm *libraryMusic) applyEdit(ctx context.Context, id int64, in artistEdit, roots []rootRow) (bad string, status int, err error) {
-	if in.MonitorNewAlbums != nil && *in.MonitorNewAlbums != "all" && *in.MonitorNewAlbums != "none" {
-		return "monitorNewAlbums must be all or none.", http.StatusBadRequest, nil
+	if bad, status := validateArtistEdit(in, roots); bad != "" {
+		return bad, status, nil
 	}
 	var wantRoot *rootRow
 	if in.RootFolderID != nil {
@@ -519,8 +541,12 @@ func (lm *libraryMusic) applyEdit(ctx context.Context, id int64, in artistEdit, 
 				wantRoot = &roots[i]
 			}
 		}
-		if wantRoot == nil {
-			return "That is not a music root folder.", http.StatusBadRequest, nil
+		if in.Path == nil {
+			// Changing only the root must not leave the artist's folder outside it.
+			var cur *string
+			if err := lm.d.db.QueryRow(ctx, `SELECT path FROM library_artists WHERE id=$1`, id).Scan(&cur); err == nil && outsideRoot(cur, *wantRoot) {
+				return "The artist's folder is not inside that root folder. Give a path inside it too.", http.StatusBadRequest, nil
+			}
 		}
 	}
 	setPath, newPath := false, (*string)(nil)
@@ -625,11 +651,56 @@ func (lm *libraryMusic) editor(w http.ResponseWriter, r *http.Request) {
 		lm.d.dbFail(w, err, "update the artists")
 		return
 	}
+	// Check the whole request before changing anything.
+	probe := in.artistEdit
+	probe.Path = nil
+	if bad, code := validateArtistEdit(probe, roots); bad != "" {
+		writeErr(w, code, bad)
+		return
+	}
+	rows, err := lm.d.db.Query(ctx, `SELECT id, path FROM library_artists WHERE id = ANY($1)`, in.ArtistIDs)
+	if err != nil {
+		lm.d.dbFail(w, err, "update the artists")
+		return
+	}
+	known := map[int64]*string{}
+	for rows.Next() {
+		var id int64
+		var p *string
+		if err := rows.Scan(&id, &p); err != nil {
+			rows.Close()
+			lm.d.dbFail(w, err, "update the artists")
+			return
+		}
+		known[id] = p
+	}
+	rows.Close()
+	if in.RootFolderID != nil {
+		for _, r := range roots {
+			if r.ID != *in.RootFolderID {
+				continue
+			}
+			outside := 0
+			for _, p := range known {
+				if outsideRoot(p, r) {
+					outside++
+				}
+			}
+			if outside > 0 {
+				writeErr(w, http.StatusBadRequest, strconv.Itoa(outside)+" of the artists have a folder outside that root folder. Nothing was changed.")
+				return
+			}
+		}
+	}
 	var given []string
 	if in.Tags != nil {
 		given = cleanTags(*in.Tags)
 	}
+	updated := 0
 	for _, id := range in.ArtistIDs {
+		if _, ok := known[id]; !ok {
+			continue
+		}
 		edit := in.artistEdit
 		edit.Path = nil // one path cannot belong to many artists
 		if in.Tags != nil && (in.ApplyTags == "add" || in.ApplyTags == "remove") {
@@ -662,8 +733,56 @@ func (lm *libraryMusic) editor(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, code, bad)
 			return
 		}
+		updated++
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"updated": len(in.ArtistIDs)})
+	writeJSON(w, http.StatusOK, map[string]any{"updated": updated})
+}
+
+// editorMonitoring is Artist Monitoring for many artists in one request: {artistIds, monitor}.
+func (lm *libraryMusic) editorMonitoring(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ArtistIDs []int64 `json:"artistIds"`
+		Monitor   string  `json:"monitor"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if len(in.ArtistIDs) == 0 || len(in.ArtistIDs) > maxArtistIDs {
+		writeErr(w, http.StatusBadRequest, "Choose between 1 and "+strconv.Itoa(maxArtistIDs)+" artists.")
+		return
+	}
+	if in.Monitor != "noChange" && !monitorAlbumModes[in.Monitor] {
+		writeErr(w, http.StatusBadRequest, "That is not a monitoring option.")
+		return
+	}
+	ctx := r.Context()
+	rows, err := lm.d.db.Query(ctx, `SELECT id FROM library_artists WHERE id = ANY($1)`, in.ArtistIDs)
+	if err != nil {
+		lm.d.dbFail(w, err, "update the monitoring")
+		return
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			lm.d.dbFail(w, err, "update the monitoring")
+			return
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	updated := 0
+	if in.Monitor != "noChange" {
+		for _, id := range ids {
+			if err := lm.d.applyAlbumMonitoring(ctx, id, in.Monitor); err != nil {
+				lm.d.dbFail(w, err, "update the monitoring")
+				return
+			}
+			updated++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"updated": updated})
 }
 
 // monitoring is Lidarr's "Artist Monitoring" dialog.
