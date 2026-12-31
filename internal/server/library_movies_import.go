@@ -20,6 +20,8 @@ import (
 	"unicode"
 
 	"castrarium/internal/tmdb"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ---- unmapped folders ----
@@ -401,12 +403,34 @@ func (lm *libraryMovies) importOne(ctx context.Context, roots []rootRow, it impo
 	}
 	_ = real
 	path := filepath.Clean(it.Path)
-	var dup bool
-	if err := d.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM library_movies WHERE tmdb_id=$1 OR path=$2)`, it.TmdbID, path).Scan(&dup); err != nil {
+	monitored := it.Monitored == nil || *it.Monitored
+	// A movie that was requested is already in the library without a folder: the import gives it the folder it found.
+	var existing int64
+	var existingPath *string
+	switch err := d.db.QueryRow(ctx, `SELECT id, path FROM library_movies WHERE tmdb_id=$1`, it.TmdbID).Scan(&existing, &existingPath); {
+	case err == nil && existingPath == nil:
+		tag, err := d.db.Exec(ctx, `UPDATE library_movies SET root_folder_id=$2, path=$3, monitored=$4 WHERE id=$1 AND path IS NULL`, existing, root.ID, path, monitored)
+		if isPathTaken(err) {
+			return http.StatusConflict, "Another movie already uses this folder.", 0
+		}
+		if err != nil || tag.RowsAffected() == 0 {
+			return http.StatusInternalServerError, "Unable to import the movie.", 0
+		}
+		if err := d.scanMovie(ctx, existing); err != nil {
+			d.log.Warn("library: scan after import failed", "movie", existing, "err", err)
+		}
+		return http.StatusCreated, "", existing
+	case err == nil:
+		return http.StatusConflict, "This movie is already in the library at " + *existingPath + ".", 0
+	case !errors.Is(err, pgx.ErrNoRows):
 		return http.StatusInternalServerError, "Unable to import the movie.", 0
 	}
-	if dup {
-		return http.StatusConflict, "This movie or folder is already in the library.", 0
+	var taken bool
+	if err := d.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM library_movies WHERE path=$1)`, path).Scan(&taken); err != nil {
+		return http.StatusInternalServerError, "Unable to import the movie.", 0
+	}
+	if taken {
+		return http.StatusConflict, "Another movie already uses this folder.", 0
 	}
 	m, err := d.movieDetails(ctx, it.TmdbID, false)
 	switch {
@@ -416,7 +440,6 @@ func (lm *libraryMovies) importOne(ctx context.Context, roots []rootRow, it impo
 		d.log.Warn("library: tmdb lookup failed during import", "tmdbId", it.TmdbID, "err", err)
 		return http.StatusBadGateway, "Unable to retrieve the movie from TMDB.", 0
 	}
-	monitored := it.Monitored == nil || *it.Monitored
 	id, created, err := d.insertMovie(ctx, m, "import", &root.ID, &path, monitored)
 	switch {
 	case errors.Is(err, errPathTaken):
@@ -431,4 +454,23 @@ func (lm *libraryMovies) importOne(ctx context.Context, roots []rootRow, it impo
 		d.log.Warn("library: scan after import failed", "movie", id, "err", err)
 	}
 	return http.StatusCreated, "", id
+}
+
+// importLookup is GET /api/v1/libraryimport/lookup?term=: what Library Import's search box asks when a folder has no
+// match or the wrong one. The term is a title (with an optional year), "tmdb:123" or an IMDb id like tt0133093.
+func (lm *libraryMovies) importLookup(w http.ResponseWriter, r *http.Request) {
+	term := strings.TrimSpace(r.URL.Query().Get("term"))
+	if term == "" || len(term) > 200 {
+		writeErr(w, http.StatusBadRequest, "Enter a title, an IMDb id or tmdb:<id>.")
+		return
+	}
+	cands, err := lm.d.candidates(r.Context(), parseMovieTerm(strings.Replace(term, "tmdb:", "tmdb", 1)))
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "TMDB could not be reached.")
+		return
+	}
+	if cands == nil {
+		cands = []movieCandidate{}
+	}
+	writeJSON(w, http.StatusOK, cands)
 }

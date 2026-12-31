@@ -522,3 +522,61 @@ func TestMovieLibraryRequestPickup(t *testing.T) {
 	}
 	_ = strings.TrimSpace
 }
+
+// A requested movie is already in the library without a folder. Importing the folder that holds it must give it
+// that folder (it used to answer "already in the library"), and a second import must say where the movie is.
+func TestMovieLibraryImportAdoptsRequested(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	auto, _ := e.member(t, o, "auto@example.com", auth.Request|auth.AutoApproveMovie)
+	code, _ := auto.do("POST", "/api/v1/request", map[string]any{"mediaType": "movie", "mediaId": 8})
+	want(t, "auto request", code, 201)
+
+	root := t.TempDir()
+	e.addRoot(t, root)
+	dir := filepath.Join(root, "Movie 8 (2026)")
+	writeFile(t, filepath.Join(dir, "Movie.8.2026.1080p.WEB-DL.mkv"), 500)
+
+	code, out := o.do("POST", "/api/v1/libraryimport/movies", []map[string]any{{"path": dir, "tmdbId": 8}})
+	want(t, "import", code, 200)
+	res := out["results"].([]any)[0].(map[string]any)
+	if res["status"].(float64) != 201 || res["id"] == nil {
+		t.Fatalf("import of a requested movie: %v", res)
+	}
+	var n int
+	var path string
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*), max(path) FROM library_movies WHERE tmdb_id=8`).Scan(&n, &path); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || path != dir {
+		t.Fatalf("library rows for the movie: %d, path %q", n, path)
+	}
+	var files int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_movie_files WHERE movie_id=$1`, int64(res["id"].(float64))).Scan(&files); err != nil || files != 1 {
+		t.Fatalf("files after import: %d %v", files, err)
+	}
+	code, out = o.do("POST", "/api/v1/libraryimport/movies", []map[string]any{{"path": dir, "tmdbId": 8}})
+	want(t, "import again", code, 200)
+	again := out["results"].([]any)[0].(map[string]any)
+	if again["status"].(float64) != 409 || !strings.Contains(again["error"].(string), dir) {
+		t.Fatalf("second import: %v", again)
+	}
+
+	// the search box
+	code, list := o.doList("GET", "/api/v1/libraryimport/lookup?term=Heat%201995")
+	want(t, "lookup by title", code, 200)
+	if len(list) == 0 {
+		t.Fatalf("lookup returned nothing: %v", list)
+	}
+	code, list = o.doList("GET", "/api/v1/libraryimport/lookup?term=tt0147800")
+	want(t, "lookup by imdb id", code, 200)
+	if len(list) != 1 || list[0]["tmdbId"].(float64) != 1000 {
+		t.Fatalf("lookup by imdb id: %v", list)
+	}
+	code, _ = o.do("GET", "/api/v1/libraryimport/lookup?term=", nil)
+	want(t, "empty term", code, 400)
+	code, _ = auto.do("GET", "/api/v1/libraryimport/lookup?term=Heat", nil)
+	want(t, "lookup needs ManageSettings", code, 403)
+}
