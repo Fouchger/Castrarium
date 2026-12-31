@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `e9388c9` (`dev`), `internal/server/*_api.go` and `server.go`. The sign-in, settings and user routes are unchanged since `224795d` |
+| Verified against | `c695fb6` (`dev`), `internal/server/*_api.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -87,13 +87,13 @@ in section 7 of the [feature design](../features/auth-and-first-run.md). A taken
 
 ## Discover and metadata
 
-All of these need only a signed-in user. Page numbers (`page`) must be 1 to 500; anything else becomes 1. Text is
-always requested from TMDB in English. Invalid filter values are dropped without an error. Cache lifetimes are in the
+All of these need a signed-in user, and the two noted below need one more permission. Page numbers (`page`) must be 1 to 500; anything else becomes 1. TMDB is asked
+in the caller's language and region: the user's setting, else the global one, else `en` and `US` (see [configuration](configuration.md#application-settings-built)). Invalid filter values are dropped without an error. Cache lifetimes are in the
 [data model](data-model.md#redis).
 
 Errors from TMDB: 404 `<thing> not found.` when TMDB has no such item, 503 `TMDB is not configured.` when there is no
 key at all, and 502 `Unable to retrieve <thing>.` for anything else, including a path the allow-list refuses. A
-non-numeric or zero `{id}` on a title, request, issue, watchlist or media route is a 404 `not found`.
+non-numeric, zero or non-canonical `{id}` (for example `007`) on a title, genre, studio, network, request, issue, watchlist or media route is a 404 `not found` (`Genre not found.`, `Studio not found.`, `Network not found.`, `Language not found.` on the discover routes).
 
 | Method and path | Purpose |
 |---|---|
@@ -105,13 +105,13 @@ non-numeric or zero `{id}` on a title, request, issue, watchlist or media route 
 | `GET /api/v1/discover/{movies\|tv}/language/{lang}` | List for an original language; adds `language`. Unknown code: 404 `Language not found.` |
 | `GET /api/v1/discover/trending` | `mediaType` `movie` or `tv` (otherwise all), `timeWindow` `week` (otherwise `day`), `page` |
 | `GET /api/v1/discover/genreslider/{kind}` | `kind` `movie` or `tv`. Each genre with backdrop pictures, sorted by name |
-| `GET /api/v1/discover/recentlyadded` | The 20 most recently scanned titles that have a TMDB id. No paging |
-| `GET /api/v1/discover/watchlist` | The caller's own watchlist, newest first, 20 a page |
+| `GET /api/v1/discover/recentlyadded` | `RECENT_VIEW` (403 `You do not have permission to view recently added titles.`). The 20 most recently scanned titles that have a TMDB id. No paging |
+| `GET /api/v1/discover/watchlist` | `WATCHLIST_VIEW` (403 `You do not have permission to view the watchlist.`). The caller's own watchlist, newest first, 20 a page |
 | `GET /api/v1/genres/{kind}` | `[{id, name}]` |
 | `GET /api/v1/languages` | `[{iso_639_1, english_name, name}]` |
 | `GET /api/v1/search/keyword`, `/search/company` | `?query=` (up to 100 characters; empty or longer gives `[]`) returns at most 20 `{id, name}`; `?ids=1,2,3` (digits, at most 20) looks them up |
 | `GET /api/v1/watchproviders/regions` | `[{iso_3166_1, english_name}]` |
-| `GET /api/v1/watchproviders/{movies\|tv}` | `?watchRegion=XX` (default `US`) returns `[{id, name, logoPath}]` |
+| `GET /api/v1/watchproviders/{movies\|tv}` | `?watchRegion=XX` (default: the caller's streaming region) returns `[{id, name, logoPath}]` |
 
 Discover list parameters (movies and series): `sortBy` (a fixed list, default `popularity.desc`), release or first-air
 date range (`primaryReleaseDateGte`/`Lte`, `firstAirDateGte`/`Lte`, `YYYY-MM-DD`; one bound alone gets the other
@@ -129,7 +129,7 @@ Signed-in users only.
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/v1/movie/{id}`, `/tv/{id}` | Title detail (cast, crew, videos, keywords, certifications, streaming services, external ids), `mediaInfo` and `onUserWatchlist` |
+| `GET /api/v1/movie/{id}`, `/tv/{id}` | Title detail (cast, crew, videos, keywords, certifications, streaming services, external ids), `mediaInfo`, `onUserWatchlist`, and the `locale`, `discoverRegion` and `streamingRegion` used |
 | `GET /api/v1/tv/{id}/season/{n}` | One season with its episodes. `n` is 0 to 999 |
 | `GET /api/v1/{movie\|tv}/{id}/recommendations`, `/similar` | Same envelope as a discover list, `?page=` |
 | `GET /api/v1/person/{id}`, `/person/{id}/combined_credits` | A person, and `{cast, crew}` as cards (adult entries removed) |
@@ -144,11 +144,13 @@ All need a signed-in user, plus what the table says. `take` is 1 to 100 (default
 | Method and path | Needs | Purpose |
 |---|---|---|
 | `POST /api/v1/request` | `REQUEST`, or `REQUEST_MOVIE` / `REQUEST_TV` | Body `{mediaType, mediaId, seasons?, tvdbId?}`; `seasons` is `"all"` or a list (series only). Answers 201. 400 `Invalid media type or id.`, `4K requests are not supported.`, `Invalid seasons.`, `No seasons selected.`; 403; 404 unknown title; 409 `This title is already available.` or `Request for this media already exists.`; 412 `This title is blocklisted.` |
-| `GET /api/v1/request` | sign-in | List. `filter` (`pending`, `approved`, `declined`, `failed`, `available`, `processing`), `mediaType`, `sort` (`modified`, otherwise created), `sortDirection`, `requestedBy` (only for `MANAGE_REQUESTS` or `REQUEST_VIEW`; others always see their own). Reply `{pageInfo, results}` |
-| `GET /api/v1/request/count` | sign-in | `{total, movie, tv, pending, approved, declined, processing, available, completed}`, own requests unless the caller can view all |
+| `GET /api/v1/request` | sign-in | List. `filter` (`all`, `pending`, `approved`, `processing`, `unavailable`, `available`, `completed`, `failed`, `deleted`; anything else is `all`, which includes declined requests; meanings in the [feature design](../features/discover-and-requests.md#5-rules)), `mediaType`, `sort` (`added` by creation, `modified`; anything else by id), `sortDirection` (`asc`, otherwise newest first), `take`, `skip`, `requestedBy` (only for `MANAGE_REQUESTS` or `REQUEST_VIEW`; for anyone else a value other than themselves is 403 `You do not have permission to view this user's requests.`). Reply `{pageInfo, results, serviceErrors: {radarr: [], sonarr: []}}`; `serviceErrors` is always empty. A result carries `isAutoRequest: false` and a `media` block (with `mediaUrl` when the title is in the library) |
+| `GET /api/v1/request/count` | sign-in | `{total, movie, tv, pending, approved, declined, processing, available, completed}`. `processing` is approved requests whose title is not available; `available` is approved requests whose title is. Own requests unless the caller can view all |
 | `GET /api/v1/request/{id}` | owner, `MANAGE_REQUESTS` or `REQUEST_VIEW` | One request. 404 `Request not found.` |
-| `POST /api/v1/request/{id}/approve`, `/decline` | `MANAGE_REQUESTS` | Set status 2 or 3. No check of the current status |
-| `DELETE /api/v1/request/{id}` | `MANAGE_REQUESTS`, or the requester while pending | 204 |
+| `PUT /api/v1/request/{id}` | `MANAGE_REQUESTS`, or the requester (series; a movie also needs `REQUEST_ADVANCED`) | Edit a **pending** request. Body `{seasons?, userId?}`. Series: replaces the seasons (400 `Missing seasons. If you want to cancel a series request, use the DELETE method.`, 400 `Invalid seasons.`); if every chosen season is already taken the answer is **202** `{"error":"No seasons available to request"}` and nothing changes. `userId` moves the request, and needs `MANAGE_USERS` or `MANAGE_REQUESTS` (403 `You do not have permission to modify the request user.`, 404 `User not found.`). 403 `You do not have permission to modify this request.`; 409 `Only pending requests can be modified.`. Never changes the status. Reply 200 with the request |
+| `POST /api/v1/request/{id}/approve`, `/decline` | `MANAGE_REQUESTS` | Set status 2 or 3. 409 `Only pending requests can be approved or declined.` |
+| `POST /api/v1/request/{id}/retry` | `MANAGE_REQUESTS` | Set a **failed** request back to approved. 409 `Only failed requests can be retried.` Contacts nothing |
+| `DELETE /api/v1/request/{id}` | `MANAGE_REQUESTS`, or the requester while pending | 204. Refused with **401** `You do not have permission to delete this request.` (not 403, as in Seerr). 404 `Request not found.` is checked first |
 | `POST /api/v1/issue` | `CREATE_ISSUES` or `MANAGE_ISSUES` | Body `{issueType, message, mediaId, mediaType?, problemSeason?, problemEpisode?}`. 400 `Invalid issue.`; 404 `Media does not exist.` Answers 201 |
 | `GET /api/v1/issue`, `/issue/count` | `MANAGE_ISSUES`, `VIEW_ISSUES` or `CREATE_ISSUES` | List (`filter` `open` or `resolved`, `sort`, `createdBy` only for `MANAGE_ISSUES` / `VIEW_ISSUES`); counts `{total, video, audio, subtitles, others, open, closed}` |
 | `GET /api/v1/issue/{id}` | creator, `MANAGE_ISSUES` or `VIEW_ISSUES` | One issue with its comments |

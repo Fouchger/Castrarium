@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `e9388c9` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
+| Verified against | `c695fb6` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -43,21 +43,23 @@ API clients stay compatible.
 
 ## Where each permission is enforced
 
-Checked on `e9388c9`. A flag not listed here is stored and can be set, but nothing checks it yet.
+Checked on `c695fb6`. A flag not listed here is stored and can be set, but nothing checks it yet.
 
 | Permission | What it controls today |
 |---|---|
 | `ADMIN` | Passes every check |
-| `MANAGE_SETTINGS`, `MANAGE_USERS` | Settings, media-server setup, users ([API](api.md)) |
+| `MANAGE_SETTINGS`, `MANAGE_USERS` | Settings, media-server setup, users ([API](api.md)). `MANAGE_USERS` also lets a caller move a request to another user |
 | `REQUEST`, `REQUEST_MOVIE`, `REQUEST_TV` | Creating a request (any one that fits the type) |
 | `AUTO_APPROVE`, `AUTO_APPROVE_MOVIE`, `AUTO_APPROVE_TV` | A new request starts approved instead of pending |
-| `MANAGE_REQUESTS` | Approve, decline and delete any request; see all requests; mark available; clear data; the Manage panel |
-| `REQUEST_VIEW` | See other users' requests |
-| `CREATE_ISSUES` | Report an issue (the Report issue button needs this one; the API also accepts `MANAGE_ISSUES`) |
+| `MANAGE_REQUESTS` | Approve, decline, retry, edit and delete any request; see all requests; mark available; clear data; the Manage panel; the pending-count badge and Recent Requests slider |
+| `REQUEST_VIEW` | See other users' requests (list, count, a user's Requests page); the pending-count badge and Recent Requests slider |
+| `CREATE_ISSUES` | Report an issue (the button and the API also accept `MANAGE_ISSUES`) |
 | `MANAGE_ISSUES` | Create, read, comment on, resolve, reopen and delete any issue |
 | `VIEW_ISSUES` | Read other users' issues (not comment) |
 | `MANAGE_BLOCKLIST` | Add to and remove from the blocklist |
 | `VIEW_BLOCKLIST` | List the blocklist |
+| `REQUEST_ADVANCED` | Lets a requester edit their own pending movie request (a series they may always edit) |
 | `REQUEST_4K` and the 4K variants, `AUTO_APPROVE_4K` and variants | Nothing: 4K requests are refused |
-| `RECENT_VIEW`, `WATCHLIST_VIEW` | Nothing: Recently Added and the watchlist are open to every signed-in user |
-| `VOTE`, `REQUEST_ADVANCED`, `AUTO_REQUEST` and variants | Nothing |
+| `RECENT_VIEW` | Reading Recently Added (403 without it); the slider hides |
+| `WATCHLIST_VIEW` | Reading the watchlist slider and list (403 without it) |
+| `VOTE`, `AUTO_REQUEST` and variants | Nothing |

@@ -19,10 +19,11 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [Upstream analysis: Seerr users area](upstream/seerr-users-area.md) | Upstream | Accepted |
 | [Upstream analysis: Seerr Discover](upstream/seerr-discover-spec.md) | Upstream | Accepted |
 | [Upstream analysis: Seerr title pages](upstream/seerr-title-spec.md) | Upstream | Accepted |
+| [Upstream analysis: Seerr requests page](upstream/seerr-requests-spec.md) | Upstream | Accepted |
 | [ADR 0001: the media server holds the identities](adr/0001-media-server-holds-identities.md) | Decision | Accepted |
 | [ADR 0002: one source for documentation, generated wiki](adr/0002-single-source-documentation.md) | Decision | Accepted |
 
-Still to do (tracked on the project board): requests are not yet sent to Radarr or Sonarr, there is no Requests or Issues list page.
+Still to do (tracked on the project board): requests are not yet sent to Radarr or Sonarr, nothing sets a request to failed, and there is no Issues list page.
 
 ## Status values
 
