@@ -29,7 +29,12 @@ type Item struct {
 	TMDB, TVDB int64
 	IMDB       string
 	AddedAt    time.Time
+	// Seasons is what a series holds on the server; nil means unknown, and the stored seasons are left alone.
+	Seasons []Season
 }
+
+// Season is one season of a series on the media server. Episodes is 0 when the server did not say.
+type Season struct{ Number, Episodes int }
 
 // Source lists the titles of a library, a page at a time. total is the number of titles in the library.
 type Source interface {
@@ -167,6 +172,16 @@ func (s *Scanner) save(ctx context.Context, source string, lib Library, items []
 			ON CONFLICT (source, external_id) DO UPDATE SET library_id=EXCLUDED.library_id, media_type=EXCLUDED.media_type, title=EXCLUDED.title,
 			  year=EXCLUDED.year, tmdb_id=EXCLUDED.tmdb_id, tvdb_id=EXCLUDED.tvdb_id, imdb_id=EXCLUDED.imdb_id, added_at=EXCLUDED.added_at, scanned_at=now()`,
 			source, it.ExternalID, lib.ID, mediaType, it.Title, it.Year, it.TMDB, it.TVDB, it.IMDB, added)
+		if mediaType == "tv" && it.Seasons != nil {
+			nums, eps := []int32{}, []int32{}
+			for _, s := range it.Seasons {
+				nums, eps = append(nums, int32(s.Number)), append(eps, int32(s.Episodes))
+			}
+			b.Queue(`DELETE FROM media_item_seasons WHERE media_item_id = (SELECT id FROM media_items WHERE source=$1 AND external_id=$2)`, source, it.ExternalID)
+			b.Queue(`INSERT INTO media_item_seasons(media_item_id, season_number, episode_count)
+				SELECT mi.id, s.n, s.c FROM media_items mi, unnest($3::int[], $4::int[]) AS s(n, c)
+				WHERE mi.source=$1 AND mi.external_id=$2 ON CONFLICT DO NOTHING`, source, it.ExternalID, nums, eps)
+		}
 	}
 	res := s.db.SendBatch(ctx, b)
 	defer res.Close()

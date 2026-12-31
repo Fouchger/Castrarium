@@ -338,7 +338,12 @@ func TestRequestsLifecycle(t *testing.T) {
 	if ok["status"].(float64) != 2 || ok["modifiedBy"] == nil {
 		t.Fatalf("approved: %v", ok)
 	}
-	code, no := o.do("POST", "/api/v1/request/"+id+"/decline", nil)
+	code, again := o.do("POST", "/api/v1/request/"+id+"/decline", nil)
+	want(t, "handled request cannot be declined", code, 409)
+	if again["error"] != "Only pending requests can be approved or declined." {
+		t.Fatalf("decline message: %v", again)
+	}
+	code, no := o.do("POST", "/api/v1/request/"+fmt.Sprint(int64(tv2["id"].(float64)))+"/decline", nil)
 	want(t, "decline", code, 200)
 	if no["status"].(float64) != 3 {
 		t.Fatalf("declined: %v", no)
@@ -346,12 +351,12 @@ func TestRequestsLifecycle(t *testing.T) {
 	code, _ = o.do("GET", "/api/v1/request/99999", nil)
 	want(t, "missing", code, 404)
 	code, _ = ann.do("DELETE", "/api/v1/request/"+id, nil)
-	want(t, "owner cannot delete a handled request", code, 403)
+	want(t, "owner cannot delete a handled request", code, 401)
 	code, _ = o.do("DELETE", "/api/v1/request/"+id, nil)
 	want(t, "admin delete", code, 204)
 	tvID := fmt.Sprint(int64(tv["id"].(float64)))
 	code, _ = bob.do("DELETE", "/api/v1/request/"+tvID, nil)
-	want(t, "other user cannot delete", code, 403)
+	want(t, "other user cannot delete", code, 401)
 	code, _ = ann.do("DELETE", "/api/v1/request/"+tvID, nil)
 	want(t, "owner deletes own pending request", code, 204)
 
@@ -382,8 +387,8 @@ func TestIssuesWatchlistBlocklist(t *testing.T) {
 	e.owner("owner@example.com", "owner-password")
 	o := e.client()
 	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
-	ann, annID := e.member(t, o, "ann@example.com", auth.Request|auth.CreateIssues)
-	bob, _ := e.member(t, o, "bob@example.com", auth.Request|auth.CreateIssues)
+	ann, annID := e.member(t, o, "ann@example.com", auth.Request|auth.CreateIssues|auth.WatchlistView)
+	bob, _ := e.member(t, o, "bob@example.com", auth.Request|auth.CreateIssues|auth.WatchlistView)
 	viewer, _ := e.member(t, o, "viewer@example.com", auth.Request|auth.ViewIssues)
 	nobody, _ := e.member(t, o, "nobody@example.com", auth.Request)
 

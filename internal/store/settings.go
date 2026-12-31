@@ -29,6 +29,10 @@ type Main struct {
 	NewMediaServerLogin bool   `json:"newMediaServerLogin"`
 	DefaultPermissions  int64  `json:"defaultPermissions"`
 	MediaServerType     int    `json:"mediaServerType"`
+	Locale              string `json:"locale"`           // TMDB language when a user has none of their own; "" means en
+	DiscoverRegion      string `json:"discoverRegion"`   // "" means US
+	StreamingRegion     string `json:"streamingRegion"`  // "" means US
+	OriginalLanguage    string `json:"originalLanguage"` // default original-language filter of Discover; "" or all for none
 	APIKeyHash          string `json:"apiKeyHash,omitempty"`
 }
 

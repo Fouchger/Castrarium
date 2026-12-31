@@ -85,6 +85,7 @@ func (d *discoverAPI) removeWatchlist(w http.ResponseWriter, r *http.Request) {
 func (d *discoverAPI) watchlist(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	who := identityOf(r).User
+	pf := d.prefs(ctx)
 	const per = 20
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	if page < 1 || page > 500 {
@@ -122,7 +123,7 @@ func (d *discoverAPI) watchlist(w http.ResponseWriter, r *http.Request) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			if b, err := d.fetch(ctx, "/"+x.mt+"/"+strconv.FormatInt(x.id, 10), url.Values{"language": {"en"}}, tmdbStaticTTL); err == nil {
+			if b, err := d.fetch(ctx, "/"+x.mt+"/"+strconv.FormatInt(x.id, 10), pf.withLanguage(url.Values{}), tmdbStaticTTL); err == nil {
 				var it rawItem
 				if json.Unmarshal(b, &it) == nil {
 					items[i] = it.out(x.mt)

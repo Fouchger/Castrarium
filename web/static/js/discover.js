@@ -36,7 +36,7 @@
       year ? h('div', { class: 'y', text: year }) : null, h('h1', { text: title }), it.overview ? h('p', { text: it.overview }) : null);
     var over = h('div', { class: 'tc-over' }, link);
     var st = it.mediaInfo ? it.mediaInfo.status : 0;
-    if ((mt === 'movie' || mt === 'tv') && window.Requests && window.Requests.canRequest(mt) && (!it.mediaInfo || st === 1 || st === 7)) {
+    if ((mt === 'movie' || mt === 'tv') && window.Requests && window.Requests.canRequest(mt) && (!it.mediaInfo || st === 1)) {
       var rb = h('button', { type: 'button', class: 'tc-req' }, K.icon('plus'), h('span', { text: 'Request' }));
       rb.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
@@ -180,7 +180,25 @@
       if (!r.results.length) return;
       recent.fill(r.results.map(function (it) { return cardFor(it); })); recent.hidden = false;
     }).catch(noop);
-    // "Recent Requests" and "Your Watchlist" stay hidden while they are empty, as in Seerr; they arrive with the requests module.
+    // "Recent Requests" and "Your Watchlist" stay hidden while they are empty, as in Seerr.
+    var me = window.App && window.App.me, may = function (bit) { return !!me && window.Users.hasAny(me, [bit]); };
+    if (may(16) || may(16384)) {
+      var reqs = slider({ title: 'Recent Requests', href: '#/requests?filter=all' }); reqs.hidden = true; page.appendChild(reqs);
+      get('/request?take=20&skip=0&filter=all&sort=added&sortDirection=desc').then(function (r) {
+        var rows = (r.results || []).filter(function (x) { return x.media && x.media.tmdbId; });
+        if (!rows.length) return;
+        return Promise.all(rows.map(function (x) {
+          return get('/' + x.type + '/' + x.media.tmdbId).then(function (t) { return cardFor(Object.assign({}, t, { mediaType: x.type, mediaInfo: Object.assign({}, t.mediaInfo, { status: x.media.status }) })); }).catch(function () { return null; });
+        })).then(function (cards) { cards = cards.filter(Boolean); if (cards.length) { reqs.fill(cards); reqs.hidden = false; } });
+      }).catch(noop);
+    }
+    if (may(134217728)) {
+      var wl = slider({ title: 'Your Watchlist', href: '#/discover/watchlist' }); wl.hidden = true; page.appendChild(wl);
+      get('/discover/watchlist').then(function (r) {
+        if (!r.results.length) return;
+        wl.fill(r.results.map(function (it) { return cardFor(it); })); wl.hidden = false;
+      }).catch(noop);
+    }
     page.appendChild(mediaSlider('Trending', '#/discover/trending', '/discover/trending'));
     page.appendChild(mediaSlider('Popular Movies', '#/discover/movies', '/discover/movies'));
     page.appendChild(genreSlider('movie', 'Movie Genres', '#/discover/movies/genres'));

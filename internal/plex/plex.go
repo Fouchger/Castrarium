@@ -522,3 +522,34 @@ func (p *PMS) Libraries(ctx context.Context) ([]Library, error) {
 	}
 	return out, nil
 }
+
+// Season is one season of a series and the episodes the server holds for it.
+type Season struct{ Number, Episodes int }
+
+var ratingKeyRe = regexp.MustCompile(`^[0-9]{1,12}$`)
+
+// Seasons lists the seasons of a series (by its rating key) that hold at least one episode.
+func (p *PMS) Seasons(ctx context.Context, ratingKey string) ([]Season, error) {
+	if !ratingKeyRe.MatchString(ratingKey) {
+		return nil, ErrBadAddr
+	}
+	var r struct {
+		MediaContainer struct {
+			Metadata []struct {
+				Type      string `json:"type"`
+				Index     int    `json:"index"`
+				LeafCount int    `json:"leafCount"`
+			} `json:"Metadata"`
+		} `json:"MediaContainer"`
+	}
+	if err := p.getJSON(ctx, "/library/metadata/"+ratingKey+"/children", &r); err != nil {
+		return nil, err
+	}
+	out := []Season{}
+	for _, m := range r.MediaContainer.Metadata {
+		if m.Type == "season" && m.LeafCount > 0 {
+			out = append(out, Season{Number: m.Index, Episodes: m.LeafCount})
+		}
+	}
+	return out, nil
+}

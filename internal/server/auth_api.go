@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -319,6 +320,7 @@ func mainView(m store.Main) map[string]any {
 		"localLogin": m.LocalLogin, "mediaServerLogin": m.MediaServerLogin,
 		"newMediaServerLogin": m.NewMediaServerLogin, "defaultPermissions": m.DefaultPermissions,
 		"mediaServerType": m.MediaServerType, "apiKeySet": m.APIKeyHash != "",
+		"locale": m.Locale, "discoverRegion": m.DiscoverRegion, "streamingRegion": m.StreamingRegion, "originalLanguage": m.OriginalLanguage,
 	}
 }
 
@@ -339,9 +341,22 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 		MediaServerLogin    *bool   `json:"mediaServerLogin"`
 		NewMediaServerLogin *bool   `json:"newMediaServerLogin"`
 		DefaultPermissions  *int64  `json:"defaultPermissions"`
+		Locale              *string `json:"locale"`
+		DiscoverRegion      *string `json:"discoverRegion"`
+		StreamingRegion     *string `json:"streamingRegion"`
+		OriginalLanguage    *string `json:"originalLanguage"`
 	}
 	if !decode(w, r, &body) {
 		return
+	}
+	for _, f := range []struct {
+		v  *string
+		re *regexp.Regexp
+	}{{body.Locale, reLocale}, {body.DiscoverRegion, reRegion}, {body.StreamingRegion, reRegion}, {body.OriginalLanguage, reLanguage}} {
+		if f.v != nil && *f.v != "" && !f.re.MatchString(*f.v) {
+			writeErr(w, http.StatusBadRequest, "invalid locale, region or language")
+			return
+		}
 	}
 	ctx := r.Context()
 	m, err := a.settings.Main(ctx)
@@ -367,6 +382,18 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		m.ApplicationURL = u
+	}
+	if body.Locale != nil {
+		m.Locale = *body.Locale
+	}
+	if body.DiscoverRegion != nil {
+		m.DiscoverRegion = *body.DiscoverRegion
+	}
+	if body.StreamingRegion != nil {
+		m.StreamingRegion = *body.StreamingRegion
+	}
+	if body.OriginalLanguage != nil {
+		m.OriginalLanguage = *body.OriginalLanguage
 	}
 	if body.LocalLogin != nil {
 		m.LocalLogin = *body.LocalLogin

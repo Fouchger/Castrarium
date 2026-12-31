@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"castrarium/internal/auth"
+	"castrarium/internal/store"
 )
 
 // libraryRoutes registers the routes that read and write Castrarium's own data about titles: requests,
@@ -23,6 +24,8 @@ func (d *discoverAPI) libraryRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/request/{id}", h(d.getRequest))
 	mux.Handle("POST /api/v1/request/{id}/approve", h(d.setRequestStatus(reqApproved), auth.ManageRequests))
 	mux.Handle("POST /api/v1/request/{id}/decline", h(d.setRequestStatus(reqDeclined), auth.ManageRequests))
+	mux.Handle("PUT /api/v1/request/{id}", h(d.updateRequest))
+	mux.Handle("POST /api/v1/request/{id}/retry", h(d.retryRequest, auth.ManageRequests))
 	mux.Handle("DELETE /api/v1/request/{id}", h(d.deleteRequest))
 
 	mux.Handle("DELETE /api/v1/media/{tmdbId}", h(d.clearMedia, auth.ManageRequests))
@@ -195,8 +198,12 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var blocked, have bool
+	// A series that holds only some of its seasons can still be requested (for the others).
+	if in.MediaType == "tv" {
+		d.ensureSeasonTotals(ctx, []int64{in.MediaID})
+	}
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM media_blocklist WHERE media_type=$1 AND tmdb_id=$2),
-		EXISTS(SELECT 1 FROM media_items WHERE media_type=$1 AND tmdb_id=$2) OR ($1 = 'movie' AND EXISTS(SELECT 1 FROM media_overrides WHERE media_type=$1 AND tmdb_id=$2))`, in.MediaType, in.MediaID).Scan(&blocked, &have); err != nil {
+		(EXISTS(SELECT 1 FROM media_items WHERE media_type=$1 AND tmdb_id=$2) AND NOT ($1 = 'tv' AND `+seasonPartialSQL("$2")+`)) OR ($1 = 'movie' AND EXISTS(SELECT 1 FROM media_overrides WHERE media_type=$1 AND tmdb_id=$2))`, in.MediaType, in.MediaID).Scan(&blocked, &have); err != nil {
 		d.dbFail(w, err, "create the request")
 		return
 	}
@@ -237,6 +244,9 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 		var ov []int32
 		_ = tx.QueryRow(ctx, `SELECT seasons FROM media_overrides WHERE media_type='tv' AND tmdb_id=$1`, in.MediaID).Scan(&ov)
 		for _, n := range ov {
+			taken[n] = true
+		}
+		for _, n := range libSeasonsOf(ctx, tx, in.MediaID) {
 			taken[n] = true
 		}
 		fresh := seasons[:0:0]
@@ -311,11 +321,28 @@ func (d *discoverAPI) renderRequests(ctx context.Context, rows []reqRow, order [
 	}
 	who := callerOf(ctx)
 	withEmail := who != nil && auth.Has(who.User.Permissions, auth.ManageUsers)
+	var pl store.Plex
+	var jf store.Jellyfin
+	if d.settings != nil {
+		for _, s := range states {
+			if s.lib != nil {
+				pl, _ = d.settings.Plex(ctx)
+				jf, _ = d.settings.Jellyfin(ctx)
+				break
+			}
+		}
+	}
 	byID := map[int64]map[string]any{}
 	for _, r := range rows {
 		o := r.json(withEmail)
-		o["media"] = r.mediaJSON(max(states[titleKey{r.Kind, r.TMDB}].status(), 1))
-		o["canRemove"] = who != nil && canRemoveRequest(who.User.ID, who.User.Permissions, r)
+		st := states[titleKey{r.Kind, r.TMDB}]
+		m := r.mediaJSON(max(st.status(), 1))
+		if st != nil {
+			if link, _, ok := mediaLink(st.lib, pl, jf); ok {
+				m["mediaUrl"] = link
+			}
+		}
+		o["media"] = m
 		byID[r.ID] = o
 	}
 	out := []map[string]any{}
@@ -337,36 +364,22 @@ func canRemoveRequest(uid, perms int64, r reqRow) bool {
 	return auth.Has(perms, auth.ManageRequests) || (r.Requester.ID == uid && r.Status == reqPending)
 }
 
-// requestFilter turns Seerr's filter names into SQL on the request alias r.
-func requestFilter(f string) string {
-	const inLib = `EXISTS (SELECT 1 FROM media_items mi WHERE mi.media_type=r.media_type AND mi.tmdb_id=r.tmdb_id)`
-	switch f {
-	case "pending":
-		return "r.status = 1"
-	case "approved":
-		return "r.status = 2"
-	case "declined":
-		return "r.status = 3"
-	case "failed":
-		return "r.status = 4"
-	case "available":
-		return "(r.status = 5 OR " + inLib + ")"
-	case "processing":
-		return "(r.status = 2 AND NOT " + inLib + ")"
-	}
-	return "true"
-}
-
 func (d *discoverAPI) listRequests(w http.ResponseWriter, r *http.Request) {
 	who := identityOf(r).User
+	d.ensureSeasonTotals(r.Context(), nil) // the status filters compare the library's seasons with TMDB's
 	q := r.URL.Query()
 	take, skip := paging(q, 10)
 	where, args := []string{requestFilter(q.Get("filter"))}, []any{}
 	owner := int64(0)
+	by, _ := strconv.ParseInt(q.Get("requestedBy"), 10, 64)
 	if !canViewAllRequests(who.Permissions) {
+		if by > 0 && by != who.ID {
+			writeErr(w, http.StatusForbidden, "You do not have permission to view this user's requests.")
+			return
+		}
 		owner = who.ID
-	} else if v, err := strconv.ParseInt(q.Get("requestedBy"), 10, 64); err == nil && v > 0 {
-		owner = v
+	} else if by > 0 {
+		owner = by
 	}
 	if owner > 0 {
 		args = append(args, owner)
@@ -376,8 +389,11 @@ func (d *discoverAPI) listRequests(w http.ResponseWriter, r *http.Request) {
 		args = append(args, mt)
 		where = append(where, "r.media_type = $"+strconv.Itoa(len(args)))
 	}
-	col := "r.created_at"
-	if q.Get("sort") == "modified" {
+	col := "r.id"
+	switch q.Get("sort") {
+	case "added":
+		col = "r.created_at"
+	case "modified":
 		col = "r.updated_at"
 	}
 	dir := "DESC"
@@ -401,7 +417,9 @@ func (d *discoverAPI) listRequests(w http.ResponseWriter, r *http.Request) {
 		d.dbFail(w, err, "retrieve requests")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"pageInfo": pageInfo(take, skip, total), "results": out})
+	// Requests never go to Radarr or Sonarr, so there are no service errors to report.
+	writeJSON(w, http.StatusOK, map[string]any{"pageInfo": pageInfo(take, skip, total), "results": out,
+		"serviceErrors": map[string]any{"radarr": []any{}, "sonarr": []any{}}})
 }
 
 func (d *discoverAPI) loadRequest(w http.ResponseWriter, r *http.Request) (reqRow, bool) {
@@ -446,6 +464,10 @@ func (d *discoverAPI) setRequestStatus(status int) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		if req.Status != reqPending {
+			writeErr(w, http.StatusConflict, "Only pending requests can be approved or declined.")
+			return
+		}
 		if _, err := d.db.Exec(r.Context(), `UPDATE media_requests SET status=$1, modified_by=$2, updated_at=now() WHERE id=$3`, status, who.ID, req.ID); err != nil {
 			d.dbFail(w, err, "update the request")
 			return
@@ -466,7 +488,7 @@ func (d *discoverAPI) deleteRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !canRemoveRequest(who.ID, who.Permissions, req) {
-		writeErr(w, http.StatusForbidden, "You do not have permission to remove this request.")
+		writeErr(w, http.StatusUnauthorized, "You do not have permission to delete this request.")
 		return
 	}
 	if _, err := d.db.Exec(r.Context(), `DELETE FROM media_requests WHERE id=$1`, req.ID); err != nil {
@@ -478,15 +500,15 @@ func (d *discoverAPI) deleteRequest(w http.ResponseWriter, r *http.Request) {
 
 func (d *discoverAPI) requestCount(w http.ResponseWriter, r *http.Request) {
 	who := identityOf(r).User
+	d.ensureSeasonTotals(r.Context(), nil)
 	where, args := "true", []any{}
 	if !canViewAllRequests(who.Permissions) {
 		where, args = "r.requested_by = $1", []any{who.ID}
 	}
-	const inLib = `EXISTS (SELECT 1 FROM media_items mi WHERE mi.media_type=r.media_type AND mi.tmdb_id=r.tmdb_id)`
 	var c struct{ total, movie, tv, pending, approved, declined, processing, available, completed int64 }
 	err := d.db.QueryRow(r.Context(), `SELECT count(*), count(*) FILTER (WHERE r.media_type='movie'), count(*) FILTER (WHERE r.media_type='tv'),
 		count(*) FILTER (WHERE r.status=1), count(*) FILTER (WHERE r.status=2), count(*) FILTER (WHERE r.status=3),
-		count(*) FILTER (WHERE r.status=2 AND NOT `+inLib+`), count(*) FILTER (WHERE r.status=5 OR `+inLib+`), count(*) FILTER (WHERE r.status=5)
+		count(*) FILTER (WHERE r.status=2 AND `+mediaStatusSQL+` <> 5), count(*) FILTER (WHERE r.status=2 AND `+mediaStatusSQL+` = 5), count(*) FILTER (WHERE r.status=5)
 		FROM media_requests r WHERE `+where, args...).Scan(&c.total, &c.movie, &c.tv, &c.pending, &c.approved, &c.declined, &c.processing, &c.available, &c.completed)
 	if err != nil {
 		d.dbFail(w, err, "retrieve request counts")

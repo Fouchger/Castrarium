@@ -388,3 +388,44 @@ func (c *Client) Items(ctx context.Context, libID, libType string, start, size i
 	}
 	return out, r.TotalRecordCount, nil
 }
+
+// Season is one season of a series and the episodes the server holds for it (0 when it did not say).
+type Season struct{ Number, Episodes int }
+
+// Seasons lists the seasons of a series that are on the server (not the ones it shows as missing).
+func (c *Client) Seasons(ctx context.Context, seriesID string) ([]Season, error) {
+	if !idRe.MatchString(seriesID) {
+		return nil, &Error{Code: CodeInvalidURL}
+	}
+	var r struct {
+		Items []struct {
+			Index    *int `json:"IndexNumber"`
+			Children *int `json:"ChildCount"`
+			Recent   *int `json:"RecursiveItemCount"`
+		} `json:"Items"`
+	}
+	q := url.Values{"isMissing": {"false"}, "Fields": {"ItemCounts"}}
+	if err := c.do(ctx, http.MethodGet, "/Shows/"+seriesID+"/Seasons?"+q.Encode(), nil, &r, nil); err != nil {
+		return nil, err
+	}
+	out := []Season{}
+	for _, it := range r.Items {
+		if it.Index == nil {
+			continue
+		}
+		n := 0
+		switch {
+		case it.Recent != nil:
+			n = *it.Recent
+		case it.Children != nil:
+			n = *it.Children
+		default:
+			n = 0
+		}
+		if (it.Recent != nil || it.Children != nil) && n == 0 {
+			continue // a season with no episodes on the server
+		}
+		out = append(out, Season{Number: *it.Index, Episodes: n})
+	}
+	return out, nil
+}

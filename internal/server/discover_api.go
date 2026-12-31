@@ -54,8 +54,8 @@ func (d *discoverAPI) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/discover/tv/language/{lang}", h(d.list("tv", "language")))
 	mux.Handle("GET /api/v1/discover/trending", h(d.trending))
 	mux.Handle("GET /api/v1/discover/genreslider/{kind}", h(d.genreSlider))
-	mux.Handle("GET /api/v1/discover/recentlyadded", h(d.recentlyAdded))
-	mux.Handle("GET /api/v1/discover/watchlist", h(d.watchlist))
+	mux.Handle("GET /api/v1/discover/recentlyadded", needWith("You do not have permission to view recently added titles.", d.recentlyAdded, auth.RecentView))
+	mux.Handle("GET /api/v1/discover/watchlist", needWith("You do not have permission to view the watchlist.", d.watchlist, auth.WatchlistView))
 	mux.Handle("GET /api/v1/genres/{kind}", h(d.genres))
 	mux.Handle("GET /api/v1/languages", h(d.languages))
 	mux.Handle("GET /api/v1/search/keyword", h(d.searchNamed("keyword")))
@@ -318,7 +318,15 @@ func (d *discoverAPI) list(kind, special string) http.HandlerFunc {
 			}
 		case "genre":
 			id := r.PathValue("id")
-			name, ok := d.genreName(ctx, kind, id)
+			if !validNumericID(id) {
+				writeErr(w, http.StatusNotFound, "Genre not found.")
+				return
+			}
+			name, ok, err := d.genreName(ctx, kind, id)
+			if err != nil {
+				d.fail(w, err, "the genre")
+				return
+			}
 			if !ok {
 				writeErr(w, http.StatusNotFound, "Genre not found.")
 				return
@@ -327,6 +335,10 @@ func (d *discoverAPI) list(kind, special string) http.HandlerFunc {
 			extra["genre"] = map[string]any{"id": mustInt(id), "name": name}
 		case "studio":
 			id := r.PathValue("id")
+			if !validNumericID(id) {
+				writeErr(w, http.StatusNotFound, "Studio not found.")
+				return
+			}
 			b, err := d.fetch(ctx, "/company/"+id, url.Values{}, tmdbStaticTTL)
 			if err != nil {
 				d.fail(w, err, "Studio")
@@ -336,6 +348,10 @@ func (d *discoverAPI) list(kind, special string) http.HandlerFunc {
 			q.Set("studio", id)
 		case "network":
 			id := r.PathValue("id")
+			if !validNumericID(id) {
+				writeErr(w, http.StatusNotFound, "Network not found.")
+				return
+			}
 			b, err := d.fetch(ctx, "/network/"+id, url.Values{}, tmdbStaticTTL)
 			if err != nil {
 				d.fail(w, err, "Network")
@@ -345,7 +361,15 @@ func (d *discoverAPI) list(kind, special string) http.HandlerFunc {
 			q.Set("network", id)
 		case "language":
 			lang := r.PathValue("lang")
-			name, ok := d.languageName(ctx, lang)
+			if !reLanguage.MatchString(lang) {
+				writeErr(w, http.StatusNotFound, "Language not found.")
+				return
+			}
+			name, ok, err := d.languageName(ctx, lang)
+			if err != nil {
+				d.fail(w, err, "the language")
+				return
+			}
 			if !ok {
 				writeErr(w, http.StatusNotFound, "Language not found.")
 				return
@@ -353,7 +377,7 @@ func (d *discoverAPI) list(kind, special string) http.HandlerFunc {
 			q.Set("language", lang)
 			extra["language"] = map[string]any{"iso_639_1": lang, "english_name": name}
 		}
-		body, err := d.fetch(ctx, "/discover/"+kind, discoverParams(kind, q), tmdbListTTL)
+		body, err := d.fetch(ctx, "/discover/"+kind, d.discoverQuery(ctx, kind, q, special != "language"), tmdbListTTL)
 		if err != nil {
 			d.fail(w, err, "the list")
 			return
@@ -418,7 +442,7 @@ func (d *discoverAPI) trending(w http.ResponseWriter, r *http.Request) {
 	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p >= 1 && p <= 500 {
 		page = strconv.Itoa(p)
 	}
-	body, err := d.fetch(r.Context(), "/trending/"+mt+"/"+tw, url.Values{"page": {page}, "language": {"en"}}, tmdbListTTL)
+	body, err := d.fetch(r.Context(), "/trending/"+mt+"/"+tw, d.prefs(r.Context()).withLanguage(url.Values{"page": {page}}), tmdbListTTL)
 	if err != nil {
 		d.fail(w, err, "trending titles")
 		return
@@ -451,7 +475,7 @@ func kindOf(w http.ResponseWriter, s string) (string, bool) {
 }
 
 func (d *discoverAPI) genreList(ctx context.Context, kind string) ([]genre, error) {
-	b, err := d.fetch(ctx, "/genre/"+kind+"/list", url.Values{"language": {"en"}}, tmdbStaticTTL)
+	b, err := d.fetch(ctx, "/genre/"+kind+"/list", d.prefs(ctx).withLanguage(url.Values{}), tmdbStaticTTL)
 	if err != nil {
 		return nil, err
 	}
@@ -464,17 +488,18 @@ func (d *discoverAPI) genreList(ctx context.Context, kind string) ([]genre, erro
 	return g.Genres, nil
 }
 
-func (d *discoverAPI) genreName(ctx context.Context, kind, id string) (string, bool) {
+// genreName is the genre's name; ok is false for an id TMDB has no genre for, and err is a failed lookup.
+func (d *discoverAPI) genreName(ctx context.Context, kind, id string) (name string, ok bool, err error) {
 	gs, err := d.genreList(ctx, kind)
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
 	for _, g := range gs {
 		if strconv.Itoa(g.ID) == id {
-			return g.Name, true
+			return g.Name, true, nil
 		}
 	}
-	return "", false
+	return "", false, nil
 }
 
 func (d *discoverAPI) genres(w http.ResponseWriter, r *http.Request) {
@@ -506,17 +531,17 @@ func (d *discoverAPI) languageList(ctx context.Context) ([]language, error) {
 	return ls, json.Unmarshal(b, &ls)
 }
 
-func (d *discoverAPI) languageName(ctx context.Context, iso string) (string, bool) {
+func (d *discoverAPI) languageName(ctx context.Context, iso string) (name string, ok bool, err error) {
 	ls, err := d.languageList(ctx)
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
 	for _, l := range ls {
 		if l.ISO == iso {
-			return l.EnglishName, true
+			return l.EnglishName, true, nil
 		}
 	}
-	return "", false
+	return "", false, nil
 }
 
 func (d *discoverAPI) languages(w http.ResponseWriter, r *http.Request) {
@@ -579,7 +604,7 @@ func (d *discoverAPI) searchNamed(what string) http.HandlerFunc {
 }
 
 func (d *discoverAPI) providerRegions(w http.ResponseWriter, r *http.Request) {
-	b, err := d.fetch(r.Context(), "/watch/providers/regions", url.Values{"language": {"en"}}, tmdbStaticTTL)
+	b, err := d.fetch(r.Context(), "/watch/providers/regions", d.prefs(r.Context()).withLanguage(url.Values{}), tmdbStaticTTL)
 	if err != nil {
 		d.fail(w, err, "regions")
 		return
@@ -604,11 +629,12 @@ func (d *discoverAPI) providers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	p := d.prefs(r.Context())
 	region := strings.ToUpper(r.URL.Query().Get("watchRegion"))
-	if len(region) != 2 {
-		region = "US"
+	if !reRegion.MatchString(region) {
+		region = p.StreamingRegion
 	}
-	b, err := d.fetch(r.Context(), "/watch/providers/"+kind, url.Values{"watch_region": {region}, "language": {"en"}}, tmdbStaticTTL)
+	b, err := d.fetch(r.Context(), "/watch/providers/"+kind, p.withLanguage(url.Values{"watch_region": {region}}), tmdbStaticTTL)
 	if err != nil {
 		d.fail(w, err, "providers")
 		return
@@ -638,7 +664,8 @@ func (d *discoverAPI) genreSlider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	key := "tmdb:genreslider:v1:" + kind
+	pf := d.prefs(ctx)
+	key := "tmdb:genreslider:v2:" + kind + ":" + pf.Locale + ":" + pf.DiscoverRegion + ":" + pf.OriginalLanguage
 	if b, hit := d.blobs.Get(ctx, key); hit {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(b)
@@ -664,7 +691,7 @@ func (d *discoverAPI) genreSlider(w http.ResponseWriter, r *http.Request) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			b, err := d.fetch(ctx, "/discover/"+kind, discoverParams(kind, url.Values{"genre": {strconv.Itoa(g.ID)}}), tmdbListTTL)
+			b, err := d.fetch(ctx, "/discover/"+kind, d.discoverQuery(ctx, kind, url.Values{"genre": {strconv.Itoa(g.ID)}}, true), tmdbListTTL)
 			if err != nil {
 				return
 			}
@@ -691,6 +718,7 @@ func (d *discoverAPI) genreSlider(w http.ResponseWriter, r *http.Request) {
 
 func (d *discoverAPI) recentlyAdded(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	pf := d.prefs(ctx)
 	rows, err := d.db.Query(ctx, `SELECT tmdb_id, media_type FROM (
 		SELECT tmdb_id, media_type, max(added_at) AS added FROM media_items
 		WHERE tmdb_id IS NOT NULL AND media_type IN ('movie','tv') GROUP BY tmdb_id, media_type) t
@@ -720,7 +748,7 @@ func (d *discoverAPI) recentlyAdded(w http.ResponseWriter, r *http.Request) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			b, err := d.fetch(ctx, "/"+x.mt+"/"+strconv.FormatInt(x.id, 10), url.Values{"language": {"en"}}, tmdbStaticTTL)
+			b, err := d.fetch(ctx, "/"+x.mt+"/"+strconv.FormatInt(x.id, 10), pf.withLanguage(url.Values{}), tmdbStaticTTL)
 			if err != nil {
 				return
 			}
