@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `f61581a` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `de43451` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -24,8 +24,7 @@ Non-goals today: downloading, indexer search, quality profiles, renaming, Manage
    `request`, monitored, with no folder, in the **first TV root folder** (lowest id; none if there is none), with every
    season and episode read from TMDB (cached). Season choices in the request are ignored: all seasons are stored. Up to 8
    series per pass, 20 seconds. It runs at startup (30 seconds, needs the database and TMDB), on every `GET
-   /library/series` and on `POST /library/series/refresh`. A TMDB failure skips that series until a later pass. There is
-   no timer.
+   /library/series` and on `POST /library/series/refresh`. A TMDB failure skips that series until a later pass. A series that was deleted from the library is not added again until its request is updated later (section 6). Each pass also reads the episodes of up to 8 series that have none (a TMDB read that failed earlier). There is no timer.
 2. **Library Import** (section 5). Source `import`.
 
 ## 3. Scanning
@@ -75,7 +74,7 @@ specials options):
 A season is monitored if any of its episodes is. Every option except `none` and the two specials options also sets the
 series monitored. A **new season** found on refresh is monitored only if the series is monitored, the season is 1 or up,
 and "Monitor New Seasons" is `all`; existing episodes keep their flags on refresh. Setting a series to unmonitored clears
-every episode and season; setting it monitored again does **not** bring them back.
+every episode and season; setting it monitored again re-monitors every season and episode **except Specials**, whatever they were before. Only a real change of the series' monitored flag does this: saving the Edit window with the switch unchanged leaves episodes alone.
 
 `seriesType` (standard, daily, anime), "season folder" and `episodeOrder` (only `aired`) are stored and have no effect.
 Tags are free text kept on the series (lower-cased, trimmed, 50 characters at most, de-duplicated, sorted).
@@ -103,6 +102,9 @@ for TV root folders.
 and only if the folder is strictly inside a registered TV root after symlinks are resolved, is a directory, and holds no
 other library series. A folder outside any TV root is refused and the series is **not** deleted. Bulk delete does the same
 for each series and reports the failures.
+
+Every delete also records the series in `library_series_dismissed`. A series that came from a request is then not picked
+up again until a request for it with status approved or completed is **updated after** the delete.
 
 ## 7. Availability elsewhere
 
@@ -145,15 +147,7 @@ refresh routes.
 
 - Monitoring has no effect yet, and there is no downloading, search or rename. Series type, season folder and episode
   order do nothing.
-- The **Specials** season toggle fails: `PUT /seasons/0/monitor` returns 404 (the route needs a season of 1 or more), and
-  the page shows "Could not change monitoring.". Individual episodes and "Monitor Specials" work.
-- Saving the Edit window always sends the monitored flag. Saving with Monitored off clears all episode and season
-  monitoring, and switching it back on does not restore them.
-- A series that came from a request cannot really be deleted: while its request is approved or completed, the next list,
-  refresh or startup adds it again.
-- Bulk edit reports `updated` as the number of ids sent, including ids that do not exist, and stops at the first invalid
-  item with the earlier ones already applied. Changing the root folder (bulk or single) does not move the path.
+- Changing the root folder (bulk or single) does not move the path.
 - Season monitoring for a season that does not exist returns 200 and does nothing.
-- If a request pick-up could not store episodes, importing that series later does not fetch them; use Refresh & Scan.
 - TMDB's "upcoming" is shown as Continuing. No pagination; "Select All" on more than 5000 series is refused.
 - A TV request is picked up by TMDB id only, and pending (status 1) or declined requests are not.

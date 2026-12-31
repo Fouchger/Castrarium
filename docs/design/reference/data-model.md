@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `95e5f58` (`dev`), migrations `0001` to `0013`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `95e5f58` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -262,7 +262,7 @@ erDiagram
     }
 ```
 
-*Caption: tables created by migrations 0001 to 0013. `settings`, `media_items`, `media_blocklist` and `media_overrides`
+*Caption: tables created by migrations 0001 to 0014. `settings`, `media_items`, `media_blocklist` and `media_overrides`
 have no relations to the others except the user references shown. `media_items` is unique on (`source`, `external_id`).
 The request, issue, watchlist, blocklist and override tables are described in [Discover, requests and watchlist](../features/discover-and-requests.md).*
 
@@ -285,6 +285,7 @@ Notes:
 - `media_requests.status` and `issues.status` are Seerr's numbers. The status shown on a title (`mediaInfo.status`: 2, 3, 4, 5, 6)
   is derived at read time and is not stored. See the feature design.
 - `root_folders` are the places the library reads, as the app sees them (under `/data`). `external_mounts` are host folders mapped into the app at `/data/<name>`; the app writes `docker-compose.override.yml` from these rows. Neither stores any credential. See [folders and movies](../features/folders-and-movies.md).
+- `library_series_dismissed` (`tmdb_id` primary key, `dismissed_at`) remembers series deleted from the library, so request pick-up does not add them again until an approved or completed request for them is updated after `dismissed_at`.
 - `library_artists` is the music library, keyed by the MusicBrainz id; `library_albums` (one per MusicBrainz release group, an Album, EP or Single), `library_tracks` (read from MusicBrainz when an album is first opened) and `library_track_files` (one row per audio file found, linked to its track when disc and number match). Only `source = import` is ever written. Everything cascades from the artist; a root folder cannot be deleted while an artist uses it. See [the Music library](../features/music-library.md).
 - `library_series` is the series library, keyed by TMDB id; `library_seasons` and `library_episodes` hold the seasons and episodes read from TMDB with their monitored flags; `library_episode_files` holds one row per video file found on disk (a file with several episodes lists them all in `episode_numbers`). Tags are a text array on the series, not a table. Everything cascades from the series; a root folder cannot be deleted while a series uses it. See [the Series library](../features/series-library.md).
 - `library_movies` is the movie library, keyed by TMDB id (about 25 columns of TMDB metadata, plus the release dates, collection, monitored flag, folder and path). `source` is `request` or `import`; nothing writes `manual`. `library_movie_files` holds one row per video file found on disk. A movie with at least one file row is Available on title pages and the request filters, independently of `media_items`.
