@@ -71,6 +71,43 @@
   }
   function sep() { return h('span', { class: 'sep' }); }
 
+  // The Update All button: starts the refresh and then asks /refresh/status until it ends, showing "Updating 12 of 40".
+  // A new button (the toolbar is repainted) resumes a refresh that is already running; one that has left the page stops asking.
+  function updateAll(base, reload) {
+    var span = h('span', { text: 'Update All' });
+    var b = h('button', { class: 'btn lb-btn', type: 'button', onclick: start }, K.icon('arrowcircle'), span);
+    var watching = false, polling = false;
+    function label(s) {
+      span.textContent = s.running ? (s.total ? 'Updating ' + s.done + ' of ' + s.total : 'Updating') : 'Update All';
+      b.disabled = !!s.running;
+    }
+    function poll() {
+      if (polling || !document.body.contains(b)) return;
+      polling = true;
+      A.call('GET', base + '/refresh/status').then(function (r) {
+        polling = false;
+        if (!document.body.contains(b)) return;
+        if (!r.ok) { watching = false; label({}); toast('error', msg(r, 'Could not read the update progress.')); return; }
+        label(r.data);
+        if (r.data.running) { setTimeout(poll, 2000); return; }
+        if (!watching) return;
+        watching = false;
+        var e = r.data.errors || 0;
+        toast(e ? 'error' : 'success', e ? 'Updated ' + (r.data.done - e) + ' of ' + r.data.total + '; ' + e + ' failed.' : 'Library updated (' + r.data.total + ').');
+        if (reload) reload();
+      });
+    }
+    function start() {
+      A.call('POST', base + '/refresh').then(function (r) {
+        if (!r.ok) { toast('error', msg(r, 'Could not start the update.')); return; }
+        watching = true; label(r.data); poll();
+      });
+    }
+    // Resume watching a refresh that is already running (started earlier, or by someone else).
+    setTimeout(function () { if (document.body.contains(b)) poll(); }, 0);
+    return b;
+  }
+
   // A small drop-down under a toolbar button; items = [[value, label]], current value is ticked.
   function menuButton(iconName, text, items, current, onPick, o) {
     var wrap = h('div', { class: 'lb-menu' });
@@ -122,9 +159,7 @@
     search.addEventListener('input', K.debounce(function () { q = search.value.trim(); load(1); }, 250));
 
     if (can()) {
-      bar.appendChild(tbtn('arrowcircle', 'Update All', function () {
-        A.call('POST', '/library/movies/refresh').then(function (r) { toast(r.ok ? 'success' : 'error', r.ok ? 'Updating the library.' : msg(r, 'Could not start the update.')); });
-      }));
+      bar.appendChild(updateAll('/library/movies', function () { load(1); }));
       bar.appendChild(tbtn('folder', 'Library Import', function () { location.hash = '#/movies/import'; }));
       bar.appendChild(sep());
     }
@@ -640,6 +675,6 @@
   window.Library = {
     movies: movies, movie: movie, importFolders: importFolders, importScan: importScan, IMPORT_TV: IMPORT_TV, IMPORT_MUSIC: IMPORT_MUSIC,
     // pieces the Series pages use
-    kit: { tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
+    kit: { updateAll: updateAll, tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
   };
 })();
