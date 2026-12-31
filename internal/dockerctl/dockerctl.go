@@ -24,6 +24,9 @@ const (
 	Service = "castrarium"
 	// OverrideFile is the file WriteMountsOverride maintains in the compose project directory.
 	OverrideFile = "docker-compose.override.yml"
+	// FoldersFile is the compose file that adds the socket proxy and the project-folder mount. An install that does
+	// not use it has no Docker access at all; when it is there, the recreate names it too.
+	FoldersFile = "docker-compose.folders.yml"
 
 	defaultProjectDir  = "/workspace"
 	defaultProjectName = "castrarium"
@@ -105,7 +108,7 @@ func (c *Controller) Available(ctx context.Context) Availability {
 		return Availability{Reason: "External Folders not available: " + fmt.Sprintf(format, a...)}
 	}
 	if c.cfg.DockerHost == "" {
-		return no("socket proxy missing (DOCKER_HOST is not set; add the socket-proxy service from docker-compose.yml)")
+		return no("the socket proxy is off (DOCKER_HOST is not set; start the stack with docker-compose.folders.yml as well: docker compose -f docker-compose.yml -f docker-compose.folders.yml up -d)")
 	}
 	if _, err := c.run.LookPath("docker"); err != nil {
 		return no("the docker CLI is not installed in this image")
@@ -319,6 +322,9 @@ func (c *Controller) RecreateApp(ctx context.Context) error {
 // composeUpArgs is what the sibling runs. Its /workspace is the host project directory, so relative names work.
 func (c *Controller) composeUpArgs(project string) []string {
 	a := []string{"compose", "-f", "docker-compose.yml"}
+	if _, err := os.Stat(filepath.Join(c.cfg.ProjectDir, FoldersFile)); err == nil {
+		a = append(a, "-f", FoldersFile)
+	}
 	// Compose only merges the override on its own when no -f is given, so name it when it exists.
 	if _, err := os.Stat(c.OverridePath()); err == nil {
 		a = append(a, "-f", OverrideFile)
