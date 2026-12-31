@@ -36,6 +36,12 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	} else {
 		da.mb = musicbrainz.New("", Version)
 	}
+	if opts.CoverDir != "" {
+		// Once at start-up: drop covers of the older layout (keyed by MusicBrainz id) and of albums that are gone.
+		cctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		da.cleanCovers(cctx)
+		cancel()
+	}
 	da.routes(s.mux)
 	newLibraryMovies(da).routes(s.mux)
 	newLibrarySeries(da).routes(s.mux)

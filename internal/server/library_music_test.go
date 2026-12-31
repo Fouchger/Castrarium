@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -261,6 +263,7 @@ func (m *musicStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func setupMusicLibrary(t *testing.T) (*env, *musicStub) {
 	e := setup(t)
 	stub := &musicStub{}
+	e.coverDir = t.TempDir()
 	ts := httptest.NewServer(stub)
 	t.Cleanup(ts.Close)
 	mb := musicbrainz.New(ts.URL, "test")
@@ -273,7 +276,7 @@ func setupMusicLibrary(t *testing.T) (*env, *musicStub) {
 	rdb := redis.NewClient(ro)
 	t.Cleanup(func() { rdb.Close() })
 	s := New(modules.Deps{DB: e.pool, Redis: rdb, Blobs: &cache.MemBlobs{}}, nil,
-		fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, Options{Mailer: e.mailer, Secrets: secrets.NewRandom(), MusicBrainz: mb, CoverDir: t.TempDir()})
+		fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, Options{Mailer: e.mailer, Secrets: secrets.NewRandom(), MusicBrainz: mb, CoverDir: e.coverDir})
 	e.srv.Close()
 	e.srv = httptest.NewServer(s.Handler())
 	t.Cleanup(e.srv.Close)
@@ -828,15 +831,40 @@ func TestMusicLibraryGaps(t *testing.T) {
 	}
 }
 
-// Covers are fetched by the server once, kept, and served from this server.
+func init() { musicCoversAsync = false } // the tests read a cover the moment an artist is added
+
+// coverFiles lists what is stored under the cover folder, as paths relative to it.
+func coverFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(dir, p)
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	sort.Strings(out)
+	return out
+}
+
+// Covers belong to library albums, like Lidarr's MediaCover folder: they are fetched when an artist is added or
+// refreshed, served from disk only, and removed with the album or artist.
 func TestMusicCovers(t *testing.T) {
+	musicBackfillAsync = false
+	defer func() { musicBackfillAsync = true }()
 	e, stub := setupMusicLibrary(t)
 	e.owner("owner@example.com", "owner-password")
 	o := e.client()
 	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
 	anon := e.client()
-	get := func(c *client, mbid string, size int) (int, string, string) {
-		resp, err := c.http.Get(e.srv.URL + fmt.Sprintf("/api/v1/library/covers/%s/%d", mbid, size))
+	root := t.TempDir()
+	e.addMusicRoot(t, root)
+	band := filepath.Join(root, "Band One")
+	writeFile(t, filepath.Join(band, "First Record [2000-06-12]", "01 - Intro.flac"), 100)
+
+	get := func(c *client, path string) (int, string, string) {
+		resp, err := c.http.Get(e.srv.URL + path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -844,40 +872,128 @@ func TestMusicCovers(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, resp.Header.Get("Content-Type"), string(b)
 	}
-	if code, _, _ := get(anon, mbFirst, 250); code != 401 {
+
+	// nothing is fetched before the artist is in the library, and nothing is fetched when a page asks
+	if code, _, _ := get(o, "/api/v1/library/covers/albums/1/250"); code != 404 {
+		t.Fatalf("an album that is not in the library: %d", code)
+	}
+	if code, _, _ := get(o, "/api/v1/library/covers/artists/1/250"); code != 404 {
+		t.Fatalf("an artist that is not in the library: %d", code)
+	}
+	if stub.covers.Load() != 0 || len(coverFiles(t, e.coverDir)) != 0 {
+		t.Fatalf("no download before an artist is added: %d, %v", stub.covers.Load(), coverFiles(t, e.coverDir))
+	}
+
+	// adding the artist fetches the covers of its albums
+	code, res := o.do("POST", "/api/v1/libraryimport/music", []map[string]any{{"path": band, "mbid": mbBand1, "monitor": "existing"}})
+	want(t, "import", code, 200)
+	artistID := int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	code, d := o.do("GET", fmt.Sprintf("/api/v1/library/artists/%d", artistID), nil)
+	want(t, "detail", code, 200)
+	ids := map[string]int64{}
+	for _, x := range d["albums"].([]any) {
+		m := x.(map[string]any)
+		ids[m["coverMbid"].(string)] = int64(m["id"].(float64))
+	}
+	first := ids[mbFirst]
+	if first == 0 {
+		t.Fatalf("albums: %v", ids)
+	}
+	if code, _, _ := get(anon, fmt.Sprintf("/api/v1/library/covers/albums/%d/250", first)); code != 401 {
 		t.Fatalf("a cover needs a signed-in user: %d", code)
 	}
-	code, ct, body := get(o, mbFirst, 250)
+	code, ct, body := get(o, fmt.Sprintf("/api/v1/library/covers/albums/%d/250", first))
 	if code != 200 || ct != "image/png" || !strings.HasPrefix(body, "\x89PNG") {
-		t.Fatalf("cover: %d %q %q", code, ct, body)
+		t.Fatalf("album cover: %d %q %q", code, ct, body)
+	}
+	// the artist's cover is the cover of its latest album, which the stub redirects to a file on the same host
+	if code, _, body = get(o, fmt.Sprintf("/api/v1/library/covers/artists/%d/250", artistID)); code != 200 || !strings.HasPrefix(body, "\x89PNG") {
+		t.Fatalf("artist cover: %d", code)
+	}
+	if code, _, _ = get(o, fmt.Sprintf("/api/v1/library/covers/albums/%d/250", ids[mbThird])); code != 404 {
+		t.Fatalf("a redirect to another host stores nothing: %d", code)
+	}
+	if code, _, _ = get(o, fmt.Sprintf("/api/v1/library/covers/albums/%d/300", first)); code != 404 {
+		t.Fatalf("a size that is not offered: %d", code)
+	}
+	for _, bad := range []string{"/api/v1/library/covers/albums/abc/250", "/api/v1/library/covers/albums/0/250", "/api/v1/library/covers/albums/-1/250", "/api/v1/library/covers/" + mbFirst + "/250"} {
+		if code, _, _ := get(o, bad); code != 404 {
+			t.Errorf("%s: %d", bad, code)
+		}
 	}
 	n := stub.covers.Load()
-	if code, _, _ = get(o, mbFirst, 250); code != 200 || stub.covers.Load() != n {
-		t.Fatalf("the second read must come from disk: %d, %d downloads", code, stub.covers.Load()-n)
+	if n == 0 {
+		t.Fatal("the covers were not fetched when the artist was added")
 	}
-	if code, _, body = get(o, mbSecond, 250); code != 200 || !strings.HasPrefix(body, "\x89PNG") {
-		t.Fatalf("a redirect to a file on the same host is followed: %d", code)
+	for i := 0; i < 3; i++ {
+		get(o, fmt.Sprintf("/api/v1/library/covers/albums/%d/250", first))
+		get(o, fmt.Sprintf("/api/v1/library/covers/albums/%d/250", ids[mbEP]))
 	}
-	if code, _, _ = get(o, mbThird, 250); code != 502 {
-		t.Fatalf("a redirect to another host is refused: %d", code)
+	if stub.covers.Load() != n {
+		t.Fatalf("serving a cover must not download anything: %d downloads", stub.covers.Load()-n)
 	}
-	if code, _, _ = get(o, mbLive, 250); code != 502 {
-		t.Fatalf("something that is not an image is refused: %d", code)
+	files := coverFiles(t, e.coverDir)
+	wantFile := fmt.Sprintf("albums/%d/cover-250.png", first)
+	if !slices.Contains(files, wantFile) || !slices.Contains(files, fmt.Sprintf("albums/%d/cover-250.none", ids[mbEP])) {
+		t.Fatalf("stored files: %v", files)
 	}
-	if code, _, _ = get(o, mbEP, 250); code != 404 {
-		t.Fatalf("no cover: %d", code)
-	}
-	n = stub.covers.Load()
-	if code, _, _ = get(o, mbEP, 250); code != 404 || stub.covers.Load() != n {
-		t.Fatalf("a missing cover is remembered: %d, %d downloads", code, stub.covers.Load()-n)
-	}
-	for _, bad := range []struct {
-		mbid string
-		size int
-	}{{"not-an-id", 250}, {mbFirst, 300}, {"../../etc/passwd", 250}} {
-		if code, _, _ := get(o, bad.mbid, bad.size); code != 404 {
-			t.Errorf("%v: %d", bad, code)
+	for _, f := range files {
+		if !strings.HasPrefix(f, "albums/") {
+			t.Fatalf("a cover stored outside an album folder: %v", files)
 		}
+	}
+
+	// a refresh fetches what is missing and nothing else: covers kept, and a fresh "no cover", are not asked for again;
+	// only the downloads that failed (the stub answers 503 for the 500 px size, and refuses two redirects) are tried again
+	refresh := func() int64 {
+		before := stub.covers.Load()
+		code, _ := o.do("POST", fmt.Sprintf("/api/v1/library/artists/%d/refresh", artistID), nil)
+		want(t, "refresh", code, 200)
+		return stub.covers.Load() - before
+	}
+	retries := refresh()
+	if again := refresh(); again != retries || !reflect.DeepEqual(coverFiles(t, e.coverDir), files) {
+		t.Fatalf("a refresh asks only for what failed: %d then %d downloads, files %v", retries, again, coverFiles(t, e.coverDir))
+	}
+	if err := os.Remove(filepath.Join(e.coverDir, wantFile)); err != nil {
+		t.Fatal(err)
+	}
+	if got := refresh(); got != retries+1 {
+		t.Fatalf("a refresh fetches the cover that is missing: %d downloads, want %d", got, retries+1)
+	}
+	if code, _, _ = get(o, fmt.Sprintf("/api/v1/library/covers/albums/%d/250", first)); code != 200 {
+		t.Fatalf("the cover is back: %d", code)
+	}
+
+	// files of the older layout and folders of albums that are gone are cleaned up
+	legacy := filepath.Join(e.coverDir, mbFirst+"-250.png")
+	orphan := filepath.Join(e.coverDir, "albums", "999999", "cover-250.png")
+	for _, p := range []string{legacy, filepath.Join(e.coverDir, mbEP+"-250.none"), orphan} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	(&discoverAPI{db: e.pool, log: quiet, coverDir: e.coverDir}).cleanCovers(context.Background())
+	for _, p := range []string{legacy, orphan, filepath.Dir(orphan)} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s should be gone: %v", p, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(e.coverDir, wantFile)); err != nil {
+		t.Fatalf("a cover of a library album is kept: %v", err)
+	}
+
+	// deleting the artist deletes its covers
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/library/artists/%d", artistID), nil)
+	want(t, "delete artist", code, 204)
+	if files := coverFiles(t, e.coverDir); len(files) != 0 {
+		t.Fatalf("covers left after the artist was deleted: %v", files)
+	}
+	if code, _, _ = get(o, fmt.Sprintf("/api/v1/library/covers/albums/%d/250", first)); code != 404 {
+		t.Fatalf("a deleted album's cover: %d", code)
 	}
 }
 

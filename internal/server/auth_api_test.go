@@ -56,6 +56,7 @@ type env struct {
 	pool   *pgxpool.Pool
 	users  *store.Users
 	mailer *fakeMailer
+	coverDir string // set by setupMusicLibrary
 }
 
 func setup(t *testing.T) *env { return setupWith(t, nil) }

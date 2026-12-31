@@ -119,6 +119,7 @@ func (d *discoverAPI) storeAlbums(ctx context.Context, id int64, rgs []musicbrai
 	}
 	defer tx.Rollback(ctx)
 	mbids := []string{}
+	var removed []int64 // albums MusicBrainz no longer lists: their covers go too
 	for _, g := range rgs {
 		mbids = append(mbids, g.MBID)
 		if _, err := tx.Exec(ctx, `INSERT INTO library_albums(artist_id, mbid, title, primary_type, secondary_types, release_date, rating, rating_votes, genres, cover_mbid, monitored)
@@ -132,8 +133,21 @@ func (d *discoverAPI) storeAlbums(ctx context.Context, id int64, rgs []musicbrai
 	// An artist with no standard album (only live records and compilations, say) simply has none. But an empty list
 	// never removes the albums already known: a hiccup of the service looks the same, and they are kept until a real list says otherwise.
 	if len(rgs) > 0 {
-		if _, err := tx.Exec(ctx, `DELETE FROM library_albums a WHERE a.artist_id=$1 AND NOT (a.mbid = ANY($2))
-			AND NOT EXISTS (SELECT 1 FROM library_track_files f WHERE f.album_id = a.id)`, id, mbids); err != nil {
+		rm, err := tx.Query(ctx, `DELETE FROM library_albums a WHERE a.artist_id=$1 AND NOT (a.mbid = ANY($2))
+			AND NOT EXISTS (SELECT 1 FROM library_track_files f WHERE f.album_id = a.id) RETURNING a.id`, id, mbids)
+		if err != nil {
+			return err
+		}
+		for rm.Next() {
+			var gone int64
+			if err := rm.Scan(&gone); err != nil {
+				rm.Close()
+				return err
+			}
+			removed = append(removed, gone)
+		}
+		rm.Close()
+		if err := rm.Err(); err != nil {
 			return err
 		}
 	}
@@ -141,7 +155,12 @@ func (d *discoverAPI) storeAlbums(ctx context.Context, id int64, rgs []musicbrai
 		ORDER BY (release_date IS NULL OR release_date > current_date), release_date DESC, id LIMIT 1), '') WHERE id=$1`, id); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	d.removeAlbumCovers(removed)
+	d.ensureAlbumCovers(id) // like Lidarr: covers are fetched when an artist is added or refreshed, never on request
+	return nil
 }
 
 // ---- tracklists, read the first time they are needed ----
