@@ -37,8 +37,7 @@ on the audit date.
 ## Open points
 
 - **The temporary TMDB key** belongs to the Seerr project, and its rate limit is shared with every Seerr install.
-  The code and [`TODO.md`](../../TODO.md) already call it temporary. Whether another product may use it under TMDB's
-  terms is for the owner to check. Replace it with a key of Castrarium's own.
+  [`TODO.md`](../../TODO.md) tracks replacing it. Whether another product may use it under TMDB's terms is for the owner to check.
 - **English strings.** The user interface text follows Seerr's `en.json`. Short UI strings are weak ground for
   copyright, but they are Seerr's text; this notice covers them.
 

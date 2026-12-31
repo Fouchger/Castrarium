@@ -39,7 +39,7 @@ at the first port of a project whose licence is not GPL-3.0 (only Seerr's is the
 **Not covered.** Readarr, rreading-glasses and cfsolver-py are in the V1 ledger but have no local copy here to check,
 so they have no entry. **qBittorrent** and **Gluetun** are only run as their official Docker images and called
 through their published APIs; none of their source is copied, so they need no entry. The Go modules in `go.mod`
-and the container images in `docker-compose.yml` are not covered by this ledger; see the open items.
+and the container images in `docker-compose.yml` are not covered by this ledger; see `TODO.md`.
 
 ## Rules for a port
 
@@ -59,17 +59,8 @@ Ten files in `web/static/img/ext/` are identical to Seerr's. Seerr's MIT licence
 logos**: the TMDB, IMDb, Rotten Tomatoes, Trakt and TheTVDB marks belong to their owners, who set their own rules
 for showing them (TMDB, for example, requires its logo and an attribution line wherever its data is shown). The
 other files in `web/static/img/` (`plex`, `jellyfin`, `emby`, Letterboxd and Simkl marks and the Castrarium logos)
-do not match any file in the local upstream clones, so where they came from is **not recorded**. See the open items.
+do not match any file in the local upstream clones, so where they came from is **not recorded**. See `TODO.md`.
 
-## Open items for the owner
+## Open items
 
-1. **Jackett:** find out whether it grants "or later". Until then no Jackett code or definitions go in. The V1
-   ledger treats it as "or later"; the licence text alone does not show that.
-2. **The temporary TMDB key** is Seerr's (see [Seerr's notice](seerr/NOTICE.md#open-points)). Replace it, and show
-   TMDB's attribution where its data appears if that is not done yet.
-3. **Where the other logos came from** (`plex.svg`, `jellyfin*.svg`, `emby*.svg`, Letterboxd, Simkl): record the
-   source and the terms of use, or replace them.
-4. **Go modules and container images:** add a dependency licence report (a list of every module and its licence,
-   regenerated on release) and note which images are shipped to users.
-5. **Source headers:** the ported Go and JavaScript files should carry the header comment from rule 1.
-   The files in the Seerr table do for the Go code; the JavaScript and CSS files only partly.
+They are in [`TODO.md`](../TODO.md) (the Jackett licence, the temporary TMDB key and TMDB attribution, where the logos came from, a Go module and image licence report, and source headers), so there is one list.
