@@ -44,7 +44,7 @@ Discover page.
 1. Choose a Movies root folder, or press **Import All Folders** to look at all of them together. Each folder
    shows its free space and how many folders are waiting. Folders are added and removed under **Settings > Folders**, not
    here (see [Folders](Folders.md)).
-2. The next page lists **all** the folders waiting, at once. Press **Find Movie** on a row, or **Search N Folders** to look
+2. The next page lists **all** the folders waiting, at once. Each row shows a poster, the folder, and once matched the title and its details, with the options on the right. Press **Find Movie** on a row, or **Search N Folders** to look
    up every row (you can **Stop** it). Castrarium reads the folder's files and looks the movie up on TMDB. A name with
    `tmdb-603`, `{tmdb-603}` or an IMDb id (`tt0133093`) matches exactly; otherwise it searches the title and year. Exact
    matches are ticked for you.

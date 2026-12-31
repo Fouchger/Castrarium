@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `8c68253` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `ebc0861` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -114,6 +114,7 @@ Admins only (the folder list is readable by any signed-in user, the rest needs `
    (letters and digits only) and the year is within one year, and the row is then ticked. A row with no exact match has a
    search box (title and year, an IMDb id, or `tmdb:<id>`), and matches already in the library are marked "requested or
    in library".
+   **Row layout (all three imports, `library.js`):** a tick box, a poster (a dashed "?" until the folder is matched), the folder name and path. A matched row adds the title with the search and TMDB icons, a line "folder · network · quality · size · files · seasons or albums", and on the right the settings with their labels above: Monitor, and for series Series Type, Episode Order (Aired Order only), Metadata Language and Season Folder (movies and music show only Monitor). An unmatched row shows "Pending" and the Find button. Compact rows hides the posters; narrow windows put the settings under the name. Sonarr's Quality Profile is not copied (there are no quality profiles).
 3. The page's metadata language (English, French, German, Spanish, Italian, Portuguese, Dutch, Swedish, Russian,
    Japanese, Korean or Chinese, remembered in the browser as `castrarium.importLang`) is sent as `language`. It sets the
    language of searches and IMDb look-ups; a folder named with a TMDB id (`{tmdb-603}`) is now returned in the chosen language too (titles and overviews); every other TMDB read in the import is still in English.

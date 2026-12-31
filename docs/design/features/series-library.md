@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `8c68253` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `ebc0861` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -90,7 +90,7 @@ for TV root folders.
   (retried without the year). Exact title and year within one year is preselected. The language is the `language`
   parameter (`en` if absent or not a code like `fr` or `de-DE`).
 - *Import* takes up to 25 folders per call; the folder can be at any depth inside the root and need not contain video.
-  Each is added with the chosen Monitor option, series type, season-folder flag and language, then its episodes are
+  Each is added with its own Monitor option, series type, season-folder flag and language (the language is set per series on the row; the page's language and Apply to Selected only set the default), then its episodes are
   stored, its folder scanned and monitoring applied. A series that was requested and has no folder is **given the folder**
   (it keeps source `request` and its episodes from pick-up). One that already has a folder is refused with its path.
 - Files are never moved, renamed or copied.
