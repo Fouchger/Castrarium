@@ -133,6 +133,11 @@ if [[ "$NEW_ENV" -eq 1 && -z "$(ls -A appdata/postgres 2>/dev/null)" ]]; then
   set_env POSTGRES_PASSWORD "$PGPASS"
   set_env CASTRARIUM_DATABASE_URL "postgres://castrarium:${PGPASS}@postgres:5432/castrarium?sslmode=disable"
 fi
+# An existing install, or one filled in by hand, may still use the published default. It cannot be changed here
+# (the database already holds that password), so say so.
+if [[ "$(sed -n 's/^POSTGRES_PASSWORD=//p' .env | tail -1)" == "castrarium" ]]; then
+  warn "The database password in ${INSTALL_DIR}/.env is still the published default (castrarium). Postgres and Redis only listen on 127.0.0.1, but change it: set POSTGRES_PASSWORD and the same password inside CASTRARIUM_DATABASE_URL, and run ALTER USER castrarium PASSWORD 'new' in the postgres container."
+fi
 
 # Settings the app depends on. HOST_DIR must be this folder's real path: the app recreates its own container
 # from it when you map a folder (Settings > Folders), and it must stay correct across upgrades, so every run

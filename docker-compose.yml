@@ -51,7 +51,7 @@ services:
       redis: {condition: service_healthy}
       socket-proxy: {condition: service_healthy}
   # Fronts the real Docker socket for the app. The app can only call the API areas enabled below (containers,
-  # images, networks, volumes, registry login, and POST, which compose needs to create and start containers);
+  # images, networks, volumes, and POST, which compose needs to create and start containers);
   # exec, build, swarm, secrets, plugins and the rest stay off because this image disables every area not listed.
   # It still lets an admin of this app start containers on the host, so only admins (Manage Settings) reach it.
   socket-proxy:
@@ -59,14 +59,23 @@ services:
     container_name: castrarium-socket-proxy
     networks: [socket]
     restart: unless-stopped
+    # Same hardening as the app container. It runs as root only to read the Docker socket; with every capability dropped it
+    # cannot do anything else as root. read_only with tmpfs on /run and /tmp was tested and works (the proxy renders its
+    # config at start); the image runs as root without needing any capability.
+
+    read_only: true
+    tmpfs: [/run, /tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       CONTAINERS: 1
       IMAGES: 1
       NETWORKS: 1
       VOLUMES: 1
-      AUTH: 1
       POST: 1
     volumes:
+      # :ro only makes the socket file read-only inside this container. The Docker API ignores it: a client of this socket
+      # can still create and start containers. The protection is the proxy's allow-list above, not this flag.
       - /var/run/docker.sock:/var/run/docker.sock:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:2375/_ping"]
