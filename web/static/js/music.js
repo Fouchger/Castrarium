@@ -31,11 +31,11 @@
 
   // ---- small helpers ----
   // Covers come from this server, which keeps them after the first download (the browser never contacts the archive).
-  function cover(mbid, px) { return mbid ? '/api/v1/library/covers/' + mbid + '/' + (px === 500 ? 500 : 250) : ''; }
-  function coverImg(mbid, name, px, cls) {
-    var img = h('img', { class: cls || '', src: cover(mbid, px), alt: name + ' cover', loading: 'lazy' });
+  function cover(kind, id, has, px) { return has ? '/api/v1/library/covers/' + kind + '/' + id + '/' + (px === 500 ? 500 : 250) : ''; }
+  function coverImg(kind, id, has, name, px, cls) {
+    var img = h('img', { class: cls || '', src: cover(kind, id, has, px), alt: name + ' cover', loading: 'lazy' });
     img.addEventListener('error', function () { img.removeAttribute('src'); img.classList.add('mu-noimg'); img.alt = ''; });
-    if (!mbid) img.classList.add('mu-noimg');
+    if (!has) img.classList.add('mu-noimg');
     return img;
   }
   function dateText(d) { return d ? new Date(d.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
@@ -275,7 +275,7 @@
       if (o.quality && a.quality) line.push(a.quality);
       return h('div', { class: 'sr-card' + (picked[a.id] ? ' picked' : ''), 'data-title': sortKey(a.sortName || a.name) },
         h('a', { class: 'sr-poster mu-sq', href: href(a), onclick: function (e) { onPick(a, e); } },
-          coverImg(a.coverMbid, a.name, 250),
+          coverImg('artists', a.id, a.coverMbid, a.name, 250),
           selecting ? h('span', { class: 'sr-pick' + (picked[a.id] ? ' on' : '') }, picked[a.id] ? K.icon('check') : null) : null,
           selecting ? null : actions(a, 'sr-hover')),
         progress(a, o.progress),
@@ -285,7 +285,7 @@
     }
     function overviewRow(a) {
       return h('div', { class: 'sr-ov' + (picked[a.id] ? ' picked' : ''), 'data-title': sortKey(a.sortName || a.name) },
-        h('a', { class: 'sr-ov-poster mu-sq', href: href(a), onclick: function (e) { onPick(a, e); } }, coverImg(a.coverMbid, a.name, 250)),
+        h('a', { class: 'sr-ov-poster mu-sq', href: href(a), onclick: function (e) { onPick(a, e); } }, coverImg('artists', a.id, a.coverMbid, a.name, 250)),
         h('div', { class: 'sr-ov-main' },
           h('div', { class: 'sr-ov-title' }, h('a', { href: href(a), text: a.name, onclick: function (e) { onPick(a, e); } }),
             a.monitored ? null : h('span', { class: 'lb-pill off', text: 'Unmonitored' }), actions(a)),
@@ -514,7 +514,7 @@
         } }, K.icon(a.monitored ? 'bookmarkfill' : 'bookmark'), h('span', { text: a.monitored ? 'Monitored' : 'Unmonitored' }));
         var head = h('div', { class: 'sr-head mu-head' },
           h('div', { class: 'sr-head-in' },
-            coverImg(a.coverMbid, a.name, 500, 'sr-head-poster mu-sqimg'),
+            coverImg('artists', a.id, a.coverMbid, a.name, 500, 'sr-head-poster mu-sqimg'),
             h('div', { class: 'sr-head-info' },
               h('div', { class: 'sr-head-top' }, h('h1', { text: a.name }), h('span', { class: 'lb-grow' }), hop(prev, 'left', 'Go to previous artist'), hop(null, 'up', 'Back to library', '#/music'), hop(next, 'right', 'Go to next artist')),
               h('div', { class: 'lb-meta' },
@@ -599,7 +599,7 @@
         var files = (al.tracks || []).filter(function (t) { return t.hasFile; });
         var bytes = 0; files.forEach(function (t) { bytes += t.file.size; });
         container.appendChild(h('div', { class: 'sr-head mu-head' }, h('div', { class: 'sr-head-in' },
-          coverImg(al.coverMbid, al.title, 500, 'sr-head-poster mu-sqimg'),
+          coverImg('albums', al.id, al.coverMbid, al.title, 500, 'sr-head-poster mu-sqimg'),
           h('div', { class: 'sr-head-info' },
             h('div', { class: 'sr-head-top' }, h('h1', { text: al.title }), h('span', { class: 'lb-grow' }), hop(al.prevAlbumId, 'left', 'Go to previous album'),
               hop(null, 'up', 'Back to artist') || h('a', { class: 'sr-hop', href: '#/music/artist/' + ar.id, title: 'Go to ' + ar.name }, K.icon('up')), hop(al.nextAlbumId, 'right', 'Go to next album')),
