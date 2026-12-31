@@ -1,3 +1,6 @@
+// NOT USED YET: nothing calls this package. It is kept for the Indexers work (see the indexer issues on the project
+// board), which will send challenged requests through the sidecar. Delete it only if that plan is dropped.
+//
 // Package solver is the client for the Cloudflare-bypass sidecar, which runs a
 // Camoucat/Camouwolf browser and exposes a FlareSolverr-compatible API.
 package solver
