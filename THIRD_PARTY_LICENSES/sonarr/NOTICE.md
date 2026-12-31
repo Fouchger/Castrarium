@@ -26,3 +26,4 @@ it is not GPL-3.0.
 |---|---|---|---|
 | 2026-12-31 | `internal/server/library_series_scan.go` | `src/NzbDrone.Core/Parser/Parser.cs`, `Tv/MonitoringOptions`, `Tv/EpisodeMonitoredService.cs` | Season and episode numbers in a file name (S01E02, S01E02E03, ranges, 1x02); what each "Monitor" choice selects |
 | 2026-12-31 | `internal/server/library_series_import.go` | `src/NzbDrone.Core/RootFolders/RootFolderService.cs`, `MetadataSource/SkyHook/SkyHookProxy.cs` | Unmapped folders of a root folder, and looking each up on TMDB (Castrarium's own code, same behaviour) |
+| 2026-12-31 | `web/static/css/theme.css` | `frontend/src/Styles/Themes/themes.css` (commit `f8e9c8e`, v5.0.0.3190, not the commit in this table's heading) | The colour theme; only the hue of the neutral and accent colours is changed (see the file header) |

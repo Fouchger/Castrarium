@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `f61581a` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
+| Verified against | `b0d124d` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -43,7 +43,7 @@ API clients stay compatible.
 
 ## Where each permission is enforced
 
-Checked on `cf6c16d`. A flag not listed here is stored and can be set, but nothing checks it yet.
+Checked on `b0d124d`. A flag not listed here is stored and can be set, but nothing checks it yet.
 
 | Permission | What it controls today |
 |---|---|

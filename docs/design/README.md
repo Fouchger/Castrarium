@@ -13,7 +13,7 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [Glossary](architecture/glossary.md) | Architecture | Accepted |
 | [First run, sign-in, sessions and users](features/auth-and-first-run.md) | Feature | Draft (phases 1 to 3 built and verified) |
 | [Discover, title pages, requests, issues and watchlist](features/discover-and-requests.md) | Feature | Implemented |
-| [Folders, External Folders and the Movies library](features/folders-and-movies.md) | Feature | Implemented (Movies only) |
+| [Folders, External Folders and the Movies library](features/folders-and-movies.md) | Feature | Implemented |
 | [The Series library](features/series-library.md) | Feature | Implemented (no downloading) |
 | [The Music library](features/music-library.md) | Feature | Implemented (no downloading) |
 | [Reference: permissions](reference/permissions.md) | Reference | Implemented |

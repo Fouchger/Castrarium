@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `95e5f58` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `b0d124d` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -318,6 +318,8 @@ Notes:
 | `tmdb:get:v1:<path>?<query>` | A TMDB response body (no user data), keyed with the language and region asked for | 15 minutes for lists, trending, related and keyword or company search; 3 hours for title, season, person and collection pages; 24 hours for genre, language, region and provider lists, companies, networks and keywords |
 | `tmdb:genreslider:v2:<movie or tv>:<locale>:<discover region>:<original language>` | Genre names with their backdrop pictures | 6 hours |
 | `ratings:v1:<movie or tv>:<tmdb id>` | Rotten Tomatoes and IMDb scores (`{}` when none found) | 24 hours |
+| `tmdb:backdrops:v1` | The list of backdrop pictures for the sign-in page | 1 hour (5 minutes after a failure) |
+| `img:tmdb:<size>:<file>` | A proxied TMDB image | 7 days |
 | `img:flag:<size>:<file>` | A flag image from flagcdn.com | 24 hours |
 
 The session id in the cookie is never stored as is: only its hash is the Redis key. The TMDB backdrop list and

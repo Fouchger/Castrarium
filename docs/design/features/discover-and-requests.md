@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Discover, title pages, requests and the Requests page, issues, watchlist and blocklist; see section 3 for what is not built) |
 | Owner | Fouchger |
-| Verified against | `cf6c16d` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
+| Verified against | `b0d124d` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
 
@@ -85,7 +85,7 @@ flowchart TD
 `mediaInfo` is attached to every movie and tv card and to the title page when the status is not 0. Each request
 inside it carries its own status on a different scale (section 5).
 
-A movie counts as in the library if the media-server scan found it or the Movies library holds at least one video file for it. Approving a movie request also adds it to the Movies library as Requested, and approving a TV request adds the series to the [Series library](series-library.md); only the movie library affects availability.
+A movie counts as in the library if the media-server scan found it or the Movies library holds at least one video file for it. Approving a movie request also adds it to the Movies library as Requested, and a TV request is picked up into the [Series library](series-library.md) the next time the series list is opened or refreshed, or at startup (not at the moment of approval); only the movie library affects availability.
 
 **Partial availability** is decided per season. The library scan records which seasons each series has (one extra call
 per series to Plex or Jellyfin, 4 at a time). TMDB's season list is fetched when needed and kept for 7 days. A series is

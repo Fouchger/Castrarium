@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `f61581a` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `b0d124d` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -41,7 +41,7 @@ not be `/data` itself.*
 absolute, inside `/data`, not `/data` itself, exists as a folder, still inside `/data` after symlinks are resolved,
 unique, and **not nested in or containing another root of any type**. Writability is not checked. Free and total space
 come from the file system on every read (zero on Windows). A root cannot be deleted, or have its kind changed, while
-library movies use it. Only `movie` roots are used by anything today.
+library movies use it. `movie`, `tv` and `music` roots are used by the three libraries; `other` roots by nothing.
 
 **External Folder** (`external_mounts`): a name (`a-z`, `0-9`, `-`, `_`, up to 63) and an absolute **host path**. It
 appears in the app as `/data/<name>`, and a root folder is created there. Adding, changing the host path and removing

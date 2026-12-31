@@ -16,7 +16,7 @@
 | Root folder | A folder under `/data` that holds one kind of media (movies, series, music or other). The library reads from it. See [folders and movies](../features/folders-and-movies.md). |
 | External Folder | A folder on the Docker host mapped into the app at `/data/<name>` (Settings > Folders). Adding one restarts the app. |
 | Library Import | The admin page that adds media already on disk to Castrarium's own library. It reads folders and writes only the database. |
-| Library (Castrarium's own) | The movies (and series) held in Castrarium's database, with the files found on disk. Not the same as a media-server library, which is what the scan reads. |
+| Library (Castrarium's own) | The movies, series and music held in Castrarium's database, with the files found on disk. Not the same as a media-server library, which is what the scan reads. |
 | Socket proxy | The helper container that is the only service connected to the Docker socket. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
 | Partially Available | A series with some, but not all, of its seasons in the library. Decided per season. |
 | Blocklist | Titles that have been blocked from being requested. A blocklisted title shows status 6, unless it is already Available. |

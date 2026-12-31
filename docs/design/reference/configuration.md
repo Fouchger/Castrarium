@@ -4,11 +4,11 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `f61581a` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `b0d124d` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
-This page owns what each setting is and its default. `.env.example` is the code-side list of what can be set.
+This page owns what each setting is and its default. `.env.example` lists the common settings; the tables below list every one.
 
 ## Environment variables (built)
 
@@ -17,7 +17,7 @@ This page owns what each setting is and its default. `.env.example` is the code-
 | `CASTRARIUM_ADDR` | `:6969` | Address the HTTP server listens on |
 | `CASTRARIUM_DATABASE_URL` | none, **required** | PostgreSQL connection string |
 | `CASTRARIUM_REDIS_URL` | none, **required** | Redis connection string |
-| `CASTRARIUM_SOLVER_URL` | empty | Address of the solver sidecar |
+| `CASTRARIUM_SOLVER_URL` | empty | Address of the solver sidecar. **Read but not used yet:** no feature calls the solver, and it only starts with the compose profile `solver` |
 | `CASTRARIUM_LOG_LEVEL` | `info` | Log level |
 | `CASTRARIUM_WEB_DIR` | empty | Serve the UI from this directory instead of the copy embedded in the binary (saves a rebuild while editing the UI) |
 | `CASTRARIUM_TMDB_API_KEY` | empty | TMDB key for everything that reads TMDB: sign-in backdrops, Discover, title pages, requests. When empty a temporary shared key is used and a warning is logged. Set your own |
@@ -52,12 +52,12 @@ every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for t
 | Rating lookups | 5 seconds for the whole lookup, results cached 24 hours | `internal/server/ratings_api.go` |
 | Flag images | 15 second timeout, no redirects, cached 24 hours | `internal/server/flags.go` |
 | TMDB language and region | Per user, else the global setting, else `en` and `US`. Not applied to season totals and request edits (always `en`), nor to dates and number formats in the browser (fixed to US English) | `internal/server/locale.go`, `web/static/js/title.js` |
-| Auth request bodies | 16 KB (10 MB elsewhere) | `internal/server/identity.go` |
+| JSON request bodies | 16 KB (1 MiB for the library imports, 10 MB for any request) | `internal/server/identity.go` |
 | Secret encryption | AES-256-GCM, stored as `v1:` plus base64. Generated key: `<CASTRARIUM_CONFIG_DIR>/secret.key`, mode 0600, created once. **Back it up**: without it stored tokens cannot be read. When no key can be loaded the media-server routes answer 503 | `internal/secrets` |
 
 ## Outbound connections
 
-What the server contacts, so you can allow it through a firewall or proxy. Browsers do not contact these hosts, except the one marked below.
+What the server contacts, so you can allow it through a firewall or proxy. Browsers do not contact these hosts, except the one marked below, the `app.plex.tv` sign-in popup and the Plex avatar pictures (any https image is allowed by the page's security policy).
 
 | Host | Used for | Needed |
 |---|---|---|
@@ -79,7 +79,7 @@ External Folders is reported unavailable, with the reason, until all of them are
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CASTRARIUM_HOST_DIR` | none | The project folder (the one with `docker-compose.yml` and `.env`) as the **Docker host** sees it: an absolute path, for example `/srv/castrarium` or `D:/castrarium`. It is mounted at `/workspace` in the app and also used for `/data`. Must be writable by uid 65532, because the app writes `docker-compose.override.yml` there. Required for External Folders |
+| `CASTRARIUM_HOST_DIR` | none (the compose files pass `.`, which is not an absolute path, so External Folders stay unavailable) | The project folder (the one with `docker-compose.yml` and `.env`) as the **Docker host** sees it: an absolute path, for example `/srv/castrarium` or `D:/castrarium`. It is mounted at `/workspace` in the app and also used for `/data`. Must be writable by uid 65532, because the app writes `docker-compose.override.yml` there. Required for External Folders |
 | `CASTRARIUM_HOSTFS_MNT` | an empty folder | Linux only: set to `/mnt` to let the host-folder picker browse the host's `/mnt` (mounted read-only at `/hostfs/mnt`). Leave unset on Windows and macOS |
 | `CASTRARIUM_HOSTFS_SRV` | an empty folder | As above, for `/srv` |
 | `COMPOSE_PROJECT_NAME` | read from the app container's own label | The compose project name, if it must be set by hand |
