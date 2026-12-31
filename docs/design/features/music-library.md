@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `c19d86f` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
+| Verified against | `7739f64` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Series library](series-library.md) and [Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-music-library), [data model](../reference/data-model.md), [configuration](../reference/configuration.md#outbound-connections) |
 
@@ -72,7 +72,7 @@ other artist uses it. Only the database changes. **No audio tags are read**; eve
 - A rescan upserts the files found, links each to its track when one has the same disc and number, and **deletes the file
   rows no longer present**; a missing folder removes them all. Refreshing an artist also **deletes an album that
   MusicBrainz no longer lists as a standard album, but only if it has no files**; an answer with no standard albums at all
-  changes nothing and the refresh reports an error. Scans run on import, on `PUT` with a root or path change, on Refresh & Scan and on Update All.
+  removes nothing (the albums already known are kept) and is not an error: an artist with only live records or compilations simply has no albums. Scans run on import, on `PUT` with a root or path change, on Refresh & Scan and on Update All.
   Nothing runs on a timer.
 
 ## 5. Monitoring and counts
@@ -86,7 +86,7 @@ album of the artist:
 | `future` | Release date missing or today and later |
 | `missing` | Albums with no file |
 | `existing` | Albums with at least one file |
-| `latest` | The most recent album (if only future or undated albums exist, the farthest-dated future one) |
+| `latest` | The album released closest to today and not in the future (if none is released yet, the nearest upcoming one; undated albums come last) |
 | `first` | The earliest-dated album |
 | `none` | Nothing, and the artist becomes unmonitored |
 | `noChange` | Accepted by `PUT .../monitoring`, does nothing; refused by Library Import |
@@ -163,9 +163,4 @@ stub). The test stub rejects an `inc` sent as `%2B`, but the live service was no
 - The cover route is open to any signed-in user for any well-formed MusicBrainz id, not only albums in the library, and each distinct cover is stored with no limit or clean-up.
 - The `inc=genres+ratings` encoding (a literal `+`) has not been checked against the live service.
 - A release image reports `dev-<commit>` in its `User-Agent`, not its release number.
-- Bulk edit reports `updated` as the number of ids sent (unknown ids included) and stops at the first invalid item with the
-  earlier ones applied (the Series editor now checks everything first; the Music one does not). Changing the root folder alone leaves a path that may not be inside it.
-- An artist with no Album, EP or Single on MusicBrainz (only live albums or compilations, for example) gets an error on every refresh (502 `Unable to retrieve the artist from MusicBrainz.`) and keeps its stored albums. Import still succeeds, with no albums.
-- `latest` picks the farthest future album when no album has been released.
-- Update Monitoring on several artists sends one request each. The pages never call the refresh status or lookup routes,
-  so Update All shows no progress.
+- The pages never call the refresh status or lookup routes, so Update All shows no progress.

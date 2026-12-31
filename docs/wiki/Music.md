@@ -47,9 +47,9 @@ lists the tracks of each disc with the file and quality.
 
 - **Update All**, **Refresh & Scan**: re-read MusicBrainz and look at the folder again. A refresh removes an album that
   MusicBrainz no longer lists as a standard album, but only if Castrarium has no files for it. If MusicBrainz lists no
-  standard albums for an artist at all, the refresh reports an error and changes nothing. Files on disk are never touched.
+  standard albums for an artist at all (an artist with only live records or compilations, say), the artist simply has none, and nothing is removed. Files on disk are never touched.
 - **Edit** (monitored, monitor new albums, root folder, path, tags), **Select Artists** for bulk Edit, Set Tags, Update
-  Monitoring and Delete.
+  Monitoring and Delete. A bulk edit is checked as a whole: if any part is wrong, nothing changes. Changing only the root folder is refused when an artist's folder is not inside the new root; give a path inside it too. Update Monitoring on several artists is one request.
 - **Monitoring** chooses which albums are monitored (all, future, missing, existing, latest, first, none). It is bookkeeping
   for now, since Castrarium does not download. Unmonitoring an artist unmonitors all its albums, and switching it on again does
   not turn them back on.
