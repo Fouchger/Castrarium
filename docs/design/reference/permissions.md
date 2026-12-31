@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `960b791` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
+| Verified against | `b0d124d` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [auth and first-run design](../features/auth-and-first-run.md) |
 

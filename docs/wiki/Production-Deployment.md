@@ -86,8 +86,8 @@ behind one you control if it will be reachable from outside, and set `CASTRARIUM
 
 ## Docker access
 
-The published install still includes the Docker helper (a "socket proxy") in every install, because
-[Folders](Folders.md) needs it. (Running from the source folder, it is off unless you ask for it.) Read [Before you turn this on](Folders.md#before-you-turn-this-on-it-gives-castrarium-access-to-docker)
+The published install includes the same Docker helper (a "socket proxy") as the development one, because
+[Folders](Folders.md) needs it. Read [Before you turn this on](Folders.md#before-you-turn-this-on-it-gives-castrarium-access-to-docker)
 before you expose Castrarium to the internet. The helper image is pinned to an exact version.
 
 ## Proxmox containers (LXC)

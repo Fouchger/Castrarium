@@ -17,7 +17,7 @@ You need Docker with Docker Compose.
 
 4. Open <http://localhost:6969>.
 
-Castrarium does not get access to Docker by default. To use **Settings > Folders** (which recreates the app with new folders) start with both compose files instead: `docker compose -f docker-compose.yml -f docker-compose.folders.yml up -d`, and set `CASTRARIUM_HOST_DIR` in `.env`. Read [Folders and External Folders](Folders.md#before-you-turn-this-on-it-gives-castrarium-access-to-docker) before you run Castrarium on a machine you share or expose to the internet.
+Castrarium also starts a small helper service (a Docker socket proxy) and mounts its own folder into the app. They are what lets **Settings > Folders** recreate the app with new folders. They are on in every install. Read [Folders and External Folders](Folders.md#before-you-turn-this-on-it-gives-castrarium-access-to-docker) before you run Castrarium on a machine you share or expose to the internet.
 
 Each container keeps its data in `${CASTRARIUM_APPDATA}/<application>`, so you can back up that one folder.
 
