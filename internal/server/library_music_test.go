@@ -111,6 +111,7 @@ type musicStub struct {
 	extraAlbum     atomic.Bool
 	dropRecords    atomic.Bool // First and Second Record are no longer listed
 	empty          atomic.Bool // no albums at all are listed
+	onlyLive       atomic.Bool // Band Two has a live record and nothing else
 	requests       atomic.Int64
 	covers         atomic.Int64 // image downloads
 }
@@ -208,6 +209,9 @@ func (m *musicStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case mbBand2:
 			all = []o{rg(mbOnly, "Only Record", "Album", nil, "2008-01-01")}
+			if m.onlyLive.Load() {
+				all = []o{rg(mbOnly, "Live At Home", "Album", []string{"Live"}, "2008-01-01")}
+			}
 		default:
 			http.NotFound(w, r)
 			return
@@ -874,5 +878,109 @@ func TestMusicCovers(t *testing.T) {
 		if code, _, _ := get(o, bad.mbid, bad.size); code != 404 {
 			t.Errorf("%v: %d", bad, code)
 		}
+	}
+}
+
+// More gaps from the docs review: the bulk editor, the root folder, artists with no standard album, "latest", bulk monitoring.
+func TestMusicLibraryGapsTwo(t *testing.T) {
+	musicBackfillAsync = false
+	defer func() { musicBackfillAsync = true }()
+	e, stub := setupMusicLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+
+	root := t.TempDir()
+	e.addMusicRoot(t, root)
+	other := t.TempDir()
+	otherID := e.addMusicRoot(t, other)
+	band := filepath.Join(root, "Band One")
+	writeFile(t, filepath.Join(band, "First Record [2000-06-12]", "01 - Intro.flac"), 100)
+	two := filepath.Join(root, "Band Two ("+mbBand2+")")
+	writeFile(t, filepath.Join(two, "Live At Home", "01 One.flac"), 50)
+
+	// 19. an artist with no standard album is imported and refreshed without an error
+	stub.onlyLive.Store(true)
+	code, res := o.do("POST", "/api/v1/libraryimport/music", []map[string]any{{"path": band, "mbid": mbBand1}, {"path": two, "mbid": mbBand2}})
+	want(t, "import", code, 200)
+	r := res["results"].([]any)
+	id1, id2 := int64(r[0].(map[string]any)["id"].(float64)), int64(r[1].(map[string]any)["id"].(float64))
+	if r[1].(map[string]any)["status"].(float64) != 201 {
+		t.Fatalf("an artist with only live records must import: %v", r[1])
+	}
+	code, _ = o.do("POST", fmt.Sprintf("/api/v1/library/artists/%d/refresh", id2), nil)
+	want(t, "refresh of an artist with no standard album", code, 200)
+	var n int
+	_ = e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_albums WHERE artist_id=$1`, id2).Scan(&n)
+	if n != 0 {
+		t.Fatalf("no standard album means no albums: %d", n)
+	}
+
+	// 17. the bulk editor checks everything first and counts what it changed
+	monitored := func(id int64) bool {
+		var m bool
+		if err := e.pool.QueryRow(context.Background(), `SELECT monitored FROM library_artists WHERE id=$1`, id).Scan(&m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	code, d := o.do("PUT", "/api/v1/library/artists/editor", map[string]any{"artistIds": []int64{id1, 999999}, "monitored": false})
+	want(t, "editor with an unknown id", code, 200)
+	if d["updated"].(float64) != 1 || monitored(id1) {
+		t.Fatalf("updated %v, monitored %v", d["updated"], monitored(id1))
+	}
+	code, _ = o.do("PUT", "/api/v1/library/artists/editor", map[string]any{"artistIds": []int64{id1, id2}, "monitored": true, "monitorNewAlbums": "sometimes"})
+	want(t, "editor with a bad option", code, 400)
+	if monitored(id1) {
+		t.Fatal("a bad request changed an artist")
+	}
+
+	// 18. changing only the root folder must not leave the folder outside it
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d", id1), map[string]any{"rootFolderId": otherID})
+	want(t, "root without a path", code, 400)
+	code, _ = o.do("PUT", "/api/v1/library/artists/editor", map[string]any{"artistIds": []int64{id1, id2}, "rootFolderId": otherID})
+	want(t, "editor root without a path", code, 400)
+	var rootID int64
+	_ = e.pool.QueryRow(context.Background(), `SELECT root_folder_id FROM library_artists WHERE id=$1`, id1).Scan(&rootID)
+	if rootID == otherID {
+		t.Fatal("the root changed although it was refused")
+	}
+
+	// 20. "latest" with nothing released yet monitors the nearest upcoming album, not the farthest
+	soon := func(label string, years int) {
+		if _, err := e.pool.Exec(context.Background(), `UPDATE library_albums SET release_date = current_date + make_interval(years => $2) WHERE artist_id=$1 AND mbid=$3`,
+			id1, years, label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(context.Background(), `UPDATE library_albums SET release_date = current_date + interval '5 years' WHERE artist_id=$1`, id1); err != nil {
+		t.Fatal(err)
+	}
+	soon(mbSecond, 1)
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d/monitoring", id1), map[string]any{"monitor": "latest"})
+	want(t, "latest", code, 200)
+	var title string
+	if err := e.pool.QueryRow(context.Background(), `SELECT string_agg(title, ',') FROM library_albums WHERE artist_id=$1 AND monitored`, id1).Scan(&title); err != nil || title != "Second Record" {
+		t.Fatalf("monitored after latest: %q %v", title, err)
+	}
+
+	// 21. Artist Monitoring for several artists in one request
+	code, _ = viewer.do("PUT", "/api/v1/library/artists/editor/monitoring", map[string]any{"artistIds": []int64{id1}, "monitor": "all"})
+	want(t, "bulk monitoring needs ManageSettings", code, 403)
+	code, _ = o.do("PUT", "/api/v1/library/artists/editor/monitoring", map[string]any{"artistIds": []int64{id1}, "monitor": "bogus"})
+	want(t, "bad option", code, 400)
+	code, d = o.do("PUT", "/api/v1/library/artists/editor/monitoring", map[string]any{"artistIds": []int64{id1, id2, 999999}, "monitor": "all"})
+	want(t, "bulk monitoring", code, 200)
+	if d["updated"].(float64) != 2 {
+		t.Fatalf("updated %v", d["updated"])
+	}
+	_ = e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_albums WHERE artist_id=$1 AND monitored`, id1).Scan(&n)
+	if n == 0 {
+		t.Fatal("all albums should be monitored")
+	}
+	code, d = o.do("PUT", "/api/v1/library/artists/editor/monitoring", map[string]any{"artistIds": []int64{id1}, "monitor": "noChange"})
+	if code != 200 || d["updated"].(float64) != 0 {
+		t.Fatalf("noChange: %d %v", code, d)
 	}
 }

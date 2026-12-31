@@ -118,10 +118,6 @@ func (d *discoverAPI) storeAlbums(ctx context.Context, id int64, rgs []musicbrai
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if len(rgs) == 0 {
-		// An answer without a single album is a hiccup of the service, not an artist that lost all albums.
-		return errors.New("musicbrainz listed no albums for the artist")
-	}
 	mbids := []string{}
 	for _, g := range rgs {
 		mbids = append(mbids, g.MBID)
@@ -133,9 +129,13 @@ func (d *discoverAPI) storeAlbums(ctx context.Context, id int64, rgs []musicbrai
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM library_albums a WHERE a.artist_id=$1 AND NOT (a.mbid = ANY($2))
-		AND NOT EXISTS (SELECT 1 FROM library_track_files f WHERE f.album_id = a.id)`, id, mbids); err != nil {
-		return err
+	// An artist with no standard album (only live records and compilations, say) simply has none. But an empty list
+	// never removes the albums already known: a hiccup of the service looks the same, and they are kept until a real list says otherwise.
+	if len(rgs) > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM library_albums a WHERE a.artist_id=$1 AND NOT (a.mbid = ANY($2))
+			AND NOT EXISTS (SELECT 1 FROM library_track_files f WHERE f.album_id = a.id)`, id, mbids); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE library_artists SET cover_mbid = COALESCE((SELECT mbid FROM library_albums WHERE artist_id=$1
 		ORDER BY (release_date IS NULL OR release_date > current_date), release_date DESC, id LIMIT 1), '') WHERE id=$1`, id); err != nil {
@@ -251,7 +251,8 @@ func (d *discoverAPI) applyAlbumMonitoring(ctx context.Context, id int64, mode s
 	case "existing":
 		cond = has
 	case "latest":
-		cond = `a.id = (SELECT p.id FROM library_albums p WHERE p.artist_id=a.artist_id ORDER BY (p.release_date IS NULL OR p.release_date > current_date), p.release_date DESC, p.id LIMIT 1)`
+		cond = `a.id = (SELECT p.id FROM library_albums p WHERE p.artist_id=a.artist_id ORDER BY (p.release_date IS NULL OR p.release_date > current_date),
+			CASE WHEN p.release_date <= current_date THEN current_date - p.release_date ELSE p.release_date - current_date END, p.id LIMIT 1)`
 	case "first":
 		cond = `a.id = (SELECT p.id FROM library_albums p WHERE p.artist_id=a.artist_id ORDER BY p.release_date NULLS LAST, p.id LIMIT 1)`
 	case "none":
