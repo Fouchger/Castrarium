@@ -1,23 +1,30 @@
-# Never on push. Two steps:
-#  1. Run by hand with a version: pushes a release/vX branch holding the publish package, and prints a link
-#     to open the pull request to main (the administrator opens and merges it).
-#  2. When that PR is merged, the images already built on dev are re-tagged and a release is created.
+# Never on push. Always run by hand from the Actions tab (the workflow lives on dev, the default branch), in two steps:
+#  1. step=propose, version=X.Y.Z: pushes a release/vX.Y.Z branch holding the publish package (cut from main, plus
+#     what release/ and scripts/ carry) and prints a link to open the pull request to main. The administrator opens
+#     and merges that pull request.
+#  2. step=publish, same version, after that pull request is merged: the images already built on dev are re-tagged
+#     with the version and latest, and a GitHub release is created.
+# Step 2 is a second manual run because main holds only the published package, no workflow files, so a workflow
+# cannot be triggered by the merge into main.
 name: release
 on:
   workflow_dispatch:
     inputs:
+      step: {description: "propose, then (after the release PR is merged) publish", type: choice, options: [propose, publish], default: propose}
       version: {description: "Version, for example 0.1.0", required: true}
-  pull_request:
-    types: [closed]
-    branches: [main]
 permissions:
   contents: write
   packages: write
 jobs:
   propose:
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.step == 'propose'
     runs-on: ubuntu-latest
     steps:
+      - name: Check the version
+        env: {VERSION: "${{ inputs.version }}"}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 0.1.0"; exit 1; }
       - uses: actions/checkout@v7
         with: {ref: dev, path: src}
       - uses: actions/checkout@v7
@@ -27,10 +34,12 @@ jobs:
         run: |
           set -euo pipefail
           sha=$(git -C src rev-parse HEAD)
-          docker manifest inspect "ghcr.io/fouchger/castrarium:sha-$sha" >/dev/null || { echo "No image for dev $sha yet: a merge to dev builds it first"; exit 1; }
+          docker manifest inspect "ghcr.io/fouchger/castrarium:sha-$sha" >/dev/null || { echo "No image for dev $sha yet: a merge to dev builds it first (wait for dev-merge to finish)"; exit 1; }
+          if git -C pkg ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then echo "Version $VERSION is already released"; exit 1; fi
           find pkg -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           cp src/release/docker-compose.yml src/release/.env.example src/release/README.md src/release/install.sh src/LICENSE pkg/
           mkdir -p pkg/scripts && cp src/scripts/setup-shared-drive.sh pkg/scripts/
+          chmod +x pkg/install.sh pkg/scripts/setup-shared-drive.sh
           sed -i "s/CASTRARIUM_VERSION:-latest/CASTRARIUM_VERSION:-$VERSION/g" pkg/docker-compose.yml
           printf 'version=%s\nsource=%s\n' "$VERSION" "$sha" > pkg/RELEASE
           cd pkg
@@ -38,20 +47,26 @@ jobs:
           git checkout -b "release/v$VERSION"; git add -A; git commit -qm "Release v$VERSION"
           git push origin "release/v$VERSION"
           echo "Open the PR: https://github.com/${{ github.repository }}/compare/main...release/v$VERSION?expand=1" >> "$GITHUB_STEP_SUMMARY"
+          echo "After it is merged, run this workflow again with step=publish and version=$VERSION." >> "$GITHUB_STEP_SUMMARY"
   publish:
-    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/v')
+    if: inputs.step == 'publish'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with: {ref: "${{ github.event.pull_request.merge_commit_sha }}"}
+        with: {ref: main}
       - uses: docker/login-action@v4
         with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
-      - name: Re-tag the images (no rebuild)
+      - name: Re-tag the images (no rebuild) and create the release
+        env:
+          VERSION: "${{ inputs.version }}"
+          GH_TOKEN: "${{ github.token }}"
         run: |
           set -euo pipefail
-          . ./RELEASE
-          docker buildx imagetools create -t "ghcr.io/fouchger/castrarium:$version" -t ghcr.io/fouchger/castrarium:latest "ghcr.io/fouchger/castrarium:sha-$source"
-          docker buildx imagetools create -t "ghcr.io/fouchger/castrarium-solver:$version" -t ghcr.io/fouchger/castrarium-solver:latest ghcr.io/fouchger/castrarium-solver:dev
-      - name: Create the release
-        env: {GH_TOKEN: "${{ github.token }}"}
-        run: . ./RELEASE && gh release create "v$version" --target "${{ github.event.pull_request.merge_commit_sha }}" --title "v$version" --generate-notes
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 0.1.0"; exit 1; }
+          # main must hold exactly this release: its RELEASE file names the version and the dev commit the images were built from.
+          version=$(sed -n 's/^version=//p' RELEASE); source=$(sed -n 's/^source=//p' RELEASE)
+          [[ "$version" == "$VERSION" ]] || { echo "main holds release '$version', not '$VERSION'. Merge the release/v$VERSION pull request first."; exit 1; }
+          [[ "$source" =~ ^[0-9a-f]{40}$ ]] || { echo "RELEASE has no valid source commit"; exit 1; }
+          docker buildx imagetools create -t "ghcr.io/fouchger/castrarium:$VERSION" -t ghcr.io/fouchger/castrarium:latest "ghcr.io/fouchger/castrarium:sha-$source"
+          docker buildx imagetools create -t "ghcr.io/fouchger/castrarium-solver:$VERSION" -t ghcr.io/fouchger/castrarium-solver:latest ghcr.io/fouchger/castrarium-solver:dev
+          gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "v$VERSION" --generate-notes
