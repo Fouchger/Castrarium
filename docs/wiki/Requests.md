@@ -81,5 +81,5 @@ panel.
 ## Watchlist
 
 The star on a title page adds it to your own watchlist, and removes it again. Any signed-in user can add to it. Seeing
-it as a row on Discover, and its page, needs the **Watchlist View** permission; the page is at `#/discover/watchlist`
+it as a row on Discover, and its page, needs the **View Plex/Jellyfin/Emby Watchlists** permission; the page is at `#/discover/watchlist`
 in the address bar. This is Castrarium's own list. It is not connected to your Plex watchlist.

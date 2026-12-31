@@ -64,6 +64,6 @@ only (see the [feature design](../features/folders-and-movies.md#9-security)).
 - **Edit the compose file by hand** and restart yourself. No Docker access in the app at all. Not chosen because the
   feature then needs a shell on the host for every folder.
 - **Turn the proxy and the mounts on only with a compose profile or an environment switch.** This would remove the
-  exposure from installs that do not need it. Not done; it is the first thing to reconsider.
+  exposure from installs that do not need it. Not done. It was tried (#41) and rolled back (#43), so the proxy and the mounts are on in every install; whether to try again is open ([#102](https://github.com/Fouchger/Castrarium/issues/102)).
 - **A narrower proxy** (for example only the calls compose needs). Not attempted.
 - **Run the helper on the host** (a small agent outside Docker). Not built.

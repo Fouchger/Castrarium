@@ -45,7 +45,7 @@ lists the tracks of each disc with the file and quality.
 
 ## For administrators (Manage Settings)
 
-- **Update All**, **Refresh & Scan**: re-read MusicBrainz and look at the folder again. A refresh removes an album that
+- **Update All**, **Refresh & Scan**: re-read MusicBrainz and look at the folder again. Update All shows how far it is ("Updating 12 of 40") and the list reloads when it finishes. A refresh removes an album that
   MusicBrainz no longer lists as a standard album, but only if Castrarium has no files for it. If MusicBrainz lists no
   standard albums for an artist at all (an artist with only live records or compilations, say), the artist simply has none, and nothing is removed. Files on disk are never touched.
 - **Edit** (monitored, monitor new albums, root folder, path, tags), **Select Artists** for bulk Edit, Set Tags, Update

@@ -38,9 +38,9 @@ or MDBList. **On Discover** opens the title page.
 
 ## For administrators (Manage Settings)
 
-- **Update All** and **Refresh & Scan**: re-read TMDB and look at the folder again.
+- **Update All** and **Refresh & Scan**: re-read TMDB and look at the folder again. Update All shows how far it is ("Updating 12 of 40") and the list reloads when it finishes.
 - **Edit**: monitored, monitor new seasons, season folder, series type, language, root folder, path and tags. Changing only the root folder is refused if the series' folder is not inside the new root: give a path inside it as well. Files are not moved. Series type
-  tells Castrarium how to read file names that have no `S01E02`. Season folder is only recorded for now.
+  tells Castrarium how to read file names that have no `S01E02`. Season folder is only recorded for now, and **Episode Order** offers only Aired Order.
 - **Monitoring** (a bookmark per episode and season, and **Episode Monitoring** on the page, or **Update Monitoring** for
   several series): chooses which episodes count as monitored (all, future, missing, existing, recent, pilot, first season,
   last season, specials, none). Monitoring is bookkeeping for now, because Castrarium does not download anything yet.

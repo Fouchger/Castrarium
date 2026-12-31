@@ -18,8 +18,8 @@ Linux host.
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/install.sh)"
 ```
 
-The script reaches the `main` branch only when a release is approved and merged. Release 0.0.1 has been published, so `latest`
-and `0.0.1` images exist. To try the newest development build instead, run the installer with `CASTRARIUM_VERSION=dev`
+The script reaches the `main` branch only when a release is approved and merged. Releases 0.0.1 and 0.0.2 have been published, so `latest`
+(0.0.2), `0.0.2` and `0.0.1` images exist. To try the newest development build instead, run the installer with `CASTRARIUM_VERSION=dev`
 (and `CASTRARIUM_REPO_RAW` pointing at a branch that holds the files, see below). How a release is made is in the
 [developer notes](../design/architecture/release-process.md).
 
@@ -29,7 +29,7 @@ What it does, in order:
 2. Installs Docker with Docker's own convenience script if Docker is missing.
 3. Creates the install folder (`~/castrarium` of the person who ran `sudo`, or `/root/castrarium` when run as root) with
    `appdata/`, `data/` and `scripts/` inside it.
-4. Downloads `docker-compose.yml` and, on a first install, `.env`. A new `.env` gets a **random database password**.
+4. Downloads `docker-compose.yml` and, on a first install, `.env`. A new `.env` gets a **random database password** when the database folder (`appdata/postgres`) is still empty.
 5. Sets the file permissions (below), pulls the images, starts Castrarium and waits up to two minutes for it to report
    healthy.
 6. Prints the address, where the files are, and how to see the logs.
@@ -44,14 +44,14 @@ Put them before `bash`, for example `sudo CASTRARIUM_PORT=8080 bash -c "..."`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `CASTRARIUM_DIR` | `~/castrarium` | Where to install. Must be an absolute path |
-| `CASTRARIUM_VERSION` | `latest`, or what this install already uses | The image version to run. `latest` and `0.0.1` exist now; `dev` is the newest development build |
+| `CASTRARIUM_VERSION` | the release the downloaded compose file names (for example `0.0.2`), or what this install already uses | The image version to run. `latest`, `0.0.2` and `0.0.1` exist now; `dev` is the newest development build |
 | `CASTRARIUM_PORT` | `6969`, or what this install already uses | The port Castrarium is published on |
 | `CASTRARIUM_REPO_RAW` | the `main` branch of the Castrarium repository | Where to download `docker-compose.yml` and `.env.example` from, to test against a branch |
 
 ### Upgrading
 
 Run the installer again. It keeps your `.env` and only recreates what changed. Only `CASTRARIUM_HOST_DIR` is refreshed
-each time; every other setting is written only if it is missing, so a value you changed stays. Or do it by hand:
+each time; every other setting is written only if it is missing, so a value you changed stays. Running the installer is the way to move to a newer release, because it downloads the new `docker-compose.yml`. By hand, `docker compose pull` only refreshes the version your compose file names (or the one set as `CASTRARIUM_VERSION` in `.env`):
 
 ```bash
 cd ~/castrarium && docker compose pull && docker compose up -d
@@ -103,7 +103,7 @@ The installer detects an LXC container and reminds you of these.
 ## Backups
 
 Everything Castrarium keeps is under the install folder: `appdata/` (the database, Redis, and the app's settings) and
-`.env`. Back that folder up. Stopping Castrarium first (`docker compose stop`) gives a consistent copy of the database.
+`.env`. Back that folder up (`appdata/castrarium/covers` holds downloaded album covers and can be rebuilt, so it may be left out). Stopping Castrarium first (`docker compose stop`) gives a consistent copy of the database.
 Keep `appdata/castrarium/secret.key` too: without it the stored media-server tokens cannot be read (see
 [Configuration](Configuration.md#back-up-the-secret-key)). Your movie files are in whatever folders you mapped, not in the install
 folder, so back those up separately.

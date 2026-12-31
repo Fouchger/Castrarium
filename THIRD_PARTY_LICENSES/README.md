@@ -50,6 +50,9 @@ they are GPL-3.0 like the rest of Castrarium and need no third-party notice. The
 |---|---|---|
 | `internal/dockerctl/dockerctl.go` | V1 `internal/dockerctl` | Yes: "Ported from Castrarium V1 (internal/dockerctl), same author, GPL-3.0" |
 | `scripts/setup-shared-drive.sh` | V1 branch `V1_20261228`, `scripts/setup-shared-drive.sh` (small wording changes), per the developer who ported it; not checked by the docs owner | Yes: "Ported from Castrarium V1 (Fouchger/Castrarium_V1, branch V1_20261228, scripts/setup-shared-drive.sh), same author; Castrarium is GPL-3.0" (added in PR #24) |
+| `internal/server/folders_api.go` | V1's Settings > Folders backend | Yes: "Ported from Castrarium V1" |
+| `web/static/js/folders.js` | V1's Settings > Folders page (layout only) | Yes: "Layout follows Castrarium V1's Settings > Folders" |
+| `release/install.sh` | V1's installer (modelled on it, not copied line for line) | Yes: "Modelled on the installer of Castrarium V1" |
 
 ## Rules for a port
 

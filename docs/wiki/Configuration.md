@@ -9,7 +9,7 @@ The file `.env.example` lists the main settings. The table below and the [config
 |---|---|
 | `CASTRARIUM_APPDATA` | Host folder that holds every container's settings and data. |
 | `CASTRARIUM_PORT` | Host port Castrarium is published on. Default 6969. The installer can set it. |
-| `CASTRARIUM_VERSION` | Image version to run. Default `latest`. The installer can set it. In the source tree's compose file it is the build name shown in outgoing requests (default `dev`). |
+| `CASTRARIUM_VERSION` | Image version to run. Default: the release you installed (for example `0.0.2`). The installer can set it. In the source tree's compose file it is the build name shown in outgoing requests (default `dev`). |
 | `CASTRARIUM_TRUST_PROXY=true` | Believe `X-Forwarded-For`. Set this only behind a reverse proxy you control. It drives the per-IP sign-in limits. |
 | `CASTRARIUM_TMDB_API_KEY` | TMDB key for Discover, title pages and the sign-in pictures. A temporary shared key is used when this is not set; get your own free key from TMDB and set it. |
 | `CASTRARIUM_SECRET_KEY` | Optional. The key that encrypts the media-server tokens Castrarium stores (base64 of 32 random bytes). When it is not set, Castrarium creates one for you. |
@@ -31,5 +31,5 @@ Besides your media server and TMDB, the Castrarium server asks Rotten Tomatoes (
 for film and series scores, and `flagcdn.com` for country flag pictures, when someone opens a title page. These
 are optional: if your server cannot reach them, the scores and flags are left out. Your browser never contacts those hosts.
 
-If you use [Music](Music.md), the Castrarium server also asks MusicBrainz (`musicbrainz.org`) for artist and album details. Your **browser** loads album covers straight from the Cover Art Archive (`coverartarchive.org`, which forwards to archive.org), so those sites can see the address of whoever opens a Music page. Without them you just see grey tiles.
+If you use [Music](Music.md), the Castrarium server also asks MusicBrainz (`musicbrainz.org`) for artist and album details. For album covers the server asks the Cover Art Archive (`coverartarchive.org`, which forwards to archive.org) once per cover and keeps the picture. Your **browser** never contacts these hosts. Without them you just see grey tiles.
 The [configuration reference](../design/reference/configuration.md#outbound-connections) lists the hosts.

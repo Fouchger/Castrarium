@@ -27,7 +27,7 @@ A root folder is a folder the app can see, under `/data`, that holds one kind of
   what it holds, and add an optional label (for example "NAS 2"). It shows as *Built-in*.
 - It must be inside `/data` (not `/data` itself) and must already exist.
 - Root folders cannot sit inside one another.
-- You cannot delete a root folder, or change what it holds, while movies in your library use it.
+- You cannot delete a root folder, or change what it holds, while movies, series or artists in your library use it.
 
 ## External Folders
 

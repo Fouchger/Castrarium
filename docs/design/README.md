@@ -28,7 +28,7 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [ADR 0002: one source for documentation, generated wiki](adr/0002-single-source-documentation.md) | Decision | Accepted |
 | [ADR 0003: the app reaches Docker through a socket proxy to map External Folders](adr/0003-docker-access-for-external-folders.md) | Decision | Accepted (risk to review) |
 
-Still to do (tracked on the project board): requests are not yet sent to Radarr or Sonarr, nothing sets a request to failed, and there is no Issues list page, and there is no downloading in any library.
+Still to do (tracked on the project board): requests are not yet sent to Radarr or Sonarr, only approved movie requests can fail (TMDB no longer has the title), there is no Issues list page, and there is no downloading in any library.
 
 ## Status values
 

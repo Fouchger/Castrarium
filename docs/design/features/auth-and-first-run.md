@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft. Phases 1 to 3 (local, Jellyfin and Emby, and Plex sign-in, users, library selection and scan) are built and described here as built. Later phases are design only |
 | Owner | Fouchger |
-| Verified against | `b0d124d` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
+| Verified against | `df32fc8` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
 
@@ -149,6 +149,8 @@ Known risk, as in Seerr: on a new system that is reachable from the internet, wh
 
 ### 4.3 Sign in and out
 
+At first-run setup, `POST /auth/jellyfin` (while no media server is configured) requires a valid email address and answers 400 "a valid email address is required" when it is missing or invalid; the setup form asks for it too. Later Jellyfin and Emby sign-ins send no email, and the user's email defaults to the user name.
+
 The login page shows the methods allowed by settings: the media server's button or form (`mediaServerLogin`), and email plus password (`localLogin`). Quick Connect appears for Jellyfin once setup is finished. Local sign-in cannot be turned off while no media server is configured (it would lock everyone out), and at least one method must stay on.
 
 Local sign-in as built (phase 1):
@@ -267,7 +269,7 @@ User rules, from Seerr (the routes that enforce them are in the [API reference](
 - The owner (id 1) cannot be deleted. Only the owner can edit the owner. Only the owner can edit or delete other admins.
 - A local user needs a unique email and a typed password of 8 to 128 characters. (Seerr can also generate one and email it; that waits for the mailer.) A user can change their own email in their settings, except a Plex user (the email comes from plex.tv); an email already in use is refused with `INVALID_EMAIL`.
 - Changing your own password needs the current password when one exists.
-- New users, whether imported or created on first sign-in, receive `defaultPermissions` and `defaultQuotas`. Users with `MANAGE_USERS` are exempt from request limits.
+- New users, whether imported or created on first sign-in, receive `defaultPermissions`. Request limits (quotas) are not built.
 - Import (`import-from-plex`, `import-from-jellyfin`) takes a list of 1 to 500 chosen users and creates a Castrarium user for each one not already present by media-server id. New users get `defaultPermissions` and no token. Plex import needs the owner's linked Plex token and keeps only users who have access to the configured server and an email. Jellyfin import uses the stored API key and uses the server username as the email. A problem with one user (such as an email already taken) skips that user, and the response lists only the users created. There is no sync-only mode: at least one user must be chosen.
 - Permission changes (`PUT user/{id}`, `settings/permissions`): the owner cannot be changed, you cannot change yourself, only an admin may grant `ADMIN`, and the caller must be allowed to manage the target.
 - Unlinking a media-server account (`DELETE .../linked-accounts/{provider}`) makes the user a local user. It is refused for the owner and for a user with no local password, and it does not end sessions. Linking an account to a local user is not built: the Link Account button says so.
@@ -324,10 +326,9 @@ Strings use the same message keys as Seerr so its translations can be adopted la
 
 Screens inside the existing shell (Castrarium look, Seerr behaviour): this module adds only what user management needs, built with the existing shell and components and the behaviour described in sections 4 and 7.
 
-- Settings, General: application URL, login toggles (local, media server, new media-server users), default permissions and quotas.
-- Settings, Media server: Plex or Jellyfin/Emby connection and library selection.
+- Settings, General (application URL, login toggles, default permissions) and Settings, Media server (Plex or Jellyfin/Emby connection and library selection): **not built**; only the API exists (`settings/main`, `settings/{plex|jellyfin}`), and `/settings` is a placeholder page. The one Settings page that exists is `/settings/folders`.
 - Users: list with search, import from the media server, bulk permission edit, create local user, edit and delete.
-- Profile: local password, locale and regions.
+- Profile: General (display name, email, display language, Discover Region, Streaming Region, Original Language; a blank region or language means the global default), Password, Linked Accounts and Notifications (Discord user IDs, Pushbullet, Pushover, Telegram; nothing is delivered yet).
 
 Where these pages sit in the existing navigation is decided when they are built. The shell itself is not reworked.
 
@@ -374,3 +375,14 @@ Order of build inside the later phases is flexible, but phase 5 cannot start bef
 6. The UI for later phases. For this module the decision is made: the existing Sonarr-style shell stays, and only the first-run wizard and login follow Seerr. For later modules (discover, requests, issues and so on) decide per module whether they follow the existing shell or Seerr's screens. Separately, the current plain HTML/CSS/JS has no build step; if the UI grows large, a small framework built inside the Docker image (nothing needed on the host) can be considered before phase 4.
 7. Confirm routing requests to either external Radarr/Sonarr or the built-in managers (section 1.1) is the intended meaning of "port Seerr 100%" for the services feature.
 
+## 15. Known gaps
+
+Tracked as issues on the project board; this page does not keep its own status.
+
+- Settings, General and Settings, Media server are not built ([#112](https://github.com/Fouchger/Castrarium/issues/112)). The Jellyfin/Emby form lacks External URL, Forgot Password URL and API key fields, and the Plex settings lack the Tautulli section.
+- No mail is sent: only the `Mailer` interface and a no-op exist ([#111](https://github.com/Fouchger/Castrarium/issues/111)). Forgot Password stays hidden until a mailer exists, and "Automatically Generate Password" waits for it.
+- Notifications are stored but never delivered ([#123](https://github.com/Fouchger/Castrarium/issues/123)); request quotas are not built ([#121](https://github.com/Fouchger/Castrarium/issues/121)).
+- The Manage Settings permission has no checkbox in the permission tree ([#77](https://github.com/Fouchger/Castrarium/issues/77)); the profile's watchlist pages, Link Account and header search are placeholders ([#75](https://github.com/Fouchger/Castrarium/issues/75)).
+- Media-server avatars are not fetched ([#114](https://github.com/Fouchger/Castrarium/issues/114)); the interface is English only ([#117](https://github.com/Fouchger/Castrarium/issues/117)).
+- Jellyfin, Emby and Plex sign-in was built against stubs and is not tested against real servers ([#113](https://github.com/Fouchger/Castrarium/issues/113)); there is no setup token for the first-run owner ([#115](https://github.com/Fouchger/Castrarium/issues/115)).
+- `internal/solver` and `CASTRARIUM_SOLVER_URL` are read but unused until the Indexers work ([#71](https://github.com/Fouchger/Castrarium/issues/71)).
