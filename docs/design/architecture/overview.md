@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `b0d124d` (`dev`) |
+| Verified against | `960b791` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -47,7 +47,7 @@ flowchart LR
         pg[(PostgreSQL<br/>durable data)]
         redis[(Redis<br/>sessions, rate limits, caches)]
         solver[solver<br/>Cloudflare-bypass sidecar]
-        proxy[socket-proxy<br/>limited Docker API]
+        proxy[socket-proxy<br/>limited Docker API, optional]
     end
     app --> pg
     app --> redis
@@ -65,7 +65,7 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `postgres` | Users, settings, media records, requests, issues, the movie, series and music libraries and folders | The durable store. |
 | `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches | Loss signs everyone out but loses no data. |
 | `solver` | Browser automation used to get past Cloudflare challenges | Optional: starts only with the compose profile `solver`, and nothing in the app calls it yet. |
-| `socket-proxy` | The only service that mounts the Docker socket. The app uses it to recreate itself when an External Folder changes | Runs in every install. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
+| `socket-proxy` | The only service that mounts the Docker socket. The app uses it to recreate itself when an External Folder changes | Source tree: only with `docker-compose.folders.yml`. Release package: always on. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
 
 ## 3. Code layout
 

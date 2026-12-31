@@ -48,9 +48,10 @@ appears in the app as `/data/<name>`, and Castrarium makes a root folder there f
 
 ### Before you turn this on: it gives Castrarium access to Docker
 
-External Folders works by letting Castrarium recreate its own container. For that, every Castrarium install now includes
-a small helper service (a "socket proxy") that is the only thing connected to Docker, and Castrarium's folder is mounted
-into the app. This is built in whether or not you use External Folders.
+External Folders works by letting Castrarium recreate its own container. For that it needs a small helper service (a "socket proxy") that is the only thing connected to Docker, and Castrarium's folder mounted into the app.
+
+- **Running from the source folder:** this is **off** unless you ask for it. Start with the extra file: `docker compose -f docker-compose.yml -f docker-compose.folders.yml up -d`, and set `CASTRARIUM_HOST_DIR` in `.env`. Without it the page says "the socket proxy is off" and shows that command.
+- **Published (release) install:** for now it is **on in every install**, whether or not you use External Folders.
 
 What that means:
 

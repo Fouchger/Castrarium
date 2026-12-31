@@ -13,9 +13,7 @@ requests do not create them.
 - **Artist and album details** (names, albums, release dates, genres, ratings, track lists) come from **MusicBrainz**, a free
   public music database. Your Castrarium server asks MusicBrainz for them, one request a second, so a large artist can take a
   moment. Track lists are read the first time an administrator opens an album (and in the background after an import or refresh, for albums that have files).
-- **Covers** come from the **Cover Art Archive**. Unlike everything else in Castrarium, **your browser loads these pictures
-  straight from `coverartarchive.org`** (and from archive.org, where it forwards you), so those sites can see your address.
-  If your browser cannot reach them, a plain grey tile is shown instead.
+- **Covers** come from the **Cover Art Archive**. Your Castrarium server downloads each cover the first time it is shown and keeps a copy, so your browser never contacts the archive and it only sees your server's address. If a cover cannot be fetched, a plain grey tile is shown instead.
 - Artists have no photo: the picture is their latest album's cover.
 - Only **Albums, EPs and Singles** are listed. Compilations, live albums, remixes, soundtracks and similar are left out.
 

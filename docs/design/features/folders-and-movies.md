@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `17ba25a` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `960b791` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -49,7 +49,7 @@ one each rewrite `docker-compose.override.yml` in the project folder and restart
 the kind does not restart. Nothing on the host is touched, and the host path's existence is not checked (Docker normally creates a missing bind source as an empty folder). If the restart fails the mapping stays saved and the page says to run
 `docker compose up -d` on the host. External Folders are unavailable, with the reason shown, unless the Docker access
 in [ADR 0003](../adr/0003-docker-access-for-external-folders.md) is configured (`DOCKER_HOST`, `CASTRARIUM_HOST_DIR`, the
-project folder mounted and the proxy reachable). All of this needs `MANAGE_SETTINGS`, and every change is logged with
+project folder mounted and the proxy reachable). In the source-tree compose these come from `docker-compose.folders.yml`: start with both files, or the page says "the socket proxy is off" and shows the command; the release package has them in its main file. All of this needs `MANAGE_SETTINGS`, and every change is logged with
 the user's id.
 
 **Browsing.** Two pickers list folder names only (never files): inside the app, below `/data`; and on the host, only
@@ -151,7 +151,7 @@ each, and the page reports how many were imported and how many were not.
 
 The Docker access that External Folders needs, and what it exposes, is in
 [ADR 0003](../adr/0003-docker-access-for-external-folders.md); read it before enabling this on a shared or
-internet-facing host.
+internet-facing host. The source-tree compose keeps it off unless you start with `docker-compose.folders.yml`; the release package still has it on.
 
 - Every folder, mount and library write route needs `MANAGE_SETTINGS`. Reading the movie list, a movie and the import folder
   list needs only a signed-in user.

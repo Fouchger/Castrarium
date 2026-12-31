@@ -26,7 +26,7 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [Upstream analysis: Seerr requests page](upstream/seerr-requests-spec.md) | Upstream | Accepted |
 | [ADR 0001: the media server holds the identities](adr/0001-media-server-holds-identities.md) | Decision | Accepted |
 | [ADR 0002: one source for documentation, generated wiki](adr/0002-single-source-documentation.md) | Decision | Accepted |
-| [ADR 0003: the app reaches Docker through a socket proxy to map External Folders](adr/0003-docker-access-for-external-folders.md) | Decision | Accepted (risk to review) |
+| [ADR 0003: the app reaches Docker through a socket proxy to map External Folders](adr/0003-docker-access-for-external-folders.md) | Decision | Accepted (opt-in in the source tree; release package still on) |
 
 Still to do (tracked on the project board): requests are not yet sent to Radarr or Sonarr, nothing sets a request to failed, and there is no Issues list page, and there is no downloading in any library.
 

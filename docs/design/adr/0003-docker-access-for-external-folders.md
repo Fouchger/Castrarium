@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted (records what was built in PR #18; the owner should review the risk below) |
+| Status | Accepted (built in PR #18; made opt-in in the source-tree compose by PR #41; the release package still has it always on, see below) |
 | Date | 2026-12-31 |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
@@ -20,13 +20,13 @@ castrarium`. To do that the app image contains the Docker CLI and the compose pl
 at `/workspace`, and a **socket-proxy** service (`tecnativa/docker-socket-proxy`) is the only service that mounts the
 Docker socket. The app talks to the proxy over an internal network that only the two of them join.
 
-## What this exposes (as built, commit `b0d124d`)
+**Opt-in (PR #41).** In the source-tree compose the proxy, the socket network, `DOCKER_HOST`, `COMPOSE_PROJECT_DIR`, the read-write `/workspace` mount and the `/hostfs` browse mounts are in a separate file, `docker-compose.folders.yml`. A plain `docker compose up -d` gives the app no Docker access. To use Settings > Folders, start with both files (`docker compose -f docker-compose.yml -f docker-compose.folders.yml up -d`) and set `CASTRARIUM_HOST_DIR`. When that file is in the project folder the app names it in its own recreate command (order: base, folders, override); without it the Folders page says "the socket proxy is off" and shows the command. `/data` stays mounted in the base file. **The release package (`release/docker-compose.yml`) was not split: it still has all of this always on.**
+
+## What this exposes (as built, commit `960b791`)
 
 Read this as the plain worst case.
 
-- **Every install has it.** The proxy has no compose profile, the CLI is in the image, and `/workspace` is mounted
-  whether or not anyone uses External Folders. Only the CLI calls are conditional: they run when an admin adds,
-  changes or removes an External Folder.
+- **Where it is on.** In the source-tree compose it is on only when `docker-compose.folders.yml` is used. In the release package it is on in every install: the proxy is there and `/workspace` is mounted whether or not anyone uses External Folders. The CLI is in the image either way; its calls run only when an admin adds, changes or removes an External Folder.
 - **The proxy lets the app create and start containers.** It enables containers, images, networks, volumes, auth and
   `POST`; exec, build, swarm and secrets are off. That is enough to start a privileged container with host bind mounts,
   which is root on the host. The compose file says so itself. The `:ro` on the socket mount only makes the socket file
@@ -57,13 +57,12 @@ only (see the [feature design](../features/folders-and-movies.md#9-security)).
 - The app restarts itself after every add, change or removal.
 - Anyone who can reach an app flaw, or who holds Manage Settings, is trusted far more than before. Give Manage Settings
   to as few people as possible.
-- Installs that do not use External Folders still carry the exposure.
+- A source-tree install that does not use External Folders no longer carries the exposure. A release-package install still does (until its compose file is split the same way).
 
 ## Alternatives considered
 
 - **Edit the compose file by hand** and restart yourself. No Docker access in the app at all. Not chosen because the
   feature then needs a shell on the host for every folder.
-- **Turn the proxy and the mounts on only with a compose profile or an environment switch.** This would remove the
-  exposure from installs that do not need it. Not done; it is the first thing to reconsider.
+- **Turn the proxy and the mounts on only when asked.** Done for the source-tree compose (a second compose file, PR #41), not yet for the release package. A compose profile was the other option; a separate file was chosen so the base file has no Docker mounts at all.
 - **A narrower proxy** (for example only the calls compose needs). Not attempted.
 - **Run the helper on the host** (a small agent outside Docker). Not built.
