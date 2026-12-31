@@ -62,6 +62,7 @@ func (d *discoverAPI) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/discover/watchlist", needWith("You do not have permission to view the watchlist.", d.watchlist, auth.WatchlistView))
 	mux.Handle("GET /api/v1/genres/{kind}", h(d.genres))
 	mux.Handle("GET /api/v1/languages", h(d.languages))
+	mux.Handle("GET /api/v1/discover/preferences", h(d.preferences))
 	mux.Handle("GET /api/v1/search/keyword", h(d.searchNamed("keyword")))
 	mux.Handle("GET /api/v1/search/company", h(d.searchNamed("company")))
 	mux.Handle("GET /api/v1/watchproviders/regions", h(d.providerRegions))
@@ -92,6 +93,13 @@ func cloneValues(q url.Values) url.Values {
 		o[k] = append([]string(nil), v...)
 	}
 	return o
+}
+
+// preferences is the caller's resolved locale and regions, so the pages format dates and numbers, and default
+// the regions of the filters, the way the caller chose in the profile (or the global setting).
+func (d *discoverAPI) preferences(w http.ResponseWriter, r *http.Request) {
+	p := d.prefs(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"locale": p.Locale, "discoverRegion": p.DiscoverRegion, "streamingRegion": p.StreamingRegion})
 }
 
 func (d *discoverAPI) fail(w http.ResponseWriter, err error, what string) {

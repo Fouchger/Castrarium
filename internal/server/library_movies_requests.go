@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
+
+	"castrarium/internal/tmdb"
 )
 
 // maxPickupPerCall bounds the TMDB lookups one ensureRequestedMovies call makes.
@@ -44,6 +47,13 @@ func (d *discoverAPI) ensureRequestedMovies(ctx context.Context) {
 	}
 	for _, id := range ids {
 		m, err := d.movieDetails(ctx, id, false)
+		if errors.Is(err, tmdb.ErrNotFound) {
+			// TMDB no longer has the movie: nothing can be done for it, so the request is marked failed (Retry puts it back).
+			if _, e := d.db.Exec(ctx, `UPDATE media_requests SET status=$1, updated_at=now() WHERE media_type='movie' AND tmdb_id=$2 AND status=$3`, reqFailed, id, reqApproved); e != nil {
+				d.log.Warn("library: could not mark a request failed", "tmdbId", id, "err", e)
+			}
+			continue
+		}
 		if err != nil {
 			d.log.Warn("library: could not read a requested movie from TMDB", "tmdbId", id, "err", err)
 			m = movieMeta{TmdbID: id, Title: fmt.Sprintf("Movie %d", id), Genres: []string{}}

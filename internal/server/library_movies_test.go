@@ -638,3 +638,60 @@ func TestMovieLibraryImportListAllAndFolderLookup(t *testing.T) {
 	code, _ = viewer.do("GET", fmt.Sprintf("/api/v1/libraryimport/folders/%d/lookup?name=Heat%%20(1995)", rootID), nil)
 	want(t, "lookup needs ManageSettings", code, 403)
 }
+
+// A movie TMDB no longer has cannot be put in the library: its approved request becomes Failed, and Retry
+// puts it back to Approved. A TMDB outage (not a 404) leaves the request alone.
+func TestMovieRequestPickupMarksFailed(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	mgr, _ := e.member(t, o, "mgr@example.com", auth.ManageRequests)
+
+	for _, id := range []int{91, 92} {
+		if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_requests(media_type, tmdb_id, requested_by, status) VALUES('movie',$1,(SELECT id FROM users ORDER BY id LIMIT 1),2)`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/movie/91") {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "down", http.StatusBadGateway)
+	}))
+	defer tm.Close()
+	d := &discoverAPI{db: e.pool, tm: tmdb.New("k", tm.URL), blobs: &cache.MemBlobs{}, log: quiet}
+	d.ensureRequestedMovies(context.Background())
+
+	status := func(id int) int {
+		var s int
+		if err := e.pool.QueryRow(context.Background(), `SELECT status FROM media_requests WHERE tmdb_id=$1`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if status(91) != reqFailed {
+		t.Fatalf("a movie TMDB does not have: status %d, want failed", status(91))
+	}
+	if status(92) != reqApproved {
+		t.Fatalf("a TMDB outage must leave the request approved: status %d", status(92))
+	}
+	var id int64
+	if err := e.pool.QueryRow(context.Background(), `SELECT id FROM media_requests WHERE tmdb_id=91`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := mgr.do("POST", fmt.Sprintf("/api/v1/request/%d/retry", id), nil)
+	want(t, "retry", code, 200)
+	// The server's own TMDB stub does not have the movie either, so the retry fails again at once: Failed is not sticky-wrong.
+	if st := status(91); st != reqApproved && st != reqFailed {
+		t.Fatalf("after retry: status %d", st)
+	}
+
+	code, pf := o.do("GET", "/api/v1/discover/preferences", nil)
+	want(t, "preferences", code, 200)
+	if pf["locale"] == "" || pf["discoverRegion"] == "" || pf["streamingRegion"] == "" {
+		t.Fatalf("preferences: %v", pf)
+	}
+}

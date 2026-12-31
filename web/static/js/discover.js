@@ -176,12 +176,12 @@
     var page = h('div', { class: 'dc-page' });
     container.appendChild(page);
     var recent = slider({ title: 'Recently Added' }); recent.hidden = true; page.appendChild(recent);
-    get('/discover/recentlyadded').then(function (r) {
+    var me = window.App && window.App.me, may = function (bit) { return !!me && window.Users.hasAny(me, [bit]); };
+    if (may(67108864)) get('/discover/recentlyadded').then(function (r) {
       if (!r.results.length) return;
       recent.fill(r.results.map(function (it) { return cardFor(it); })); recent.hidden = false;
     }).catch(noop);
     // "Recent Requests" and "Your Watchlist" stay hidden while they are empty, as in Seerr.
-    var me = window.App && window.App.me, may = function (bit) { return !!me && window.Users.hasAny(me, [bit]); };
     if (may(16) || may(16384)) {
       var reqs = slider({ title: 'Recent Requests', href: '#/requests?filter=all' }); reqs.hidden = true; page.appendChild(reqs);
       get('/request?take=20&skip=0&filter=all&sort=added&sortDirection=desc').then(function (r) {
@@ -309,6 +309,14 @@
   // ---- filter drawer ----
   var cache = {};
   function cached(key, path) { if (!cache[key]) cache[key] = get(path); return cache[key]; }
+  // The caller's own regions (profile, else the global setting): the filter drawer starts from them.
+  var regions = { discoverRegion: 'US', streamingRegion: 'US' };
+  function loadRegions() {
+    return cached('prefs', '/discover/preferences').then(function (p) {
+      if (p.discoverRegion) regions.discoverRegion = p.discoverRegion;
+      if (p.streamingRegion) regions.streamingRegion = p.streamingRegion;
+    }).catch(function () { delete cache.prefs; });
+  }
 
   function tagSelect(o) { // o: {placeholder, multi, load(text)->Promise, selected:[{id,name}], onChange(list)}
     var sel = o.selected.slice(), menu = null, hi = -1, opts = [];
@@ -436,7 +444,7 @@
       var certs = h('div', { class: 'fs-chips' });
       CERTS[kind].forEach(function (cname) {
         certs.appendChild(h('button', { type: 'button', class: q.certification === cname ? 'on' : '', text: cname, onclick: function () {
-          if (q.certification === cname) change({ certification: '', certificationCountry: '' }); else change({ certification: cname, certificationCountry: 'US' }); } }));
+          if (q.certification === cname) change({ certification: '', certificationCountry: '' }); else change({ certification: cname, certificationCountry: regions.discoverRegion }); } }));
       });
       body.appendChild(h('div', {}, lbl('Content Rating'), certs));
       var rt = [+q.withRuntimeGte || 0, +q.withRuntimeLte || 400];
@@ -449,13 +457,13 @@
       body.appendChild(providerField(kind, q, change));
     }
     clear.addEventListener('click', function () { var u = {}; FILTER_KEYS.forEach(function (k) { u[k] = ''; }); change(u); close(); });
-    build();
+    loadRegions().then(build);
     return { refresh: function () { var c = countActive(q); sub.textContent = c + " Active " + plural(c, "Filter", "Filters"); clear.disabled = !FILTER_KEYS.some(function (k) { return q[k]; }); } };
   }
 
   function providerField(kind, q, change) {
     var wrap = h('div', {}, h('div', { class: 'fs-lbl', text: 'Streaming Services' }));
-    var region = q.watchRegion || 'US', picked = String(q.watchProviders || '').split('|').filter(Boolean), expanded = false;
+    var region = q.watchRegion || regions.streamingRegion, picked = String(q.watchProviders || '').split('|').filter(Boolean), expanded = false;
     var sel = h('select', { class: 'fs-in' }), grid = h('div', { class: 'pv-grid' }), more = h('button', { class: 'pv-more', type: 'button' });
     wrap.appendChild(sel); wrap.appendChild(grid); wrap.appendChild(more);
     var list = [];
