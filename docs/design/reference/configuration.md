@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `df32fc8` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `9972843` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -87,7 +87,7 @@ External Folders is reported unavailable, with the reason, until all of them are
 | `DOCKER_HOST` | set in `docker-compose.yml` to `tcp://socket-proxy:2375` | Where the app finds the Docker socket proxy. Must start with `tcp://` |
 | `CASTRARIUM_SOCKET_NETWORK` | `<project>_socket` | The network the recreate helper joins to reach the proxy |
 
-Compose services and mounts that go with it: a `socket-proxy` service (`tecnativa/docker-socket-proxy`, pinned by digest, every install, no compose profile, on the internal network `castrarium_socket` with no published port) is the only service that mounts `/var/run/docker.sock`; the app container mounts the project folder at `/workspace` and `/data` at `/data`, both read-write. The app image is Alpine with `docker-cli` and `docker-cli-compose`, running as uid 65532 with a read-only root file system, all capabilities dropped and `no-new-privileges`.
+Compose services and mounts that go with it: a `socket-proxy` service (`tecnativa/docker-socket-proxy`, pinned by digest, every install, no compose profile, on the internal network `castrarium_socket` with no published port, with a read-only root file system, all capabilities dropped and `no-new-privileges`, and without the registry-login endpoint) is the only service that mounts `/var/run/docker.sock`; the app container mounts the project folder at `/workspace` and `/data` at `/data`, both read-write. The app image is Alpine with `docker-cli` and `docker-cli-compose`, running as uid 65532 with a read-only root file system, all capabilities dropped and `no-new-privileges`.
 
 ## Application settings (built)
 
