@@ -11,3 +11,5 @@ Seerr, Radarr, Sonarr, Lidarr, Bazarr, Prowlarr, autobrr, cross-seed and qbit_ma
   the GitHub wiki is generated from it.
 - **Where it comes from:** [Third-party licences](THIRD_PARTY_LICENSES/README.md) (the upstream projects Castrarium
   is built from, their licences, and what was taken).
+
+<!-- throwaway docs-only proof for #149, never merged -->
