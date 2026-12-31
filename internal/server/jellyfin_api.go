@@ -194,6 +194,12 @@ func (a *authAPI) jellyfinLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "a valid email address is required")
 		return
 	}
+	// The setup form asks for the owner's email and requires it; the server requires it too. (Later sign-ins of
+	// Jellyfin users need none: their email defaults to the user name.)
+	if setup && body.Email == "" {
+		writeErr(w, http.StatusBadRequest, "a valid email address is required")
+		return
+	}
 
 	ip, ident := "ip:"+clientIP(r, a.trust), idKey("jf:"+body.Username)
 	if wait, blocked := a.login.Blocked(ctx, ip, ident); blocked {
@@ -254,9 +260,6 @@ func (a *authAPI) firstRun(w http.ResponseWriter, r *http.Request, b addrBody, a
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to protect the token")
 		return
-	}
-	if email == "" {
-		email = acct.User.Name
 	}
 	log := a.log.With("ip", clientIP(r, a.trust), "jellyfinUser", acct.User.Name)
 	owner, err := a.users.BecomeOwner(ctx, store.User{
