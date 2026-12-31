@@ -5,8 +5,15 @@
   var h = K.h, D = window.Discover, k = D.kit;
   var get = k.get, img = k.img;
 
+  // Dates and money follow the locale the caller chose (the title answer carries it); US English until it is known.
   var DATE = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   var USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+  function useLocale(loc) {
+    try {
+      DATE = new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+      USD = new Intl.NumberFormat(loc, { style: 'currency', currency: 'USD' });
+    } catch (e) { /* keep US English */ }
+  }
   var REGION = 'US', STREAMING = 'US';
   var ANIME_KEYWORD = 210024;
   var PRIORITY = ['Director', 'Creator', 'Screenplay', 'Writer', 'Composer', 'Editor', 'Producer', 'Co-Producer', 'Executive Producer', 'Animation'];
@@ -78,7 +85,7 @@
     get('/' + mt + '/' + id).then(function (t) { try { render(t); } catch (e) { console.error(e); notFoundPage(container, 'This title could not be displayed.'); } }).catch(function () { notFoundPage(container); });
 
     function render(t) {
-      REGION = t.discoverRegion || 'US'; STREAMING = t.streamingRegion || REGION;
+      REGION = t.discoverRegion || 'US'; STREAMING = t.streamingRegion || REGION; useLocale(t.locale || 'en-US');
       var isTv = mt === 'tv', name = isTv ? t.name : t.title;
       var year = (isTv ? t.firstAirDate : t.releaseDate || '') || '';
       var credits = t.credits || { cast: [], crew: [] }, keywords = t.keywords || [];

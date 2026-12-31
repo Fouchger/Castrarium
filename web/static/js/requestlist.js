@@ -131,7 +131,7 @@
     body.appendChild(h('p', { text: owner ? 'Your request is pending approval.' : ((r.requestedBy && r.requestedBy.displayName) || 'This user') + "'s request is pending approval." }));
     if (kind === 'tv' && t) {
       var have = {}; (r.seasons || []).forEach(function (s) { have[s.seasonNumber] = 1; });
-      var list = (t.seasons || []).filter(function (s) { return s.episodeCount !== 0; });
+      var list = (t.seasons || []).filter(function (s) { return s.seasonNumber !== 0 && s.episodeCount !== 0; });
       var all = h('input', { type: 'checkbox' });
       body.appendChild(h('label', { class: 'rq-row head' }, all, h('span', { text: 'Season' }), h('span', { class: 'rq-ep', text: '# of Episodes' })));
       list.forEach(function (s) {
