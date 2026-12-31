@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `cf6c16d` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `f821396` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -196,7 +196,8 @@ Errors are `{"error": "<message>"}`. Folder and mount routes need `MANAGE_SETTIN
 | `DELETE /api/v1/library/movies/{id}?deleteFiles=` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the movie's folder is **deleted from disk** if it is strictly inside a movie root and no other movie is in it (409 `Another movie lives inside this folder.`) |
 | `GET /api/v1/libraryimport/folders` | sign-in | Movie root folders `{id, path, label, accessible, freeSpace, unmappedFolders}`; `freeSpace` is -1 when unknown |
 | `GET /api/v1/libraryimport/folders/{id}/movies` | `MANAGE_SETTINGS` | `page`, `pageSize` (1 to 100, default 25). Unmapped folders with their parsed name, quality, size and up to five TMDB `candidates`, and `selected`; `lookupFailed` if any lookup errored. Changes nothing |
-| `POST /api/v1/libraryimport/movies` | `MANAGE_SETTINGS` | Body `[{path, tmdbId, monitored?}]`, 1 to 200. Always 200 with a `status` per item (201, 400, 404, 409, 500, 502). Reads and writes the database only |
+| `GET /api/v1/libraryimport/lookup?term=` | `MANAGE_SETTINGS` | The Library Import search box. `term` is a title with an optional year, an IMDb id (`tt0133093`) or `tmdb:<id>`; 1 to 200 characters (400 otherwise). Returns up to five `candidates` `[{tmdbId, title, year, posterPath, overview, inLibrary}]`; 502 `TMDB could not be reached.` |
+| `POST /api/v1/libraryimport/movies` | `MANAGE_SETTINGS` | Body `[{path, tmdbId, monitored?}]`, 1 to 200. Always 200 with a `status` per item (201, 400, 404, 409, 500, 502). Reads and writes the database only. If the movie is already in the library **without a folder** (it came from a request), it is given this folder, its root and the chosen monitored flag, and the folder is scanned: 201 with that movie's id. If it already has a folder: 409 `This movie is already in the library at <path>.`; if another movie uses the folder: 409 `Another movie already uses this folder.` |
 
 ## Other
 

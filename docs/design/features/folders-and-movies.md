@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies only; Series and Music are not built) |
 | Owner | Fouchger |
-| Verified against | `d67e673` (`dev`; backend unchanged since `cf6c16d`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `f821396` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -110,11 +110,12 @@ Admins only (the folder list is readable by any signed-in user, the rest needs `
    else an IMDb id (`tt0133093`), else a search on the cleaned title and year (retried without the year), up to five
    candidates. A candidate is preselected only if its title matches the folder's exactly (letters and digits only) and the
    year is within one year. Preselected rows are ticked.
-3. The admin checks the matches and presses Import. Each folder is added as source `import`, monitored, and scanned for files.
+   If a folder has no match or the wrong one, the row has a search box (a title and year, an IMDb id, or `tmdb:<id>`) that looks up TMDB again. Candidates already in the library are marked "requested or in library".
+3. The admin checks the matches and presses Import. Each folder is added as source `import`, monitored, and scanned for files. **If the movie is already in the library without a folder** (it was requested), import does not add a second row: it gives that movie the folder and keeps its source `request`. If the movie already has a folder, the import is refused for that row (409, with the path).
 
 Import **reads and writes only the database**. It never moves, renames, copies or deletes a file. Up to 200 folders go
 in one call; the answer gives a status for each (created, already in the library, folder missing, TMDB does not know
-the movie, and so on).
+the movie, and so on). The page keeps the rows that failed on screen with the reason under each, and reports how many were imported and how many were not.
 
 ## 6. Pages
 
@@ -123,7 +124,7 @@ the movie, and so on).
   *Load more* (200 at a time); choices are remembered in the browser (`library-view-settings`).
 - `#/movies/{id}`: details, files, requesters, and (with `MANAGE_SETTINGS`) Refresh & Scan, Edit (monitored, root folder,
   path) and Delete, which offers "Delete the movie folder on disk", unticked.
-- `#/movies/import` and `#/movies/import/{rootId}`: Library Import (`MANAGE_SETTINGS`).
+- `#/movies/import` and `#/movies/import/{rootId}`: Library Import (`MANAGE_SETTINGS`), with a TMDB search box on each row.
 - `#/series` and `#/music` are still placeholders.
 
 ## 7. Data
@@ -166,7 +167,6 @@ TMDB.
 - Update All's toast only says the job started; progress is at `GET /library/movies/refresh/status` and the page does not poll.
 - `GET /libraryimport/folders` returns a free space of `-1` when unknown. The Folders page shows an unknown or zero size as a dash; the Library Import list was not checked.
 - "Accessible" on the Folders page only means Docker mounted the path and the app can read it. A host path Docker cannot see (for example a mapped network drive in Docker Desktop on Windows) becomes an empty folder and still reads Accessible.
-- Library Import's confirmation toast counts "imported" without reporting per-folder errors.
 - The "requested by" count includes pending requests, while the *Requested* status needs an approved or completed one.
 - The Windows version of the shared-drive script, and the shared-drive script's own header (no origin or licence note), are open.
 
