@@ -1,0 +1,61 @@
+# Series
+
+**Series** in the sidebar is Castrarium's own TV library. Everyone who is signed in can see it. It works like
+[Movies](Movies.md): nothing is downloaded and nothing is sent to Sonarr.
+
+## What is in it
+
+- **Requested series.** When a TV request is approved (or already was), the series is added automatically, with all its
+  seasons and episodes from TMDB. It lands in your first TV root folder. It may take a moment, and it appears the next
+  time the page is opened or **Update All** is run.
+- **Series you import** from a folder (below).
+
+Series that are only sitting in a folder are **not** found automatically. There is no scheduled scan. Use
+**Refresh & Scan** on a series or **Update All** after you add files.
+
+Series do not change **Available** on Discover: that still comes from your media server's scan (see
+[Libraries](Libraries.md)).
+
+## How files are matched
+
+Castrarium looks in the series' folder, normally `<root>/Title (Year)`, for video files and reads the season and episode
+from the file name: `S01E02`, `S01E02E03`, `S01E02-E04`, `1x02`, or `E05` / `Episode 05` inside a folder called
+`Season 1` or `Specials`. Files whose names have no episode number are ignored, and so are trailers, samples and extras.
+Daily (dated) and anime (absolute) numbering is not read yet.
+
+## The list
+
+Choose **Posters**, **Table** or **Overview**. Sort by title, network, next or previous airing, date added, seasons,
+episodes, size, rating and more. Filter by All, Monitored Only, Unmonitored Only, Continuing Only, Ended Only or Missing
+Episodes. **Options** and **Table Options** choose what each poster or column shows. The page remembers your choices.
+The bar under each poster shows files found against episodes aired.
+
+## A series page
+
+Shows the seasons, newest first, each with its episodes and a status: the quality when there is a file, **Unaired**,
+**Missing** or **Unmonitored**. **Expand All** and **Collapse All** open them. **Links** opens TheTVDB, IMDb, TMDB, Trakt
+or MDBList. **On Discover** opens the title page.
+
+## For administrators (Manage Settings)
+
+- **Update All** and **Refresh & Scan**: re-read TMDB and look at the folder again.
+- **Edit**: monitored, monitor new seasons, season folder, series type, language, root folder, path and tags. Series type
+  and season folder are only recorded for now.
+- **Monitoring** (a bookmark per episode and season, and **Episode Monitoring** on the page, or **Update Monitoring** for
+  several series): chooses which episodes count as monitored (all, future, missing, existing, recent, pilot, first season,
+  last season, specials, none). Monitoring is bookkeeping for now, because Castrarium does not download anything yet.
+  Unmonitoring a whole series clears every episode, and switching it on again does not turn them back on.
+- **Select Series** lets you Edit, Set Tags, Update Monitoring or Delete several at once.
+- **Delete** removes the series from the library and keeps its requests. **Delete Files**, unticked, deletes the series'
+  whole folder from disk, but only if it is inside a TV root folder and holds no other series. A series that came from an
+  approved request comes back after the next refresh while that request stays approved.
+
+## Library Import
+
+Under **Series > Library Import**. Same steps as [Movies](Movies.md#library-import), for TV root folders (see
+[Folders](Folders.md)): choose a folder, press **Search N Folders** (or **Find Series** on one row), check each match,
+and press **Import**. For each series you can choose how to monitor it, the series type, the season-folder setting
+and the metadata language. Up to 25 are sent at a time. **Files are never moved, renamed or copied.** A requested series
+that has no folder is given the folder instead of being added twice.
+
+Music is not built yet.

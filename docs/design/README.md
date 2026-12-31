@@ -9,10 +9,12 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | Document | Kind | Status |
 |---|---|---|
 | [Architecture overview](architecture/overview.md) | Architecture | Accepted |
+| [Release process](architecture/release-process.md) | Architecture | Implemented |
 | [Glossary](architecture/glossary.md) | Architecture | Accepted |
 | [First run, sign-in, sessions and users](features/auth-and-first-run.md) | Feature | Draft (phases 1 to 3 built and verified) |
 | [Discover, title pages, requests, issues and watchlist](features/discover-and-requests.md) | Feature | Implemented |
 | [Folders, External Folders and the Movies library](features/folders-and-movies.md) | Feature | Implemented (Movies only) |
+| [The Series library](features/series-library.md) | Feature | Implemented (no downloading) |
 | [Reference: permissions](reference/permissions.md) | Reference | Implemented |
 | [Reference: configuration](reference/configuration.md) | Reference | Implemented |
 | [Reference: data model](reference/data-model.md) | Reference | Implemented |
@@ -25,7 +27,7 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [ADR 0002: one source for documentation, generated wiki](adr/0002-single-source-documentation.md) | Decision | Accepted |
 | [ADR 0003: the app reaches Docker through a socket proxy to map External Folders](adr/0003-docker-access-for-external-folders.md) | Decision | Accepted (risk to review) |
 
-Still to do (tracked on the project board): requests are not yet sent to Radarr or Sonarr, nothing sets a request to failed, and there is no Issues list page, and Series and Music libraries are not built.
+Still to do (tracked on the project board): requests are not yet sent to Radarr or Sonarr, nothing sets a request to failed, and there is no Issues list page, and the Music library is not built.
 
 ## Status values
 

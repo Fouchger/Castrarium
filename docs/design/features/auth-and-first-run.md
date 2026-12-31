@@ -99,7 +99,7 @@ Castrarium choices (implementation details that do not change the process):
 7. Owner creation does not require an empty user table. It is allowed while the system is not initialised and no media server is set, which also lets the same account finish a half-finished first run (section 4.1).
 8. A Plex account whose email matches a user already linked to a different Plex id is refused (403 `ACCESS_DENIED`), so a reused email cannot take over an account.
 9. The toggle for creating users on first media-server sign-in is `newMediaServerLogin` (Seerr: `newPlexLogin`), and it covers Plex, Jellyfin and Emby.
-10. No background jobs are started on first sign-in; none exist yet. The only background work is the manual library scan (section 10).
+10. No background jobs are started on first sign-in. The manual library scan (section 10) is the background work that belongs to this feature.
 11. Jellyfin sign-in refreshes the username, device id and stored token, and does not fetch an avatar. Plex stores an avatar only when it is an https URL, and never fetches or proxies it.
 
 The library scan is built only as far as reading titles into `media_items` (section 10). Titles found by the scan show as Available and block new requests ([Discover, requests and watchlist](discover-and-requests.md)); matching to Radarr and Sonarr belongs to the library design.
@@ -260,7 +260,7 @@ Permissions are Seerr's integer bitmask with the same bit values, listed in [per
 
 ## 7. API surface
 
-The routes, who may call them, and how a request is identified (API key, session cookie, CSRF token) are in the [API reference](../reference/api.md). Routes for phases 2 and 3 are listed there as planned until that code is on `dev`.
+The routes, who may call them, and how a request is identified (API key, session cookie, CSRF token) are in the [API reference](../reference/api.md).
 
 User rules, from Seerr (the routes that enforce them are in the [API reference](../reference/api.md)):
 

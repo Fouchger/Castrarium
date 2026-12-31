@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `cf6c16d` (`dev`), migrations `0001` to `0011`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `f61581a` (`dev`), migrations `0001` to `0012`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -154,6 +154,46 @@ erDiagram
         text quality
         text_array languages
     }
+    library_series ||--o{ library_seasons : "has (cascade delete)"
+    library_series ||--o{ library_episodes : "has (cascade delete)"
+    library_series ||--o{ library_episode_files : "has (cascade delete)"
+    root_folders ||--o{ library_series : "holds (restrict delete)"
+    library_series {
+        bigserial id PK
+        bigint tmdb_id "unique"
+        text title
+        text status "continuing, ended or upcoming"
+        bool monitored
+        text monitor_new_seasons "all or none"
+        text series_type "standard, daily or anime"
+        text_array tags
+        bigint root_folder_id FK
+        text path "unique when set"
+        text source "import, request or manual"
+    }
+    library_seasons {
+        bigint series_id PK
+        int season_number PK
+        bool monitored
+    }
+    library_episodes {
+        bigserial id PK
+        bigint series_id FK
+        int season_number
+        int episode_number
+        date air_date
+        text finale "midseason, season or series"
+        bool monitored
+    }
+    library_episode_files {
+        bigserial id PK
+        bigint series_id FK
+        int season_number
+        int_array episode_numbers
+        text relative_path "unique per series"
+        bigint size
+        text quality
+    }
     media_items ||--o{ media_item_seasons : "has (cascade delete)"
     media_item_seasons {
         bigint media_item_id PK "FK to media_items"
@@ -181,7 +221,7 @@ erDiagram
     }
 ```
 
-*Caption: tables created by migrations 0001 to 0011. `settings`, `media_items`, `media_blocklist` and `media_overrides`
+*Caption: tables created by migrations 0001 to 0012. `settings`, `media_items`, `media_blocklist` and `media_overrides`
 have no relations to the others except the user references shown. `media_items` is unique on (`source`, `external_id`).
 The request, issue, watchlist, blocklist and override tables are described in [Discover, requests and watchlist](../features/discover-and-requests.md).*
 
@@ -204,6 +244,7 @@ Notes:
 - `media_requests.status` and `issues.status` are Seerr's numbers. The status shown on a title (`mediaInfo.status`: 2, 3, 4, 5, 6)
   is derived at read time and is not stored. See the feature design.
 - `root_folders` are the places the library reads, as the app sees them (under `/data`). `external_mounts` are host folders mapped into the app at `/data/<name>`; the app writes `docker-compose.override.yml` from these rows. Neither stores any credential. See [folders and movies](../features/folders-and-movies.md).
+- `library_series` is the series library, keyed by TMDB id; `library_seasons` and `library_episodes` hold the seasons and episodes read from TMDB with their monitored flags; `library_episode_files` holds one row per video file found on disk (a file with several episodes lists them all in `episode_numbers`). Tags are a text array on the series, not a table. Everything cascades from the series; a root folder cannot be deleted while a series uses it. See [the Series library](../features/series-library.md).
 - `library_movies` is the movie library, keyed by TMDB id (about 25 columns of TMDB metadata, plus the release dates, collection, monitored flag, folder and path). `source` is `request` or `import`; nothing writes `manual`. `library_movie_files` holds one row per video file found on disk. A movie with at least one file row is Available on title pages and the request filters, independently of `media_items`.
 - `media_item_seasons` holds, for each scanned series, the seasons the library has (written by the scan, one extra call per series, replaced on every scan of that series). `tv_season_totals` caches TMDB's season list for a series, refreshed lazily when older than 7 days. Together they decide Partially Available. A series scanned before migration 0008 has no seasons and stays Available until it is scanned again.
 - `media_overrides` holds titles marked available by hand. For a series, `seasons` lists the seasons marked. Any row makes the

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Implemented (Movies only; Series and Music are not built) |
+| Status | Implemented (Movies; the Series library is in [its own page](series-library.md), Music is not built) |
 | Owner | Fouchger |
-| Verified against | `f821396` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `f61581a` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -22,7 +22,7 @@ title *Available* everywhere in the app. The user's wording is in [Folders](../.
 Goals: a library that works without Radarr and without a media server's own scan; folders chosen in Settings instead
 of by editing compose files.
 
-Non-goals today: Series and Music library pages (their routes remain placeholders), downloading, searching indexers,
+Non-goals today: a Music library page (its route remains a placeholder), downloading, searching indexers,
 any Radarr or Sonarr call, renaming or moving files, watching folders for new files, scheduled scans.
 
 ## 3. Folders
@@ -104,18 +104,29 @@ lives in it. This is the only place the library deletes files.
 
 Admins only (the folder list is readable by any signed-in user, the rest needs `MANAGE_SETTINGS`).
 
-1. Pick a movie root. The page counts its *unmapped* folders: immediate sub-folders that are not hidden, not a
-   recycle-bin or system folder, and not the path of a library movie.
-2. A page of up to 25 folders is read and each is matched on TMDB: from a TMDB id in the name (`tmdb-603`, `{tmdb-603}`),
-   else an IMDb id (`tt0133093`), else a search on the cleaned title and year (retried without the year), up to five
-   candidates. A candidate is preselected only if its title matches the folder's exactly (letters and digits only) and the
-   year is within one year. Preselected rows are ticked.
-   If a folder has no match or the wrong one, the row has a search box (a title and year, an IMDb id, or `tmdb:<id>`) that looks up TMDB again. Candidates already in the library are marked "requested or in library".
-3. The admin checks the matches and presses Import. Each folder is added as source `import`, monitored, and scanned for files. **If the movie is already in the library without a folder** (it was requested), import does not add a second row: it gives that movie the folder and keeps its source `request`. If the movie already has a folder, the import is refused for that row (409, with the path).
+1. The start page lists the movie root folders with free space and the number of *unmapped* folders (immediate,
+   non-hidden, non-system sub-folders that are not a library movie's path). **Choose Another Folder** picks a folder under
+   `/data` and registers it as a Movies root; the X removes a root folder from the list (never deleting anything on disk).
+2. Opening a root lists **every** unmapped folder at once (`lookup=false`: no paging, no file scan, no TMDB call). Each
+   row starts *pending*. **Find Movie** on a row, or **Search N Folders** for all pending rows (4 at a time, with a Stop
+   button), asks for that folder's quality, size, file count and TMDB matches. A TMDB id in the name (`tmdb-603`,
+   `{tmdb-603}`) or an IMDb id (`tt0133093`) gives that movie; otherwise a search on the cleaned title and year (retried
+   without the year), up to five candidates. A candidate is preselected only if its title matches the folder's exactly
+   (letters and digits only) and the year is within one year, and the row is then ticked. A row with no exact match has a
+   search box (title and year, an IMDb id, or `tmdb:<id>`), and matches already in the library are marked "requested or
+   in library".
+3. The page's metadata language (English, French, German, Spanish, Italian, Portuguese, Dutch, Swedish, Russian,
+   Japanese, Korean or Chinese, remembered in the browser as `castrarium.importLang`) is sent as `language`. It sets the
+   language of searches and IMDb look-ups; a match by TMDB id is returned in the default language whatever is chosen.
+4. The admin ticks rows (only rows that have a match can be ticked) and presses **Import N Movies**, sent 100 at a time.
+   Each folder is added as source `import`, with the chosen Monitored or Unmonitored, and scanned for files. **If the
+   movie is already in the library without a folder** (it was requested), import does not add a second row: it gives that
+   movie the folder and keeps its source `request`. If the movie already has a folder, that row is refused (409, with the
+   path).
 
-Import **reads and writes only the database**. It never moves, renames, copies or deletes a file. Up to 200 folders go
-in one call; the answer gives a status for each (created, already in the library, folder missing, TMDB does not know
-the movie, and so on). The page keeps the rows that failed on screen with the reason under each, and reports how many were imported and how many were not.
+Import **reads and writes only the database**. It never moves, renames, copies or deletes a file. The server takes up to
+200 folders in one call and answers with a status for each. Rows that failed stay on the page with the reason under
+each, and the page reports how many were imported and how many were not.
 
 ## 6. Pages
 
@@ -124,8 +135,8 @@ the movie, and so on). The page keeps the rows that failed on screen with the re
   *Load more* (200 at a time); choices are remembered in the browser (`library-view-settings`).
 - `#/movies/{id}`: details, files, requesters, and (with `MANAGE_SETTINGS`) Refresh & Scan, Edit (monitored, root folder,
   path) and Delete, which offers "Delete the movie folder on disk", unticked.
-- `#/movies/import` and `#/movies/import/{rootId}`: Library Import (`MANAGE_SETTINGS`), with a TMDB search box on each row.
-- `#/series` and `#/music` are still placeholders.
+- `#/movies/import` and `#/movies/import/{rootId}`: Library Import (`MANAGE_SETTINGS`): a start page of root folders, then one page listing every unmapped folder with Find Movie, Search N Folders, a per-row search box and an import bar (defaults, language, Metadata Settings, compact rows).
+- `#/series` is the [Series library](series-library.md); `#/music` is still a placeholder.
 
 ## 7. Data
 
@@ -163,7 +174,7 @@ TMDB.
 
 ## 12. Known gaps
 
-- Series and Music libraries, scheduled or automatic scans, and any download or Radarr step are not built.
+- The Music library, scheduled or automatic scans, and any download or Radarr step are not built. The Series library is described in [its own page](series-library.md).
 - Update All's toast only says the job started; progress is at `GET /library/movies/refresh/status` and the page does not poll.
 - `GET /libraryimport/folders` returns a free space of `-1` when unknown. The Folders page shows an unknown or zero size as a dash; the Library Import list was not checked.
 - "Accessible" on the Folders page only means Docker mounted the path and the app can read it. A host path Docker cannot see (for example a mapped network drive in Docker Desktop on Windows) becomes an empty folder and still reads Accessible.

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `224795d` (`dev`) |
+| Verified against | `f61581a` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -57,12 +57,12 @@ flowchart LR
 
 *Caption: ports and addresses are configuration, see `.env.example`.*
 
-How it reaches a server: a release publishes the images to `ghcr.io` and a `release/` package (`docker-compose.yml`, `.env.example`, `install.sh`, `scripts/setup-shared-drive.sh`) that is merged to `main` by the administrator. `release/install.sh` is the one-line Linux installer; what it does is in [Production deployment](../../wiki/Production-Deployment.md). `release/docker-compose.yml` must stay in step with the root `docker-compose.yml`, which builds from source instead.
+How it reaches a server: a release publishes the images to `ghcr.io` and a `release/` package (`docker-compose.yml`, `.env.example`, `install.sh`, `scripts/setup-shared-drive.sh`) that is merged to `main` by the administrator. `release/install.sh` is the one-line Linux installer; what it does is in [Production deployment](../../wiki/Production-Deployment.md). `release/docker-compose.yml` must stay in step with the root `docker-compose.yml`, which builds from source instead. The steps of a release are in [Release process](release-process.md).
 
 | Container | Holds | Notes |
 |---|---|---|
 | `castrarium` | HTTP API, the embedded plain HTML/CSS/JS UI, background jobs | One binary. The UI needs no build step. |
-| `postgres` | Users, settings, media records | The durable store. |
+| `postgres` | Users, settings, media records, requests, issues, the library (movies and files) and folders | The durable store. |
 | `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches | Loss signs everyone out but loses no data. |
 | `solver` | Browser automation used to get past Cloudflare challenges | Optional for features that do not need it. |
 | `socket-proxy` | The only service that mounts the Docker socket. The app uses it to recreate itself when an External Folder changes | Runs in every install. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
@@ -71,10 +71,10 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 
 | Path | Responsibility |
 |---|---|
-| `cmd/castrarium` | Entry point and command-line tools (`user create-owner`, `user set-password`) |
+| `cmd/castrarium` | Entry point and command-line tools (`user create-owner`, `user set-password`, and `healthcheck`, which the container health check runs) |
 | `internal/server` | HTTP routing, middleware, API handlers |
 | `internal/auth` | Permissions, password hashing, sessions, rate limiting |
-| `internal/store` | Database access for users, settings, reset tokens |
+| `internal/store` | Database access for users, settings, reset tokens, requests, issues, watchlist, blocklist, root folders and external mounts |
 | `internal/jellyfin`, `internal/plex` | Clients for Jellyfin and Emby, and for plex.tv and a Plex Media Server: sign-in, access checks, libraries, user import |
 | `internal/httpx` | The HTTP client used for those calls (short timeouts, no redirects, link-local addresses refused) |
 | `internal/scan` | Background scan that reads the titles in enabled libraries into the database, with progress and cancel |

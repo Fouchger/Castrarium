@@ -39,19 +39,26 @@ Discover page.
 
 ## Library Import
 
-**Library Import** (button on the Movies page) adds movies you already have.
+**Library Import** (button on the Movies page) adds movies you already have. It needs the Manage Settings permission.
 
-1. Choose a Movies root folder (see [Folders](Folders.md)). Each shows how many folders are waiting.
-2. Castrarium reads each sub-folder name and looks it up on TMDB. A name with `tmdb-603`, `{tmdb-603}` or an IMDb id
-   (`tt0133093`) matches exactly; otherwise it searches the title and year. Check or change the match for each folder.
-   Matches that are exact are pre-ticked.
-   If a folder has no match or the wrong one, use the search box on its row: a title and year, an IMDb id (`tt0133093`) or `tmdb:603`.
-3. Tick the ones you want and press **Import**. Up to 200 at a time. Any folder that could not be imported stays on the page with the reason under it, so you can fix it and try again.
+1. Choose a Movies root folder (see [Folders](Folders.md)), or use **Choose Another Folder** to pick a new one. Each folder
+   shows its free space and how many folders are waiting. The X removes a folder from the list; it never deletes anything
+   on disk.
+2. The next page lists **all** the folders waiting, at once. Press **Find Movie** on a row, or **Search N Folders** to look
+   up every row (you can **Stop** it). Castrarium reads the folder's files and looks the movie up on TMDB. A name with
+   `tmdb-603`, `{tmdb-603}` or an IMDb id (`tt0133093`) matches exactly; otherwise it searches the title and year. Exact
+   matches are ticked for you.
+3. If a folder has no match or the wrong one, use the search box on its row: a title and year, an IMDb id or `tmdb:603`.
+   Matches already in your library show "requested or in library".
+4. Choose whether to import as Monitored or Unmonitored, and the metadata language (it changes the language of searches),
+   tick the ones you want and press **Import**. Any folder that could not be imported stays on the page with the reason
+   under it, so you can fix it and try again.
 
-If you imported a movie that was only requested, Castrarium gives that existing entry the folder instead of adding a second one. A movie that already has a folder is refused, and the message says where it is.
+If you imported a movie that was only requested, Castrarium gives that existing entry the folder instead of adding a second
+one. A movie that already has a folder is refused, and the message says where it is.
 
-**Files are never moved, renamed or copied.** Import only records the movies in Castrarium. For the best matches, name
-folders `Title (Year)`. Only folders directly inside the root are looked at, and files such as trailers, samples and
-extras are ignored.
+**Files are never moved, renamed or copied.** Import only records the movies in Castrarium. For the best matches, give each
+movie its own folder, named `Title (Year)`, with the quality in the file name (for example `movie.2008.bluray.mkv`). Only
+folders directly inside the root are looked at, and files such as trailers, samples and extras are ignored.
 
-Series and Music pages are not built yet.
+Series work the same way: see [Series](Series.md). The Music page is not built yet.
