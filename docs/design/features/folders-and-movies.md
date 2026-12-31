@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `17ba25a` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `8c68253` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -105,8 +105,7 @@ lives in it. This is the only place the library deletes files.
 Admins only (the folder list is readable by any signed-in user, the rest needs `MANAGE_SETTINGS`).
 
 1. The start page lists the movie root folders with free space and the number of *unmapped* folders (immediate,
-   non-hidden, non-system sub-folders that are not a library movie's path). **Choose Another Folder** picks a folder under
-   `/data` and registers it as a Movies root; the X removes a root folder from the list (never deleting anything on disk).
+   non-hidden, non-system sub-folders that are not a library movie's path). Root folders are added and removed only in **Settings > Folders** (the old File Browser, Choose Another Folder and remove buttons are gone from this page; the routes `/filesystem`, `POST /rootfolder` and `DELETE /rootfolder/{id}` still exist). **Import All Folders** (shown when at least one folder exists) opens `#/movies/import/all`: one list of the sub-folders of every movie root folder together, each row keeping its own root for the lookup. If any one root cannot be read, the whole list fails with "Could not read this folder.".
 2. Opening a root lists **every** unmapped folder at once (`lookup=false`: no paging, no file scan, no TMDB call). Each
    row starts *pending*. **Find Movie** on a row, or **Search N Folders** for all pending rows (4 at a time, with a Stop
    button), asks for that folder's quality, size, file count and TMDB matches. A TMDB id in the name (`tmdb-603`,
@@ -135,7 +134,7 @@ each, and the page reports how many were imported and how many were not.
   *Load more* (200 at a time); choices are remembered in the browser (`library-view-settings`).
 - `#/movies/{id}`: details, files, requesters, and (with `MANAGE_SETTINGS`) Refresh & Scan, Edit (monitored, root folder,
   path) and Delete, which offers "Delete the movie folder on disk", unticked.
-- `#/movies/import` and `#/movies/import/{rootId}`: Library Import (`MANAGE_SETTINGS`): a start page of root folders, then one page listing every unmapped folder with Find Movie, Search N Folders, a per-row search box and an import bar (defaults, language, Metadata Settings, compact rows).
+- `#/movies/import` and `#/movies/import/{rootId}` (or `all`): Library Import (`MANAGE_SETTINGS`): a start page of root folders, then one page listing every unmapped folder with Find Movie, Search N Folders, a per-row search box and an import bar (defaults, language, Metadata Settings, compact rows).
 - `#/series` is the [Series library](series-library.md) and `#/music` the [Music library](music-library.md).
 
 ## 7. Data

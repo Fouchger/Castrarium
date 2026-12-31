@@ -53,7 +53,7 @@ or MDBList. **On Discover** opens the title page.
 ## Library Import
 
 Under **Series > Library Import**. Same steps as [Movies](Movies.md#library-import), for TV root folders (see
-[Folders](Folders.md)): choose a folder, press **Search N Folders** (or **Find Series** on one row), check each match,
+[Folders](Folders.md)): choose a folder (or **Import All Folders**), press **Search N Folders** (or **Find Series** on one row), check each match,
 and press **Import**. For each series you can choose how to monitor it, the series type, the season-folder setting
 and the metadata language. Up to 25 are sent at a time. **Files are never moved, renamed or copied.** A requested series
 that has no folder is given the folder instead of being added twice.

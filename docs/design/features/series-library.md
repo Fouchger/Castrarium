@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `23c03ce` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `8c68253` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -122,7 +122,7 @@ be deleted or have its kind changed.
 - `#/series/{id}`: header, seasons (newest first, the latest expanded, Specials last) with episode tables, a monitor
   toggle per season and per episode, and with Manage Settings Refresh & Scan, Episode Monitoring, Edit and Delete. A Links
   menu opens TheTVDB, IMDb, TMDB, Trakt and MDBList in a new tab.
-- `#/series/import`, `#/series/import/{rootId}`: Library Import (Manage Settings), the same layout as the movie import.
+- `#/series/import`, `#/series/import/{rootId}` or `all`: Library Import (Manage Settings), the same layout as the movie import.
 - `#/music` is the [Music library](music-library.md).
 
 ## 9. Data and API
