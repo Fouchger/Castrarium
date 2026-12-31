@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `de43451` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `59ac73e` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -235,19 +235,19 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `GET /api/v1/library/artists/lookup?mbid=` | sign-in | `{id, mbid}` from the database only. 400 `mbid is required.`; 404 `Artist not found.` |
 | `GET /api/v1/library/artists/refresh/status` | sign-in | `{running, total, done, errors, startedAt, finishedAt}` (in memory) |
 | `POST /api/v1/library/artists/refresh` | `MANAGE_SETTINGS` | Refresh and rescan every artist one after another in the background (6 hours at most). 202; if one is running, returns its state |
-| `PUT /api/v1/library/artists/editor` | `MANAGE_SETTINGS` | Bulk edit: `{artistIds, monitored?, monitorNewAlbums?, rootFolderId?, tags?, applyTags?}`. 1 to 5000 ids (400 `Choose between 1 and 5000 artists.`; the body limit allows about 3000). `applyTags` is `add`, `remove` or `replace`. 200 `{updated}` counts every id sent. Stops at the first invalid item |
-| `POST /api/v1/library/artists/editor/delete` | `MANAGE_SETTINGS` | `{artistIds, deleteFiles}`. 200 `{removed, errors}` |
+| `PUT /api/v1/library/artists/editor` | `MANAGE_SETTINGS` | Bulk edit: `{artistIds, monitored?, monitorNewAlbums?, rootFolderId?, tags?, applyTags?}`. 1 to 2000 ids (400 `Choose between 1 and 2000 artists.`). `applyTags` is `add`, `remove` or `replace`. 200 `{updated}` counts every id sent. Stops at the first invalid item |
+| `POST /api/v1/library/artists/editor/delete` | `MANAGE_SETTINGS` | `{artistIds, deleteFiles}`, 1 to 2000 ids. 200 `{removed, errors}` |
 | `GET /api/v1/library/artists/{id}` | sign-in | One artist with `albums`. 404 `Artist not found.` |
 | `PUT /api/v1/library/artists/{id}` | `MANAGE_SETTINGS` | `{monitored?, monitorNewAlbums?, rootFolderId?, path?, tags?}`. 400 for a bad value, a root that is not a music root, or a path not inside a music root; 409 `Another artist already uses this path.`. `monitored: false` unmonitors every album. Rescans after a root or path change |
-| `DELETE /api/v1/library/artists/{id}?deleteFiles=true` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the artist folder is **deleted from disk** if strictly inside a music root and no other artist is in it (409 `Another artist lives inside this folder.`). 400 if outside a music root, and then nothing is deleted |
-| `POST /api/v1/library/artists/{id}/refresh` | `MANAGE_SETTINGS` | Re-read MusicBrainz (uncached) and rescan. 500 if the scan fails; 502 if MusicBrainz fails (the scan has still run) |
+| `DELETE /api/v1/library/artists/{id}?deleteFiles=true` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the artist folder is **deleted from disk** if strictly inside a music root and no other artist is in it and it is not inside another artist's folder (409 `Another artist lives inside this folder.`). 400 if outside a music root, and then nothing is deleted |
+| `POST /api/v1/library/artists/{id}/refresh` | `MANAGE_SETTINGS` | Re-read MusicBrainz (uncached) and rescan. 500 if the scan fails; 502 if MusicBrainz fails, or answers with no standard albums (the scan has still run, and no albums are removed). An album MusicBrainz no longer lists is removed only if it has no files |
 | `PUT /api/v1/library/artists/{id}/monitoring` | `MANAGE_SETTINGS` | `{monitor}`: `all`, `future`, `missing`, `existing`, `latest`, `first`, `none`, `noChange`. 400 `That is not a monitoring option.` |
 | `PUT /api/v1/library/artists/{id}/albums/monitor` | `MANAGE_SETTINGS` | `{albumIds, monitored}`. 400 `Choose at least one album.`; other artists' ids are ignored. Monitoring also monitors the artist |
-| `GET /api/v1/library/albums/{id}` | sign-in | One album with tracks, files and the previous and next album. **Reads the tracklist from MusicBrainz and saves it the first time**, even for a read-only user; if MusicBrainz fails the answer is still 200 with `tracksFetched: false` |
-| `PUT /api/v1/library/albums/{id}/monitor` | `MANAGE_SETTINGS` | `{monitored}`. Returns the album (and so also fetches its tracklist) |
+| `GET /api/v1/library/albums/{id}` | sign-in | One album with tracks, files and the previous and next album. **For a caller with `MANAGE_SETTINGS` it reads the tracklist from MusicBrainz and saves it the first time**; anyone else gets what is stored. If MusicBrainz fails the answer is still 200 with `tracksFetched: false` |
+| `PUT /api/v1/library/albums/{id}/monitor` | `MANAGE_SETTINGS` | `{monitored}`. Returns the album as stored (it does not fetch a tracklist) |
 | `GET /api/v1/libraryimport/music/folders` | sign-in | Music root folders `{id, path, label, mediaType, accessible, freeSpace, unmappedFolders}` |
 | `GET /api/v1/libraryimport/music/folders/{id}/artists` | `MANAGE_SETTINGS` | Every unmapped folder `{total, results: [{folderName, path, parsed: {title, mbid}}]}`; no scan, no MusicBrainz call |
-| `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, up to five `candidates` and `selected` (exact name only). 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. `language` is ignored |
+| `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, up to five `candidates` and `selected` (exact name only). 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. There is no `language` parameter |
 | `GET /api/v1/libraryimport/music/lookup?term=` | `MANAGE_SETTINGS` | Search box: an artist name, `mbid:<id>` or a bare id; 1 to 200 characters (400 `Enter an artist name or mbid:<id>.`) |
 | `POST /api/v1/libraryimport/music` | `MANAGE_SETTINGS` | `[{path, mbid, monitor?, monitorNewAlbums?}]`, 1 to 10. Always 200 with a `status` per item: 201 (with `id`), 400, 404, 409 (folder or artist already in the library, with the path), 502, 500. `noChange` is refused. An artist already in the library without a folder is given the folder |
 

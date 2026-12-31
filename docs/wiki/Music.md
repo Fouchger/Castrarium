@@ -12,7 +12,7 @@ requests do not create them.
 
 - **Artist and album details** (names, albums, release dates, genres, ratings, track lists) come from **MusicBrainz**, a free
   public music database. Your Castrarium server asks MusicBrainz for them, one request a second, so a large artist can take a
-  moment. Track lists are read the first time you open an album.
+  moment. Track lists are read the first time an administrator opens an album (and in the background after an import or refresh, for albums that have files).
 - **Covers** come from the **Cover Art Archive**. Unlike everything else in Castrarium, **your browser loads these pictures
   straight from `coverartarchive.org`** (and from archive.org, where it forwards you), so those sites can see your address.
   If your browser cannot reach them, a plain grey tile is shown instead.
@@ -41,21 +41,22 @@ legend and totals (artists, tracks, files, total size).
 ## An artist and an album
 
 An artist page lists albums grouped as Album, EP and Single, each with its release date, rating and how many tracks have a
-file. It shows `- / -` for an album until you open it once, because the track list is read then. **Missing tracks are only
+file. It shows `- / -` for an album until an administrator has opened it once, because the track list is read then. **Missing tracks are only
 counted for albums that have been opened or that have files.** **Links** opens MusicBrainz, Last.fm or Discogs. An album page
 lists the tracks of each disc with the file and quality.
 
 ## For administrators (Manage Settings)
 
-- **Update All**, **Refresh & Scan**: re-read MusicBrainz and look at the folder again. A refresh **removes albums that
-  MusicBrainz no longer lists as a standard album, with their files recorded in Castrarium**. Files on disk are not touched.
+- **Update All**, **Refresh & Scan**: re-read MusicBrainz and look at the folder again. A refresh removes an album that
+  MusicBrainz no longer lists as a standard album, but only if Castrarium has no files for it. If MusicBrainz lists no
+  standard albums for an artist at all, the refresh reports an error and changes nothing. Files on disk are never touched.
 - **Edit** (monitored, monitor new albums, root folder, path, tags), **Select Artists** for bulk Edit, Set Tags, Update
   Monitoring and Delete.
 - **Monitoring** chooses which albums are monitored (all, future, missing, existing, latest, first, none). It is bookkeeping
   for now, since Castrarium does not download. Unmonitoring an artist unmonitors all its albums, and switching it on again does
   not turn them back on.
 - **Delete** removes the artist from the library. **Delete Files**, unticked, deletes the artist's whole folder from disk, but
-  only if it is inside a Music root folder and no other artist's folder is the same or inside it.
+  only if it is inside a Music root folder, no other artist's folder is the same or inside it, and it is not itself inside another artist's folder.
 
 ## Library Import
 

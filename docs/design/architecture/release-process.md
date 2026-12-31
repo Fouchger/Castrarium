@@ -74,6 +74,7 @@ after a release. Release `v0.0.1` has been published.
 - The workflow's own header says it lives on `dev`, the default branch. The Actions tab only offers "Run workflow" for
   workflow files on the default branch.
 - No version number is kept in a file on `dev`: it lives in the compose default and in `RELEASE` on `main`.
+- The `dev-merge` workflow builds each image with `VERSION=dev-<first 7 characters of the commit>` (it becomes the app's `server.Version` and the `User-Agent` sent to MusicBrainz). A release only re-tags that image, so a published release still reports `dev-<commit>`, not `X.Y.Z`.
 
 ## 5. Reference containers for development
 
