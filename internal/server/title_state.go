@@ -19,6 +19,7 @@ import (
 const (
 	mediaPending     = 2
 	mediaProcessing  = 3
+	mediaPartial     = 4
 	mediaBlocklisted = 6
 )
 
@@ -140,6 +141,7 @@ type issueRow struct {
 	Episode  int
 	Creator  userRef
 	Modifier userRef
+	Message  string // the first comment, which is the report itself
 	Created  time.Time
 	Updated  time.Time
 }
@@ -147,7 +149,8 @@ type issueRow struct {
 func issueSQL() string {
 	return `SELECT i.id, i.issue_type, i.status, i.media_type, i.tmdb_id, i.problem_season, i.problem_episode,
 	i.created_by, ` + dispExpr("u") + `, u.email, u.avatar,
-	COALESCE(i.modified_by,0), COALESCE(` + dispExpr("m") + `,''), COALESCE(m.email,''), COALESCE(m.avatar,''), i.created_at, i.updated_at
+	COALESCE(i.modified_by,0), COALESCE(` + dispExpr("m") + `,''), COALESCE(m.email,''), COALESCE(m.avatar,''), i.created_at, i.updated_at,
+	COALESCE((SELECT c.message FROM issue_comments c WHERE c.issue_id = i.id ORDER BY c.id LIMIT 1), '')
 	FROM issues i JOIN users u ON u.id = i.created_by LEFT JOIN users m ON m.id = i.modified_by`
 }
 
@@ -155,7 +158,7 @@ func scanIssue(rows pgx.Rows) (issueRow, error) {
 	var i issueRow
 	err := rows.Scan(&i.ID, &i.Type, &i.Status, &i.Kind, &i.TMDB, &i.Season, &i.Episode,
 		&i.Creator.ID, &i.Creator.Name, &i.Creator.Email, &i.Creator.Avatar,
-		&i.Modifier.ID, &i.Modifier.Name, &i.Modifier.Email, &i.Modifier.Avatar, &i.Created, &i.Updated)
+		&i.Modifier.ID, &i.Modifier.Name, &i.Modifier.Email, &i.Modifier.Avatar, &i.Created, &i.Updated, &i.Message)
 	return i, err
 }
 
@@ -184,6 +187,10 @@ type titleState struct {
 	lib      *libRef
 	blocked  bool
 	override []int32 // non-nil: marked available by hand (tv: these seasons)
+
+	libSeasons   []int32 // tv: seasons the media server holds (specials left out)
+	totalSeasons []int32 // tv: seasons TMDB lists (specials left out), nil when not known yet
+
 	reqs     []reqRow
 	issues   []issueRow
 }
@@ -193,7 +200,11 @@ func (s *titleState) status() int {
 	switch {
 	case s == nil:
 		return 0
-	case s.lib != nil || s.override != nil:
+	case s.override != nil:
+		return mediaAvailable
+	case s.partial():
+		return mediaPartial
+	case s.lib != nil:
 		return mediaAvailable
 	case s.blocked:
 		return mediaBlocklisted
@@ -212,7 +223,45 @@ func (s *titleState) status() int {
 	return st
 }
 
-// loadStates reads, for each title, the library entry, blocklist entry, requests and (optionally) open issues.
+// maxMediaInfoIssues bounds the issues listed in a title's mediaInfo.
+const maxMediaInfoIssues = 50
+
+// loadSeasons fills libSeasons and totalSeasons of the series in out (ids are tv ids that are in the library).
+func (d *discoverAPI) loadSeasons(ctx context.Context, ids []int64, out map[titleKey]*titleState) error {
+	d.ensureSeasonTotals(ctx, ids)
+	rows, err := d.db.Query(ctx, `SELECT mi.tmdb_id, s.season_number FROM media_item_seasons s JOIN media_items mi ON mi.id = s.media_item_id
+		WHERE mi.media_type='tv' AND mi.tmdb_id = ANY($1) AND s.season_number > 0 GROUP BY 1, 2 ORDER BY 1, 2`, ids)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var n int32
+		if rows.Scan(&id, &n) == nil {
+			if s := out[titleKey{"tv", id}]; s != nil {
+				s.libSeasons = append(s.libSeasons, n)
+			}
+		}
+	}
+	rows.Close()
+	rows, err = d.db.Query(ctx, `SELECT tmdb_id, seasons FROM tv_season_totals WHERE tmdb_id = ANY($1)`, ids)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var ss []int32
+		if rows.Scan(&id, &ss) == nil {
+			if s := out[titleKey{"tv", id}]; s != nil {
+				s.totalSeasons = ss
+			}
+		}
+	}
+	rows.Close()
+	return nil
+}
+
+// loadStates reads, for each title, the library entry, blocklist entry, requests and (optionally) issues.
 func (d *discoverAPI) loadStates(ctx context.Context, keys []titleKey, withIssues bool) (map[titleKey]*titleState, error) {
 	out := map[titleKey]*titleState{}
 	if len(keys) == 0 {
@@ -256,6 +305,17 @@ func (d *discoverAPI) loadStates(ctx context.Context, keys []titleKey, withIssue
 		}
 	}
 	rows.Close()
+	var tvLib []int64
+	for k, s := range out {
+		if k.kind == "tv" && s.lib != nil {
+			tvLib = append(tvLib, k.id)
+		}
+	}
+	if len(tvLib) > 0 {
+		if err := d.loadSeasons(ctx, tvLib, out); err != nil {
+			return nil, err
+		}
+	}
 	rows, err = d.db.Query(ctx, `SELECT tmdb_id, media_type FROM media_blocklist WHERE tmdb_id = ANY($1)`, ids)
 	if err != nil {
 		return nil, err
@@ -295,7 +355,9 @@ func (d *discoverAPI) loadStates(ctx context.Context, keys []titleKey, withIssue
 		}
 	}
 	if withIssues {
-		iss, err := d.queryIssues(ctx, `WHERE i.status = 1 AND i.tmdb_id = ANY($1) ORDER BY i.id`, ids)
+		// Every issue of the title, open or resolved; the latest maxMediaInfoIssues of each title, newest first.
+		iss, err := d.queryIssues(ctx, `WHERE i.tmdb_id = ANY($1) AND (SELECT count(*) FROM issues j
+			WHERE j.media_type = i.media_type AND j.tmdb_id = i.tmdb_id AND j.id > i.id) < $2 ORDER BY i.id DESC`, ids, maxMediaInfoIssues)
 		if err != nil {
 			return nil, err
 		}
@@ -365,6 +427,11 @@ func mediaInfoJSON(k titleKey, s *titleState, pl store.Plex, jf store.Jellyfin, 
 	}
 	for _, n := range s.override {
 		seasons[n] = mediaAvailable
+	}
+	if s.lib != nil {
+		for _, n := range s.libSeasons {
+			seasons[n] = mediaAvailable
+		}
 	}
 	iss := []any{}
 	for _, i := range s.issues {
@@ -461,7 +528,7 @@ func (r reqRow) json(withEmail bool) map[string]any {
 	for _, n := range r.Seasons {
 		seasons = append(seasons, map[string]any{"id": r.ID*1000 + int64(n), "seasonNumber": n, "status": r.Status})
 	}
-	return map[string]any{"id": r.ID, "status": r.Status, "type": r.Kind, "is4k": false, "seasons": seasons,
+	return map[string]any{"id": r.ID, "status": r.Status, "type": r.Kind, "is4k": false, "isAutoRequest": false, "seasons": seasons,
 		"requestedBy": r.Requester.json(withEmail), "modifiedBy": userJSON(r.Modifier, withEmail),
 		"createdAt": r.Created, "updatedAt": r.Updated}
 }
@@ -470,7 +537,7 @@ func (r reqRow) json(withEmail bool) map[string]any {
 func (i issueRow) json(media map[string]any, withEmail bool) map[string]any {
 	o := map[string]any{"id": i.ID, "issueType": i.Type, "status": i.Status, "problemSeason": i.Season, "problemEpisode": i.Episode,
 		"createdBy": i.Creator.json(withEmail), "modifiedBy": userJSON(i.Modifier, withEmail), "createdAt": i.Created, "updatedAt": i.Updated,
-		"mediaType": i.Kind, "tmdbId": i.TMDB}
+		"mediaType": i.Kind, "tmdbId": i.TMDB, "message": i.Message}
 	if media != nil {
 		o["media"] = media
 	}

@@ -8,7 +8,7 @@
   function can(bits, or) { var me = window.App && window.App.me; return !!me && window.Users.hasAny(me, bits, or ? 'or' : undefined); }
   function canAny(bits) { var me = window.App && window.App.me; return !!me && window.Users.hasAny(me, bits); }
   function msg(r, fallback) { return (r && r.data && (r.data.message || r.data.error)) || fallback; }
-  function toast(kind, text) { if (window.UI && UI.toast) UI.toast(text, kind); }
+  function toast(kind, text) { if (window.UI && UI.toast) UI.toast(text, kind); if (kind === 'success') window.dispatchEvent(new Event('requests:changed')); }
 
   function btn(cls, iconName, text, onClick, title) {
     var b = h('button', { type: 'button', class: 'dc-btn ' + (cls || ''), title: title || null }, iconName ? K.icon(iconName) : null, text ? h('span', { text: text }) : null);
@@ -118,11 +118,12 @@
     if (canAny([P.MANAGE_ISSUES])) {
       box.appendChild(h('h4', { text: 'Issues' })); box.appendChild(issuesBox);
       var issues = mi.issues || [];
-      if (!issues.length) issuesBox.appendChild(h('p', { class: 'dc-sub', text: 'No open issues for this title.' }));
+      if (!issues.length) issuesBox.appendChild(h('p', { class: 'dc-sub', text: 'No issues for this title.' }));
       issues.forEach(function (i) {
         var kind = (ISSUE_TYPES.filter(function (o) { return o[0] === i.issueType; })[0] || [0, 'Issue'])[1];
         issuesBox.appendChild(h('div', { class: 'so-item' }, h('div', {}, h('strong', { text: kind + ' issue' }), h('span', { class: 'mp-count', text: i.status === 2 ? 'Resolved' : 'Open' })),
-          i.message ? h('div', { class: 'dc-sub', text: i.message }) : null,
+          i.message ? h('div', { class: 'so-msg', text: i.message }) : null,
+          h('div', { class: 'dc-sub', text: [i.createdBy && i.createdBy.displayName ? 'Reported by ' + i.createdBy.displayName : '', i.createdAt ? new Date(i.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '', i.problemSeason ? 'Season ' + i.problemSeason + (i.problemEpisode ? ', episode ' + i.problemEpisode : '') : ''].filter(Boolean).join(' · ') }),
           h('div', { class: 'so-acts' }, btn('', i.status === 2 ? 'clock' : 'check', i.status === 2 ? 'Reopen' : 'Resolve', function () { act('POST', '/issue/' + i.id + '/' + (i.status === 2 ? 'open' : 'resolved'), 'Issue updated.'); }))));
       });
     }
@@ -179,7 +180,7 @@
     // request
     var wantMovie = !isTv && canAny([P.REQUEST, P.REQUEST_MOVIE]), wantTv = isTv && canAny([P.REQUEST, P.REQUEST_TV]);
     if ((wantMovie || wantTv) && status !== 6) {
-      if (!mi || status === 1 || status === 7) out.push(btn('primary', 'plus', 'Request', function () { requestModal(t, mt, refresh); }));
+      if (!mi || status === 1) out.push(btn('primary', 'plus', 'Request', function () { requestModal(t, mt, refresh); }));
       else if (isTv && status === 4) out.push(btn('primary', 'plus', 'Request More', function () { requestModal(t, mt, refresh); }));
     }
 
@@ -192,7 +193,7 @@
     }
 
     // report an issue
-    if (mi && status !== 6 && canAny([P.CREATE_ISSUES])) out.push(btn('warning icon', 'warn', '', function () { issueModal(t, mt, refresh); }, 'Report an Issue'));
+    if (mi && status !== 6 && canAny([P.CREATE_ISSUES, P.MANAGE_ISSUES])) out.push(btn('warning icon', 'warn', '', function () { issueModal(t, mt, refresh); }, 'Report an Issue'));
 
     // manage
     if (can([P.MANAGE_REQUESTS]) || canAny([P.MANAGE_ISSUES]) || can([P.MANAGE_BLOCKLIST])) out.push(btn('icon', 'cog', '', function () { slideOver(t, mt, refresh); }, 'Manage ' + (isTv ? 'Series' : 'Movie')));

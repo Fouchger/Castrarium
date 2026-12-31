@@ -35,6 +35,16 @@ func (s plexSource) Items(ctx context.Context, lib scan.Library, start, size int
 	for _, t := range ts {
 		out = append(out, scan.Item{ExternalID: t.ID, Title: t.Name, Year: t.Year, TMDB: t.TMDB, TVDB: t.TVDB, IMDB: t.IMDB, AddedAt: t.AddedAt})
 	}
+	if lib.Type == "show" && err == nil {
+		fillSeasons(ctx, out, func(ctx context.Context, id string) ([]scan.Season, error) {
+			ss, err := s.pms.Seasons(ctx, id)
+			r := make([]scan.Season, len(ss))
+			for i, x := range ss {
+				r[i] = scan.Season{Number: x.Number, Episodes: x.Episodes}
+			}
+			return r, err
+		})
+	}
 	return out, total, err
 }
 
@@ -45,6 +55,16 @@ func (s jellyfinSource) Items(ctx context.Context, lib scan.Library, start, size
 	out := make([]scan.Item, 0, len(ts))
 	for _, t := range ts {
 		out = append(out, scan.Item{ExternalID: t.ID, Title: t.Name, Year: t.Year, TMDB: t.TMDB, TVDB: t.TVDB, IMDB: t.IMDB, AddedAt: t.AddedAt})
+	}
+	if lib.Type == "show" && err == nil {
+		fillSeasons(ctx, out, func(ctx context.Context, id string) ([]scan.Season, error) {
+			ss, err := s.c.Seasons(ctx, id)
+			r := make([]scan.Season, len(ss))
+			for i, x := range ss {
+				r[i] = scan.Season{Number: x.Number, Episodes: x.Episodes}
+			}
+			return r, err
+		})
 	}
 	return out, total, err
 }

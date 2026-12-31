@@ -59,7 +59,22 @@
       var cls = 'nav-link' + (n.sub ? ' nav-sub' : '') + (n.path === active ? ' active' : '');
       return '<a class="' + cls + '" href="#' + n.path + '">' + esc(n.title) + '</a>';
     }).join('');
+    pendingBadge();
   }
+
+  // Count of pending requests next to the Requests link, as in Seerr's sidebar.
+  function pendingBadge() {
+    var me = window.App && window.App.me;
+    if (!me || !window.Users || !window.Users.hasAny(me, [16, 16384])) return;
+    window.CastrariumAPI.call('GET', '/request/count').then(function (r) {
+      var link = sidebar.querySelector('a[href="#/requests"]');
+      if (!r.ok || !link) return;
+      var old = link.querySelector('.nav-badge'); if (old) old.remove();
+      var n = r.data.pending || 0;
+      if (n > 0) { var b = document.createElement('span'); b.className = 'nav-badge'; b.textContent = n > 99 ? '99+' : String(n); link.appendChild(b); }
+    });
+  }
+  window.addEventListener('requests:changed', pendingBadge);
 
   function toolbar(tools) {
     if (!tools || !tools.length) return '<div class="toolbar"></div>';
@@ -118,6 +133,7 @@
       return [rest];
     }
     var D = window.Discover;
+    if (path === "/requests") { open("Requests", "/requests", function (p) { window.RequestList.page(p, {}); }); return true; }
     if (path === "/discover") { open("Discover", "/discover", function (p) { D.home(p); }); return true; }
     if (path === "/discover/movies") { open("Movies", "/discover/movies", function (p) { D.browse(p, "movie"); }); return true; }
     if (path === "/discover/tv") { open("Series", "/discover/tv", function (p) { D.browse(p, "tv"); }); return true; }
@@ -147,8 +163,16 @@
       return true;
     }
     if ((m = path.match(/^\/users\/(\d+)$/))) { open('Users', '/users', function (p) { window.Profile.profile(p, +m[1]); }); return true; }
-    if ((m = path.match(/^\/users\/(\d+)\/(requests|watchlist)$/))) {
-      open('Users', '/users', function (p) { window.Profile.stub(p, +m[1], m[2]); });
+    if ((m = path.match(/^\/users\/(\d+)\/requests$/))) {
+      if (!can(16) && !window.Users.hasAny(me, [16384]) && +m[1] !== me.id) { location.replace('#/'); return true; }
+      open('Users', '/users', function (p) {
+        p.textContent = ''; p.appendChild(K.spinner());
+        CastrariumAPI.call('GET', '/user/' + m[1]).then(function (r) { window.RequestList.page(p, { userId: +m[1], userName: r.ok ? r.data.displayName : '' }); });
+      });
+      return true;
+    }
+    if ((m = path.match(/^\/users\/(\d+)\/watchlist$/))) {
+      open('Users', '/users', function (p) { window.Profile.stub(p, +m[1], 'watchlist'); });
       return true;
     }
     if ((m = path.match(/^\/users\/(\d+)\/settings(\/.*)?$/))) {

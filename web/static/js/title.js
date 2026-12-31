@@ -7,7 +7,7 @@
 
   var DATE = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   var USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-  var REGION = 'US';
+  var REGION = 'US', STREAMING = 'US';
   var ANIME_KEYWORD = 210024;
   var PRIORITY = ['Director', 'Creator', 'Screenplay', 'Writer', 'Composer', 'Editor', 'Producer', 'Co-Producer', 'Executive Producer', 'Animation'];
 
@@ -53,7 +53,7 @@
 
   function statusBadge(mi) {
     if (!mi) return null;
-    var m = { 2: ['Pending', 'warn'], 3: ['Requested', 'info'], 4: ['Partially Available', 'ok'], 5: ['Available', 'ok'], 6: ['Blocklisted', 'bad'], 7: ['Deleted', 'bad'] }[mi.status];
+    var m = { 2: ['Pending', 'warn'], 3: ['Requested', 'info'], 4: ['Partially Available', 'ok'], 5: ['Available', 'ok'], 6: ['Blocklisted', 'bad'] }[mi.status];
     return m ? h('span', { class: 'mp-badge ' + m[1] }, m[0]) : null;
   }
 
@@ -78,6 +78,7 @@
     get('/' + mt + '/' + id).then(function (t) { try { render(t); } catch (e) { console.error(e); notFoundPage(container, 'This title could not be displayed.'); } }).catch(function () { notFoundPage(container); });
 
     function render(t) {
+      REGION = t.discoverRegion || 'US'; STREAMING = t.streamingRegion || REGION;
       var isTv = mt === 'tv', name = isTv ? t.name : t.title;
       var year = (isTv ? t.firstAirDate : t.releaseDate || '') || '';
       var credits = t.credits || { cast: [], crew: [] }, keywords = t.keywords || [];
@@ -205,7 +206,7 @@
           facts.appendChild(fact(cos.length === 1 ? 'Studio' : 'Studios', box));
         }
       }
-      var wp = (t.watchProviders || []).filter(function (p) { return (p.iso31661 || p.iso_3166_1) === REGION; })[0];
+      var wp = (t.watchProviders || []).filter(function (p) { return (p.iso31661 || p.iso_3166_1) === STREAMING; })[0];
       if (wp && (wp.flatrate || []).length) {
         facts.appendChild(fact('Currently Streaming On', h('div', { class: 'mp-prov' }, wp.flatrate.map(function (p) { return h('img', { src: img('w300', p.logoPath), title: p.name, alt: p.name }); })), true));
       }

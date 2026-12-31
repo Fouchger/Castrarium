@@ -51,7 +51,7 @@ func camel(v any) any {
 
 func idOf(w http.ResponseWriter, r *http.Request, name string) (string, bool) {
 	s := r.PathValue(name)
-	if n, err := strconv.ParseInt(s, 10, 64); err != nil || n <= 0 {
+	if !validNumericID(s) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return "", false
 	}
@@ -83,7 +83,8 @@ func (d *discoverAPI) title(kind string) http.HandlerFunc {
 		if kind == "tv" {
 			app = "aggregate_credits,credits,external_ids,keywords,videos,content_ratings,watch/providers"
 		}
-		b, err := d.fetch(r.Context(), "/"+kind+"/"+id, url.Values{"language": {"en"}, "append_to_response": {app}, "include_video_language": {"en"}}, 12*tmdbListTTL)
+		pf := d.prefs(r.Context())
+		b, err := d.fetch(r.Context(), "/"+kind+"/"+id, pf.withLanguage(url.Values{"append_to_response": {app}, "include_video_language": {pf.videoLanguages()}}), 12*tmdbListTTL)
 		if err != nil {
 			d.fail(w, err, "the title")
 			return
@@ -95,6 +96,8 @@ func (d *discoverAPI) title(kind string) http.HandlerFunc {
 		}
 		out := camel(titleShape(kind, raw)).(map[string]any)
 		out["mediaType"] = kind
+		// What the page needs to choose the certification, release dates and watch providers of the right region.
+		out["discoverRegion"], out["streamingRegion"], out["locale"] = pf.DiscoverRegion, pf.StreamingRegion, pf.Locale
 		items := []map[string]any{{"id": int64(raw["id"].(float64)), "mediaType": kind}}
 		d.mark(r.Context(), items)
 		if mi, ok := items[0]["mediaInfo"]; ok {
@@ -179,7 +182,7 @@ func (d *discoverAPI) season(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	b, err := d.fetch(r.Context(), "/tv/"+id+"/season/"+strconv.Itoa(n), url.Values{"language": {"en"}}, 12*tmdbListTTL)
+	b, err := d.fetch(r.Context(), "/tv/"+id+"/season/"+strconv.Itoa(n), d.prefs(r.Context()).withLanguage(url.Values{}), 12*tmdbListTTL)
 	if err != nil {
 		d.fail(w, err, "the season")
 		return
@@ -199,7 +202,7 @@ func (d *discoverAPI) related(kind, what string) http.HandlerFunc {
 		if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p >= 1 && p <= 500 {
 			page = strconv.Itoa(p)
 		}
-		b, err := d.fetch(r.Context(), "/"+kind+"/"+id+"/"+what, url.Values{"language": {"en"}, "page": {page}}, tmdbListTTL)
+		b, err := d.fetch(r.Context(), "/"+kind+"/"+id+"/"+what, d.prefs(r.Context()).withLanguage(url.Values{"page": {page}}), tmdbListTTL)
 		if err != nil {
 			d.fail(w, err, "the list")
 			return
@@ -218,7 +221,7 @@ func (d *discoverAPI) person(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := d.fetch(r.Context(), "/person/"+id, url.Values{"language": {"en"}}, 12*tmdbListTTL)
+	b, err := d.fetch(r.Context(), "/person/"+id, d.prefs(r.Context()).withLanguage(url.Values{}), 12*tmdbListTTL)
 	if err != nil {
 		d.fail(w, err, "the person")
 		return
@@ -240,7 +243,7 @@ func (d *discoverAPI) combinedCredits(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := d.fetch(r.Context(), "/person/"+id+"/combined_credits", url.Values{"language": {"en"}}, 12*tmdbListTTL)
+	b, err := d.fetch(r.Context(), "/person/"+id+"/combined_credits", d.prefs(r.Context()).withLanguage(url.Values{}), 12*tmdbListTTL)
 	if err != nil {
 		d.fail(w, err, "the credits")
 		return
@@ -278,7 +281,7 @@ func (d *discoverAPI) collection(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := d.fetch(r.Context(), "/collection/"+id, url.Values{"language": {"en"}}, 12*tmdbListTTL)
+	b, err := d.fetch(r.Context(), "/collection/"+id, d.prefs(r.Context()).withLanguage(url.Values{}), 12*tmdbListTTL)
 	if err != nil {
 		d.fail(w, err, "the collection")
 		return
