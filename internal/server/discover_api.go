@@ -33,6 +33,7 @@ type discoverAPI struct {
 	log   *slog.Logger
 
 	coverDir string // where album covers are kept on disk; empty means a temporary folder
+	cproxy   coverProxyCache // covers of artists that are not in the library yet; see library_music_coverproxy.go
 
 	settings *store.Settings // for the Play on Plex/Jellyfin link; nil in tests that do not need it
 	rat      *ratingClient   // Rotten Tomatoes and IMDb lookups; nil means the real services

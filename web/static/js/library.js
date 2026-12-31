@@ -26,7 +26,7 @@
   var MUSIC_MODES = [['all', 'All Albums'], ['future', 'Future Albums'], ['missing', 'Missing Albums'], ['existing', 'Existing Albums'], ['latest', 'Latest Album'], ['first', 'First Album'], ['none', 'None']];
   // MusicBrainz artists, made to look like the TMDB candidates the rows are written for.
   function normMusic(c) {
-    return { tmdbId: c.mbid, mbid: c.mbid, title: c.name + (c.disambiguation ? ' (' + c.disambiguation + ')' : ''), year: c.beginYear || '', coverMbid: c.coverMbid, inLibrary: c.inLibrary };
+    return { tmdbId: c.mbid, mbid: c.mbid, title: c.name + (c.disambiguation ? ' (' + c.disambiguation + ')' : ''), year: c.beginYear || '', coverUrl: c.cover, inLibrary: c.inLibrary };
   }
   var IMPORT_MUSIC = {
     tv: false, music: true, mediaType: 'music', one: 'Artist', many: 'Artists', lower: 'artist', lowerMany: 'artists', base: '#/music', importBase: '#/music/import', find: 'Find Artist', chunk: 10,
@@ -508,7 +508,12 @@
       row.appendChild(h('label', { class: 'lb-imp-sel' }, cb));
       var c = it.selected;
       var pic = c && c.posterPath ? h('img', { src: poster(c.posterPath, 'w300'), alt: '' })
-        : null;
+        : (c && c.coverUrl ? (function () {
+          // The server finds the cover when the image is asked for; an artist with none leaves the "?" box.
+          var im = h('img', { class: 'mu-sqimg', src: c.coverUrl, alt: '' });
+          im.addEventListener('error', function () { var p = im.parentNode; if (p) { p.classList.add('ph'); p.textContent = '?'; } });
+          return im;
+        })() : null);
       row.appendChild(h('div', { class: 'lb-imp-poster' + (pic ? '' : ' ph') }, pic || '?'));
       var main = h('div', { class: 'lb-imp-main' }), side = h('div', { class: 'lb-imp-side' });
       if (it.editing || it.state === 'nomatch') {

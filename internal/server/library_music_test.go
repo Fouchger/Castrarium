@@ -1100,3 +1100,64 @@ func TestMusicLibraryGapsTwo(t *testing.T) {
 		t.Fatalf("noChange: %d %v", code, d)
 	}
 }
+
+// Candidates of Library Import carry a server-made cover address: the server finds the cover when it is asked for,
+// streams it, stores nothing, and refuses a hash it did not make (Lidarr's MediaCoverProxy).
+func TestMusicCoverProxy(t *testing.T) {
+	e, stub := setupMusicLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	anon := e.client()
+	get := func(c *client, path string) (int, string, string) {
+		resp, err := c.http.Get(e.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, resp.Header.Get("Content-Type"), string(b)
+	}
+
+	if code, _, _ := get(o, "/api/v1/library/cover-proxy/"+proxyHash(mbBand1)); code != 404 {
+		t.Fatalf("a hash the server never issued: %d", code)
+	}
+	code, cands := o.doList("GET", "/api/v1/libraryimport/music/lookup?term=band+one")
+	want(t, "lookup", code, 200)
+	if len(cands) == 0 {
+		t.Fatal("no candidates")
+	}
+	var url string
+	for _, c := range cands {
+		if c["mbid"] == mbBand1 {
+			url, _ = c["cover"].(string)
+		}
+	}
+	if url != "/api/v1/library/cover-proxy/"+proxyHash(mbBand1) {
+		t.Fatalf("the candidate has no proxy address: %v", cands)
+	}
+	// finding the cover costs nothing until the image is asked for
+	if stub.covers.Load() != 0 {
+		t.Fatalf("a search downloaded a cover: %d", stub.covers.Load())
+	}
+	if code, _, _ := get(anon, url); code != 401 {
+		t.Fatalf("the proxy needs a signed-in user: %d", code)
+	}
+	code, ct, body := get(o, url)
+	if code != 200 || ct != "image/png" || !strings.HasPrefix(body, "\x89PNG") {
+		t.Fatalf("proxied cover: %d %q %q", code, ct, body)
+	}
+	lookups := stub.requests.Load()
+	if code, _, body = get(o, url); code != 200 || !strings.HasPrefix(body, "\x89PNG") || stub.requests.Load() != lookups {
+		t.Fatalf("the second read must not look the artist up again: %d, %d lookups", code, stub.requests.Load()-lookups)
+	}
+	if files := coverFiles(t, e.coverDir); len(files) != 0 {
+		t.Fatalf("the proxy must store nothing: %v", files)
+	}
+	// a hash the server did not make is refused, even for a real artist
+	for _, bad := range []string{proxyHash(mbBand2), strings.Repeat("0", 64), "x", "../../etc/passwd"} {
+		if code, _, _ := get(o, "/api/v1/library/cover-proxy/"+bad); code != 404 {
+			t.Errorf("%q: %d", bad, code)
+		}
+	}
+}
