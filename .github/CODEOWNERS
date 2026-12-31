@@ -1,0 +1,7 @@
+# Code owners for Castrarium. Fouchger is the sole administrator.
+# When more GitHub users can develop, add them here and turn on "Require review from Code Owners" for dev.
+*                   @Fouchger
+/docs/              @Fouchger
+/.github/           @Fouchger
+/release/           @Fouchger
+/scripts/           @Fouchger

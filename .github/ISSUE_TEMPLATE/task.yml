@@ -1,0 +1,32 @@
+name: Task
+description: A piece of work: a feature, a fix, a cleanup or a documentation change
+title: "[Area] "
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What needs to be done, and why.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Requests, Movies, Series, Music, Folders, Library Import, Users and sign-in, Indexers, Docs, Release and CI, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: [P0 - broken, P1 - high, P2 - normal, P3 - low]
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How we know it is finished and how it was tested.
+    validations:
+      required: true

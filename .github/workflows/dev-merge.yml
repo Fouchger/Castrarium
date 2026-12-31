@@ -1,5 +1,6 @@
 # Runs once when a pull request is merged into dev. No push or pull_request-open runs.
-# Tests the merged code and builds the images once; releases re-tag these images, never rebuild.
+# Builds the images once per merge (a docs-only merge re-tags the previous image); releases re-tag these images, never rebuild.
+# The Go tests are not repeated here: they ran on the pull request (pr-checks, a required check).
 name: dev-merge
 on:
   pull_request:
@@ -22,15 +23,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: {ref: "${{ env.SHA }}", fetch-depth: 2}
-      - uses: actions/setup-go@v7
-        with: {go-version-file: go.mod}
-      - run: go vet ./cmd/... ./internal/... ./web/... && go test ./cmd/... ./internal/... ./web/...
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
       - name: Name the build
         run: echo "VERSION=dev-${SHA::7}" >> "$GITHUB_ENV"
+      - id: chg
+        name: Did anything besides docs change?
+        run: echo "code=$(.github/scripts/code-changed.sh HEAD^1 HEAD)" >> "$GITHUB_OUTPUT"
+      - id: retag
+        name: Only docs changed - reuse the previous image instead of building again
+        if: steps.chg.outputs.code == 'false'
+        run: |
+          parent=$(git rev-parse HEAD^1)
+          if docker manifest inspect "ghcr.io/fouchger/castrarium:sha-$parent" >/dev/null 2>&1; then
+            docker buildx imagetools create -t "ghcr.io/fouchger/castrarium:sha-$SHA" -t ghcr.io/fouchger/castrarium:dev "ghcr.io/fouchger/castrarium:sha-$parent"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build and push the app image
+        if: steps.retag.outputs.done != 'true'
         uses: docker/build-push-action@v7
         with:
           context: .
