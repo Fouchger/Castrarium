@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `e9388c9` (`dev`), migrations `0001` to `0007`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `c695fb6` (`dev`), migrations `0001` to `0008`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -120,6 +120,17 @@ erDiagram
         int_array seasons "tv: the seasons marked"
         bigint created_by FK "set null on delete"
     }
+    media_items ||--o{ media_item_seasons : "has (cascade delete)"
+    media_item_seasons {
+        bigint media_item_id PK "FK to media_items"
+        int season_number PK
+        int episode_count
+    }
+    tv_season_totals {
+        bigint tmdb_id PK
+        int_array seasons "TMDB season numbers"
+        timestamptz updated_at "refreshed after 7 days"
+    }
     media_items {
         bigserial id PK
         text source "plex or jellyfin"
@@ -136,7 +147,7 @@ erDiagram
     }
 ```
 
-*Caption: tables created by migrations 0001 to 0007. `settings`, `media_items`, `media_blocklist` and `media_overrides`
+*Caption: tables created by migrations 0001 to 0008. `settings`, `media_items`, `media_blocklist` and `media_overrides`
 have no relations to the others except the user references shown. `media_items` is unique on (`source`, `external_id`).
 The request, issue, watchlist, blocklist and override tables are described in [Discover, requests and watchlist](../features/discover-and-requests.md).*
 
@@ -156,8 +167,9 @@ Notes:
   the media server stays. Only "Clear data" in a title's Manage panel deletes `media_items` rows (and that title's requests, issues and override).
 - Titles are keyed by (`media_type`, `tmdb_id`) in the request, issue, watchlist, blocklist and override tables. There is no
   media table. A title is "in the library" when `media_items` has a row for it, whichever source or library.
-- `media_requests.status` and `issues.status` are Seerr's numbers. The status shown on a title (`mediaInfo.status`: 2, 3, 5, 6)
+- `media_requests.status` and `issues.status` are Seerr's numbers. The status shown on a title (`mediaInfo.status`: 2, 3, 4, 5, 6)
   is derived at read time and is not stored. See the feature design.
+- `media_item_seasons` holds, for each scanned series, the seasons the library has (written by the scan, one extra call per series, replaced on every scan of that series). `tv_season_totals` caches TMDB's season list for a series, refreshed lazily when older than 7 days. Together they decide Partially Available. A series scanned before migration 0008 has no seasons and stays Available until it is scanned again.
 - `media_overrides` holds titles marked available by hand. For a series, `seasons` lists the seasons marked. Any row makes the
   whole title Available.
 
@@ -183,8 +195,8 @@ Notes:
 | `poll:ip:<ip>\|poll` | Plex PIN polling counter | 15 minutes |
 | `plexpin:<handle>` | The Plex PIN waiting for approval | 15 minutes, deleted on use |
 | `setup-lock` | Serialises first-run attempts | 1 minute |
-| `tmdb:get:v1:<path>?<query>` | A TMDB response body (no user data) | 15 minutes for lists, trending, related and keyword or company search; 3 hours for title, season, person and collection pages; 24 hours for genre, language, region and provider lists, companies, networks and keywords |
-| `tmdb:genreslider:v1:<movie or tv>` | Genre names with their backdrop pictures | 6 hours |
+| `tmdb:get:v1:<path>?<query>` | A TMDB response body (no user data), keyed with the language and region asked for | 15 minutes for lists, trending, related and keyword or company search; 3 hours for title, season, person and collection pages; 24 hours for genre, language, region and provider lists, companies, networks and keywords |
+| `tmdb:genreslider:v2:<movie or tv>:<locale>:<discover region>:<original language>` | Genre names with their backdrop pictures | 6 hours |
 | `ratings:v1:<movie or tv>:<tmdb id>` | Rotten Tomatoes and IMDb scores (`{}` when none found) | 24 hours |
 | `img:flag:<size>:<file>` | A flag image from flagcdn.com | 24 hours |
 

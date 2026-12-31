@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `e9388c9` (`dev`), `internal/config/config.go`, `.env.example`, `docker-compose.yml`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `c695fb6` (`dev`), `internal/config/config.go`, `.env.example`, `docker-compose.yml`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -47,7 +47,7 @@ every container's data) and `POSTGRES_PASSWORD`.
 | TMDB response size and paths | 8 MiB cap; only allow-listed paths (see the [feature design](../features/discover-and-requests.md)) | `internal/tmdb/get.go` |
 | Rating lookups | 5 seconds for the whole lookup, results cached 24 hours | `internal/server/ratings_api.go` |
 | Flag images | 15 second timeout, no redirects, cached 24 hours | `internal/server/flags.go` |
-| TMDB language and region | Text is always English; certifications and streaming services use `US`. The user's language and region settings are stored but not used yet | `internal/server/discover_api.go`, `web/static/js/title.js` |
+| TMDB language and region | Per user, else the global setting, else `en` and `US`. Not applied to season totals and request edits (always `en`), nor to dates and number formats in the browser (fixed to US English) | `internal/server/locale.go`, `web/static/js/title.js` |
 | Auth request bodies | 16 KB (10 MB elsewhere) | `internal/server/identity.go` |
 | Secret encryption | AES-256-GCM, stored as `v1:` plus base64. Generated key: `<CASTRARIUM_CONFIG_DIR>/secret.key`, mode 0600, created once. **Back it up**: without it stored tokens cannot be read. When no key can be loaded the media-server routes answer 503 | `internal/secrets` |
 
@@ -78,6 +78,10 @@ Stored in the database (see [data model](data-model.md)) and edited in Settings 
 | `newMediaServerLogin` | `true` | Allow new users to be created on their first media-server sign-in (Seerr's `newPlexLogin`) |
 | `defaultPermissions` | `REQUEST` | Permissions given to new users. See [permissions](permissions.md) |
 | `mediaServerType` | `4` | 1 Plex, 2 Jellyfin, 3 Emby, 4 not configured |
+| `locale` | `en` | Language TMDB text is requested in. Used when a user has not chosen their own. 2 or 3 lower-case letters, optionally `-` and a region (`en`, `pt-BR`) |
+| `discoverRegion` | `US` | Region for release dates, certifications and Discover. Two capital letters |
+| `streamingRegion` | `US` | Region for "where to watch" and the streaming-services filter. Two capital letters |
+| `originalLanguage` | none | Default original-language filter for Discover lists. 2 or 3 lower-case letters, or empty or `all` for none |
 
 ## Planned (designed, not built on `dev`)
 

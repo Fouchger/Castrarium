@@ -8,7 +8,7 @@ You need to be signed in. Castrarium needs a TMDB key to show anything; see [Con
 ## The pages
 
 - **Discover** (home): rows of titles you can scroll sideways: Recently Added (titles found in your libraries),
-  Trending, Popular Movies, Movie Genres, Upcoming Movies, Studios, Popular Series, Series Genres, Upcoming Series
+  Recent Requests (for people who can see everyone's requests), Your Watchlist, Trending, Popular Movies, Movie Genres, Upcoming Movies, Studios, Popular Series, Series Genres, Upcoming Series
   and Networks. Each row ends with a **See More** card.
 - **Movies** and **Series**: every title, with sorting and a filter panel. Scrolling loads more. The header shows how
   many filters are active, and **Clear Active Filters** resets them.
@@ -21,8 +21,9 @@ You can sort by popularity, release date (first air date for series), TMDB ratin
 filter panel has: release dates, studio (movies), genres, status (series), keywords, keywords to leave out,
 original language, content rating, running time, TMDB score, number of votes, and streaming services.
 
-Two limits for now: titles are always shown in English, and content ratings and streaming services use the United
-States. Your own language and region settings are not used yet.
+Titles, release dates, content ratings and streaming services follow your language and region settings, then the
+administrator's, then English and the United States. The filter panel's content-rating country and the provider
+region it starts with are still the United States, and dates and numbers are always shown in US style.
 
 ## A title page
 
@@ -50,15 +51,20 @@ A title can carry a status badge:
 | Badge | Meaning |
 |---|---|
 | Available | The title was found in a library scan, or an administrator marked it available |
+| Partially Available | A series where your library has some seasons, but not all of them |
 | Pending | Someone requested it and it is waiting for approval |
 | Requested | It was requested and approved. Nothing is fetched yet; see [Requests, issues and watchlist](Requests.md) |
 | Blocklisted | An administrator stopped it being requested |
 
-No badge means nobody has requested it and it is not in your libraries. A series where only some seasons are in your
-library shows as Available.
+No badge means nobody has requested it and it is not in your libraries.
+
+Partially Available needs the library scan to have read the seasons. A series scanned before that was added shows as
+Available until the library is scanned again, and so does one where Castrarium cannot tell which seasons exist.
+
+Some rows are hidden unless you have the permission: Recently Added needs **Recent View**, Your Watchlist needs **Watchlist View**, and Recent Requests needs **Manage Requests** or **View Requests**.
 
 ## Not available yet
 
-- The Recent Requests and Your Watchlist rows on the home page. Your watchlist page exists, but there is no link to it yet.
 - Changing, hiding or reordering the rows, hiding available or requested titles, and searching from the page header.
-- Pages that list all requests, all issues or the blocklist.
+- Pages that list all issues or the blocklist. (Requests have their own page: see [Requests, issues and watchlist](Requests.md).)
+- Profile pages and a user's own watchlist page. Your watchlist is under Discover.

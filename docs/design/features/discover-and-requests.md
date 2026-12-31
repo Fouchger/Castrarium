@@ -2,42 +2,42 @@
 
 | | |
 |---|---|
-| Status | Implemented (Discover, title pages, requests, issues, watchlist and blocklist; see section 3 for what is not built) |
+| Status | Implemented (Discover, title pages, requests and the Requests page, issues, watchlist and blocklist; see section 3 for what is not built) |
 | Owner | Fouchger |
-| Verified against | `e9388c9` (`dev`), `internal/server/{discover,title,requests,issues,media,watchlist,ratings}_api.go`, `title_state.go`, `flags.go`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request}.js` |
+| Verified against | `c695fb6` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
-| Related | [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md) and [title pages](../upstream/seerr-title-spec.md) |
+| Related | [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
 
 ## 1. Summary
 
 Signed-in users browse TMDB (the movie database) from the Discover home and the Movies and Series pages, open a title,
-person or collection page, and ask for a title to be added. They can also report a problem with a title in the
-library, keep a personal watchlist, and (with the right permission) manage requests, mark a title available by hand,
-clear its data, or blocklist it. It is a port of Seerr's Discover and title pages. The user's wording is in the
-[user manual](../../wiki/Discover.md) and [Requests, issues and watchlist](../../wiki/Requests.md).
+person or collection page, and ask for a title to be added. They can also report a problem with a title, keep a
+personal watchlist, and (with the right permission) manage requests from the Requests page, mark a title available by
+hand, clear its data, or blocklist it. It is a port of Seerr's Discover, title and Requests pages. The user's wording is
+in the [user manual](../../wiki/Discover.md) and [Requests, issues and watchlist](../../wiki/Requests.md).
 
 ## 2. Goals and non-goals
 
-Goals: Seerr's browsing and title pages, with its status numbers, so stored data and API clients stay compatible;
-no browser ever talks to TMDB (the server fetches, caches and reshapes).
+Goals: Seerr's browsing, title and request pages, with its status numbers, so stored data and API clients stay
+compatible; no browser ever talks to TMDB (the server fetches, caches and reshapes).
 
-Non-goals today: sending requests to Radarr or Sonarr, 4K requests, quotas, notifications, and the Requests and
-Issues list pages. See section 3.
+Non-goals today: sending requests to Radarr or Sonarr, 4K requests, quotas, notifications. See section 3.
 
 ## 3. Where Castrarium differs from Seerr, and what is not built
 
 | Area | Seerr | Castrarium today |
 |---|---|---|
-| Fulfilling a request | Sends it to Radarr or Sonarr | **Nothing is sent anywhere.** A request is a row; approving it only changes its status |
-| "Partially available" (`mediaInfo.status` 4) | Computed from seasons | **Never produced.** A show with any scanned or hand-marked season is status 5. The browser still has labels and a "Request More" button for 4 that cannot be reached |
+| Fulfilling a request | Sends it to Radarr or Sonarr | **Nothing is sent anywhere.** A request is a row; approving it only changes its status. There is no Remove from Radarr or Sonarr and no profile or folder choice. `serviceErrors` is always empty |
+| Failed requests | Set when the download service fails | **Nothing sets status 4 (failed).** Retry exists but can only act on a request that is already failed |
 | 4K | Separate requests and servers | `is4k: true` is refused (400). The `is_4k` column exists and is always false |
 | Quotas | Per user | None |
-| TMDB language and region | From the user's settings | Always `en` for text and `US` for certifications and streaming services. The `language` query on discover lists means *original language* |
-| Library state | Radarr and Sonarr availability | Titles found by the [library scan](auth-and-first-run.md) (`media_items`) or marked by hand (`media_overrides`) |
-| Recent Requests and Your Watchlist sliders | On the Discover home | Not built. The watchlist list page exists at `#/discover/watchlist` but nothing links to it |
+| Partial availability | Computed from seasons | Built, season level only: see 4.2. Existing libraries stay Available until they are scanned again |
+| TMDB language and region | From the user's settings | Built: user setting, then the global setting, then `en` and `US`. Some lookups still use `en` (season totals, request edits), and dates and number formats in the browser are fixed to US English |
+| Library state | Radarr and Sonarr availability | Titles found by the [library scan](auth-and-first-run.md) (`media_items`, with their seasons) or marked by hand (`media_overrides`) |
 | Slider editor, hide-available and hide-requested settings, header search | Yes | Not built |
-| Requests, Issues and Blocklist list pages, issue thread | Yes | Not built. The API exists for all of them |
-| `RECENT_VIEW`, `WATCHLIST_VIEW` | Hide the slider or the star | Not enforced |
+| Issues list page, issue thread page, blocklist page | Yes | Not built. The API exists for all of them |
+| Profile and user watchlist pages | Yes | Placeholders (`#/profile/watchlist`, `#/users/{id}/watchlist`). The watchlist list page `#/discover/watchlist` works |
+| "Deleted" request filter | Titles removed from the library | Always empty: nothing produces the status behind it |
 | Ratings | Rotten Tomatoes and IMDb | Same, from the same two sources, best effort |
 
 ## 4. Flow
@@ -60,13 +60,17 @@ status, requests and watchlist flag are added after the cached body is read.*
 
 TMDB paths are built on the server and must match a closed list (discover, trending, genre lists, keyword and company
 search, languages, watch providers, movie, tv, person, collection, network, keyword, season, recommendations,
-similar). Anything else is refused and surfaces as a 502.
+similar). Anything else is refused and surfaces as a 502. Lookups use the caller's language and region (4.4).
 
 ### 4.2 The status shown on a title (`mediaInfo.status`)
 
 ```mermaid
 flowchart TD
-    a{"Row in the library<br/>(media_items) or a hand-marked<br/>row (media_overrides)?"} -->|yes| s5["5 Available"]
+    o{"Hand-marked row<br/>(media_overrides)?"} -->|yes| s5["5 Available"]
+    o -->|no| p{"Series in the library with some,<br/>but not all, TMDB seasons?"}
+    p -->|yes| s4["4 Partially available"]
+    p -->|no| a{"Row in the library<br/>(media_items)?"}
+    a -->|yes| s5
     a -->|no| b{"On the blocklist?"}
     b -->|yes| s6["6 Blocklisted"]
     b -->|no| c{"Any approved request?"}
@@ -76,10 +80,16 @@ flowchart TD
     d -->|no| s0["no mediaInfo"]
 ```
 
-*Caption: the order of the checks. Available beats blocklisted. Status 4 is not on the chart because nothing produces it.*
+*Caption: the order of the checks. Available beats blocklisted.*
 
 `mediaInfo` is attached to every movie and tv card and to the title page when the status is not 0. Each request
 inside it carries its own status on a different scale (section 5).
+
+**Partial availability** is decided per season. The library scan records which seasons each series has (one extra call
+per series to Plex or Jellyfin, 4 at a time). TMDB's season list is fetched when needed and kept for 7 days. A series is
+Partially Available only if the library has at least one TMDB season and lacks at least one (season 0, specials, is
+ignored). If either list is unknown or empty the series is Available, as before. `mediaInfo.seasons` lists every season
+the library holds as 5, plus requested seasons as 2 or 3. A partial series can be requested for the missing seasons.
 
 ### 4.3 Making a request
 
@@ -93,10 +103,10 @@ sequenceDiagram
     A->>A: refuse 4K, check the REQUEST permissions
     A->>T: title (cached 24 h), to check it exists and list its seasons
     A->>P: begin, advisory lock on the title
-    P-->>A: blocklisted? already in library? seasons already requested?
+    P-->>A: blocklisted? in library? seasons already requested?
     alt blocklisted
         A-->>B: 412 This title is blocklisted
-    else in library
+    else fully in library
         A-->>B: 409 This title is already available
     else nothing new to request
         A-->>B: 409 Request for this media already exists
@@ -108,6 +118,14 @@ sequenceDiagram
 
 *Caption: the checks run in this order, inside one transaction, so two people asking at once cannot both win.*
 
+### 4.4 Language and region
+
+For each of `locale`, `discoverRegion`, `streamingRegion` and `originalLanguage` the server uses the user's own setting,
+else the global setting (`settings` key `main`), else the default (`en`, `US`, `US`, none). A stored value that does not
+fit the pattern is treated as unset; saving one is refused (400). The values go to TMDB as `language`, `region`,
+`watch_region` and `with_original_language`, and title pages return `locale`, `discoverRegion` and `streamingRegion`.
+The cache key includes them, so users with different settings do not share an entry.
+
 ## 5. Rules
 
 **Requests.** Status values: 1 pending, 2 approved, 3 declined, 4 failed, 5 completed.
@@ -115,13 +133,39 @@ sequenceDiagram
 - A user may request if they hold `REQUEST`, or `REQUEST_MOVIE` for a movie, or `REQUEST_TV` for a series. A user
   with `AUTO_APPROVE` (or the movie or tv form) has the request approved at once.
 - A series request names seasons (`"all"` or a list). Season 0 (specials) is never requested. Seasons already
-  covered by a pending, approved or completed request, or marked available by hand, are dropped; if none are left
-  the answer is 409. Declined and failed requests do not block a new one.
-- "Already available" means any library row for that title (any season, for a series), or a hand-marked row for a movie.
-- Approve and decline need `MANAGE_REQUESTS`. They do not check the current status, so a request can be approved,
-  declined, or flipped again at any time. Status 4 is never set.
-- A request is removed by `MANAGE_REQUESTS`, or by its requester while it is still pending.
-- A request is seen by its owner, or by `MANAGE_REQUESTS` or `REQUEST_VIEW`. Others see only their own in lists.
+  covered by a pending, approved or completed request, marked available by hand, or held by the library, are dropped;
+  if none are left the answer is 409. Declined and failed requests do not block a new one.
+- A movie is "already available" when any library row exists for it, or it was marked by hand. A series is only when
+  it is not partial.
+- **Approve and decline** need `MANAGE_REQUESTS` and act only on a pending request (409 otherwise).
+- **Retry** needs `MANAGE_REQUESTS` and acts only on a failed request (409 otherwise). It sets the request to approved
+  and contacts nothing.
+- **Edit** (`PUT`) acts only on a pending request (409 otherwise). It is allowed to `MANAGE_REQUESTS`, or to the
+  requester for a series, or for a movie only with `REQUEST_ADVANCED`. A series edit replaces the seasons, with the
+  same rules as creating; an empty list is refused, and if every chosen season is taken the answer is 202 and nothing
+  changes. Moving a request to another user needs `MANAGE_USERS` or `MANAGE_REQUESTS`. Edit never changes the status.
+- **Delete** (also what "Cancel Request" does): `MANAGE_REQUESTS`, or the requester while it is still pending. A
+  refusal is **401**, not 403, as in Seerr.
+- A request is seen by its owner, or by `MANAGE_REQUESTS` or `REQUEST_VIEW`. Others see only their own in lists, and
+  asking for another user's (`requestedBy`) is 403.
+
+**Request list filters.** The status of the title (4.2, computed in SQL) is combined with the request's own status.
+Blocklisted titles are in no filter.
+
+| Filter | Request status | Title status |
+|---|---|---|
+| `pending` | pending | not blocklisted |
+| `approved` | approved | not blocklisted |
+| `processing` | approved | pending, processing or partial, or no state |
+| `unavailable` | pending or approved | as `processing` |
+| `available` | completed | available |
+| `completed` | completed | not blocklisted |
+| `failed` | failed | not blocklisted |
+| `deleted` | completed | deleted (never true) |
+| `all`, or anything else | any | not blocklisted |
+
+Declined requests appear only under `all`. The count route counts `available` as approved requests whose title is
+available, and `processing` as approved requests whose title is not.
 
 **Issues.** Types: 1 video, 2 audio, 3 subtitles, 4 other. Status: 1 open, 2 resolved.
 
@@ -131,9 +175,15 @@ sequenceDiagram
   in the library.
 - Read: the creator, or `MANAGE_ISSUES` or `VIEW_ISSUES`. Comment, resolve, reopen and delete: the creator or
   `MANAGE_ISSUES` (`VIEW_ISSUES` alone cannot comment).
+- `mediaInfo.issues` carries up to 50 issues for the title, open and resolved, newest first, each with its first
+  message. Only callers with `MANAGE_ISSUES` or `VIEW_ISSUES` get them.
 
-**Watchlist.** Per user, unique per title. Any signed-in user may use it. The title text is sent by the browser and
-stored as given (300 characters at most); TMDB is not asked.
+**Watchlist.** Per user, unique per title. Reading the watchlist slider and list needs `WATCHLIST_VIEW`; adding and
+removing needs only sign-in. The title text is sent by the browser and stored as given (300 characters at most); TMDB
+is not asked.
+
+**Recently Added and Recent Requests.** Recently Added needs `RECENT_VIEW` (403 without). Recent Requests (the 20 newest
+requests) is shown to callers with `MANAGE_REQUESTS` or `REQUEST_VIEW`.
 
 **Blocklist.** `MANAGE_BLOCKLIST` adds and removes; `MANAGE_BLOCKLIST` or `VIEW_BLOCKLIST` lists. Blocklisting stops
 new requests (412) and shows status 6 unless the title is available. Existing requests, issues and watchlist rows are
@@ -142,10 +192,10 @@ left alone.
 **Manage actions** (both need `MANAGE_REQUESTS`):
 
 - *Mark as available* writes a `media_overrides` row (series: the seasons given, or every season above 0), and sets
-  pending and approved requests it covers to completed. Because any override makes the title status 5, marking one
+  pending and approved requests it covers to completed. Any override makes the whole title status 5, so marking one
   season of a series makes the whole series Available.
-- *Clear data* deletes, for that title, its requests, issues (with comments), **library rows** and override. It
-  keeps the blocklist and watchlist rows. A title still on the media server returns at the next scan.
+- *Clear data* deletes, for that title, its requests, issues (with comments), **library rows** (and their seasons) and
+  override. It keeps the blocklist and watchlist rows. A title still on the media server returns at the next scan.
 
 **Play link.** `mediaInfo.mediaUrl` is built only when a library row exists and the server settings are complete:
 Plex needs `machineId` (the link uses `webAppUrl` or `app.plex.tv`); Jellyfin needs host and `serverId` and uses the
@@ -156,50 +206,65 @@ best effort: the whole lookup stops after 5 seconds, a failure shows no score, n
 cached 24 hours (a failed movie lookup is not cached). The Algolia key used for Rotten Tomatoes is public and
 compiled into the program.
 
-## 6. Data
+## 6. Pages
+
+- **Requests page** (`#/requests`, and `#/users/{id}/requests`, which only the user and callers with
+  `MANAGE_REQUESTS` or `REQUEST_VIEW` may open). Filters: media type, the filters above, sort (most recent or last
+  modified) and direction, page size 5, 10, 25, 50 or 100. The choices are remembered in the browser
+  (`rl-filter-settings`); a first visit shows pending requests. Row actions: Approve and Decline (`MANAGE_REQUESTS`,
+  pending), Edit Request (a season picker for series; no server or profile fields), Retry (failed), Delete (not
+  pending, two clicks), Cancel Request (the requester, pending, two clicks).
+- **Sidebar badge.** Callers with `MANAGE_REQUESTS` or `REQUEST_VIEW` see the number of pending requests (all users')
+  beside Requests, refreshed whenever a request action succeeds. There is no polling.
+- **Discover home sliders:** Recently Added, Recent Requests, Your Watchlist, Trending, Popular, Genres, Upcoming,
+  Studios and Networks. Empty ones stay hidden.
+
+## 7. Data
 
 Tables and keys are in the [data model](../reference/data-model.md): `media_requests`, `issues`, `issue_comments`,
-`user_watchlist_items`, `media_blocklist`, `media_overrides`. Titles are keyed by (type, TMDB id); there is no
-separate media table. The library rows come from the [library scan](auth-and-first-run.md).
+`user_watchlist_items`, `media_blocklist`, `media_overrides`, `media_item_seasons`, `tv_season_totals`. Titles are
+keyed by (type, TMDB id); there is no separate media table. The library rows come from the
+[library scan](auth-and-first-run.md).
 
-## 7. API
+## 8. API
 
 The routes, permissions and error codes are in the [HTTP API reference](../reference/api.md#discover-and-metadata).
 
-## 8. Security
+## 9. Security
 
-- No browser request reaches TMDB or the rating sites. TMDB paths must match the allow-list, ids are digits only,
-  and keyword, company and genre-slider values are validated before they reach a query or a cache key.
+- No browser request reaches TMDB or the rating sites. TMDB paths must match the allow-list, ids are canonical
+  positive numbers (anything else is a 404), and keyword, company and genre-slider values are validated before they
+  reach a query or a cache key. A Plex series key must be 1 to 12 digits before the scan will use it in a URL.
 - Flag images: size must be `16x12`, `32x24` or `48x36` and the file two lower-case letters and `.png`; redirects are
   not followed; only JPEG, PNG and WebP are accepted. The flag route needs no sign-in, like the TMDB image route.
 - Requester names and avatars appear in `mediaInfo.requests` for every signed-in caller; the email only for
-  `MANAGE_USERS`. Open issues are loaded only for callers with `MANAGE_ISSUES` or `VIEW_ISSUES`.
+  `MANAGE_USERS`.
 - There is no rate limit on these routes.
 
-## 9. Configuration
+## 10. Configuration
 
-No new setting. TMDB uses `CASTRARIUM_TMDB_API_KEY`; when it is empty a temporary shared key is used and a warning
-is logged. See [configuration](../reference/configuration.md#outbound-connections).
+No new environment variable. TMDB uses `CASTRARIUM_TMDB_API_KEY`; when it is empty a temporary shared key is used and
+a warning is logged. The four language and region settings are in the [configuration
+reference](../reference/configuration.md#application-settings-built). Outbound hosts:
+[outbound connections](../reference/configuration.md#outbound-connections).
 
-## 10. Tests
+## 11. Tests
 
-`discover_api_test.go` (`TestDiscoverHandlers`, `TestDiscoverParams`) and `requests_api_test.go` (`TestParseSeasons`,
-`TestTitleStatus`, `TestMediaLink`, `TestRequestsLifecycle`, `TestIssuesWatchlistBlocklist`, `TestManageMedia`,
-`TestRatingMatching`, `TestRatingsEndpoints`). The flag proxy and the genre slider have no test of their own that was
-found. All of it was tested with stubs, never against live TMDB, Rotten Tomatoes or IMDb.
+`discover_api_test.go`, `requests_api_test.go`, `fixes_test.go` (issues in `mediaInfo`, invalid ids, the two view
+permissions, language and region, partial availability, season scan) and `requests_manage_test.go` (list filters,
+edit, retry). The flag proxy and the genre slider have no test of their own that was found. All of it was tested with
+stubs, never against live TMDB, Rotten Tomatoes, IMDb, Plex or Jellyfin.
 
-## 11. Known gaps in what is built
+## 12. Known gaps in what is built
 
-Found while documenting; each is a code change, not a documentation question.
+- Nothing sets a request to failed (4), so Retry and the `failed` filter have nothing to act on, and the `deleted`
+  filter is always empty.
+- The edit window's season list can include Specials if TMDB lists them, though the server refuses season 0.
+- Dates and numbers in the browser are fixed to US English, and the discover filter drawer's content-rating country
+  and provider-region default are fixed to `US`.
+- Recently Added is hidden by swallowing the 403, not by checking the permission in the browser.
+- A TMDB outage during a genre or language lookup shows as a TMDB error (502 or 503), not a 404.
 
-- The Manage panel's issue list shows no message, and lists open issues only, because `mediaInfo.issues` has neither.
-- The Report issue button needs `CREATE_ISSUES`, but the API also accepts `MANAGE_ISSUES`.
-- `/discover/movies/studio/abc` (non-numeric) answers 502, not 404.
-- `RECENT_VIEW` and `WATCHLIST_VIEW` are defined but never checked.
-- The dead status 4 and 7 paths in the browser (above).
-- The user's language and region settings are ignored.
-
-## 12. Open questions
+## 13. Open questions
 
 - When requests are sent to Radarr and Sonarr, will "Processing" (3) end when the file arrives, and who sets "Failed" (4)?
-- Should partial availability (4) be computed from scanned seasons?
