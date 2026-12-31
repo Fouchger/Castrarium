@@ -11,7 +11,29 @@
   var SORTS = [['status', 'Monitored/Status'], ['title', 'Title'], ['network', 'Network'], ['country', 'Original Country'], ['language', 'Original Language'],
     ['quality', 'Quality'], ['next', 'Next Airing'], ['prev', 'Previous Airing'], ['added', 'Added'], ['seasons', 'Seasons'], ['episodes', 'Episodes'],
     ['count', 'Episode Count'], ['latest', 'Latest Season'], ['path', 'Path'], ['size', 'Size on Disk'], ['avg', 'Average Size per Episode'], ['tags', 'Tags'], ['rating', 'Rating']];
-  var FILTERS = [['all', 'All'], ['monitored', 'Monitored Only'], ['unmonitored', 'Unmonitored Only'], ['continuing', 'Continuing Only'], ['ended', 'Ended Only'], ['missing', 'Missing Episodes']];
+  function statusName(s) { return s.status === 'ended' ? 'Ended' : s.status === 'upcoming' ? 'Upcoming' : 'Continuing'; }
+  function statusTip(s) {
+    return s.status === 'ended' ? 'Ended: No additional episodes or seasons are expected'
+      : s.status === 'upcoming' ? 'Upcoming: The series has not started airing yet' : 'Continuing: More episodes/another season is expected';
+  }
+  // The server takes at most MAX_IDS series per bulk request; a bigger selection goes in several.
+  var MAX_IDS = 2000;
+  function inChunks(ids, send) { // send(chunk) returns a promise of {ok, data}; the answers are merged
+    var parts = [];
+    for (var i = 0; i < ids.length; i += MAX_IDS) parts.push(ids.slice(i, i + MAX_IDS));
+    var out = { ok: true, status: 200, data: { removed: 0, updated: 0, errors: [] } };
+    return parts.reduce(function (p, part) {
+      return p.then(function () {
+        if (!out.ok) return;
+        return send(part).then(function (r) {
+          if (!r.ok) { out = r; return; }
+          out.data.removed += r.data.removed || 0; out.data.updated += r.data.updated || 0;
+          out.data.errors = out.data.errors.concat(r.data.errors || []);
+        });
+      });
+    }, Promise.resolve()).then(function () { return out; });
+  }
+  var FILTERS = [['all', 'All'], ['monitored', 'Monitored Only'], ['unmonitored', 'Unmonitored Only'], ['continuing', 'Continuing Only'], ['upcoming', 'Upcoming Only'], ['ended', 'Ended Only'], ['missing', 'Missing Episodes']];
   var POSTER_SIZES = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
   var MONITOR_API = [['noChange', 'No Change'], ['all', 'All Episodes'], ['future', 'Future Episodes'], ['missing', 'Missing Episodes'], ['existing', 'Existing Episodes'],
     ['recent', 'Recent Episodes'], ['pilot', 'Pilot Episode'], ['firstSeason', 'First Season'], ['lastSeason', 'Last Season'], ['monitorSpecials', 'Monitor Specials'],
@@ -90,7 +112,7 @@
     return list.filter(function (s) {
       switch (key) {
         case 'monitored': return s.monitored; case 'unmonitored': return !s.monitored;
-        case 'continuing': return s.status !== 'ended'; case 'ended': return s.status === 'ended';
+        case 'continuing': return s.status !== 'ended' && s.status !== 'upcoming'; case 'upcoming': return s.status === 'upcoming'; case 'ended': return s.status === 'ended';
         case 'missing': return missingCount(s) > 0;
       }
       return true;
@@ -307,7 +329,7 @@
         h('div', { class: 'sr-ov-main' },
           h('div', { class: 'sr-ov-title' }, h('a', { href: '#/series/' + s.id, text: s.title, onclick: function (e) { onPick(s, e); } }),
             s.monitored ? null : h('span', { class: 'lb-pill off', text: 'Unmonitored' }), actions(s)),
-          h('div', { class: 'sr-ov-meta' }, [s.network, s.year || '', plural(s.seasonCount, 'Season', 'Seasons'), s.status === 'ended' ? 'Ended' : 'Continuing', s.quality, s.sizeOnDisk ? size(s.sizeOnDisk) : '']
+          h('div', { class: 'sr-ov-meta' }, [s.network, s.year || '', plural(s.seasonCount, 'Season', 'Seasons'), statusName(s), s.quality, s.sizeOnDisk ? size(s.sizeOnDisk) : '']
             .filter(Boolean).map(function (t) { return h('span', { text: String(t) }); })),
           progress(s, true),
           h('p', { class: 'sr-ov-text', text: s.overview || '' })));
@@ -345,7 +367,7 @@
           selecting ? h('td', {}, h('span', { class: 'sr-pick' + (picked[s.id] ? ' on' : ''), onclick: function (e) { onPick(s, e); } }, picked[s.id] ? K.icon('check') : null)) : null,
           h('td', { class: 'sr-c', title: s.monitored ? 'Series is monitored' : 'Series is unmonitored' }, K.icon(s.monitored ? 'bookmarkfill' : 'bookmark')),
           h('td', { class: 'sr-c' }, h('span', { class: 'sr-dot ' + (s.status === 'ended' ? 'ended' : 'live'),
-            title: s.status === 'ended' ? 'Ended: No additional episodes or seasons are expected' : 'Continuing: More episodes/another season is expected' })),
+            title: statusTip(s) })),
           h('td', {}, h('a', { href: '#/series/' + s.id, text: s.title, onclick: function (e) { onPick(s, e); } })));
         cols.forEach(function (c) { tr.appendChild(h('td', {}, cell(c[0], s))); });
         tr.appendChild(h('td', { class: 'sr-end' }, actions(s)));
@@ -426,7 +448,7 @@
           if (root.value) body.rootFolderId = +root.value;
           if (Object.keys(body).length === 1) { mo.close(); return; }
           mo.busy(true);
-          A.call('PUT', '/library/series/editor', body).then(function (r) {
+          inChunks(sel, function (part) { return A.call('PUT', '/library/series/editor', Object.assign({}, body, { seriesIds: part })); }).then(function (r) {
             mo.busy(false);
             if (!r.ok) { toast('error', msg(r, 'Could not save.')); return; }
             mo.close(); reload();
@@ -442,7 +464,7 @@
         body: h('div', { class: 'lb-form' }, K.row('Tags', tags), K.row('Apply Tags', how, { tip: 'How to apply tags to the selected series: Add adds them, Remove takes them away, Replace uses only these' })),
         onOk: function () {
           mo.busy(true);
-          A.call('PUT', '/library/series/editor', { seriesIds: sel, tags: tagsOf(tags.value), applyTags: how.value }).then(function (r) {
+          inChunks(sel, function (part) { return A.call('PUT', '/library/series/editor', { seriesIds: part, tags: tagsOf(tags.value), applyTags: how.value }); }).then(function (r) {
             mo.busy(false);
             if (!r.ok) { toast('error', msg(r, 'Could not save.')); return; }
             mo.close(); reload();
@@ -461,7 +483,7 @@
           K.row('Delete Files', files, { tip: 'Also delete the series folders and everything in them' })),
         onOk: function () {
           mo.busy(true);
-          A.call('POST', '/library/series/editor/delete', { seriesIds: sel, deleteFiles: files.checked }).then(function (r) {
+          inChunks(sel, function (part) { return A.call('POST', '/library/series/editor/delete', { seriesIds: part, deleteFiles: files.checked }); }).then(function (r) {
             mo.busy(false);
             if (!r.ok) { toast('error', msg(r, 'Could not delete.')); return; }
             mo.close();
@@ -559,8 +581,7 @@
                 s.quality ? chip('star', s.quality, 'Best file quality') : null,
                 chip('sortup', 'Aired Order', 'Episode Order'),
                 chip(null, langName(s.language), 'Language'),
-                chip(s.status === 'ended' ? 'stop' : 'clock', s.status === 'ended' ? 'Ended' : 'Continuing',
-                  s.status === 'ended' ? 'Ended: No additional episodes or seasons are expected' : 'Continuing: More episodes/another season is expected'),
+                chip(s.status === 'ended' ? 'stop' : 'clock', statusName(s), statusTip(s)),
                 s.originalLanguage ? chip(null, langName(s.originalLanguage), 'Original Language') : null,
                 country ? chip(null, country, 'Original Country') : null,
                 s.network ? chip(null, s.network, 'Network') : null),
