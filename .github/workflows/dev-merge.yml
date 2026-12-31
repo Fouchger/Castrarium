@@ -30,7 +30,11 @@ jobs:
         run: echo "VERSION=dev-${SHA::7}" >> "$GITHUB_ENV"
       - id: chg
         name: Did anything besides docs change?
-        run: echo "code=$(.github/scripts/code-changed.sh HEAD^1 HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          code=$(bash .github/scripts/code-changed.sh HEAD^1 HEAD)
+          [[ "$code" == true || "$code" == false ]] || { echo "::error::code-changed.sh answered '$code'"; exit 1; }
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code changed: $code"
       - id: retag
         name: Only docs changed - reuse the previous image instead of building again
         if: steps.chg.outputs.code == 'false'
