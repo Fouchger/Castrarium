@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `ebc0861` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `7a9a643` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -87,7 +87,7 @@ file name (falling back to the folder name), not from the file. After a scan, fi
 deleted; if the whole folder is gone, all of them are. The movie stays.
 
 **Status.** `downloaded` (at least one file), else `requested` (the movie came from a request, or has an approved or
-completed request), else `missing`. The list also offers monitored and unmonitored filters. "Requested by" names show
+completed request), else `missing`. The list also offers monitored and unmonitored filters. "Requested by" (the count, the names and the per-movie requests) counts only approved and completed requests, the same rule as the Requested status; pending requests are not counted. The names show
 only to callers who can view all requests.
 
 **Availability elsewhere.** A library movie with at least one file is **Available** (status 5) on Discover, title
@@ -177,8 +177,7 @@ TMDB.
 - Scheduled or automatic scans, and any download or Radarr step, are not built. The Series and Music libraries are described in [their own pages](series-library.md) ([music](music-library.md)).
 - Update All's toast only says the job started; progress is at `GET /library/movies/refresh/status` and the page does not poll.
 - `GET /libraryimport/folders` returns a free space of `-1` when unknown. The Folders page shows an unknown or zero size as a dash; the Library Import list was not checked.
-- "Accessible" on the Folders page only means Docker mounted the path and the app can read it. A host path Docker cannot see (for example a mapped network drive in Docker Desktop on Windows) becomes an empty folder and still reads Accessible.
-- The "requested by" count includes pending requests, while the *Requested* status needs an approved or completed one.
+- "Accessible" on the Folders page only means Docker mounted the path and the app can read it. A folder that opens but holds no entries (`empty: true` in the API) shows "Accessible, but empty" in the warning colour with a tooltip, because a host path Docker cannot see (for example a mapped network drive in Docker Desktop on Windows) is mounted as an empty folder. It is only a hint: a new folder that really is empty gets the same warning, and a path Docker cannot see is not detected if the folder has contents.
 - The Windows version of the shared-drive script is not written.
 
 ## 13. Open questions
