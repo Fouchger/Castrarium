@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `df32fc8` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `b3367cd` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -324,7 +324,7 @@ Notes:
 | `img:tmdb:<size>:<file>` | A proxied TMDB image | 7 days |
 | `img:flag:<size>:<file>` | A flag image from flagcdn.com | 24 hours |
 
-Album covers are not in Redis or the database: the server keeps them as files in `<CASTRARIUM_CONFIG_DIR>/covers`.
+Album covers are not in Redis or the database: the server keeps them as files in `<CASTRARIUM_CONFIG_DIR>/covers/albums/<album id>/`, one folder per library album.
 
 The session id in the cookie is never stored as is: only its hash is the Redis key. The TMDB backdrop list and
 proxied images are also cached in Redis (the backdrop list for 1 hour, images for 7 days). Scan progress is held in
