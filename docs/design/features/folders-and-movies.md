@@ -168,7 +168,7 @@ TMDB.
 - `GET /libraryimport/folders` returns a free space of `-1` when unknown. The Folders page shows an unknown or zero size as a dash; the Library Import list was not checked.
 - "Accessible" on the Folders page only means Docker mounted the path and the app can read it. A host path Docker cannot see (for example a mapped network drive in Docker Desktop on Windows) becomes an empty folder and still reads Accessible.
 - The "requested by" count includes pending requests, while the *Requested* status needs an approved or completed one.
-- The Windows version of the shared-drive script, and the shared-drive script's own header (no origin or licence note), are open.
+- The Windows version of the shared-drive script is not written.
 
 ## 13. Open questions
 
