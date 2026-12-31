@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"io"
 	"os"
 	"path"
 	"strings"
@@ -75,12 +76,27 @@ type rootFolderView struct {
 	FreeSpace  int64 `json:"freeSpace"`
 	TotalSpace int64 `json:"totalSpace"`
 	Accessible bool  `json:"accessible"`
+	// Empty is true for a folder that can be opened but holds nothing: on Docker Desktop a host path the VM cannot
+	// see (a mapped network drive, say) is mounted as an empty folder and would otherwise read as Accessible.
+	Empty bool `json:"empty"`
+}
+
+// dirEmpty reports whether the directory exists and has no entries.
+func dirEmpty(p string) bool {
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return err == io.EOF
 }
 
 func viewRoot(rf store.RootFolder) rootFolderView {
 	v := rootFolderView{RootFolder: rf}
 	if isDir(rf.Path) {
 		v.Accessible = true
+		v.Empty = dirEmpty(rf.Path)
 		v.FreeSpace, v.TotalSpace, _ = diskSpace(rf.Path)
 	}
 	return v
@@ -276,6 +292,7 @@ type mountView struct {
 	ContainerPath string `json:"containerPath"`
 	RootFolderID  *int64 `json:"rootFolderId"`
 	Accessible    bool   `json:"accessible"`
+	Empty         bool   `json:"empty"`
 	FreeSpace     int64  `json:"freeSpace"`
 	TotalSpace    int64  `json:"totalSpace"`
 }
@@ -295,6 +312,7 @@ func (f *foldersAPI) viewMounts(ctx context.Context) ([]mountView, error) {
 		}
 		if isDir(v.ContainerPath) {
 			v.Accessible = true
+			v.Empty = dirEmpty(v.ContainerPath)
 			v.FreeSpace, v.TotalSpace, _ = diskSpace(v.ContainerPath)
 		}
 		out[i] = v

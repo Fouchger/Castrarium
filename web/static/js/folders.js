@@ -143,11 +143,11 @@
         var rows = mounts.map(function (m) {
           var root = roots.filter(function (r) { return r.id === m.rootFolderId || r.path === '/data/' + m.name; })[0];
           return { mount: m, root: root, path: '/data/' + m.name, host: m.hostPath, type: m.mediaType || (root && root.mediaType) || 'other',
-            accessible: m.accessible !== false, free: m.freeSpace >= 0 ? m.freeSpace : (root && root.freeSpace), name: m.name };
+            accessible: m.accessible !== false, empty: !!m.empty, free: m.freeSpace >= 0 ? m.freeSpace : (root && root.freeSpace), name: m.name };
         });
         roots.forEach(function (r) {
           if (rows.some(function (x) { return x.root && x.root.id === r.id; })) return;
-          rows.push({ root: r, path: r.path, host: null, type: r.mediaType, accessible: r.accessible !== false, free: r.freeSpace });
+          rows.push({ root: r, path: r.path, host: null, type: r.mediaType, accessible: r.accessible !== false, empty: !!r.empty, free: r.freeSpace });
         });
 
         tableBox.textContent = '';
@@ -160,13 +160,13 @@
         var tb = h('tbody');
         rows.forEach(function (row) {
           var p = row.name && pending[row.name];
-          var status = p === true ? 'Applying…' : row.accessible ? 'Accessible' : 'Not Accessible';
+          var status = p === true ? 'Applying…' : !row.accessible ? 'Not Accessible' : row.empty ? 'Accessible, but empty' : 'Accessible';
           tb.appendChild(h('tr', {},
             h('td', { class: 'lb-path', text: row.path }),
             h('td', { class: 'lb-path' }, row.host ? row.host : h('em', { class: 'dc-sub', text: 'Built-in' })),
             h('td', {}, typeSelect(row.type, function (v) { retag(row, v); })),
             h('td', { text: row.accessible ? size(row.free) : '—' }),
-            h('td', {}, h('span', { class: 'fd-status ' + (p === true ? 'warn' : row.accessible ? 'ok' : 'bad'), text: status })),
+            h('td', {}, h('span', { class: 'fd-status ' + (p === true || (row.accessible && row.empty) ? 'warn' : row.accessible ? 'ok' : 'bad'), text: status, title: row.accessible && row.empty ? 'Nothing is in this folder. If it should hold files, Docker may not be able to see the host path (a mapped network drive is not visible to Docker Desktop).' : '' })),
             h('td', { class: 'fd-acts' }, K.confirmButton({ icon: 'trash', text: 'Delete', onConfirm: function () { remove(row); } }))));
         });
         t.appendChild(tb); tableBox.appendChild(h('div', { class: 'lb-table-wrap' }, t));
