@@ -58,7 +58,7 @@ lists the tracks of each disc with the file and quality.
 
 ## Library Import
 
-Under **Music > Library Import**, for Music root folders (see [Folders](Folders.md)). Choose a folder, press **Search N Folders**
+Under **Music > Library Import**, for Music root folders (see [Folders](Folders.md)). Choose a folder (or **Import All Folders**), press **Search N Folders**
 (or **Find Artist** on one row) and check each match. A folder named like `Artist Name (<MusicBrainz id>)` matches exactly.
 Castrarium only picks an artist for you when the name is an **exact** match; a close one is left for you to choose or search.
 Choose how to monitor the albums and press **Import**. Up to 10 are sent at a time. **Files are never moved, renamed or

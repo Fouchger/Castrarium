@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `7739f64` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
+| Verified against | `ebc0861` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Series library](series-library.md) and [Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-music-library), [data model](../reference/data-model.md), [configuration](../reference/configuration.md#outbound-connections) |
 
@@ -141,7 +141,7 @@ were not changed and read only the movie library. A music root folder in use can
   Last.fm and Discogs. Footer: "Only albums, EPs and singles are listed."
 - `#/music/album/{id}`: tracks per disc (`CD n`) with duration, file, quality and status, and links to the previous and next
   album. **Opened by an administrator it reads the tracklist from MusicBrainz the first time**; for anyone else it shows what is stored (no tracks until then).
-- `#/music/import`, `#/music/import/{rootId}`: Library Import (Manage Settings).
+- `#/music/import`, `#/music/import/{rootId}` or `all`: Library Import (Manage Settings).
 
 ## 10. Data and API
 
