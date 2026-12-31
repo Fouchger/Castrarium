@@ -185,6 +185,7 @@ type libRef struct{ source, extID string }
 
 type titleState struct {
 	lib      *libRef
+	libFile  bool // movie: Castrarium's own movie library holds a file for it
 	blocked  bool
 	override []int32 // non-nil: marked available by hand (tv: these seasons)
 
@@ -204,7 +205,7 @@ func (s *titleState) status() int {
 		return mediaAvailable
 	case s.partial():
 		return mediaPartial
-	case s.lib != nil:
+	case s.lib != nil || s.libFile:
 		return mediaAvailable
 	case s.blocked:
 		return mediaBlocklisted
@@ -316,6 +317,20 @@ func (d *discoverAPI) loadStates(ctx context.Context, keys []titleKey, withIssue
 			return nil, err
 		}
 	}
+	rows, err = d.db.Query(ctx, `SELECT m.tmdb_id FROM library_movies m WHERE m.tmdb_id = ANY($1)
+		AND EXISTS (SELECT 1 FROM library_movie_files f WHERE f.movie_id = m.id)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			if s := get(titleKey{"movie", id}); s != nil {
+				s.libFile = true
+			}
+		}
+	}
+	rows.Close()
 	rows, err = d.db.Query(ctx, `SELECT tmdb_id, media_type FROM media_blocklist WHERE tmdb_id = ANY($1)`, ids)
 	if err != nil {
 		return nil, err

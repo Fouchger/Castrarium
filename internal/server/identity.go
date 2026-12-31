@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"castrarium/internal/auth"
+	"castrarium/internal/dockerctl"
 	"castrarium/internal/secrets"
 	"castrarium/internal/store"
 )
@@ -32,6 +33,7 @@ type Options struct {
 	Mailer     Mailer       // nil means no e-mail
 	Secrets    *secrets.Box // encrypts stored tokens; the media-server features need it
 	PlexTVURL  string       // plex.tv address; empty means the real one (tests point it at a stub)
+	Docker     *dockerctl.Controller // maps external folders; nil means the real docker CLI (tests inject a fake)
 }
 
 type identity struct {

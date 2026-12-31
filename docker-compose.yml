@@ -4,7 +4,7 @@ services:
   castrarium:
     build: .
     container_name: castrarium
-    networks: [castrarium]
+    networks: [castrarium, socket]
     restart: unless-stopped
     env_file: .env
     ports: ["6969:6969"]
@@ -12,8 +12,30 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     stop_grace_period: 20s
+    # The docker CLI (used only by Settings > External Folders) needs a writable HOME; the root file system is read-only.
+    tmpfs: [/tmp]
+    environment:
+      HOME: /tmp
+      # The Docker API is reached only through socket-proxy (below), never through docker.sock directly.
+      DOCKER_HOST: tcp://socket-proxy:2375
+      # The compose project as this container sees it (the /workspace mount below) and as the host sees it.
+      COMPOSE_PROJECT_DIR: /workspace
+      CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/castrarium:/config
+      # Settings > External Folders reads docker-compose.yml here and writes docker-compose.override.yml (the extra
+      # /data/<name> mounts), then recreates this container. It is the whole project folder, read-write, because
+      # compose also reads .env from it. The folder must be writable by uid 65532 (chown it, or run the app with
+      # `user: "<uid>:<gid>"`). Use an absolute CASTRARIUM_HOST_DIR: the helper container that recreates the app
+      # mounts the same host folder, and a relative path would not mean the same thing there.
+      - ${CASTRARIUM_HOST_DIR:-.}:/workspace
+      # Where the library lives. Each external folder is added beneath it as /data/<name> by the override file.
+      - ${CASTRARIUM_HOST_DIR:-.}/data:/data
+      # The Docker host's /mnt and /srv, read-only, only so the External Folders page can browse them. Point these
+      # at /mnt and /srv on a Linux host (see .env.example). The default is an empty folder, which is what
+      # you want on Windows or macOS where those paths do not exist: browsing is then empty and you type the path.
+      - ${CASTRARIUM_HOSTFS_MNT:-${CASTRARIUM_HOST_DIR:-.}/data/.hostfs-empty}:/hostfs/mnt:ro
+      - ${CASTRARIUM_HOSTFS_SRV:-${CASTRARIUM_HOST_DIR:-.}/data/.hostfs-empty}:/hostfs/srv:ro
       # To edit the UI without rebuilding: add "- ./web/static:/web:ro" and set CASTRARIUM_WEB_DIR=/web in .env
     healthcheck:
       test: ["CMD", "/castrarium", "healthcheck"]
@@ -24,6 +46,31 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      socket-proxy: {condition: service_healthy}
+  # Fronts the real Docker socket for the app. The app can only call the API areas enabled below (containers,
+  # images, networks, volumes, registry login, and POST, which compose needs to create and start containers);
+  # exec, build, swarm, secrets, plugins and the rest stay off because this image disables every area not listed.
+  # It still lets an admin of this app start containers on the host, so only admins (Manage Settings) reach it.
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    container_name: castrarium-socket-proxy
+    networks: [socket]
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      AUTH: 1
+      POST: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:2375/_ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
   postgres:
     image: postgres:19-alpine
     container_name: castrarium-postgres
@@ -70,3 +117,8 @@ networks:
   castrarium:
     name: castrarium
     driver: bridge
+  # Only the app and socket-proxy are on this network, and it has no route out. The helper container that recreates
+  # the app joins it by name, so the name is fixed.
+  socket:
+    name: castrarium_socket
+    internal: true

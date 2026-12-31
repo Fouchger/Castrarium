@@ -16,7 +16,7 @@ var ErrNotFound = errors.New("tmdb: not found")
 // getPaths is every TMDB path Get will call. The list is closed on purpose: the paths are built from
 // request input, and this keeps the client from being pointed at anything else.
 var getPaths = regexp.MustCompile(`^/(discover/(movie|tv)|trending/(all|movie|tv)/(day|week)|genre/(movie|tv)/list|` +
-	`search/(keyword|company)|configuration/(languages|countries)|watch/providers/(regions|movie|tv)|` +
+	`search/(keyword|company|movie)|find/tt[0-9]{7,10}|configuration/(languages|countries)|watch/providers/(regions|movie|tv)|` +
 	`(movie|tv|company|network|collection)/[0-9]{1,12}|keyword/[0-9]{1,12}|person/[0-9]{1,12}(/combined_credits)?|` +
 	`(movie|tv)/[0-9]{1,12}/(recommendations|similar)|tv/[0-9]{1,12}/season/[0-9]{1,3})$`)
 

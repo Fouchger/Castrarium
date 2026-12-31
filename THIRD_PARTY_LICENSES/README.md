@@ -20,7 +20,7 @@ licence text alone is not enough, in a local clone of each project. The commit c
 |---|---|---|
 | [Seerr](seerr/NOTICE.md) | MIT | **In use.** Behaviour, numbers and layout are ported; ten image files are copied as they are |
 | [Sonarr](sonarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
-| [Radarr](radarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
+| [Radarr](radarr/NOTICE.md) | GPL-3.0 | Ported in part: movie library parsing and import (see its NOTICE) |
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
 | [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
 | [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied. Its vendored libraries need their own check |

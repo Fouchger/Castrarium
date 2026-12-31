@@ -31,6 +31,19 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	api.routes(s.mux)
 	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB)}
 	da.routes(s.mux)
+	newLibraryMovies(da).routes(s.mux)
+	if deps.DB != nil {
+		rootFolderInUse = da.movieLibraryUsesRootPath
+	}
+	if deps.DB != nil && deps.TMDB != nil {
+		// approved requests that are not in the movie library yet (made while this server was down)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			da.ensureRequestedMovies(ctx)
+		}()
+	}
+	newFoldersAPI(deps.DB, opts.Docker, log).routes(s.mux)
 	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))
 	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandler(tmdbImageBase, deps.Blobs, nil, log))
 	s.mux.HandleFunc("GET /imageproxy/flags/{size}/{file}", flagProxyHandler(deps.Blobs, nil, log))
