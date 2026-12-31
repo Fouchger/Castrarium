@@ -3,7 +3,8 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/castrarium ./cmd/castrarium
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X castrarium/internal/server.Version=${VERSION}" -o /out/castrarium ./cmd/castrarium
 
 # Alpine instead of distroless: the app maps host folders (Settings > External Folders) by running
 # `docker compose` against the socket-proxy sidecar, so the image needs the docker CLI and compose plugin.

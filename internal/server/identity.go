@@ -52,6 +52,10 @@ func identityOf(r *http.Request) *identity {
 	return id
 }
 
+// Version is the build the server runs (set at build time with -ldflags -X); it goes into the User-Agent of the
+// services Castrarium calls.
+var Version = "dev"
+
 const maxJSONBody = 16 << 10
 
 // decode reads a small JSON body. It writes the 400 itself and reports whether to continue.

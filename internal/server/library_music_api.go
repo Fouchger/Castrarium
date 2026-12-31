@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,9 @@ type libraryMusic struct {
 }
 
 func newLibraryMusic(d *discoverAPI) *libraryMusic { return &libraryMusic{d: d} }
+
+// maxArtistIDs is how many artists one bulk request may name: the ids have to fit the 16 KB JSON body.
+const maxArtistIDs = 2000
 
 func (lm *libraryMusic) routes(mux *http.ServeMux) {
 	read := func(f http.HandlerFunc) http.Handler { return need(f) }
@@ -322,20 +326,29 @@ func (lm *libraryMusic) getAlbum(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	lm.writeAlbum(w, r, id, http.StatusOK)
+	// The tracklist is read from MusicBrainz and stored the first time, but only for someone who may change the
+	// library: a plain read by anyone else changes nothing.
+	fetch := false
+	if me := identityOf(r); me != nil {
+		fetch = auth.Has(me.User.Permissions, auth.ManageSettings)
+	}
+	lm.writeAlbum(w, r, id, http.StatusOK, fetch)
 }
 
-// writeAlbum reads the album's tracklist from MusicBrainz the first time (a failure leaves tracksFetched false and the
-// tracks empty) and answers with the album, its artist, tracks, files and the albums on either side of it.
-func (lm *libraryMusic) writeAlbum(w http.ResponseWriter, r *http.Request, id int64, code int) {
+// writeAlbum reads the album's tracklist from MusicBrainz the first time when fetch is set (a failure leaves
+// tracksFetched false and the tracks empty) and answers with the album, its artist, tracks, files and the albums on
+// either side of it.
+func (lm *libraryMusic) writeAlbum(w http.ResponseWriter, r *http.Request, id int64, code int, fetch bool) {
 	ctx := r.Context()
 	var one int
 	if err := lm.d.db.QueryRow(ctx, `SELECT 1 FROM library_albums WHERE id=$1`, id).Scan(&one); err != nil {
 		writeErr(w, http.StatusNotFound, "Album not found.")
 		return
 	}
-	if err := lm.d.ensureTracks(ctx, id); err != nil {
-		lm.d.log.Warn("library: could not read a tracklist", "album", id, "err", err)
+	if fetch {
+		if err := lm.d.ensureTracks(ctx, id); err != nil {
+			lm.d.log.Warn("library: could not read a tracklist", "album", id, "err", err)
+		}
 	}
 	a, err := scanAlbumRow(lm.d.db.QueryRow(ctx, albumSelectSQL(`WHERE a.id=$1`), id))
 	if err != nil {
@@ -450,7 +463,7 @@ func (lm *libraryMusic) monitorAlbum(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	lm.writeAlbum(w, r, id, http.StatusOK)
+	lm.writeAlbum(w, r, id, http.StatusOK, false)
 }
 
 func (lm *libraryMusic) monitorAlbums(w http.ResponseWriter, r *http.Request) {
@@ -597,8 +610,8 @@ func (lm *libraryMusic) editor(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if len(in.ArtistIDs) == 0 || len(in.ArtistIDs) > 5000 {
-		writeErr(w, http.StatusBadRequest, "Choose between 1 and 5000 artists.")
+	if len(in.ArtistIDs) == 0 || len(in.ArtistIDs) > maxArtistIDs {
+		writeErr(w, http.StatusBadRequest, "Choose between 1 and "+strconv.Itoa(maxArtistIDs)+" artists.")
 		return
 	}
 	if in.ApplyTags != "" && in.ApplyTags != "add" && in.ApplyTags != "remove" && in.ApplyTags != "replace" {
@@ -694,9 +707,10 @@ func (lm *libraryMusic) deleteArtist(ctx context.Context, id int64, deleteFiles 
 		switch {
 		case err == nil:
 			// Never take another artist's folder with this one's.
+			// ...and not the folder of another artist that holds this one's: this folder may be inside theirs.
 			var nested bool
-			if err := lm.d.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM library_artists WHERE id<>$1 AND path IS NOT NULL AND (path = $2 OR starts_with(path, $3)))`,
-				id, *path, strings.TrimRight(*path, `/\`)+string(filepath.Separator)).Scan(&nested); err != nil {
+			if err := lm.d.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM library_artists WHERE id<>$1 AND path IS NOT NULL AND (path = $2 OR starts_with(path, $3) OR starts_with($2, rtrim(path, $5) || $4)))`,
+				id, *path, strings.TrimRight(*path, `/\`)+string(filepath.Separator), string(filepath.Separator), `/\`).Scan(&nested); err != nil {
 				return "", 0, err
 			}
 			if nested {
@@ -741,8 +755,8 @@ func (lm *libraryMusic) editorDelete(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if len(in.ArtistIDs) == 0 || len(in.ArtistIDs) > 5000 {
-		writeErr(w, http.StatusBadRequest, "Choose between 1 and 5000 artists.")
+	if len(in.ArtistIDs) == 0 || len(in.ArtistIDs) > maxArtistIDs {
+		writeErr(w, http.StatusBadRequest, "Choose between 1 and "+strconv.Itoa(maxArtistIDs)+" artists.")
 		return
 	}
 	removed := 0

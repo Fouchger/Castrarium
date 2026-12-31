@@ -34,7 +34,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	if opts.MusicBrainz != nil {
 		da.mb = opts.MusicBrainz
 	} else {
-		da.mb = musicbrainz.New("", "dev")
+		da.mb = musicbrainz.New("", Version)
 	}
 	da.routes(s.mux)
 	newLibraryMovies(da).routes(s.mux)
