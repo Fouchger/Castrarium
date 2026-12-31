@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `59ac73e` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `b0d124d` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -18,7 +18,7 @@ This page owns the list of routes and who may call them. How each flow behaves i
    `X-CSRF-Token`. The token is returned as `csrfToken` by every sign-in route and by `auth/me`. Requests that use
    `X-API-Key` do not need it.
 
-Errors are JSON. A failed permission check is a 403. JSON request bodies are limited to 16 KB.
+Errors are JSON. A failed permission check is a 403. JSON request bodies are limited to 16 KB, except the three library-import POSTs (movies, series, music), which take 1 MiB. Every request is also capped at 10 MiB (413).
 
 "Own profile or manager" below means the user themselves, or a caller with `MANAGE_USERS` who is allowed to manage
 that user (the owner is managed only by the owner, other admins only by the owner).
@@ -28,7 +28,7 @@ that user (the owner is managed only by the owner, other admins only by the owne
 | Method and path | Needs | Purpose |
 |---|---|---|
 | `GET /livez`, `/readyz`, `/healthz` | none | Liveness and readiness (`healthz` is an alias of `readyz`) |
-| `GET /api/v1/settings/public` | none | `initialized`, application title, `localLogin`, `mediaServerLogin`, `mediaServerType`, `emailConfigured` |
+| `GET /api/v1/settings/public` | none | `initialized`, `applicationTitle`, `localLogin`, `mediaServerLogin`, `mediaServerType`, `mediaServerName`, `newMediaServerLogin`, `applicationUrl`, `emailConfigured` |
 | `POST /api/v1/auth/local` | none | Sign in with email and password; sets the cookie |
 | `GET /api/v1/auth/me` | sign-in | Current user, `csrfToken`, `warnings` |
 | `POST /api/v1/auth/logout` | none | End the session and clear the cookie. For Jellyfin and Emby users the device registration on the server is removed in the background (failures are logged) |
@@ -69,7 +69,7 @@ Error codes used by the media-server sign-in routes: `SETUP_CLOSED` (403), `SETU
 
 | Method and path | Needs | Purpose |
 |---|---|---|
-| `GET`, `POST /api/v1/user` | `MANAGE_USERS` | List users, create a local user |
+| `GET`, `POST /api/v1/user` | `MANAGE_USERS` | List users (query `take` 1 to 100, default 10; `skip`; `sort`; `q`; the answer has `pageInfo`), create a local user |
 | `PUT /api/v1/user` | `MANAGE_USERS` | Bulk permission update |
 | `GET /api/v1/user/{id}` | own profile or manager | Read a user |
 | `PUT`, `DELETE /api/v1/user/{id}` | `MANAGE_USERS` | Edit, delete |
@@ -198,7 +198,7 @@ Errors are `{"error": "<message>"}`. Folder and mount routes need `MANAGE_SETTIN
 | `GET /api/v1/libraryimport/folders/{id}/movies` | `MANAGE_SETTINGS` | With `lookup=false` (what the page uses): every unmapped folder at once, `{total, results: [{folderName, path, parsed}]}`, no paging, no file scan, no TMDB call. Without it (older mode, unused by the page): `page`, `pageSize` (1 to 100, default 25), each folder scanned and matched, with `quality`, `size`, `candidates`, `selected` and `lookupFailed`. `language` (such as `fr`, `de-DE`; anything else means `en`) sets the TMDB language of searches and IMDb look-ups, not of a TMDB-id match. Changes nothing |
 | `GET /api/v1/libraryimport/folders/{id}/lookup?name=&language=` | `MANAGE_SETTINGS` | One folder: its `quality`, `size`, `fileCount`, up to five `candidates` and `selected`. 400 unless `name` is one folder name (no `/`, `\`, `.` or `..`); 404 `Root folder not found.` or `The folder does not exist.`; 502 `TMDB could not be reached.`. Does not check that the folder is unmapped |
 | `GET /api/v1/libraryimport/lookup?term=&language=` | `MANAGE_SETTINGS` | The Library Import search box. `term` is a title with an optional year, an IMDb id (`tt0133093`) or `tmdb:<id>`; 1 to 200 characters (400 otherwise). Returns up to five `candidates` `[{tmdbId, title, year, posterPath, overview, inLibrary}]`; 502 `TMDB could not be reached.` |
-| `POST /api/v1/libraryimport/movies` | `MANAGE_SETTINGS` | Body `[{path, tmdbId, monitored?}]`, 1 to 200. Always 200 with a `status` per item (201, 400, 404, 409, 500, 502). Reads and writes the database only. If the movie is already in the library **without a folder** (it came from a request), it is given this folder, its root and the chosen monitored flag, and the folder is scanned: 201 with that movie's id. If it already has a folder: 409 `This movie is already in the library at <path>.`; if another movie uses the folder: 409 `Another movie already uses this folder.` |
+| `POST /api/v1/libraryimport/movies` | `MANAGE_SETTINGS` | Body `[{path, tmdbId, monitored?}]`, 1 to 200. Body limit 1 MiB. Always 200 with a `status` per item (201, 400, 404, 409, 500, 502). Reads and writes the database only. If the movie is already in the library **without a folder** (it came from a request), it is given this folder, its root and the chosen monitored flag, and the folder is scanned: 201 with that movie's id. If it already has a folder: 409 `This movie is already in the library at <path>.`; if another movie uses the folder: 409 `Another movie already uses this folder.` |
 
 ## The Series library
 
@@ -210,7 +210,7 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `GET /api/v1/library/series/lookup?tmdbId=` | sign-in | `{id, tmdbId}`. 400 `tmdbId is required.`; 404 `Series not found.` |
 | `GET /api/v1/library/series/refresh/status` | sign-in | `{running, total, done, errors, startedAt, finishedAt}` (in memory) |
 | `POST /api/v1/library/series/refresh` | `MANAGE_SETTINGS` | Refresh and rescan every series in the background (3 at a time, 6 hours at most). 202; if one is running, returns its state |
-| `PUT /api/v1/library/series/editor` | `MANAGE_SETTINGS` | Bulk edit. Body `{seriesIds, applyTags?, ...edit fields}`, 1 to 5000 ids (else 400 `Choose between 1 and 5000 series.`). `applyTags` is `add`, `remove` or `replace` (default). The whole request is checked first: if any part is bad, nothing changes. 200 `{updated}` is the number of series really changed (unknown ids are skipped) |
+| `PUT /api/v1/library/series/editor` | `MANAGE_SETTINGS` | Bulk edit. Body `{seriesIds, applyTags?, ...edit fields}`, 1 to 5000 ids (else 400 `Choose between 1 and 5000 series.`; the 16 KB body limit allows only about 3000 ids in practice). `applyTags` is `add`, `remove` or `replace` (default). The whole request is checked first: if any part is bad, nothing changes. 200 `{updated}` is the number of series really changed (unknown ids are skipped) |
 | `POST /api/v1/library/series/editor/delete` | `MANAGE_SETTINGS` | Body `{seriesIds, deleteFiles}`. 200 `{removed, errors}`; one refusal does not stop the rest |
 | `GET /api/v1/library/series/{id}` | sign-in | One series with `files`, `seasons` and `episodes`. 404 `Series not found.` |
 | `PUT /api/v1/library/series/{id}` | `MANAGE_SETTINGS` | Body, all optional: `monitored`, `monitorNewSeasons` (`all`, `none`), `seasonFolder`, `seriesType` (`standard`, `daily`, `anime`), `language`, `episodeOrder` (only `aired`), `rootFolderId`, `path`, `tags`. 400 for a bad value, a root that is not a series root, a path not inside a series root; 409 `Another series already uses this path.`. Rescans after a root or path change. Only a real change of `monitored` touches episodes: `false` unmonitors every episode and season, `true` re-monitors every season and episode except Specials |

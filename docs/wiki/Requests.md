@@ -18,7 +18,7 @@ You need the **Request** permission (or **Request Movies** or **Request Series**
 - **Series:** tick the seasons you want (there is a select-all box), then confirm. Seasons that are already requested or
   in your library are greyed out. Specials (season 0) cannot be requested.
 
-If you have an Auto Approve permission, your request is approved straight away. Otherwise it waits as **Pending**. An approved movie request is also added to the [Movies](Movies.md) library as Requested, and an approved TV request to the [Series](Series.md) library.
+If you have an Auto-Approve permission, your request is approved straight away. Otherwise it waits as **Pending**. An approved movie request is also added to the [Movies](Movies.md) library as Requested, and a TV request to the [Series](Series.md) library the next time that page is opened or refreshed.
 
 You cannot request a title that:
 
@@ -45,7 +45,7 @@ Buttons on a row:
 | Button | Who | When |
 |---|---|---|
 | Approve, Decline | Manage Requests | Request is pending |
-| Edit Request | Manage Requests, or the person who asked (for a movie they also need Request Advanced) | Request is pending. For a series you change the seasons; if all the chosen seasons are already taken, nothing changes and you are told so |
+| Edit Request | Manage Requests, or the person who asked (for a movie they also need Advanced Requests) | Request is pending. For a series you change the seasons; if all the chosen seasons are already taken, nothing changes and you are told so |
 | Retry | Manage Requests | Request has failed |
 | Delete Request | Manage Requests | Request is not pending. Needs a second click |
 | Cancel Request | The person who asked | Request is pending. Needs a second click |
@@ -59,7 +59,7 @@ People with Manage Requests, Manage Issues or Manage Blocklist see a cog button 
 
 - the requests for the title, with Approve, Decline and Delete;
 - issues for the title, newest first, with who reported them, the message, and Resolve or Reopen;
-- a **Blocklist** switch (Manage Blocklist);
+- an **Add to Blocklist** / **Remove from Blocklist** button (Manage Blocklist);
 - under Advanced (Manage Requests): **Mark (All Seasons) as Available**, for when the title is in your library but
   Castrarium has not seen it, and **Clear Data**.
 
@@ -73,10 +73,10 @@ watchlist entries are kept.
 
 If something is wrong with a title, click the warning button on the title page, choose **Video**, **Audio**,
 **Subtitles** or **Other**, say which season and episode (leave blank for all), describe the problem, and send. You
-need the **Create Issues** or **Manage Issues** permission.
+need the **Report Issues** or **Manage Issues** permission.
 
-An issue can be reported for any title TMDB knows, even one that is not in your library. There is no page that lists
-all issues or shows the conversation yet; people with Manage Issues or View Issues see a title's issues in the Manage
+The warning button appears on titles Castrarium already knows about (in your library, requested, or with an issue already). There is no page that lists
+all issues or shows the conversation yet; people with Manage Issues see a title's issues in the Manage
 panel.
 
 ## Watchlist

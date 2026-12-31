@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `f61581a` (`dev`) |
+| Verified against | `b0d124d` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -29,7 +29,7 @@ flowchart LR
     admin -->|HTTPS and CLI| cast
     cast -->|sign-in, libraries, users| ms
     cast -->|trending, images| tmdb
-    cast -.->|optional| smtp
+    cast -.->|planned| smtp
 ```
 
 *Caption: the media server holds the identities and Castrarium trusts its answer
@@ -62,9 +62,9 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | Container | Holds | Notes |
 |---|---|---|
 | `castrarium` | HTTP API, the embedded plain HTML/CSS/JS UI, background jobs | One binary. The UI needs no build step. |
-| `postgres` | Users, settings, media records, requests, issues, the library (movies and files) and folders | The durable store. |
+| `postgres` | Users, settings, media records, requests, issues, the movie, series and music libraries and folders | The durable store. |
 | `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches | Loss signs everyone out but loses no data. |
-| `solver` | Browser automation used to get past Cloudflare challenges | Optional for features that do not need it. |
+| `solver` | Browser automation used to get past Cloudflare challenges | Optional: starts only with the compose profile `solver`, and nothing in the app calls it yet. |
 | `socket-proxy` | The only service that mounts the Docker socket. The app uses it to recreate itself when an External Folder changes | Runs in every install. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
 
 ## 3. Code layout
@@ -74,7 +74,7 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `cmd/castrarium` | Entry point and command-line tools (`user create-owner`, `user set-password`, and `healthcheck`, which the container health check runs) |
 | `internal/server` | HTTP routing, middleware, API handlers |
 | `internal/auth` | Permissions, password hashing, sessions, rate limiting |
-| `internal/store` | Database access for users, settings, reset tokens, requests, issues, watchlist, blocklist, root folders and external mounts |
+| `internal/store` | Database access for users, settings, reset tokens, notification details, root folders and external mounts (requests, issues, watchlist, blocklist and library queries live in `internal/server`) |
 | `internal/jellyfin`, `internal/plex` | Clients for Jellyfin and Emby, and for plex.tv and a Plex Media Server: sign-in, access checks, libraries, user import |
 | `internal/httpx` | The HTTP client used for those calls (short timeouts, no redirects, link-local addresses refused) |
 | `internal/scan` | Background scan that reads the titles in enabled libraries into the database, with progress and cancel |
@@ -83,7 +83,8 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `internal/cache` | Redis helpers |
 | `internal/tmdb` | TMDB client, with the allow-list of paths the server may fetch |
 | `internal/dockerctl` | Runs the Docker CLI through the socket proxy to recreate the app with a new `docker-compose.override.yml` (External Folders) |
-| `internal/solver` | Client for the solver sidecar |
+| `internal/musicbrainz` | Client for the MusicBrainz and Cover Art Archive reads (rate limit, cache, retries) |
+| `internal/solver` | Client for the solver sidecar (not used yet) |
 | `internal/modules` | The contract every feature module implements |
 | `internal/config` | Environment-driven configuration |
 | `web/static` | The UI |

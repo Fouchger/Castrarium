@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft. Phases 1 to 3 (local, Jellyfin and Emby, and Plex sign-in, users, library selection and scan) are built and described here as built. Later phases are design only |
 | Owner | Fouchger |
-| Verified against | `224795d` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
+| Verified against | `b0d124d` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
 
@@ -252,7 +252,7 @@ Logout deletes the Redis session, clears the cookie and, for Jellyfin/Emby, remo
 Tables, Redis keys and settings keys are in the [data model](../reference/data-model.md). Rules that belong to this feature:
 
 - Sessions live in Redis; durable data lives in PostgreSQL.
-- Tokens (`plex_token`, `jellyfin_auth_token`, the Jellyfin API key) are secrets. They are encrypted at rest with a key from the environment or a generated key file (see [configuration](../reference/configuration.md), planned), and are never included in API responses (Seerr's `filteredFields` list is the model). Phase 1 stores none of them.
+- Tokens (`plex_token`, `jellyfin_auth_token`, the Jellyfin API key) are secrets. They are encrypted at rest with a key from the environment or a generated key file (see [configuration](../reference/configuration.md)), and are never included in API responses (Seerr's `filteredFields` list is the model).
 
 ## 6. Permissions
 

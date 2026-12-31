@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `59ac73e` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
+| Verified against | `b0d124d` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Series library](series-library.md) and [Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-music-library), [data model](../reference/data-model.md), [configuration](../reference/configuration.md#outbound-connections) |
 

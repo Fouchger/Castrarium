@@ -19,7 +19,7 @@ licence text alone is not enough, in a local clone of each project. The commit c
 | Project | Licence | Status in Castrarium |
 |---|---|---|
 | [Seerr](seerr/NOTICE.md) | MIT | **In use.** Behaviour, numbers and layout are ported; ten image files are copied as they are |
-| [Sonarr](sonarr/NOTICE.md) | GPL-3.0 | Ported in part: episode-number parsing and the monitoring options of the series library (see its NOTICE) |
+| [Sonarr](sonarr/NOTICE.md) | GPL-3.0 | Ported in part: episode-number parsing and the monitoring options of the series library, and the colour theme (see its NOTICE) |
 | [Radarr](radarr/NOTICE.md) | GPL-3.0 | Ported in part: movie library parsing and import (see its NOTICE) |
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
 | [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Ported in part: file-name parsing, the monitoring options and what a refresh keeps in the music library (see its NOTICE) |

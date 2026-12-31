@@ -17,12 +17,9 @@
 - [ ] **Licence report for Go modules and container images.** List every module in `go.mod` with its licence, regenerate it on release, and note which images in `docker-compose.yml` are shipped to users. Add it to `THIRD_PARTY_LICENSES/`.
 - [ ] **Source headers for ported files.** Every close port or copy names its upstream project and file in a header comment (ledger rule 1). The Go files in the Seerr table do; the JavaScript and CSS files only partly. Add the missing ones.
 
-- [ ] **Replace the placeholder `web/static/login.html` with the real sign-in** (phase 1 of `docs/design/auth-and-first-run.md`), and add the matching `/setup` and `/resetpassword` pages. They reuse `css/auth.css` and `js/backdrop.js`.
 
 - [ ] **SMTP mailer for password-reset and new-user e-mails** (implements `server.Mailer`; settings page in the notifications module). Until then reset uses `castrarium user set-password`.
-- [ ] **Setup wizard with media-server sign-in** (phases 2 Jellyfin/Emby and 3 Plex). Replaces `castrarium user create-owner` as the normal first-run path.
-- [ ] **Encrypt media-server tokens and the Jellyfin API key at rest** when those are first stored (design section 9, item 4).
-- [ ] **Users, profile and general-settings pages** in the existing shell (the API exists; the screens do not).
+- [ ] **General (application) settings page.** The Users list, profile and per-user settings pages are built; the Settings page itself is still a placeholder.
 
 - [ ] **Test Jellyfin and Emby sign-in against real servers** (phase 2 was built against a stub). Needs a Jellyfin container or server and an Emby one; check sign-in, Quick Connect, API key creation, library list and device removal.
 - [ ] **Fetch and proxy Jellyfin/Emby avatars** (users have none yet).
@@ -48,9 +45,9 @@ These parts of the user pages need features Castrarium does not have yet. The pa
 - [ ] **Quotas**: the Movie/Series request-limit cards, the per-user "Override Global Limit" rows, the mini quota in the user menu and `GET /user/:id/quota`. Needs requests and the global default quotas.
 - [ ] **Recently Watched row and `/user/:id/watch_data`**: needs Tautulli.
 - [ ] **Notification delivery**: the Notifications tab can store each user's Discord IDs, Pushbullet token, Pushover keys, Telegram chat and notification types, but nothing is sent. Email (and its PGP key) needs the SMTP mailer; Web Push needs VAPID keys and a service worker. Needs the notifications module.
-- [ ] **Request, issue and blocklist permissions**: the bits are defined and editable, but nothing enforces them until those modules exist. The 4K rows stay disabled (no 4K support).
-- [ ] **Discover Region / Discover Language / Streaming Region**: stored, but the lists come from TMDB (`/regions`, `/languages`) and nothing filters content by them yet.
-- [ ] **Import users from Plex or Jellyfin/Emby** and **linking another media-server account** (Plex OAuth link, Jellyfin password and Quick Connect link): backend and modals are built after the list, profile and settings pages.
+- [ ] **4K request permissions**: the 4K rows stay disabled (no 4K support). The other request, issue and blocklist permissions are enforced (see the permissions reference).
+- [ ] **Discover Region / Discover Language / Streaming Region controls**: the values are stored and applied to TMDB calls, but the profile has no controls to set them.
+- [ ] **Linking another media-server account** (Plex OAuth link, Jellyfin password and Quick Connect link): the Link Account button is a placeholder. Importing users is built.
 - [ ] **"Automatically Generate Password"** when creating a local user: needs the SMTP mailer and an application URL.
 - [ ] **Avatars**: Jellyfin/Emby avatars need an image proxy; local users show initials until a Gravatar or upload exists.
 - [ ] **Language picker**: the Display Language setting is saved but the interface is English only.
@@ -60,10 +57,9 @@ Tabs are General, Password, Linked Accounts, Notifications and Permissions, at `
 - [ ] **General**: built = display name, email (with the "already taken" check), display language, discover/streaming region and language (stored), watchlist switches (stored). Held back = the Movie/Series request-limit override rows (needs quotas), the region and language lists from TMDB, the "email required" warning (needs the mailer).
 - [ ] **Password**: built = set or change the local password, the rules for who may change whose. Held back = nothing known; verify "hide the tab when local sign-in is off" once that setting has a screen.
 - [ ] **Linked Accounts**: built = list of linked media-server accounts and unlink. Held back = "Link Account" for Plex (OAuth popup), Jellyfin/Emby (password) and Jellyfin Quick Connect.
-- [ ] **Notifications**: built = the form for each agent (Discord, Pushbullet, Pushover, Telegram) that stores the user's own details and the notification types. Held back = Email (PGP key; needs the mailer), Web Push (needs VAPID and a service worker), Pushover sounds list, and all delivery.
+- [ ] **Notifications**: built = the form for each agent (Pushbullet and Pushover; Discord and Telegram details are stored by the API but have no form) that stores the user's own details and the notification types. Held back = Email (PGP key; needs the mailer), Web Push (needs VAPID and a service worker), Pushover sounds list, and all delivery.
 - [ ] **Permissions**: built = the full permission tree with Seerr's checkbox rules and the owner/admin protections. Held back = the rules do nothing for requests, issues and blocklist until those modules exist.
 
 - [ ] **Get Castrarium's own TheTVDB API key** (Sonarr has none to reuse: it reaches TheTVDB through its own metadata server). Series use TMDB, which also carries TVDB ids; a key is only needed for TVDB-only data (alternate episode orders). Register at thetvdb.com, add the key setting to the metadata page, document it.
 - [ ] **Windows equivalent of `scripts/setup-shared-drive.sh`.** The Linux script mounts NAS shares on an LXC or VM host for External Folders. On Windows with Docker Desktop, a network share has to be visible to the Docker VM as a host folder; find and document a method that works, then script it (`scripts/setup-shared-drive.ps1`). Until then run Castrarium in a Linux VM or LXC.
-- [ ] **Series page and Music page** (PR B and PR C of the library work). Series are based on Sonarr (seasons, episodes, partial availability); Music is based on Lidarr (artists, albums, MusicBrainz and Cover Art Archive, artist photos from a keyless source). Both reuse the root folders, Library Import and the library UI kit from the Movies PR.
 - [ ] **Decide whether the Docker socket proxy and the project-folder mount should be opt-in** (a compose profile), so installs that never use External Folders do not carry the exposure. The proxy image is now pinned and the script header names its origin, so only this is open: see [ADR 0003](docs/design/adr/0003-docker-access-for-external-folders.md).

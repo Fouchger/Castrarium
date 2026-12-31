@@ -20,7 +20,7 @@ castrarium`. To do that the app image contains the Docker CLI and the compose pl
 at `/workspace`, and a **socket-proxy** service (`tecnativa/docker-socket-proxy`) is the only service that mounts the
 Docker socket. The app talks to the proxy over an internal network that only the two of them join.
 
-## What this exposes (as built, commit `cf6c16d`)
+## What this exposes (as built, commit `b0d124d`)
 
 Read this as the plain worst case.
 

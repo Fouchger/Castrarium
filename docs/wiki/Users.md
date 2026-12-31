@@ -20,8 +20,9 @@ what each number means is in the [permissions reference](../design/reference/per
 
 - You can change your username and email, except that **Plex** users keep the email from Plex. An email already used
   by someone else is refused.
-- Your language and regions, and your **notification details**, are saved. Notification details are stored (the
-  tokens are encrypted and shown masked), but **Castrarium does not send notifications yet**, and the "auto-request"
+- Your display language is saved. Discover region, streaming region and original language are stored too but have no controls yet. Your **notification details** (Pushbullet and Pushover) are saved: the
+  tokens are encrypted and shown masked, but **Castrarium does not send notifications yet**, and the "auto-request"
   watchlist switches do nothing yet.
-- **Unlink a media-server account** to turn it into a plain local account. You need a Castrarium password first, and
-  the owner cannot be unlinked. Linking a media-server account to a local account is not available yet.
+- Use **Delete** on the Linked Accounts tab to unlink a media-server account and turn it into a plain local account. You need a Castrarium password first, and
+  the owner cannot be unlinked. The **Link Account** button is there, but linking is not available yet.
+- **Manage Settings** has no checkbox in the permission list: an administrator has it.

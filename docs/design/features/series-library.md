@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `de43451` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `b0d124d` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -133,7 +133,7 @@ be deleted or have its kind changed.
 ## 10. Configuration and security
 
 No new settings or outbound hosts: TMDB through the existing client (`/tv/{id}`, `/tv/{id}/season/{n}`, `search/tv`,
-`find`). Writes need `MANAGE_SETTINGS`; the editor routes accept up to 5000 series. The only disk write is the guarded
+`find`). Writes need `MANAGE_SETTINGS`; the editor routes accept up to 5000 series (the 16 KB body limit allows only about 3000 ids). The only disk write is the guarded
 delete above.
 
 ## 11. Tests
@@ -149,5 +149,5 @@ refresh routes.
   order do nothing.
 - Changing the root folder (bulk or single) does not move the path.
 - Season monitoring for a season that does not exist returns 200 and does nothing.
-- TMDB's "upcoming" is shown as Continuing. No pagination; "Select All" on more than 5000 series is refused.
+- TMDB's "upcoming" is shown as Continuing. No pagination; "Select All" on more than about 3000 series fails on the body limit, and on more than 5000 on the count.
 - A TV request is picked up by TMDB id only, and pending (status 1) or declined requests are not.

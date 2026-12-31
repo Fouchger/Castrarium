@@ -8,12 +8,12 @@ your media server (Plex, Jellyfin or Emby) to say who you are.
 1. Open Castrarium. While it is new, you are taken to the setup screen.
 2. Choose your media server: **Plex**, **Jellyfin** or **Emby**.
 3. Sign in:
-   - **Jellyfin or Emby:** enter the server's address, port, and your username and password. The account must be an
-     **administrator** on that server. An email address is optional.
+   - **Jellyfin or Emby:** enter the server's address, port, URL base (if you set one), an email address, and your username and password. The account must be an
+     **administrator** on that server.
    - **Plex:** a Plex window opens. Approve the sign-in there. The account must own the Plex server you choose next.
 4. **Plex only:** choose which of your servers to use.
 5. Choose the libraries Castrarium should use. You can start a scan of them here (see [Libraries](Libraries.md)).
-6. Finish.
+6. Press **Continue**, then **Finish Setup** on the Services step.
 
 Do this before you make Castrarium reachable from the internet. On a brand-new system, whoever signs in first becomes
 the owner.

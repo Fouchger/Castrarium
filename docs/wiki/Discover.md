@@ -21,7 +21,7 @@ You can sort by popularity, release date (first air date for series), TMDB ratin
 filter panel has: release dates, studio (movies), genres, status (series), keywords, keywords to leave out,
 original language, content rating, running time, TMDB score, number of votes, and streaming services.
 
-Titles, release dates, content ratings and streaming services follow your language and region settings, then the
+Titles, release dates, content ratings and streaming services follow your language and region settings (only the display language can be changed in the interface so far), then the
 administrator's, then English and the United States. The filter panel's content-rating country and the provider
 region it starts with are still the United States, and dates and numbers are always shown in US style.
 
@@ -61,10 +61,10 @@ No badge means nobody has requested it and it is not in your libraries.
 Partially Available needs the library scan to have read the seasons. A series scanned before that was added shows as
 Available until the library is scanned again, and so does one where Castrarium cannot tell which seasons exist.
 
-Some rows are hidden unless you have the permission: Recently Added needs **Recent View**, Your Watchlist needs **Watchlist View**, and Recent Requests needs **Manage Requests** or **View Requests**.
+Some rows are hidden unless you have the permission: Recently Added needs **View Recently Added**, Your Watchlist needs **View Plex/Jellyfin/Emby Watchlists**, and Recent Requests needs **Manage Requests** or **View Requests**.
 
 ## Not available yet
 
 - Changing, hiding or reordering the rows, hiding available or requested titles, and searching from the page header.
 - Pages that list all issues or the blocklist. (Requests have their own page: see [Requests, issues and watchlist](Requests.md).)
-- Profile pages and a user's own watchlist page. Your watchlist is under Discover.
+- A user's own watchlist page (the profile has one, but it is only a placeholder). Your watchlist is under Discover.
