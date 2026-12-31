@@ -1,0 +1,27 @@
+# Contributing to Castrarium
+
+## Branches
+
+- **`dev`** is the default branch and where all work comes together. Nobody commits to it directly.
+- **`main`** holds only the published release package (compose file, install script, README). It is never merged into by hand.
+- Every change lives on its own branch cut from `dev`, named `type/topic`: `feat/`, `fix/`, `docs/`, `chore/`, `revert/`.
+- One task per branch, and one git worktree per branch (`git worktree add ../Castrarium_topic -b fix/topic origin/dev`). Remove the worktree and branch after the merge.
+
+## Flow
+
+1. **Issue.** Every piece of work has an issue, made with the Task form (blank issues are off).
+2. **Branch and PR into `dev`.** The description says `Closes #N`, the PR is assigned to Fouchger and names the developer or session that made it. The `test`, `enforce-branch-policy` and `require-linked-issue` checks must pass.
+3. **Merge.** The administrator merges. The merge builds the images once (`dev-merge`).
+4. **Release.** Run the `release` workflow by hand with `step=propose` and a version. It opens a `release/vX.Y.Z` branch and a PR into `main`. After the administrator merges that PR, run it again with `step=publish`. Images are re-tagged, never rebuilt.
+
+## Rules
+
+- Code PRs do not change `docs/`. Documentation is its own PR into `dev`, written from the merged code (Docs & Wiki).
+- Do not edit a migration that has been merged; add a new one.
+- Several developers may work at once, human or AI. Do not touch another developer's branch or worktree. If two tasks need the same files, one waits.
+- Each developer commits under their own name where they can, and always names themselves in the PR.
+- Third-party code follows the ledger in `THIRD_PARTY_LICENSES/`.
+
+## Reviews
+
+Fouchger is the only administrator and merges every PR. Until a second GitHub user can develop, the checks stand in for review. When one joins, add them to `.github/CODEOWNERS`, require one approval and code-owner review on `dev`, and give them Write access. They work as everyone else does, on a branch of this repository.

@@ -1,0 +1,50 @@
+# Runs on every pull request. The three job names are the ones to mark as required status checks on dev and main.
+# A job that is skipped counts as passed for a required check, so each only does work where it applies.
+name: pr-checks
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [dev, main]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: test
+    # main holds only the published package, so there is no Go code to test on a release pull request.
+    if: github.event.pull_request.base.ref == 'dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.mod}
+      - run: go vet ./cmd/... ./internal/... ./web/... && go test ./cmd/... ./internal/... ./web/...
+
+  enforce-branch-policy:
+    name: enforce-branch-policy
+    runs-on: ubuntu-latest
+    steps:
+      - name: dev takes branches of this repository; main takes only release/vX.Y.Z
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          if [ "$BASE" = main ]; then
+            [[ "$HEAD_REF" =~ ^release/v[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$FORK" = false ] && exit 0
+            echo "::error::main is the published package and only accepts release/vX.Y.Z branches made by the release workflow. This PR's branch is '$HEAD_REF'."; exit 1
+          fi
+          if [ "$HEAD_REF" = dev ] || [ "$HEAD_REF" = main ]; then
+            echo "::error::Work goes on its own branch cut from dev, not on '$HEAD_REF'."; exit 1
+          fi
+
+  require-linked-issue:
+    name: require-linked-issue
+    if: github.event.pull_request.base.ref == 'dev'
+    runs-on: ubuntu-latest
+    steps:
+      - name: The PR description names an issue, for example "Closes #123"
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          grep -Eiq '(close[sd]?|fix(es|ed)?|resolve[sd]?)[: ]+(#|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#)[0-9]+' <<<"$BODY" \
+            || { echo "::error::Link an issue in the description, for example 'Closes #123'. Create one with the Task form if none exists."; exit 1; }
