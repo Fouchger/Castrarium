@@ -30,7 +30,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	s.mux.HandleFunc("GET /healthz", s.ready) // alias, used by the UI's System page
 	api := newAuthAPI(deps.DB, deps.Redis, opts, log)
 	api.routes(s.mux)
-	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB)}
+	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB), coverDir: opts.CoverDir}
 	if opts.MusicBrainz != nil {
 		da.mb = opts.MusicBrainz
 	} else {

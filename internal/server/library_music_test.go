@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -111,9 +112,36 @@ type musicStub struct {
 	dropRecords    atomic.Bool // First and Second Record are no longer listed
 	empty          atomic.Bool // no albums at all are listed
 	requests       atomic.Int64
+	covers         atomic.Int64 // image downloads
 }
 
 func (m *musicStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// The Cover Art Archive: a cover, a redirect to a file, a release group without a cover, and a failure.
+	if strings.HasPrefix(r.URL.Path, "/release-group/") || strings.HasPrefix(r.URL.Path, "/files/") {
+		if !strings.HasPrefix(r.Header.Get("User-Agent"), "Castrarium/") {
+			http.Error(w, "bad client", http.StatusBadRequest)
+			return
+		}
+		m.covers.Add(1)
+		png := []byte("\x89PNG\r\n\x1a\nfake")
+		switch r.URL.Path {
+		case "/release-group/" + mbFirst + "/front-250", "/files/second.png":
+			w.Header().Set("Content-Type", "image/png")
+			w.Write(png)
+		case "/release-group/" + mbSecond + "/front-250":
+			http.Redirect(w, r, "/files/second.png", http.StatusTemporaryRedirect)
+		case "/release-group/" + mbThird + "/front-250":
+			http.Redirect(w, r, "https://evil.example.com/x.png", http.StatusTemporaryRedirect)
+		case "/release-group/" + mbLive + "/front-250":
+			w.Header().Set("Content-Type", "text/html")
+			w.Write([]byte("<html>"))
+		case "/release-group/" + mbEP + "/front-250":
+			http.NotFound(w, r)
+		default:
+			http.Error(w, "boom", http.StatusServiceUnavailable)
+		}
+		return
+	}
 	m.requests.Add(1)
 	if !strings.HasPrefix(r.Header.Get("User-Agent"), "Castrarium/") || r.URL.Query().Get("fmt") != "json" {
 		http.Error(w, "bad client", http.StatusBadRequest)
@@ -233,6 +261,7 @@ func setupMusicLibrary(t *testing.T) (*env, *musicStub) {
 	t.Cleanup(ts.Close)
 	mb := musicbrainz.New(ts.URL, "test")
 	mb.Interval, mb.PageSize = 0, 3 // no waiting between requests, and the release groups come in pages
+	mb.CoverBase = ts.URL
 	ro, err := redis.ParseURL(os.Getenv("CASTRARIUM_TEST_REDIS_URL"))
 	if err != nil {
 		t.Fatal(err)
@@ -240,7 +269,7 @@ func setupMusicLibrary(t *testing.T) (*env, *musicStub) {
 	rdb := redis.NewClient(ro)
 	t.Cleanup(func() { rdb.Close() })
 	s := New(modules.Deps{DB: e.pool, Redis: rdb, Blobs: &cache.MemBlobs{}}, nil,
-		fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, Options{Mailer: e.mailer, Secrets: secrets.NewRandom(), MusicBrainz: mb})
+		fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, Options{Mailer: e.mailer, Secrets: secrets.NewRandom(), MusicBrainz: mb, CoverDir: t.TempDir()})
 	e.srv.Close()
 	e.srv = httptest.NewServer(s.Handler())
 	t.Cleanup(e.srv.Close)
@@ -792,5 +821,58 @@ func TestMusicLibraryGaps(t *testing.T) {
 	want(t, "inner folder is guarded", code, 409)
 	if _, err := os.Stat(inner); err != nil {
 		t.Fatal("the folder inside the other artist's was removed:", err)
+	}
+}
+
+// Covers are fetched by the server once, kept, and served from this server.
+func TestMusicCovers(t *testing.T) {
+	e, stub := setupMusicLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	anon := e.client()
+	get := func(c *client, mbid string, size int) (int, string, string) {
+		resp, err := c.http.Get(e.srv.URL + fmt.Sprintf("/api/v1/library/covers/%s/%d", mbid, size))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, resp.Header.Get("Content-Type"), string(b)
+	}
+	if code, _, _ := get(anon, mbFirst, 250); code != 401 {
+		t.Fatalf("a cover needs a signed-in user: %d", code)
+	}
+	code, ct, body := get(o, mbFirst, 250)
+	if code != 200 || ct != "image/png" || !strings.HasPrefix(body, "\x89PNG") {
+		t.Fatalf("cover: %d %q %q", code, ct, body)
+	}
+	n := stub.covers.Load()
+	if code, _, _ = get(o, mbFirst, 250); code != 200 || stub.covers.Load() != n {
+		t.Fatalf("the second read must come from disk: %d, %d downloads", code, stub.covers.Load()-n)
+	}
+	if code, _, body = get(o, mbSecond, 250); code != 200 || !strings.HasPrefix(body, "\x89PNG") {
+		t.Fatalf("a redirect to a file on the same host is followed: %d", code)
+	}
+	if code, _, _ = get(o, mbThird, 250); code != 502 {
+		t.Fatalf("a redirect to another host is refused: %d", code)
+	}
+	if code, _, _ = get(o, mbLive, 250); code != 502 {
+		t.Fatalf("something that is not an image is refused: %d", code)
+	}
+	if code, _, _ = get(o, mbEP, 250); code != 404 {
+		t.Fatalf("no cover: %d", code)
+	}
+	n = stub.covers.Load()
+	if code, _, _ = get(o, mbEP, 250); code != 404 || stub.covers.Load() != n {
+		t.Fatalf("a missing cover is remembered: %d, %d downloads", code, stub.covers.Load()-n)
+	}
+	for _, bad := range []struct {
+		mbid string
+		size int
+	}{{"not-an-id", 250}, {mbFirst, 300}, {"../../etc/passwd", 250}} {
+		if code, _, _ := get(o, bad.mbid, bad.size); code != 404 {
+			t.Errorf("%v: %d", bad, code)
+		}
 	}
 }

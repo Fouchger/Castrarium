@@ -526,7 +526,7 @@
       } else if (it.selected) {
         var c = it.selected;
         main.appendChild(h('div', { class: 't' },
-          c.posterPath ? h('img', { class: 'lb-mini', src: poster(c.posterPath, 'w300'), alt: '' }) : (c.coverMbid ? h('img', { class: 'lb-mini mu-sqimg', src: 'https://coverartarchive.org/release-group/' + c.coverMbid + '/front-250', alt: '' }) : null),
+          c.posterPath ? h('img', { class: 'lb-mini', src: poster(c.posterPath, 'w300'), alt: '' }) : (c.coverMbid ? h('img', { class: 'lb-mini mu-sqimg', src: '/api/v1/library/covers/' + c.coverMbid + '/250', alt: '' }) : null),
           h('b', { text: c.title }), c.year ? h('span', { class: 'y', text: ' (' + c.year + ')' }) : null,
           h('button', { class: 'lb-ic', type: 'button', title: 'Search for another match', 'aria-label': 'Search for another match', onclick: function () { it.editing = true; paintRow(it); } }, K.icon('search')),
           tmdbLink(c), c.inLibrary ? h('span', { class: 'lb-pill', text: cfg.music ? 'in library' : 'requested or in library' }) : null));
