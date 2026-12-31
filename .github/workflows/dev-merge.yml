@@ -5,6 +5,8 @@ on:
   pull_request:
     types: [closed]
     branches: [dev]
+# The Actions cache (type=gha) is read-only on a pull_request "closed" run (its runtime token only has refs/heads/dev: read),
+# so the build cache lives in GHCR instead, written with the same GITHUB_TOKEN that pushes the images.
 permissions:
   contents: read
   packages: write
@@ -32,8 +34,8 @@ jobs:
           context: .
           push: true
           tags: ghcr.io/fouchger/castrarium:sha-${{ env.SHA }},ghcr.io/fouchger/castrarium:dev
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=registry,ref=ghcr.io/fouchger/castrarium:buildcache
+          cache-to: type=registry,ref=ghcr.io/fouchger/castrarium:buildcache,mode=max
       - name: Did the solver change (or does no image exist yet)?
         id: solver
         run: |
@@ -47,5 +49,5 @@ jobs:
           context: ./solver
           push: true
           tags: ghcr.io/fouchger/castrarium-solver:dev
-          cache-from: type=gha,scope=solver
-          cache-to: type=gha,mode=max,scope=solver
+          cache-from: type=registry,ref=ghcr.io/fouchger/castrarium-solver:buildcache
+          cache-to: type=registry,ref=ghcr.io/fouchger/castrarium-solver:buildcache,mode=max
