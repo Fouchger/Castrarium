@@ -562,3 +562,86 @@ func TestSeriesLibraryGapsTwo(t *testing.T) {
 	code, _ = o.do("PUT", "/api/v1/library/series/editor", map[string]any{"seriesIds": ids, "monitored": true})
 	want(t, "the most ids that fit", code, 200)
 }
+
+func TestNumberingParsers(t *testing.T) {
+	for in, want := range map[string]string{"Show.2024.03.15.1080p": "2024-03-15", "Show 2011-04-24 HDTV": "2011-04-24", "Show.2024.13.45": "", "Show.S01E01.2011": "", "Show.20240315": ""} {
+		got, ok := parseAirDate(in)
+		if got != want || ok != (want != "") {
+			t.Errorf("parseAirDate(%q) = %q %v, want %q", in, got, ok, want)
+		}
+	}
+	for in, want := range map[string][]int{"[Group] Show - 012 [1080p]": {12}, "Show - 012v2": {12}, "[Group] Show - 012-014 [x264]": {12, 13, 14}, "Show EP015": {15}, "Show 1080p": nil, "Show.mkv": nil} {
+		if got := parseAbsolute(in); !reflect.DeepEqual(got, want) {
+			t.Errorf("parseAbsolute(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// A request names seasons: the series added from it monitors those seasons only. Daily and anime series read
+// their files by air date and by absolute number.
+func TestSeriesRequestSeasonsAndNumbering(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	root := t.TempDir()
+	e.addTVRoot(t, root)
+	var owner struct{ ID int64 }
+	if err := e.pool.QueryRow(context.Background(), `SELECT id FROM users ORDER BY id LIMIT 1`).Scan(&owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_requests(media_type, tmdb_id, requested_by, status, seasons) VALUES('tv', 1399, $1, 2, '{2}')`, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	code, l := o.do("GET", "/api/v1/library/series", nil)
+	want(t, "list", code, 200)
+	res := l["results"].([]any)
+	if len(res) != 1 {
+		t.Fatalf("the approved request should add its series: %v", l)
+	}
+	id := int64(res[0].(map[string]any)["id"].(float64))
+	base := fmt.Sprintf("/api/v1/library/series/%d", id)
+	if n, sp := monitoredEpisodes(t, o, id); n != 2 || sp {
+		t.Fatalf("requested season 2 only: %d episodes monitored (want 2), specials %v", n, sp)
+	}
+
+	// daily: files named by air date
+	show := filepath.Join(root, "Game Show (2011)")
+	writeFile(t, filepath.Join(show, "Game.Show.2011.04.24.720p.HDTV.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Game.Show.2012.04.01.720p.HDTV.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Game.Show.2013.01.01.720p.HDTV.mkv"), 100) // no such episode
+	code, _ = o.do("PUT", base, map[string]any{"path": show})
+	want(t, "set path", code, 200)
+	files := func() (n int, seasons map[float64]bool) {
+		code, d := o.do("POST", base+"/refresh", nil)
+		want(t, "refresh", code, 200)
+		code, d = o.do("GET", base, nil)
+		want(t, "detail", code, 200)
+		seasons = map[float64]bool{}
+		for _, f := range d["files"].([]any) {
+			seasons[f.(map[string]any)["seasonNumber"].(float64)] = true
+		}
+		return len(d["files"].([]any)), seasons
+	}
+	if n, _ := files(); n != 0 {
+		t.Fatalf("a standard series cannot read air dates: %d files", n)
+	}
+	code, _ = o.do("PUT", base, map[string]any{"seriesType": "daily"})
+	want(t, "daily", code, 200)
+	if n, s := files(); n != 2 || !s[1] || !s[2] {
+		t.Fatalf("daily series: %d files, seasons %v", n, s)
+	}
+
+	// anime: absolute numbers count the regular seasons in order (season 1 has 3 episodes, season 2 has 2)
+	for _, n := range []string{"Game.Show.2011.04.24.720p.HDTV.mkv", "Game.Show.2012.04.01.720p.HDTV.mkv", "Game.Show.2013.01.01.720p.HDTV.mkv"} {
+		os.Remove(filepath.Join(show, n))
+	}
+	writeFile(t, filepath.Join(show, "[Group] Game Show - 002 [1080p].mkv"), 100)
+	writeFile(t, filepath.Join(show, "[Group] Game Show - 004 [1080p].mkv"), 100)
+	writeFile(t, filepath.Join(show, "[Group] Game Show - 099 [1080p].mkv"), 100) // beyond the last episode
+	code, _ = o.do("PUT", base, map[string]any{"seriesType": "anime"})
+	want(t, "anime", code, 200)
+	if n, s := files(); n != 2 || !s[1] || !s[2] {
+		t.Fatalf("anime series: %d files, seasons %v", n, s)
+	}
+}
