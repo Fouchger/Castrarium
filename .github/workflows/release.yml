@@ -29,7 +29,8 @@ jobs:
           sha=$(git -C src rev-parse HEAD)
           docker manifest inspect "ghcr.io/fouchger/castrarium:sha-$sha" >/dev/null || { echo "No image for dev $sha yet: a merge to dev builds it first"; exit 1; }
           find pkg -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp src/release/docker-compose.yml src/release/.env.example src/release/README.md src/LICENSE pkg/
+          cp src/release/docker-compose.yml src/release/.env.example src/release/README.md src/release/install.sh src/LICENSE pkg/
+          mkdir -p pkg/scripts && cp src/scripts/setup-shared-drive.sh pkg/scripts/
           sed -i "s/CASTRARIUM_VERSION:-latest/CASTRARIUM_VERSION:-$VERSION/g" pkg/docker-compose.yml
           printf 'version=%s\nsource=%s\n' "$VERSION" "$sha" > pkg/RELEASE
           cd pkg

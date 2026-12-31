@@ -1,19 +1,38 @@
 # Every container keeps its settings and data in a host folder: ${CASTRARIUM_APPDATA}/<application>.
-# CASTRARIUM_APPDATA defaults to /appdata; set it in .env (for testing: D:/Castrarium_Test/appdata).
+# install.sh sets CASTRARIUM_APPDATA, CASTRARIUM_HOST_DIR and the ports in .env; running compose by hand needs them set.
+# Keep this file in step with the root docker-compose.yml (the development one builds from source instead).
 services:
   castrarium:
     image: ghcr.io/fouchger/castrarium:${CASTRARIUM_VERSION:-latest}
     container_name: castrarium
-    networks: [castrarium]
+    networks: [castrarium, socket]
     restart: unless-stopped
     env_file: .env
-    ports: ["6969:6969"]
+    ports: ["${CASTRARIUM_PORT:-6969}:6969"]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     stop_grace_period: 20s
+    # The docker CLI (used only by Settings > Folders) needs a writable HOME; the root file system is read-only.
+    tmpfs: [/tmp]
+    environment:
+      HOME: /tmp
+      # The Docker API is reached only through socket-proxy (below), never through docker.sock directly.
+      DOCKER_HOST: tcp://socket-proxy:2375
+      # The compose project as this container sees it (the /workspace mount below) and as the host sees it.
+      COMPOSE_PROJECT_DIR: /workspace
+      CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/castrarium:/config
+      # Settings > Folders reads docker-compose.yml here and writes docker-compose.override.yml (the extra /data/<name>
+      # mounts), then recreates this container. It is this whole folder, read-write, because compose also reads .env
+      # from it. It must be writable by uid 65532 (install.sh sets that up). CASTRARIUM_HOST_DIR must be its absolute path.
+      - ${CASTRARIUM_HOST_DIR:-.}:/workspace
+      # Where the library lives. Each external folder is added beneath it as /data/<name> by the override file.
+      - ${CASTRARIUM_HOST_DIR:-.}/data:/data
+      # The Docker host's /mnt and /srv, read-only, only so Settings > Folders can browse them.
+      - ${CASTRARIUM_HOSTFS_MNT:-${CASTRARIUM_HOST_DIR:-.}/data/.hostfs-empty}:/hostfs/mnt:ro
+      - ${CASTRARIUM_HOSTFS_SRV:-${CASTRARIUM_HOST_DIR:-.}/data/.hostfs-empty}:/hostfs/srv:ro
     healthcheck:
       test: ["CMD", "/castrarium", "healthcheck"]
       interval: 15s
@@ -23,6 +42,30 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      socket-proxy: {condition: service_healthy}
+  # Fronts the real Docker socket for the app. The app can only call the API areas enabled below (containers,
+  # images, networks, volumes, registry login, and POST, which compose needs to create and start containers).
+  # It still lets an admin of this app start containers on the host, so only admins (Manage Settings) reach it.
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy@sha256:db498882be4d6725fecebfe4654e69738ace919c783702d7116dd650aeeda57a
+    container_name: castrarium-socket-proxy
+    networks: [socket]
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      AUTH: 1
+      POST: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:2375/_ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
   postgres:
     image: postgres:19-alpine
     container_name: castrarium-postgres
@@ -69,3 +112,8 @@ networks:
   castrarium:
     name: castrarium
     driver: bridge
+  # Only the app and socket-proxy are on this network, and it has no route out. The helper container that recreates
+  # the app joins it by name, so the name is fixed.
+  socket:
+    name: castrarium_socket
+    internal: true

@@ -7,7 +7,7 @@ services:
     networks: [castrarium, socket]
     restart: unless-stopped
     env_file: .env
-    ports: ["6969:6969"]
+    ports: ["${CASTRARIUM_PORT:-6969}:6969"]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -52,7 +52,7 @@ services:
   # exec, build, swarm, secrets, plugins and the rest stay off because this image disables every area not listed.
   # It still lets an admin of this app start containers on the host, so only admins (Manage Settings) reach it.
   socket-proxy:
-    image: tecnativa/docker-socket-proxy:latest
+    image: tecnativa/docker-socket-proxy@sha256:db498882be4d6725fecebfe4654e69738ace919c783702d7116dd650aeeda57a
     container_name: castrarium-socket-proxy
     networks: [socket]
     restart: unless-stopped
