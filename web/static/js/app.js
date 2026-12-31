@@ -13,8 +13,8 @@
     { path: '/series/import', title: 'Library Import', sub: true, perm: 4, blurb: 'Bring in series you already have.' },
     { path: '/movies', title: 'Movies', blurb: 'Movies in your library.' },
     { path: '/movies/import', title: 'Library Import', sub: true, perm: 4, blurb: 'Bring in movies you already have.' },
-    { path: '/music', title: 'Music', blurb: 'Artists and albums in your library.',
-      tools: ['Update all', 'RSS sync', '|', 'Add artist'], grid: true, empty: 'No artists yet' },
+    { path: '/music', title: 'Music', blurb: 'Artists and albums in your library.' },
+    { path: '/music/import', title: 'Library Import', sub: true, perm: 4, blurb: 'Bring in music you already have.' },
     { path: '/calendar', title: 'Calendar', blurb: 'Upcoming releases and air dates.' },
     { path: '/activity', title: 'Activity', blurb: 'Queue, history and blocklist.',
       tools: ['Refresh'] },
@@ -136,6 +136,11 @@
     var D = window.Discover;
     if (path === "/requests") { open("Requests", "/requests", function (p) { window.RequestList.page(p, {}); }); return true; }
     if (path === "/discover") { open("Discover", "/discover", function (p) { D.home(p); }); return true; }
+    if (path === "/music") { open("Music", "/music", function (p) { window.Music.list(p); }); return true; }
+    if (path === "/music/import") { if (!can(4)) { location.hash = "#/music"; return true; } open("Library Import", "/music/import", function (p) { window.Library.importFolders(p, window.Library.IMPORT_MUSIC); }); return true; }
+    if ((m = path.match(/^\/music\/import\/(\d+)$/))) { if (!can(4)) { location.hash = "#/music"; return true; } open("Library Import", "/music/import", function (p) { window.Library.importScan(p, +m[1], window.Library.IMPORT_MUSIC); }); return true; }
+    if ((m = path.match(/^\/music\/artist\/(\d+)$/))) { open("Music", "/music", function (p) { window.Music.artist(p, +m[1]); }); return true; }
+    if ((m = path.match(/^\/music\/album\/(\d+)$/))) { open("Music", "/music", function (p) { window.Music.album(p, +m[1]); }); return true; }
     if (path === "/series") { open("Series", "/series", function (p) { window.Series.list(p); }); return true; }
     if (path === "/series/import") { if (!can(4)) { location.hash = "#/series"; return true; } open("Library Import", "/series/import", function (p) { window.Library.importFolders(p, window.Library.IMPORT_TV); }); return true; }
     if ((m = path.match(/^\/series\/import\/(\d+)$/))) { if (!can(4)) { location.hash = "#/series"; return true; } open("Library Import", "/series/import", function (p) { window.Library.importScan(p, +m[1], window.Library.IMPORT_TV); }); return true; }

@@ -1,0 +1,687 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"castrarium/internal/auth"
+	"castrarium/internal/cache"
+	"castrarium/internal/modules"
+	"castrarium/internal/musicbrainz"
+	"castrarium/internal/secrets"
+
+	"github.com/redis/go-redis/v9"
+)
+
+func TestParseTrackNumber(t *testing.T) {
+	cases := []struct {
+		name    string
+		dirDisc int
+		disc    int
+		number  int
+		ok      bool
+	}{
+		{"01 - Intro.flac", -1, 1, 1, true},
+		{"01. Intro.mp3", -1, 1, 1, true},
+		{"09 O.flac", -1, 1, 9, true},
+		{"1-02 - Song Two.flac", -1, 1, 2, true},
+		{"2.05 Title.mp3", -1, 2, 5, true},
+		{"CD2-03 Title.mp3", -1, 2, 3, true},
+		{"D1-07 Title.mp3", -1, 1, 7, true},
+		{"101 Foo.m4a", -1, 1, 1, true},
+		{"214 Foo.m4a", -1, 2, 14, true},
+		{"03 Foo.mp3", 2, 2, 3, true},
+		{"105 Foo.mp3", 2, 2, 105, true}, // inside a "CD 2" folder a three digit number is a track
+		{"Intro.flac", -1, 0, 0, false},
+		{"cover.jpg", -1, 0, 0, false},
+	}
+	for _, c := range cases {
+		d, n, ok := parseTrackNumber(c.name, c.dirDisc)
+		if ok != c.ok || (ok && (d != c.disc || n != c.number)) {
+			t.Errorf("%q (dir %d): got %d %d %v, want %d %d %v", c.name, c.dirDisc, d, n, ok, c.disc, c.number, c.ok)
+		}
+	}
+	for name, want := range map[string]int{"CD1": 1, "Disc 2": 2, "disc02": 2, "CD 3 - Bonus": 3, "Discography": -1, "Album": -1} {
+		if got := discOfDir(name); got != want {
+			t.Errorf("discOfDir(%q) = %d, want %d", name, got, want)
+		}
+	}
+}
+
+func TestAlbumFolderMatching(t *testing.T) {
+	albums := []albumRef{{1, "Ghost Stories", 2014}, {2, "Ghost Stories Live", 2014}, {3, "Music of the Spheres", 2021}, {4, "1999", 1999}, {5, "X&Y", 2005}}
+	for folder, want := range map[string]int64{
+		"Ghost Stories [2014-05-19]":               1,
+		"2014 - Ghost Stories (FLAC)":              1,
+		"Coldplay - Music of the Spheres":          3,
+		"Music of the Spheres (Deluxe Edition)":    3,
+		"music.of.the.spheres":                     3,
+		"1999":                                     4,
+		"X&Y":                                      5,
+		"Something Else":                           0,
+		"[2021] Music of the Spheres [WEB] [FLAC]": 3,
+	} {
+		if got := matchAlbum(folder, "Coldplay", albums); got != want {
+			t.Errorf("matchAlbum(%q) = %d, want %d", folder, got, want)
+		}
+	}
+	clean, mbid := stripMBID("Band Two (22222222-2222-4222-8222-222222222222)")
+	if clean != "Band Two" || mbid != "22222222-2222-4222-8222-222222222222" {
+		t.Errorf("stripMBID: %q %q", clean, mbid)
+	}
+	if c, m := stripMBID("Band Two"); c != "Band Two" || m != "" {
+		t.Errorf("stripMBID plain: %q %q", c, m)
+	}
+}
+
+const (
+	mbBand1   = "11111111-1111-4111-8111-111111111111"
+	mbBand2   = "22222222-2222-4222-8222-222222222222"
+	mbGhost   = "33333333-3333-4333-8333-333333333333"
+	mbFirst   = "aaaaaaaa-0001-4000-8000-000000000001"
+	mbSecond  = "aaaaaaaa-0001-4000-8000-000000000002"
+	mbThird   = "aaaaaaaa-0001-4000-8000-000000000003"
+	mbEP      = "aaaaaaaa-0001-4000-8000-000000000004"
+	mbSingle  = "aaaaaaaa-0001-4000-8000-000000000005"
+	mbLive    = "aaaaaaaa-0001-4000-8000-000000000006"
+	mbCompil  = "aaaaaaaa-0001-4000-8000-000000000007"
+	mbFourth  = "aaaaaaaa-0001-4000-8000-000000000008"
+	mbOnly    = "bbbbbbbb-0001-4000-8000-000000000001"
+	mbRelLate = "cccccccc-0001-4000-8000-000000000001"
+	mbRelEarl = "cccccccc-0001-4000-8000-000000000002"
+	mbRelSec  = "cccccccc-0002-4000-8000-000000000001"
+)
+
+// musicStub is a MusicBrainz stub that knows two artists.
+type musicStub struct {
+	releaseLookups atomic.Int64
+	extraAlbum     atomic.Bool
+	requests       atomic.Int64
+}
+
+func (m *musicStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	m.requests.Add(1)
+	if !strings.HasPrefix(r.Header.Get("User-Agent"), "Castrarium/") || r.URL.Query().Get("fmt") != "json" {
+		http.Error(w, "bad client", http.StatusBadRequest)
+		return
+	}
+	out := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+	type o = map[string]any
+	rg := func(id, title, primary string, secondary []string, date string) o {
+		return o{"id": id, "title": title, "primary-type": primary, "secondary-types": secondary, "first-release-date": date,
+			"genres": []o{{"name": "rock", "count": 3}}, "rating": o{"value": 3.5, "votes-count": 4}}
+	}
+	artist := func(id, name string, ended bool, end string) o {
+		return o{"id": id, "name": name, "sort-name": name, "disambiguation": "", "type": "Group", "country": "GB",
+			"life-span": o{"begin": "1996-01-01", "end": end, "ended": ended}, "annotation": "About " + name,
+			"genres": []o{{"name": "alternative rock", "count": 5}, {"name": "pop", "count": 2}}, "rating": o{"value": 4.1, "votes-count": 20}}
+	}
+	q := r.URL.Query()
+	switch p := r.URL.Path; {
+	case p == "/artist":
+		switch strings.ToLower(q.Get("query")) {
+		case "band one":
+			a, b := artist(mbBand1, "Band One", false, ""), artist("55555555-5555-4555-8555-555555555555", "Band One Tribute", false, "")
+			a["score"], b["score"] = 100, 80
+			out(o{"artists": []o{a, b}})
+		case "band two":
+			a := artist(mbBand2, "Band Two", true, "2010-05-05")
+			a["score"] = 100
+			out(o{"artists": []o{a}})
+		default:
+			out(o{"artists": []o{}})
+		}
+	case p == "/artist/"+mbBand1:
+		out(artist(mbBand1, "Band One", false, ""))
+	case p == "/artist/"+mbBand2:
+		out(artist(mbBand2, "Band Two", true, "2010-05-05"))
+	case p == "/release-group":
+		var all []o
+		switch q.Get("artist") {
+		case mbBand1:
+			all = []o{rg(mbFirst, "First Record", "Album", nil, "2000-06-12"), rg(mbSecond, "Second Record", "Album", []string{}, "2005-03"),
+				rg(mbThird, "Third Record", "Album", nil, "2099-01-01"), rg(mbEP, "Little EP", "EP", nil, "2003-01-01"),
+				rg(mbSingle, "Hit Single", "Single", nil, "2001-02-03"), rg(mbLive, "Live Record", "Album", []string{"Live"}, "2002-01-01"),
+				rg(mbCompil, "Greatest Hits", "Album", []string{"Compilation"}, "2004-01-01")}
+			if m.extraAlbum.Load() {
+				all = append(all, rg(mbFourth, "Fourth Record", "Album", nil, "2010-01-01"))
+			}
+		case mbBand2:
+			all = []o{rg(mbOnly, "Only Record", "Album", nil, "2008-01-01")}
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		off, _ := strconv.Atoi(q.Get("offset"))
+		lim, _ := strconv.Atoi(q.Get("limit"))
+		end := off + lim
+		if off > len(all) {
+			off = len(all)
+		}
+		if end > len(all) {
+			end = len(all)
+		}
+		out(o{"release-group-count": len(all), "release-groups": all[off:end]})
+	case p == "/release":
+		rel := func(id, date string, counts ...int) o {
+			var media []o
+			for _, c := range counts {
+				media = append(media, o{"track-count": c})
+			}
+			return o{"id": id, "date": date, "status": "Official", "media": media}
+		}
+		switch q.Get("release-group") {
+		case mbFirst:
+			out(o{"releases": []o{rel(mbRelLate, "2001-01-01", 3), rel(mbRelEarl, "2000-06-12", 2, 2)}})
+		case mbSecond:
+			out(o{"releases": []o{rel(mbRelSec, "2005-03-01", 3)}})
+		default:
+			out(o{"releases": []o{}})
+		}
+	case p == "/release/"+mbRelEarl:
+		m.releaseLookups.Add(1)
+		tr := func(n int, title string, ms int) o {
+			return o{"position": n, "title": title, "length": ms, "recording": o{"id": fmt.Sprintf("dddddddd-0000-4000-8000-%012d", n), "length": ms}}
+		}
+		out(o{"media": []o{{"position": 1, "tracks": []o{tr(1, "Intro", 60000), tr(2, "Song Two", 180000)}},
+			{"position": 2, "tracks": []o{tr(1, "Disc Two Open", 200000), tr(2, "Closer", 240000)}}}})
+	case p == "/release/"+mbRelSec:
+		m.releaseLookups.Add(1)
+		out(o{"media": []o{{"position": 1, "tracks": []o{
+			{"position": 1, "title": "Alpha", "length": 1000}, {"position": 2, "title": "Beta", "recording": o{"id": "", "length": 2000}}, {"position": 3, "title": "Gamma"}}}}})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func setupMusicLibrary(t *testing.T) (*env, *musicStub) {
+	e := setup(t)
+	stub := &musicStub{}
+	ts := httptest.NewServer(stub)
+	t.Cleanup(ts.Close)
+	mb := musicbrainz.New(ts.URL, "test")
+	mb.Interval, mb.PageSize = 0, 3 // no waiting between requests, and the release groups come in pages
+	ro, err := redis.ParseURL(os.Getenv("CASTRARIUM_TEST_REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(ro)
+	t.Cleanup(func() { rdb.Close() })
+	s := New(modules.Deps{DB: e.pool, Redis: rdb, Blobs: &cache.MemBlobs{}}, nil,
+		fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, Options{Mailer: e.mailer, Secrets: secrets.NewRandom(), MusicBrainz: mb})
+	e.srv.Close()
+	e.srv = httptest.NewServer(s.Handler())
+	t.Cleanup(e.srv.Close)
+	return e, stub
+}
+
+func (e *env) addMusicRoot(t *testing.T, path string) int64 {
+	t.Helper()
+	var id int64
+	if err := e.pool.QueryRow(context.Background(), `INSERT INTO root_folders(path, media_type) VALUES($1,'music') RETURNING id`, path).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestMusicLibraryImportEditDelete(t *testing.T) {
+	musicBackfillAsync = false
+	defer func() { musicBackfillAsync = true }()
+	e, stub := setupMusicLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+
+	root := t.TempDir()
+	rootID := e.addMusicRoot(t, root)
+	band := filepath.Join(root, "Band One")
+	writeFile(t, filepath.Join(band, "First Record [2000-06-12]", "CD1", "01 - Intro.flac"), 1000)
+	writeFile(t, filepath.Join(band, "First Record [2000-06-12]", "CD1", "1-02 - Song Two.flac"), 2000)
+	writeFile(t, filepath.Join(band, "First Record [2000-06-12]", "CD2", "01 Disc Two Open.mp3"), 300)
+	writeFile(t, filepath.Join(band, "First Record [2000-06-12]", "CD2", "02 Closer.mp3"), 400)
+	writeFile(t, filepath.Join(band, "Second Record (2005)", "01 Alpha.flac"), 100)
+	writeFile(t, filepath.Join(band, "Second Record (2005)", "02 Beta.flac"), 200)
+	writeFile(t, filepath.Join(band, "Second Record (2005)", "04 Extra.flac"), 50)
+	writeFile(t, filepath.Join(band, "Second Record (2005)", "cover.jpg"), 5)
+	writeFile(t, filepath.Join(band, "Second Record (2005)", "album.cue"), 5)
+	writeFile(t, filepath.Join(band, "Little EP", "101 Foo.m4a"), 70)
+	writeFile(t, filepath.Join(band, "Unknown Album", "01 x.flac"), 10)
+	writeFile(t, filepath.Join(band, "loose.flac"), 10)
+	two := filepath.Join(root, "Band Two ("+mbBand2+")")
+	writeFile(t, filepath.Join(two, "Only Record", "01 One.flac"), 500)
+	mystery := filepath.Join(root, "Mystery Act")
+	writeFile(t, filepath.Join(mystery, "Some Album", "01 a.flac"), 10)
+	writeFile(t, filepath.Join(root, ".hidden", "a.flac"), 10)
+
+	// permissions
+	code, _ := viewer.do("GET", "/api/v1/library/artists", nil)
+	want(t, "any signed-in user reads", code, 200)
+	code, _ = viewer.do("POST", "/api/v1/library/artists/refresh", nil)
+	want(t, "refresh needs ManageSettings", code, 403)
+	code, _ = viewer.do("POST", "/api/v1/libraryimport/music", []map[string]any{{"path": band, "mbid": mbBand1}})
+	want(t, "import needs ManageSettings", code, 403)
+	code, _ = viewer.do("GET", fmt.Sprintf("/api/v1/libraryimport/music/folders/%d/artists", rootID), nil)
+	want(t, "import list needs ManageSettings", code, 403)
+	code, _ = viewer.do("PUT", "/api/v1/library/artists/editor", map[string]any{"artistIds": []int64{1}, "monitored": false})
+	want(t, "editor needs ManageSettings", code, 403)
+	code, _ = viewer.do("PUT", "/api/v1/library/albums/1/monitor", map[string]any{"monitored": false})
+	want(t, "album monitoring needs ManageSettings", code, 403)
+	code, _ = viewer.do("GET", "/api/v1/library/albums/1", nil)
+	want(t, "an album that is not there", code, 404)
+
+	// root folders and the list of folders
+	code, folders := o.doList("GET", "/api/v1/libraryimport/music/folders")
+	want(t, "folders", code, 200)
+	if len(folders) != 1 || folders[0]["unmappedFolders"].(float64) != 3 || folders[0]["mediaType"] != "music" {
+		t.Fatalf("folders: %v", folders)
+	}
+	code, all := o.do("GET", fmt.Sprintf("/api/v1/libraryimport/music/folders/%d/artists", rootID), nil)
+	want(t, "list all", code, 200)
+	if res := all["results"].([]any); len(res) != 3 || all["total"].(float64) != 3 ||
+		res[1].(map[string]any)["parsed"].(map[string]any)["mbid"] != mbBand2 || res[1].(map[string]any)["parsed"].(map[string]any)["title"] != "Band Two" {
+		t.Fatalf("list all: %v", all)
+	}
+	code, one := o.do("GET", fmt.Sprintf("/api/v1/libraryimport/music/folders/%d/lookup?name=Band%%20One", rootID), nil)
+	want(t, "folder lookup", code, 200)
+	if one["fileCount"].(float64) != 9 || one["albumCount"].(float64) != 4 || one["quality"] != "FLAC" || one["size"].(float64) != 4130 ||
+		one["selected"].(map[string]any)["mbid"] != mbBand1 || len(one["candidates"].([]any)) != 2 {
+		t.Fatalf("folder lookup: %v", one)
+	}
+	code, one = o.do("GET", fmt.Sprintf("/api/v1/libraryimport/music/folders/%d/lookup?name=%s", rootID, strings.ReplaceAll("Band Two ("+mbBand2+")", " ", "%20")), nil)
+	want(t, "folder lookup by id", code, 200)
+	if one["selected"].(map[string]any)["name"] != "Band Two" || len(one["candidates"].([]any)) != 1 || one["fileCount"].(float64) != 1 {
+		t.Fatalf("folder lookup by id: %v", one)
+	}
+	code, one = o.do("GET", fmt.Sprintf("/api/v1/libraryimport/music/folders/%d/lookup?name=Mystery%%20Act", rootID), nil)
+	want(t, "folder lookup no match", code, 200)
+	if one["selected"] != nil || len(one["candidates"].([]any)) != 0 {
+		t.Fatalf("no match: %v", one)
+	}
+	for _, bad := range []string{"", "..", "a%2Fb"} {
+		code, _ = o.do("GET", fmt.Sprintf("/api/v1/libraryimport/music/folders/%d/lookup?name=%s", rootID, bad), nil)
+		want(t, "bad name "+bad, code, 400)
+	}
+	code, _ = o.do("GET", fmt.Sprintf("/api/v1/libraryimport/music/folders/%d/lookup?name=Nope", rootID), nil)
+	want(t, "missing folder", code, 404)
+	code, found := o.doList("GET", "/api/v1/libraryimport/music/lookup?term=Band%20One")
+	want(t, "search", code, 200)
+	if len(found) != 2 || found[0]["mbid"] != mbBand1 || found[0]["inLibrary"] != false {
+		t.Fatalf("search: %v", found)
+	}
+	code, found = o.doList("GET", "/api/v1/libraryimport/music/lookup?term=mbid:"+mbBand2)
+	want(t, "search by id", code, 200)
+	if len(found) != 1 || found[0]["name"] != "Band Two" || found[0]["artistType"] != "Group" || found[0]["beginYear"].(float64) != 1996 {
+		t.Fatalf("search by id: %v", found)
+	}
+	code, _ = o.do("GET", "/api/v1/libraryimport/music/lookup?term=", nil)
+	want(t, "empty search", code, 400)
+
+	// import: only the albums that have files are monitored
+	code, res := o.do("POST", "/api/v1/libraryimport/music", []map[string]any{
+		{"path": band, "mbid": mbBand1, "monitor": "existing"},
+		{"path": mystery, "mbid": mbBand1},
+		{"path": "/etc", "mbid": mbBand1},
+		{"path": mystery, "mbid": mbBand1, "monitor": "bogus"},
+		{"path": mystery, "mbid": mbGhost},
+		{"path": mystery, "mbid": "nope"},
+	})
+	want(t, "import", code, 200)
+	rs := res["results"].([]any)
+	for i, wantCode := range []float64{201, 409, 400, 400, 404, 400} {
+		if rs[i].(map[string]any)["status"].(float64) != wantCode {
+			t.Fatalf("import result %d: %v", i, rs[i])
+		}
+	}
+	id := int64(rs[0].(map[string]any)["id"].(float64))
+	code, _ = o.do("POST", "/api/v1/libraryimport/music", []map[string]any{})
+	want(t, "import nothing", code, 400)
+	if n := stub.releaseLookups.Load(); n != 2 {
+		t.Fatalf("only the albums with files read their tracklist during import: %d lookups", n)
+	}
+
+	code, list := o.do("GET", "/api/v1/library/artists", nil)
+	want(t, "list", code, 200)
+	items := list["results"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("list: %v", list)
+	}
+	a := items[0].(map[string]any)
+	if a["name"] != "Band One" || a["status"] != "continuing" || a["country"] != "GB" || a["beginYear"].(float64) != 1996 || a["monitored"] != true ||
+		a["overview"] != "About Band One" || a["rating"].(float64) != 8.2 || a["ratingVotes"].(float64) != 20 ||
+		!reflect.DeepEqual(a["genres"], []any{"Alternative Rock", "Pop"}) || a["coverMbid"] != mbSecond || a["monitorNewAlbums"] != "all" ||
+		a["albumCount"].(float64) != 3 || a["albumFileCount"].(float64) != 3 || a["sizeOnDisk"].(float64) != 4120 || a["quality"] != "FLAC" ||
+		a["nextAlbum"] != "2099-01-01" || a["lastAlbum"] != "2005-03-01" || a["source"] != "import" || a["requested"] != false {
+		t.Fatalf("artist: %v", a)
+	}
+	// First Record 4 of 4 tracks, Second Record 2 of 3 (one file has no track), Little EP has no tracklist so its file counts as its track
+	if a["trackCount"].(float64) != 8 || a["trackFileCount"].(float64) != 7 || a["totalTrackCount"].(float64) != 8 {
+		t.Fatalf("track counts: %v", a)
+	}
+
+	code, d := o.do("GET", fmt.Sprintf("/api/v1/library/artists/%d", id), nil)
+	want(t, "detail", code, 200)
+	albums := d["albums"].([]any)
+	if len(albums) != 5 {
+		t.Fatalf("detail: %d albums (live and compilation are left out)", len(albums))
+	}
+	byTitle := func(d map[string]any, title string) map[string]any {
+		for _, x := range d["albums"].([]any) {
+			if m := x.(map[string]any); m["title"] == title {
+				return m
+			}
+		}
+		t.Fatalf("no album %q", title)
+		return nil
+	}
+	first, second, third, ep, single := byTitle(d, "First Record"), byTitle(d, "Second Record"), byTitle(d, "Third Record"), byTitle(d, "Little EP"), byTitle(d, "Hit Single")
+	if first["monitored"] != true || second["monitored"] != true || ep["monitored"] != true || third["monitored"] != false || single["monitored"] != false ||
+		ep["albumType"] != "EP" || single["albumType"] != "Single" || first["albumType"] != "Album" || first["releaseDate"] != "2000-06-12" ||
+		second["releaseDate"] != "2005-03-01" || first["coverMbid"] != mbFirst || first["rating"].(float64) != 7 ||
+		first["trackCount"].(float64) != 4 || first["trackFileCount"].(float64) != 4 || first["sizeOnDisk"].(float64) != 3700 ||
+		second["trackCount"].(float64) != 3 || second["trackFileCount"].(float64) != 2 || second["sizeOnDisk"].(float64) != 350 ||
+		ep["trackCount"].(float64) != 1 || ep["trackFileCount"].(float64) != 1 || third["tracksFetched"] != false || first["tracksFetched"] != true {
+		t.Fatalf("albums: %v", albums)
+	}
+
+	// an album's page: tracklist of the earliest release, files linked to tracks, albums on either side
+	sid, fid, tid := int64(third["id"].(float64)), int64(first["id"].(float64)), int64(second["id"].(float64))
+	code, al := o.do("GET", fmt.Sprintf("/api/v1/library/albums/%d", fid), nil)
+	want(t, "album", code, 200)
+	tracks := al["tracks"].([]any)
+	if len(tracks) != 4 || al["artist"].(map[string]any)["name"] != "Band One" || al["prevAlbumId"].(float64) != single["id"].(float64) || al["nextAlbumId"] != nil ||
+		al["durationMs"].(float64) != 680000 || len(al["files"].([]any)) != 4 {
+		t.Fatalf("album: %v", al)
+	}
+	if t0 := tracks[0].(map[string]any); t0["title"] != "Intro" || t0["disc"].(float64) != 1 || t0["hasFile"] != true || t0["file"].(map[string]any)["quality"] != "FLAC" || t0["durationMs"].(float64) != 60000 {
+		t.Fatalf("track 1: %v", tracks[0])
+	}
+	if t3 := tracks[2].(map[string]any); t3["title"] != "Disc Two Open" || t3["disc"].(float64) != 2 || t3["file"].(map[string]any)["quality"] != "MP3" {
+		t.Fatalf("track 3: %v", tracks[2])
+	}
+	code, al = o.do("GET", fmt.Sprintf("/api/v1/library/albums/%d", tid), nil)
+	want(t, "album 2", code, 200)
+	if len(al["tracks"].([]any)) != 3 || al["tracks"].([]any)[2].(map[string]any)["hasFile"] != false || len(al["files"].([]any)) != 3 ||
+		al["prevAlbumId"].(float64) != float64(sid) || al["nextAlbumId"].(float64) != ep["id"].(float64) {
+		t.Fatalf("album 2: %v", al)
+	}
+	unlinked := 0
+	for _, f := range al["files"].([]any) {
+		if f.(map[string]any)["trackId"] == nil {
+			unlinked++
+		}
+	}
+	if unlinked != 1 {
+		t.Fatalf("the file for a track MusicBrainz does not list stays unlinked: %v", al["files"])
+	}
+	n := stub.releaseLookups.Load()
+	code, al = o.do("GET", fmt.Sprintf("/api/v1/library/albums/%d", sid), nil) // opening an album reads its tracklist; this one has none
+	want(t, "album 3", code, 200)
+	if len(al["tracks"].([]any)) != 0 || al["tracksFetched"] != true || al["monitored"] != false || stub.releaseLookups.Load() != n {
+		t.Fatalf("album 3: %v", al)
+	}
+	code, _ = o.do("GET", fmt.Sprintf("/api/v1/library/albums/%d", fid), nil)
+	want(t, "album again", code, 200)
+	if stub.releaseLookups.Load() != n {
+		t.Fatal("a tracklist is read once")
+	}
+
+	// Artist Monitoring
+	mon := func(mode string) map[string]any {
+		code, d := o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d/monitoring", id), map[string]any{"monitor": mode})
+		want(t, "monitoring "+mode, code, 200)
+		return d
+	}
+	count := func(d map[string]any) (n int) {
+		for _, x := range d["albums"].([]any) {
+			if x.(map[string]any)["monitored"] == true {
+				n++
+			}
+		}
+		return
+	}
+	for _, c := range []struct {
+		mode string
+		n    int
+	}{{"all", 5}, {"future", 1}, {"missing", 2}, {"existing", 3}, {"latest", 1}, {"first", 1}} {
+		d = mon(c.mode)
+		if got := count(d); got != c.n || d["monitored"] != true {
+			t.Errorf("monitor %s: %d monitored, want %d", c.mode, got, c.n)
+		}
+	}
+	if m := byTitle(mon("latest"), "Second Record"); m["monitored"] != true {
+		t.Error("latest is the latest released album")
+	}
+	if m := byTitle(mon("first"), "First Record"); m["monitored"] != true {
+		t.Error("first is the earliest album")
+	}
+	d = mon("none")
+	if count(d) != 0 || d["monitored"] != false {
+		t.Fatalf("none: %v", d["monitored"])
+	}
+	d = mon("noChange")
+	if d["monitored"] != false {
+		t.Fatal("noChange changed something")
+	}
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d/monitoring", id), map[string]any{"monitor": "bogus"})
+	want(t, "bad monitoring", code, 400)
+
+	// one album, several albums
+	code, al = o.do("PUT", fmt.Sprintf("/api/v1/library/albums/%d/monitor", sid), map[string]any{"monitored": true})
+	want(t, "monitor an album", code, 200)
+	if al["monitored"] != true {
+		t.Fatal(al)
+	}
+	code, d = o.do("GET", fmt.Sprintf("/api/v1/library/artists/%d", id), nil)
+	want(t, "detail after album monitoring", code, 200)
+	if count(d) != 1 || d["monitored"] != true {
+		t.Fatalf("an album monitored makes the artist monitored: %v", d["monitored"])
+	}
+	code, d = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d/albums/monitor", id), map[string]any{"albumIds": []any{first["id"], single["id"]}, "monitored": true})
+	want(t, "monitor albums", code, 200)
+	if count(d) != 3 {
+		t.Fatalf("monitor albums: %d", count(d))
+	}
+	code, d = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d/albums/monitor", id), map[string]any{"albumIds": []any{single["id"]}, "monitored": false})
+	want(t, "unmonitor an album", code, 200)
+	if count(d) != 2 {
+		t.Fatalf("unmonitor an album: %d", count(d))
+	}
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d/albums/monitor", id), map[string]any{"albumIds": []any{}, "monitored": true})
+	want(t, "monitor no albums", code, 400)
+	code, _ = o.do("PUT", "/api/v1/library/albums/99999/monitor", map[string]any{"monitored": true})
+	want(t, "monitor a missing album", code, 404)
+
+	// edit
+	code, d = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d", id), map[string]any{"tags": []string{"B", " a", "b"}, "monitorNewAlbums": "none"})
+	want(t, "edit", code, 200)
+	if !reflect.DeepEqual(d["tags"], []any{"a", "b"}) || d["monitorNewAlbums"] != "none" {
+		t.Fatalf("edit: %v", d)
+	}
+	for _, bad := range []map[string]any{{"monitorNewAlbums": "x"}, {"rootFolderId": 9999}, {"path": "/etc"}, {"path": filepath.Join(root, "..", "x")}} {
+		code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d", id), bad)
+		want(t, fmt.Sprintf("bad edit %v", bad), code, 400)
+	}
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d", id), map[string]any{"path": mystery})
+	want(t, "path of another folder is fine until it is used", code, 200)
+	code, d = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d", id), map[string]any{"path": band})
+	want(t, "path back", code, 200)
+	if d["path"] != band || d["albumFileCount"].(float64) != 3 {
+		t.Fatalf("path back: %v", d["path"])
+	}
+	code, upd := o.do("PUT", "/api/v1/library/artists/editor", map[string]any{"artistIds": []int64{id}, "monitored": true, "tags": []string{"c"}, "applyTags": "add"})
+	want(t, "editor", code, 200)
+	if upd["updated"].(float64) != 1 {
+		t.Fatal(upd)
+	}
+	code, d = o.do("GET", fmt.Sprintf("/api/v1/library/artists/%d", id), nil)
+	want(t, "detail after editor", code, 200)
+	if !reflect.DeepEqual(d["tags"], []any{"a", "b", "c"}) || d["monitored"] != true {
+		t.Fatalf("editor: %v", d["tags"])
+	}
+	code, _ = o.do("PUT", "/api/v1/library/artists/editor", map[string]any{"artistIds": []int64{id}, "tags": []string{"a"}, "applyTags": "remove"})
+	want(t, "editor remove tags", code, 200)
+	code, _ = o.do("PUT", "/api/v1/library/artists/editor", map[string]any{"artistIds": []int64{}, "monitored": true})
+	want(t, "editor needs ids", code, 400)
+	code, _ = o.do("PUT", "/api/v1/library/artists/editor", map[string]any{"artistIds": []int64{id}, "applyTags": "x"})
+	want(t, "editor bad applyTags", code, 400)
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d", id), map[string]any{"monitored": false})
+	want(t, "unmonitor", code, 200)
+	code, d = o.do("GET", fmt.Sprintf("/api/v1/library/artists/%d", id), nil)
+	want(t, "detail again", code, 200)
+	if count(d) != 0 || !reflect.DeepEqual(d["tags"], []any{"b", "c"}) {
+		t.Fatal("an unmonitored artist keeps monitored albums")
+	}
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/artists/%d", id), map[string]any{"monitored": true})
+	want(t, "monitor again", code, 200)
+
+	// refresh keeps the albums' monitoring and tracks, adds the new album unmonitored (monitorNewAlbums is none) and picks up a new file
+	writeFile(t, filepath.Join(band, "Second Record (2005)", "03 Gamma.flac"), 700)
+	stub.extraAlbum.Store(true)
+	code, d = o.do("POST", fmt.Sprintf("/api/v1/library/artists/%d/refresh", id), nil)
+	want(t, "refresh", code, 200)
+	if len(d["albums"].([]any)) != 6 || byTitle(d, "Fourth Record")["monitored"] != false || byTitle(d, "Second Record")["trackFileCount"].(float64) != 3 ||
+		byTitle(d, "Second Record")["tracksFetched"] != true || d["sizeOnDisk"].(float64) != 4820 {
+		t.Fatalf("refresh: %v", d)
+	}
+	code, _ = o.do("POST", "/api/v1/library/artists/99999/refresh", nil)
+	want(t, "refresh missing", code, 404)
+	code, _ = o.do("POST", "/api/v1/library/artists/refresh", nil)
+	want(t, "refresh all", code, 202)
+	for i := 0; i < 100; i++ { // it runs in the background
+		code, st := o.do("GET", "/api/v1/library/artists/refresh/status", nil)
+		want(t, "refresh status", code, 200)
+		if st["running"] == false && st["finishedAt"] != nil {
+			if st["total"].(float64) != 1 || st["done"].(float64) != 1 || st["errors"].(float64) != 0 {
+				t.Fatalf("refresh all: %v", st)
+			}
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	// the same artist cannot be imported twice, and a lookup finds it
+	code, res = o.do("POST", "/api/v1/libraryimport/music", []map[string]any{{"path": mystery, "mbid": mbBand1}})
+	want(t, "import again", code, 200)
+	if res["results"].([]any)[0].(map[string]any)["status"].(float64) != 409 {
+		t.Fatalf("import again: %v", res)
+	}
+	code, lk := o.do("GET", "/api/v1/library/artists/lookup?mbid="+mbBand1, nil)
+	want(t, "lookup", code, 200)
+	if int64(lk["id"].(float64)) != id {
+		t.Fatal(lk)
+	}
+	code, _ = o.do("GET", "/api/v1/library/artists/lookup?mbid="+mbGhost, nil)
+	want(t, "lookup missing", code, 404)
+	code, _ = o.do("GET", "/api/v1/library/artists/lookup?mbid=x", nil)
+	want(t, "lookup bad id", code, 400)
+	code, found = o.doList("GET", "/api/v1/libraryimport/music/lookup?term=Band%20One")
+	want(t, "search marks the library", code, 200)
+	if found[0]["inLibrary"] != true || found[1]["inLibrary"] != false {
+		t.Fatalf("inLibrary: %v", found)
+	}
+
+	// a second artist, found by the id in its folder name; a new artist's albums are monitored by default
+	code, res = o.do("POST", "/api/v1/libraryimport/music", []map[string]any{{"path": two, "mbid": mbBand2}})
+	want(t, "import two", code, 200)
+	rs = res["results"].([]any)
+	if rs[0].(map[string]any)["status"].(float64) != 201 {
+		t.Fatalf("import two: %v", rs)
+	}
+	id2 := int64(rs[0].(map[string]any)["id"].(float64))
+	code, d = o.do("GET", fmt.Sprintf("/api/v1/library/artists/%d", id2), nil)
+	want(t, "detail two", code, 200)
+	if d["status"] != "ended" || d["endYear"].(float64) != 2010 || count(d) != 1 || d["trackFileCount"].(float64) != 1 || d["monitorNewAlbums"] != "all" {
+		t.Fatalf("artist two: %v", d)
+	}
+	code, list = o.do("GET", "/api/v1/library/artists", nil)
+	want(t, "list two", code, 200)
+	if items = list["results"].([]any); len(items) != 2 {
+		t.Fatalf("list two: %v", list)
+	}
+
+	// a root folder with an artist cannot be removed
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/rootfolder/%d", rootID), nil)
+	want(t, "root folder in use", code, 409)
+
+	// delete: the folder goes only when asked
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/library/artists/%d", id), nil)
+	want(t, "delete", code, 204)
+	if _, err := os.Stat(band); err != nil {
+		t.Fatal("the folder must stay:", err)
+	}
+	code, _ = o.do("GET", fmt.Sprintf("/api/v1/library/albums/%d", fid), nil)
+	want(t, "the albums go with the artist", code, 404)
+	code, res = o.do("POST", "/api/v1/libraryimport/music", []map[string]any{{"path": band, "mbid": mbBand1}})
+	want(t, "import after delete", code, 200)
+	id = int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	code, del := o.do("POST", "/api/v1/library/artists/editor/delete", map[string]any{"artistIds": []int64{id, 424242}, "deleteFiles": true})
+	want(t, "editor delete", code, 200)
+	if del["removed"].(float64) != 1 || len(del["errors"].([]any)) != 1 {
+		t.Fatalf("editor delete: %v", del)
+	}
+	if _, err := os.Stat(band); !os.IsNotExist(err) {
+		t.Fatal("the folder should be gone")
+	}
+	for _, p := range []string{two, mystery} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatal("another folder was touched:", err)
+		}
+	}
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/library/artists/%d", id), nil)
+	want(t, "delete gone", code, 404)
+}
+
+func TestMusicBrainzClient(t *testing.T) {
+	stub := &musicStub{}
+	ts := httptest.NewServer(stub)
+	defer ts.Close()
+	c := musicbrainz.New(ts.URL, "test")
+	c.Interval, c.PageSize = 0, 2
+	ctx := context.Background()
+	if _, err := c.Get(ctx, "/artist/../../x", nil); err == nil {
+		t.Error("a path outside the list must be refused")
+	}
+	if _, err := c.Get(ctx, "/url/"+mbBand1, nil); err == nil {
+		t.Error("a path outside the list must be refused")
+	}
+	if _, err := c.Artist(ctx, mbGhost); err == nil || err != musicbrainz.ErrNotFound {
+		t.Errorf("unknown artist: %v", err)
+	}
+	if _, err := c.Artist(ctx, "not-an-id"); err != musicbrainz.ErrNotFound {
+		t.Errorf("bad id: %v", err)
+	}
+	rgs, err := c.ReleaseGroups(ctx, mbBand1)
+	if err != nil || len(rgs) != 7 { // pages of two
+		t.Fatalf("release groups: %d %v", len(rgs), err)
+	}
+	if got := standardAlbums(rgs); len(got) != 5 {
+		t.Errorf("standard albums: %d", len(got))
+	}
+	tr, err := c.Tracklist(ctx, mbFirst)
+	if err != nil || len(tr) != 4 || tr[2].Disc != 2 || tr[2].Number != 1 || tr[3].Title != "Closer" {
+		t.Fatalf("tracklist: %v %v", tr, err)
+	}
+	before := stub.requests.Load()
+	if _, err := c.Tracklist(ctx, mbFirst); err != nil || stub.requests.Load() != before {
+		t.Error("answers are cached")
+	}
+	if tr, err := c.Tracklist(ctx, mbEP); err != nil || len(tr) != 0 {
+		t.Errorf("a release group with no release has no tracks: %v %v", tr, err)
+	}
+	if d := musicbrainz.ParseDate("2005-03"); d == nil || d.Format("2006-01-02") != "2005-03-01" {
+		t.Errorf("partial date: %v", d)
+	}
+}

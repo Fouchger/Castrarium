@@ -11,6 +11,7 @@ import (
 
 	"castrarium/internal/auth"
 	"castrarium/internal/dockerctl"
+	"castrarium/internal/musicbrainz"
 	"castrarium/internal/secrets"
 	"castrarium/internal/store"
 )
@@ -29,11 +30,12 @@ func (noMailer) SendPasswordReset(context.Context, string, string) error { retur
 
 // Options carries the runtime choices that are not services.
 type Options struct {
-	TrustProxy bool         // believe X-Forwarded-For (set only behind a proxy you control)
-	Mailer     Mailer       // nil means no e-mail
-	Secrets    *secrets.Box // encrypts stored tokens; the media-server features need it
-	PlexTVURL  string       // plex.tv address; empty means the real one (tests point it at a stub)
-	Docker     *dockerctl.Controller // maps external folders; nil means the real docker CLI (tests inject a fake)
+	TrustProxy  bool                  // believe X-Forwarded-For (set only behind a proxy you control)
+	Mailer      Mailer                // nil means no e-mail
+	Secrets     *secrets.Box          // encrypts stored tokens; the media-server features need it
+	PlexTVURL   string                // plex.tv address; empty means the real one (tests point it at a stub)
+	Docker      *dockerctl.Controller // maps external folders; nil means the real docker CLI (tests inject a fake)
+	MusicBrainz *musicbrainz.Client   // music metadata; nil means the real service (tests point it at a stub)
 }
 
 type identity struct {

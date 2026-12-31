@@ -490,3 +490,21 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .sr-fin { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--paperWarm); color: var(--accentDeep); }
 .sr-air { white-space: nowrap; }
 .sr-links { display: flex; flex-direction: column; gap: 6px; } .sr-link { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--hairlineStrong); } .sr-link a { font-weight: 600; min-width: 90px; color: var(--accentDeep); } .sr-link-id { font-family: monospace; color: var(--inkMuted); }
+
+/* ---- Music (Lidarr layout, Castrarium theme) ---- */
+.sr-poster.mu-sq, .sr-ov-poster.mu-sq { aspect-ratio: 1; }
+.sr-ov-poster.mu-sq { width: 110px; }
+.mu-sqimg { aspect-ratio: 1; object-fit: cover; }
+.sr-head-poster.mu-sqimg { width: 220px; height: 220px; }
+.mu-noimg { background: linear-gradient(135deg, var(--paperWarm), var(--hairlineStrong)); min-height: 100%; }
+.sr-grid.mu.sz-small { --srw: 120px; } .sr-grid.mu.sz-medium { --srw: 160px; } .sr-grid.mu.sz-large { --srw: 200px; }
+.sr-prog.warn .fill { background: #f59e0b; } .sr-prog.warn { background: rgba(245,158,11,.45); }
+.sr-count.warn { background: #f59e0b; } .lb-pill.warn { background: #f59e0b; color: #fff; }
+.mu-head { background-image: linear-gradient(135deg, #2a2145, #14101f); }
+.mu-head .sr-head-in { min-height: 260px; background: linear-gradient(90deg, rgba(20,16,32,.65), rgba(20,16,32,.35)); }
+.mu-stars { white-space: nowrap; letter-spacing: 1px; } .mu-star { color: var(--hairlineStrong); } .mu-star.on { color: #f5b301; } .mu-star.half { color: #f5b301; opacity: .6; }
+.mu-foot { display: flex; flex-wrap: wrap; gap: 24px 60px; margin: 28px 0 8px; font-size: 13px; }
+.mu-legend { display: flex; flex-direction: column; gap: 6px; } .mu-key { display: flex; align-items: center; gap: 8px; }
+.mu-key .sw { width: 36px; height: 14px; border-radius: 2px; } .mu-key .sw.ok { background: #16a34a; } .mu-key .sw.info { background: #3b82f6; } .mu-key .sw.bad { background: #dc2626; } .mu-key .sw.warn { background: #f59e0b; }
+.mu-stats { display: grid; grid-template-columns: auto auto; gap: 3px 18px; align-content: start; } .mu-stat { display: contents; } .mu-stat b { text-align: right; } .mu-stat span { color: var(--inkMuted); }
+.mu-missing { margin: 18px 0; color: var(--inkMuted); font-size: 15px; }
