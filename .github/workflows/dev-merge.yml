@@ -65,3 +65,5 @@ jobs:
           tags: ghcr.io/fouchger/castrarium-solver:dev
           cache-from: type=registry,ref=ghcr.io/fouchger/castrarium-solver:buildcache
           cache-to: type=registry,ref=ghcr.io/fouchger/castrarium-solver:buildcache,mode=max
+      - name: Tag the solver image for this commit (a release re-tags the image of its own commit)
+        run: docker buildx imagetools create -t "ghcr.io/fouchger/castrarium-solver:sha-$SHA" ghcr.io/fouchger/castrarium-solver:dev
