@@ -30,7 +30,8 @@
   function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } }
 
   // ---- small helpers ----
-  function cover(mbid, px) { return mbid ? 'https://coverartarchive.org/release-group/' + mbid + '/front-' + (px || 250) : ''; }
+  // Covers come from this server, which keeps them after the first download (the browser never contacts the archive).
+  function cover(mbid, px) { return mbid ? '/api/v1/library/covers/' + mbid + '/' + (px === 500 ? 500 : 250) : ''; }
   function coverImg(mbid, name, px, cls) {
     var img = h('img', { class: cls || '', src: cover(mbid, px), alt: name + ' cover', loading: 'lazy' });
     img.addEventListener('error', function () { img.removeAttribute('src'); img.classList.add('mu-noimg'); img.alt = ''; });

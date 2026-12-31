@@ -45,6 +45,7 @@ func (lm *libraryMusic) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/library/artists/{id}/refresh", write(lm.refreshOne))
 	mux.Handle("PUT /api/v1/library/artists/{id}/monitoring", write(lm.monitoring))
 	mux.Handle("PUT /api/v1/library/artists/{id}/albums/monitor", write(lm.monitorAlbums))
+	mux.Handle("GET /api/v1/library/covers/{mbid}/{size}", read(lm.cover))
 	mux.Handle("GET /api/v1/library/albums/{id}", read(lm.getAlbum))
 	mux.Handle("PUT /api/v1/library/albums/{id}/monitor", write(lm.monitorAlbum))
 

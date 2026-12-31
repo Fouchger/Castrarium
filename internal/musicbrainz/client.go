@@ -1,6 +1,6 @@
 // Package musicbrainz is a small client for the MusicBrainz web service (WS/2, JSON). It needs no key. The service
 // allows one request a second, so every call goes through one limiter, and answers are cached for a while.
-// Cover art is not fetched here: the UI uses https://coverartarchive.org/release-group/<mbid>/front-250.
+// Cover art is fetched in cover.go.
 package musicbrainz
 
 import (
@@ -45,6 +45,10 @@ type Client struct {
 	base string
 	ua   string
 	hc   *http.Client
+
+	// CoverBase is the Cover Art Archive's address; empty means the public one (tests point it at a stub).
+	CoverBase string
+	coverHC   *http.Client
 
 	// Interval is the least time between two requests; the service asks for one a second. Tests set it to 0.
 	Interval time.Duration
