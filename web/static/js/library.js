@@ -508,7 +508,7 @@
       row.appendChild(h('label', { class: 'lb-imp-sel' }, cb));
       var c = it.selected;
       var pic = c && c.posterPath ? h('img', { src: poster(c.posterPath, 'w300'), alt: '' })
-        : (c && c.coverMbid ? h('img', { class: 'mu-sqimg', src: '/api/v1/library/covers/' + c.coverMbid + '/250', alt: '' }) : null);
+        : null;
       row.appendChild(h('div', { class: 'lb-imp-poster' + (pic ? '' : ' ph') }, pic || '?'));
       var main = h('div', { class: 'lb-imp-main' }), side = h('div', { class: 'lb-imp-side' });
       if (it.editing || it.state === 'nomatch') {

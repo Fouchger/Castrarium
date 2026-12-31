@@ -46,7 +46,8 @@ func (lm *libraryMusic) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/library/artists/{id}/refresh", write(lm.refreshOne))
 	mux.Handle("PUT /api/v1/library/artists/{id}/monitoring", write(lm.monitoring))
 	mux.Handle("PUT /api/v1/library/artists/{id}/albums/monitor", write(lm.monitorAlbums))
-	mux.Handle("GET /api/v1/library/covers/{mbid}/{size}", read(lm.cover))
+	mux.Handle("GET /api/v1/library/covers/albums/{id}/{size}", read(lm.coverAlbum))
+	mux.Handle("GET /api/v1/library/covers/artists/{id}/{size}", read(lm.coverArtist))
 	mux.Handle("GET /api/v1/library/albums/{id}", read(lm.getAlbum))
 	mux.Handle("PUT /api/v1/library/albums/{id}/monitor", write(lm.monitorAlbum))
 
@@ -846,7 +847,19 @@ func (lm *libraryMusic) deleteArtist(ctx context.Context, id int64, deleteFiles 
 			return "The artist's folder is not inside a music root folder, so its files were not removed.", http.StatusBadRequest, nil
 		}
 	}
-	_, err = lm.d.db.Exec(ctx, `DELETE FROM library_artists WHERE id=$1`, id)
+	var albumIDs []int64
+	if rows, qerr := lm.d.db.Query(ctx, `SELECT id FROM library_albums WHERE artist_id=$1`, id); qerr == nil {
+		for rows.Next() {
+			var a int64
+			if rows.Scan(&a) == nil {
+				albumIDs = append(albumIDs, a)
+			}
+		}
+		rows.Close()
+	}
+	if _, err = lm.d.db.Exec(ctx, `DELETE FROM library_artists WHERE id=$1`, id); err == nil {
+		lm.d.removeAlbumCovers(albumIDs)
+	}
 	return "", 0, err
 }
 
@@ -1012,6 +1025,7 @@ func (lm *libraryMusic) runRefresh() {
 		}
 		lm.mu.Unlock()
 	}
+	lm.d.cleanCovers(ctx) // leftovers of deleted albums, and files of the older layout
 }
 
 // musicLibraryUsesRootPath reports whether a library artist belongs to the root folder at path.
