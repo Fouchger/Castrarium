@@ -1,0 +1,83 @@
+# Release process
+
+| | |
+|---|---|
+| Status | Implemented |
+| Owner | Fouchger |
+| Verified against | `f61581a` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
+| Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
+
+## 1. Summary
+
+Development happens on `dev`. A release is made by hand, in two runs of one workflow with a pull request between them.
+`main` holds only the published package: no source and no workflow files, so a merge into `main` cannot start anything.
+Nothing in the release is automatic.
+
+## 2. How a release is made
+
+```mermaid
+sequenceDiagram
+    actor Admin as Administrator
+    participant Dev as dev branch
+    participant CI as dev-merge workflow
+    participant Rel as release workflow
+    participant Main as main branch
+    participant GHCR as ghcr.io images
+
+    Dev->>CI: merge to dev
+    CI->>GHCR: build and push castrarium:sha-DEVSHA
+    Admin->>Rel: run step=propose, version=X.Y.Z
+    Rel->>GHCR: image for the dev commit must exist
+    Rel->>Rel: branch release/vX.Y.Z from main, replace its files with the package
+    Rel-->>Admin: link to open the pull request to main
+    Admin->>Main: open and merge the pull request
+    Admin->>Rel: run step=publish, same version
+    Rel->>Main: read RELEASE (version and source commit)
+    Rel->>GHCR: re-tag sha-SOURCE as X.Y.Z and latest, no rebuild
+    Rel->>Main: create the GitHub release vX.Y.Z on main
+```
+
+*Caption: the two manual runs and the merge between them. Each arrow from the administrator is a human action.*
+
+1. **Merge to `dev` and wait** for the `dev-merge` workflow to push `ghcr.io/fouchger/castrarium:sha-<commit>` for the
+   tip of `dev`.
+2. **Run the `release` workflow** from the Actions tab (it is only ever started by hand, `workflow_dispatch`) with
+   `step=propose` and `version=X.Y.Z`. The version must be three plain numbers (no `v`, no pre-release).
+   It stops if the image for the `dev` tip does not exist yet or the tag `vX.Y.Z` already exists. Otherwise it cuts
+   `release/vX.Y.Z` from `main`, deletes everything in it and copies in the package, sets the compose default image
+   version to `X.Y.Z`, writes a `RELEASE` file (`version=` and `source=<dev commit>`), and pushes the branch. It prints a
+   link to open the pull request but does not open it.
+3. **Open and merge that pull request** into `main`.
+4. **Run the workflow again** with `step=publish` and the same version. It reads `RELEASE` on `main` (the version must
+   match and the source must be a full commit hash), re-tags the already-built `castrarium:sha-<source>` image as
+   `X.Y.Z` and `latest`, re-tags the solver image, and creates the GitHub release `vX.Y.Z` with generated notes on the
+   current commit of `main`.
+
+## 3. What is in the package
+
+`docker-compose.yml`, `.env.example`, `README.md` and `install.sh` from `release/`, `LICENSE`, `scripts/setup-shared-drive.sh`
+and `RELEASE`. `release/docker-compose.yml` has to be kept in step with the root `docker-compose.yml` by hand (the root one
+builds from source). The installer and what it does on a host are in
+[Production deployment](../../wiki/Production-Deployment.md).
+
+Image tags on `ghcr.io/fouchger/castrarium`: `dev`, `sha-<commit>`, `X.Y.Z` and `latest`. `latest` and `X.Y.Z` exist only
+after a release. Release `v0.0.1` has been published.
+
+## 4. Things to know
+
+- The solver image is re-tagged from its **current** `dev` tag, not from the source commit, so a solver pushed to `dev`
+  after the proposal goes out in the release.
+- Publish checks that `main` holds the right version, not that it was this branch's pull request that was merged.
+- Running `publish` twice for one version re-tags the images again and then fails when it creates the release, because the
+  tag exists.
+- The workflow's own header says it lives on `dev`, the default branch. The Actions tab only offers "Run workflow" for
+  workflow files on the default branch.
+- No version number is kept in a file on `dev`: it lives in the compose default and in `RELEASE` on `main`.
+
+## 5. Reference containers for development
+
+`docker-compose.test.yml` (project `castrarium-test`, on the existing `castrarium` network) starts throw-away Jellyfin
+(6981), Emby (6982), Seerr (6983), Radarr (6984) and Sonarr (6985), bound to `127.0.0.1`, as references to compare
+Castrarium's pages against. Its header comment still lists only the first three. Radarr and Sonarr rename and move files:
+give them sandbox media, never the real library. It is not part of the product or the release package.

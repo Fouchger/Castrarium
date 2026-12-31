@@ -13,9 +13,10 @@ media server.
 6. [Discover: browsing films and series](Discover.md)
 7. [Requests, issues and watchlist](Requests.md)
 8. [Movies](Movies.md)
-9. [Folders and External Folders](Folders.md)
-10. [Production deployment](Production-Deployment.md)
-11. [Configuration](Configuration.md)
+9. [Series](Series.md)
+10. [Folders and External Folders](Folders.md)
+11. [Production deployment](Production-Deployment.md)
+12. [Configuration](Configuration.md)
 
 ## Words used in this manual
 

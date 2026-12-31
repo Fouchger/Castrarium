@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `f821396` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `f61581a` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -14,7 +14,7 @@ This page owns the list of routes and who may call them. How each flow behaves i
 
 1. `X-API-Key`, compared in constant time against the stored hash, acts as user 1, or as the user in `X-API-User`.
 2. Otherwise the session cookie `castrarium.sid`.
-3. For a session, every state-changing request (`POST`, `PUT`, `DELETE`) must send the session's CSRF token in
+3. For a session, every state-changing request (any method except `GET`, `HEAD` and `OPTIONS`) must send the session's CSRF token in
    `X-CSRF-Token`. The token is returned as `csrfToken` by every sign-in route and by `auth/me`. Requests that use
    `X-API-Key` do not need it.
 
@@ -195,9 +195,35 @@ Errors are `{"error": "<message>"}`. Folder and mount routes need `MANAGE_SETTIN
 | `PUT /api/v1/library/movies/{id}` | `MANAGE_SETTINGS` | Body `{monitored?, rootFolderId?, path?}`. 400 not a movie root, or path not inside it; 409 `Another movie already uses this path.`. An empty `path` clears it. Rescans after a change |
 | `DELETE /api/v1/library/movies/{id}?deleteFiles=` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the movie's folder is **deleted from disk** if it is strictly inside a movie root and no other movie is in it (409 `Another movie lives inside this folder.`) |
 | `GET /api/v1/libraryimport/folders` | sign-in | Movie root folders `{id, path, label, accessible, freeSpace, unmappedFolders}`; `freeSpace` is -1 when unknown |
-| `GET /api/v1/libraryimport/folders/{id}/movies` | `MANAGE_SETTINGS` | `page`, `pageSize` (1 to 100, default 25). Unmapped folders with their parsed name, quality, size and up to five TMDB `candidates`, and `selected`; `lookupFailed` if any lookup errored. Changes nothing |
-| `GET /api/v1/libraryimport/lookup?term=` | `MANAGE_SETTINGS` | The Library Import search box. `term` is a title with an optional year, an IMDb id (`tt0133093`) or `tmdb:<id>`; 1 to 200 characters (400 otherwise). Returns up to five `candidates` `[{tmdbId, title, year, posterPath, overview, inLibrary}]`; 502 `TMDB could not be reached.` |
+| `GET /api/v1/libraryimport/folders/{id}/movies` | `MANAGE_SETTINGS` | With `lookup=false` (what the page uses): every unmapped folder at once, `{total, results: [{folderName, path, parsed}]}`, no paging, no file scan, no TMDB call. Without it (older mode, unused by the page): `page`, `pageSize` (1 to 100, default 25), each folder scanned and matched, with `quality`, `size`, `candidates`, `selected` and `lookupFailed`. `language` (such as `fr`, `de-DE`; anything else means `en`) sets the TMDB language of searches and IMDb look-ups, not of a TMDB-id match. Changes nothing |
+| `GET /api/v1/libraryimport/folders/{id}/lookup?name=&language=` | `MANAGE_SETTINGS` | One folder: its `quality`, `size`, `fileCount`, up to five `candidates` and `selected`. 400 unless `name` is one folder name (no `/`, `\`, `.` or `..`); 404 `Root folder not found.` or `The folder does not exist.`; 502 `TMDB could not be reached.`. Does not check that the folder is unmapped |
+| `GET /api/v1/libraryimport/lookup?term=&language=` | `MANAGE_SETTINGS` | The Library Import search box. `term` is a title with an optional year, an IMDb id (`tt0133093`) or `tmdb:<id>`; 1 to 200 characters (400 otherwise). Returns up to five `candidates` `[{tmdbId, title, year, posterPath, overview, inLibrary}]`; 502 `TMDB could not be reached.` |
 | `POST /api/v1/libraryimport/movies` | `MANAGE_SETTINGS` | Body `[{path, tmdbId, monitored?}]`, 1 to 200. Always 200 with a `status` per item (201, 400, 404, 409, 500, 502). Reads and writes the database only. If the movie is already in the library **without a folder** (it came from a request), it is given this folder, its root and the chosen monitored flag, and the folder is scanned: 201 with that movie's id. If it already has a folder: 409 `This movie is already in the library at <path>.`; if another movie uses the folder: 409 `Another movie already uses this folder.` |
+
+## The Series library
+
+Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<message>"}`. A non-numeric or zero id in a path is 404 `not found`. Details: [feature design](../features/series-library.md).
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/library/series` | sign-in | Every series, by sort title, no paging. First adds approved or completed TV requests (up to 8). `{results: [series]}` |
+| `GET /api/v1/library/series/lookup?tmdbId=` | sign-in | `{id, tmdbId}`. 400 `tmdbId is required.`; 404 `Series not found.` |
+| `GET /api/v1/library/series/refresh/status` | sign-in | `{running, total, done, errors, startedAt, finishedAt}` (in memory) |
+| `POST /api/v1/library/series/refresh` | `MANAGE_SETTINGS` | Refresh and rescan every series in the background (3 at a time, 6 hours at most). 202; if one is running, returns its state |
+| `PUT /api/v1/library/series/editor` | `MANAGE_SETTINGS` | Bulk edit. Body `{seriesIds, applyTags?, ...edit fields}`, 1 to 5000 ids (else 400 `Choose between 1 and 5000 series.`). `applyTags` is `add`, `remove` or `replace` (default). 200 `{updated}`, counting every id sent, even unknown ones. Stops at the first invalid item; earlier ones stay applied |
+| `POST /api/v1/library/series/editor/delete` | `MANAGE_SETTINGS` | Body `{seriesIds, deleteFiles}`. 200 `{removed, errors}`; one refusal does not stop the rest |
+| `GET /api/v1/library/series/{id}` | sign-in | One series with `files`, `seasons` and `episodes`. 404 `Series not found.` |
+| `PUT /api/v1/library/series/{id}` | `MANAGE_SETTINGS` | Body, all optional: `monitored`, `monitorNewSeasons` (`all`, `none`), `seasonFolder`, `seriesType` (`standard`, `daily`, `anime`), `language`, `episodeOrder` (only `aired`), `rootFolderId`, `path`, `tags`. 400 for a bad value, a root that is not a series root, a path not inside a series root; 409 `Another series already uses this path.`. Rescans after a root or path change. `monitored: false` unmonitors every episode and season |
+| `DELETE /api/v1/library/series/{id}?deleteFiles=true` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the series folder is **deleted from disk** if it is strictly inside a series root and holds no other series (409 `Another series lives inside this folder.`). 400 if the folder is not inside a series root, and then nothing is deleted |
+| `POST /api/v1/library/series/{id}/refresh` | `MANAGE_SETTINGS` | Re-read TMDB (uncached) and rescan. 200. 500 if the scan fails; 502 if TMDB fails |
+| `PUT /api/v1/library/series/{id}/monitoring` | `MANAGE_SETTINGS` | Body `{monitor}`: `all`, `future`, `missing`, `existing`, `recent`, `pilot`, `firstSeason`, `lastSeason`, `monitorSpecials`, `unmonitorSpecials`, `none`, `noChange`. 400 `That is not a monitoring option.` |
+| `PUT /api/v1/library/series/{id}/episodes/monitor` | `MANAGE_SETTINGS` | Body `{episodeIds, monitored}`, at least one (400 `Choose at least one episode.`). Season flags follow their episodes |
+| `PUT /api/v1/library/series/{id}/seasons/{season}/monitor` | `MANAGE_SETTINGS` | Body `{monitored}`. The season must be 1 or more: season 0 (Specials) gives 404. A season that does not exist gives 200 and does nothing. Monitoring a season also monitors the series |
+| `GET /api/v1/libraryimport/series/folders` | sign-in | TV root folders `{id, path, label, mediaType, accessible, freeSpace, unmappedFolders}` |
+| `GET /api/v1/libraryimport/series/folders/{id}/series` | `MANAGE_SETTINGS` | Every unmapped folder `{total, results: [{folderName, path, parsed}]}`, no paging, no TMDB. 404 `Root folder not found.`; 502 `The root folder cannot be read.` |
+| `GET /api/v1/libraryimport/series/folders/{id}/lookup?name=&language=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `seasonCount`, up to five TMDB `candidates` and `selected`. 400 unless `name` is a single folder name; 404; 502 `TMDB could not be reached.` |
+| `GET /api/v1/libraryimport/series/lookup?term=&language=` | `MANAGE_SETTINGS` | Search box: a title and year, `tt...` or `tmdb:<id>`; 1 to 200 characters. Array of candidates |
+| `POST /api/v1/libraryimport/series` | `MANAGE_SETTINGS` | Body `[{path, tmdbId, monitor, seasonFolder, seriesType, language}]`, 1 to 25. Always 200 with a `status` per item: 201 (with `id`), 400 (no TMDB id, bad monitor, series type, language, folder not in a series root or unreadable), 404, 409 (folder or series already in the library, with the path), 502, 500. `noChange` is refused here. A requested series with no folder is given the folder. Reads and writes the database only |
 
 ## Other
 

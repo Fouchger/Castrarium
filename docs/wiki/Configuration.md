@@ -1,7 +1,7 @@
 # Configuration
 
 Castrarium is configured with environment variables, normally in the `.env` file next to `docker-compose.yml`.
-The file `.env.example` lists every variable with its default and is the authority for names and defaults.
+The file `.env.example` lists the main settings. The table below and the [configuration reference](../design/reference/configuration.md) cover the rest, with their defaults.
 
 ## Settings worth knowing
 

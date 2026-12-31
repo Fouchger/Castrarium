@@ -85,7 +85,7 @@ flowchart TD
 `mediaInfo` is attached to every movie and tv card and to the title page when the status is not 0. Each request
 inside it carries its own status on a different scale (section 5).
 
-A movie counts as in the library if the media-server scan found it or the Movies library holds at least one video file for it. Approving a movie request also adds it to the Movies library as Requested.
+A movie counts as in the library if the media-server scan found it or the Movies library holds at least one video file for it. Approving a movie request also adds it to the Movies library as Requested, and approving a TV request adds the series to the [Series library](series-library.md); only the movie library affects availability.
 
 **Partial availability** is decided per season. The library scan records which seasons each series has (one extra call
 per series to Plex or Jellyfin, 4 at a time). TMDB's season list is fetched when needed and kept for 7 days. A series is
