@@ -407,7 +407,18 @@ func (ls *librarySeries) importOne(ctx context.Context, roots []rootRow, it seri
 		if err != nil || tag.RowsAffected() == 0 {
 			return http.StatusInternalServerError, "Unable to import the series.", 0
 		}
-		return finish(existing, seriesMeta{})
+		// Its episodes may be missing (the read from TMDB failed when the request was picked up): read them now.
+		var have int
+		_ = d.db.QueryRow(ctx, `SELECT count(*) FROM library_episodes WHERE series_id=$1`, existing).Scan(&have)
+		var meta seriesMeta
+		if have == 0 {
+			if m, err := d.seriesDetails(ctx, it.TmdbID, lang, true, false); err == nil {
+				meta = m
+			} else {
+				d.log.Warn("library: could not read the episodes of a requested series", "tmdbId", it.TmdbID, "err", err)
+			}
+		}
+		return finish(existing, meta)
 	case err == nil:
 		return http.StatusConflict, "This series is already in the library at " + *existingPath + ".", 0
 	case !errors.Is(err, pgx.ErrNoRows):
