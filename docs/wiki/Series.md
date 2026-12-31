@@ -6,7 +6,7 @@
 ## What is in it
 
 - **Requested series.** When a TV request is approved (or already was), the series is added automatically, with all its
-  seasons and episodes from TMDB. It lands in your first TV root folder. It may take a moment, and it appears the next
+  seasons and episodes from TMDB. Only the seasons you asked for are monitored (all, if the request names none). It lands in your first TV root folder. It may take a moment, and it appears the next
   time the page is opened or **Update All** is run.
 - **Series you import** from a folder (below).
 
@@ -21,7 +21,7 @@ Series do not change **Available** on Discover: that still comes from your media
 Castrarium looks in the series' folder, normally `<root>/Title (Year)`, for video files and reads the season and episode
 from the file name: `S01E02`, `S01E02E03`, `S01E02-E04`, `1x02`, or `E05` / `Episode 05` inside a folder called
 `Season 1` or `Specials`. Files whose names have no episode number are ignored, and so are trailers, samples and extras.
-Daily (dated) and anime (absolute) numbering is not read yet.
+For a series whose type is **daily**, a file named by date (`Show.2024.03.15.mkv`) is matched by air date. For **anime**, a file with an absolute number (`[Group] Show - 012 [1080p].mkv`, or `012-014`) is matched by counting episodes in aired order, Specials left out.
 
 ## The list
 
@@ -40,7 +40,7 @@ or MDBList. **On Discover** opens the title page.
 
 - **Update All** and **Refresh & Scan**: re-read TMDB and look at the folder again.
 - **Edit**: monitored, monitor new seasons, season folder, series type, language, root folder, path and tags. Changing only the root folder is refused if the series' folder is not inside the new root: give a path inside it as well. Files are not moved. Series type
-  and season folder are only recorded for now.
+  tells Castrarium how to read file names that have no `S01E02`. Season folder is only recorded for now.
 - **Monitoring** (a bookmark per episode and season, and **Episode Monitoring** on the page, or **Update Monitoring** for
   several series): chooses which episodes count as monitored (all, future, missing, existing, recent, pilot, first season,
   last season, specials, none). Monitoring is bookkeeping for now, because Castrarium does not download anything yet.

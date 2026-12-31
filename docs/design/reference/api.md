@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `23c03ce` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `98da309` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -176,12 +176,12 @@ Errors are `{"error": "<message>"}`. Folder and mount routes need `MANAGE_SETTIN
 
 | Method and path | Needs | Purpose |
 |---|---|---|
-| `GET /api/v1/rootfolder` | `MANAGE_SETTINGS` | Root folders, `?mediaType=` (`movie`, `tv`, `music`, `other`; else 400). Each `{id, path, mediaType, label, freeSpace, totalSpace, accessible}` |
+| `GET /api/v1/rootfolder` | `MANAGE_SETTINGS` | Root folders, `?mediaType=` (`movie`, `tv`, `music`, `other`; else 400). Each `{id, path, mediaType, label, freeSpace, totalSpace, accessible, empty}`; `empty` is true when the folder opens but has no entries |
 | `POST /api/v1/rootfolder` | `MANAGE_SETTINGS` | Body `{path, mediaType, label}`. 201. 400 for a bad kind, label (100 characters, no control characters), a path outside `/data` or `/data` itself, a path that is not a folder, or one that resolves outside `/data`; 409 if already a root or nested in or containing another root |
 | `PUT /api/v1/rootfolder/{id}` | `MANAGE_SETTINGS` | Body `{mediaType, label}`. 404 `Root folder not found.`; 409 `Library items still use this folder, so its type cannot change.` |
 | `DELETE /api/v1/rootfolder/{id}` | `MANAGE_SETTINGS` | 204. 409 `Library items still use this folder. Remove or move them first.` |
 | `GET /api/v1/filesystem?path=` | `MANAGE_SETTINGS` | Sub-folder names below `/data` (empty path is `/data`), `{path, parent, directories}`. 400 for `..`, a path outside `/data` or a symlink that leaves it |
-| `GET /api/v1/settings/externalmounts` | `MANAGE_SETTINGS` | Mapped host folders `{id, name, hostPath, mediaType, containerPath, rootFolderId, accessible, freeSpace, totalSpace, createdAt}` |
+| `GET /api/v1/settings/externalmounts` | `MANAGE_SETTINGS` | Mapped host folders `{id, name, hostPath, mediaType, containerPath, rootFolderId, accessible, empty, freeSpace, totalSpace, createdAt}` |
 | `GET /api/v1/settings/externalmounts/status` | `MANAGE_SETTINGS` | `{available, reason, hostDir, mounts}`; `reason` says what is missing when `available` is false |
 | `GET /api/v1/settings/externalmounts/browse?path=` | `MANAGE_SETTINGS` | Folder names below the host's `/mnt` and `/srv` only, read through `/hostfs`. 400 for any other path, when `/hostfs` is not mounted, or for a symlink that leaves it |
 | `POST /api/v1/settings/externalmounts` | `MANAGE_SETTINGS` | Body `{name, hostPath, mediaType}`. Creates the mount and a root folder `/data/<name>`, rewrites the override file and restarts the app. 201 `{..., applied, message}`. 400 name or host path; 409 name or host path already used, or overlaps a root folder; 503 when Docker access is unavailable (checked first); 500 if the override cannot be written (rolled back). If only the restart fails, still 201 with `applied: false` |

@@ -12,6 +12,7 @@ shows the path in the app, the host path (or *Built-in* for a folder that alread
 | Status | Meaning |
 |---|---|
 | Accessible | The app can read the folder |
+| Accessible, but empty | The app can open the folder but nothing is in it. This is a warning, not an error: see below |
 | Not Accessible | The app cannot read it. Free space shows a dash |
 | Applying… | You just added or removed a folder and the app is restarting to apply it |
 
@@ -39,7 +40,7 @@ appears in the app as `/data/<name>`, and Castrarium makes a root folder there f
   readable, then says the folder is live and refreshes. It gives up after 90 seconds and tells you the folder did not
   come up. While it waits, **Add Folder** is switched off.
 - **Accessible** means Docker mounted the path and the app can read it. A host path that Docker cannot see, for example
-  a mapped network drive on Windows, can end up as an empty folder that still reads as Accessible.
+  a mapped network drive on Windows, can end up as an empty folder. Such a folder now reads **Accessible, but empty** in a warning colour. A new folder that really is empty shows the same warning, so treat it as a hint.
 - Nothing on the host is changed, copied or deleted.
 - On Linux, the picker can browse the host's `/mnt` and `/srv` if you set `CASTRARIUM_HOSTFS_MNT` and
   `CASTRARIUM_HOSTFS_SRV` (see [Configuration](Configuration.md)). Anywhere else, type the path: `D:/media/movies` on
