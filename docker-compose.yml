@@ -3,7 +3,7 @@
 # Keep this file in step with the root docker-compose.yml (the development one builds from source instead).
 services:
   castrarium:
-    image: ghcr.io/fouchger/castrarium:${CASTRARIUM_VERSION:-0.0.1}
+    image: ghcr.io/fouchger/castrarium:${CASTRARIUM_VERSION:-0.0.2}
     container_name: castrarium
     networks: [castrarium, socket]
     restart: unless-stopped
@@ -101,7 +101,7 @@ services:
     profiles: [solver]
     container_name: castrarium-solver
     networks: [castrarium]
-    image: ghcr.io/fouchger/castrarium-solver:${CASTRARIUM_VERSION:-0.0.1}
+    image: ghcr.io/fouchger/castrarium-solver:${CASTRARIUM_VERSION:-0.0.2}
     ports: ["6970:6970"]
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/solver:/config
