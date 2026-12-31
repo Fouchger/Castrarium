@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Ported from Castrarium V1 (Fouchger/Castrarium_V1, branch V1_20261228, scripts/setup-shared-drive.sh), same author;
+# Castrarium is GPL-3.0 (see LICENSE).
 #
 # Castrarium — optional helper: mount SMB/CIFS network shares (a NAS) on
 # this host so they can be registered as library Folders
