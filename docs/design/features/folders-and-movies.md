@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Implemented (Movies; the Series library is in [its own page](series-library.md), Music is not built) |
+| Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
 | Verified against | `f61581a` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
@@ -22,7 +22,7 @@ title *Available* everywhere in the app. The user's wording is in [Folders](../.
 Goals: a library that works without Radarr and without a media server's own scan; folders chosen in Settings instead
 of by editing compose files.
 
-Non-goals today: a Music library page (its route remains a placeholder), downloading, searching indexers,
+Non-goals today: downloading, searching indexers,
 any Radarr or Sonarr call, renaming or moving files, watching folders for new files, scheduled scans.
 
 ## 3. Folders
@@ -136,7 +136,7 @@ each, and the page reports how many were imported and how many were not.
 - `#/movies/{id}`: details, files, requesters, and (with `MANAGE_SETTINGS`) Refresh & Scan, Edit (monitored, root folder,
   path) and Delete, which offers "Delete the movie folder on disk", unticked.
 - `#/movies/import` and `#/movies/import/{rootId}`: Library Import (`MANAGE_SETTINGS`): a start page of root folders, then one page listing every unmapped folder with Find Movie, Search N Folders, a per-row search box and an import bar (defaults, language, Metadata Settings, compact rows).
-- `#/series` is the [Series library](series-library.md); `#/music` is still a placeholder.
+- `#/series` is the [Series library](series-library.md) and `#/music` the [Music library](music-library.md).
 
 ## 7. Data
 
@@ -174,7 +174,7 @@ TMDB.
 
 ## 12. Known gaps
 
-- The Music library, scheduled or automatic scans, and any download or Radarr step are not built. The Series library is described in [its own page](series-library.md).
+- Scheduled or automatic scans, and any download or Radarr step, are not built. The Series and Music libraries are described in [their own pages](series-library.md) ([music](music-library.md)).
 - Update All's toast only says the job started; progress is at `GET /library/movies/refresh/status` and the page does not poll.
 - `GET /libraryimport/folders` returns a free space of `-1` when unknown. The Folders page shows an unknown or zero size as a dash; the Library Import list was not checked.
 - "Accessible" on the Folders page only means Docker mounted the path and the app can read it. A host path Docker cannot see (for example a mapped network drive in Docker Desktop on Windows) becomes an empty folder and still reads Accessible.

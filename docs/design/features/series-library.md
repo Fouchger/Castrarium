@@ -16,7 +16,7 @@ from an approved or completed request, or by Library Import. The pages follow So
 searched for, renamed or sent to Sonarr. The user's wording is in [Series](../../wiki/Series.md).
 
 Non-goals today: downloading, indexer search, quality profiles, renaming, Manage Episodes, history, custom filters, an
-"Add series" search. Music is not built.
+"Add series" search.
 
 ## 2. How a series gets in
 
@@ -121,7 +121,7 @@ be deleted or have its kind changed.
   toggle per season and per episode, and with Manage Settings Refresh & Scan, Episode Monitoring, Edit and Delete. A Links
   menu opens TheTVDB, IMDb, TMDB, Trakt and MDBList in a new tab.
 - `#/series/import`, `#/series/import/{rootId}`: Library Import (Manage Settings), the same layout as the movie import.
-- `#/music` is still a placeholder.
+- `#/music` is the [Music library](music-library.md).
 
 ## 9. Data and API
 

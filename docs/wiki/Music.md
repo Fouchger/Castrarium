@@ -1,0 +1,66 @@
+# Music
+
+**Music** in the sidebar is Castrarium's own music library. Everyone who is signed in can see it. It works like
+[Movies](Movies.md) and [Series](Series.md): nothing is downloaded and nothing is sent to Lidarr.
+
+## What is in it
+
+Artists you **import** from a folder (see below). Nothing else adds artists: there is no search-and-add and approved
+requests do not create them.
+
+## Where the information comes from
+
+- **Artist and album details** (names, albums, release dates, genres, ratings, track lists) come from **MusicBrainz**, a free
+  public music database. Your Castrarium server asks MusicBrainz for them, one request a second, so a large artist can take a
+  moment. Track lists are read the first time you open an album.
+- **Covers** come from the **Cover Art Archive**. Unlike everything else in Castrarium, **your browser loads these pictures
+  straight from `coverartarchive.org`** (and from archive.org, where it forwards you), so those sites can see your address.
+  If your browser cannot reach them, a plain grey tile is shown instead.
+- Artists have no photo: the picture is their latest album's cover.
+- Only **Albums, EPs and Singles** are listed. Compilations, live albums, remixes, soundtracks and similar are left out.
+
+## How files are matched
+
+Castrarium looks in the artist's folder, normally `<root>/Artist Name`, at the folders inside it:
+`Artist Name/Album Name (Year)/01 - Song.flac`. It matches an album folder to an album by its name, and a file to a track by
+the number at the start of its name (`01 - Title`, `1-05 Title`, or `CD2-03`; a folder called `CD 2` or `Disc 2` sets the disc).
+**Audio tags are not read**, so correct folder and file names matter. Files directly inside the artist folder, files with no
+leading number and non-audio files are ignored. The quality shown is just the file type (FLAC, MP3, AAC and so on).
+
+Nothing runs on a schedule. Use **Refresh & Scan** on an artist, or **Update All**, after you add files.
+
+Music does not change **Available** on Discover.
+
+## The list
+
+Choose **Posters**, **Table** or **Overview**. Sort by name, type, quality, next or last album, date added, albums, tracks,
+size and more. Filter by All, Monitored Only, Unmonitored Only, Continuing Only, Ended Only or Missing Tracks. **Options** and
+**Table Options** choose what each poster or column shows. The page remembers your choices. Under the posters are a colour
+legend and totals (artists, tracks, files, total size).
+
+## An artist and an album
+
+An artist page lists albums grouped as Album, EP and Single, each with its release date, rating and how many tracks have a
+file. It shows `- / -` for an album until you open it once, because the track list is read then. **Missing tracks are only
+counted for albums that have been opened or that have files.** **Links** opens MusicBrainz, Last.fm or Discogs. An album page
+lists the tracks of each disc with the file and quality.
+
+## For administrators (Manage Settings)
+
+- **Update All**, **Refresh & Scan**: re-read MusicBrainz and look at the folder again. A refresh **removes albums that
+  MusicBrainz no longer lists as a standard album, with their files recorded in Castrarium**. Files on disk are not touched.
+- **Edit** (monitored, monitor new albums, root folder, path, tags), **Select Artists** for bulk Edit, Set Tags, Update
+  Monitoring and Delete.
+- **Monitoring** chooses which albums are monitored (all, future, missing, existing, latest, first, none). It is bookkeeping
+  for now, since Castrarium does not download. Unmonitoring an artist unmonitors all its albums, and switching it on again does
+  not turn them back on.
+- **Delete** removes the artist from the library. **Delete Files**, unticked, deletes the artist's whole folder from disk, but
+  only if it is inside a Music root folder and no other artist's folder is the same or inside it.
+
+## Library Import
+
+Under **Music > Library Import**, for Music root folders (see [Folders](Folders.md)). Choose a folder, press **Search N Folders**
+(or **Find Artist** on one row) and check each match. A folder named like `Artist Name (<MusicBrainz id>)` matches exactly.
+Castrarium only picks an artist for you when the name is an **exact** match; a close one is left for you to choose or search.
+Choose how to monitor the albums and press **Import**. Up to 10 are sent at a time. **Files are never moved, renamed or
+copied.** An artist that is already in the library without a folder is given the folder instead of being added twice.

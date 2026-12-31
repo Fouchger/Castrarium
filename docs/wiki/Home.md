@@ -14,9 +14,10 @@ media server.
 7. [Requests, issues and watchlist](Requests.md)
 8. [Movies](Movies.md)
 9. [Series](Series.md)
-10. [Folders and External Folders](Folders.md)
-11. [Production deployment](Production-Deployment.md)
-12. [Configuration](Configuration.md)
+10. [Music](Music.md)
+11. [Folders and External Folders](Folders.md)
+12. [Production deployment](Production-Deployment.md)
+13. [Configuration](Configuration.md)
 
 ## Words used in this manual
 

@@ -57,11 +57,13 @@ every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for t
 
 ## Outbound connections
 
-What the server contacts, so you can allow it through a firewall or proxy. Browsers never contact these hosts.
+What the server contacts, so you can allow it through a firewall or proxy. Browsers do not contact these hosts, except the one marked below.
 
 | Host | Used for | Needed |
 |---|---|---|
 | TMDB (`api.themoviedb.org`, images through our own proxy) | Metadata and pictures | Yes, for Discover and title pages |
+| MusicBrainz (`musicbrainz.org`, `/ws/2`) | Artists, albums and tracklists for the [Music library](../features/music-library.md). One request at a time, 1.1 seconds apart, no key | Only when the Music library is used |
+| Cover Art Archive (`coverartarchive.org`, which redirects to archive.org) | Album covers. **The browser loads these directly, not the server**, so it needs to reach them and they see the visitor's address | No: a grey tile is shown without them |
 | `79frdp12pn-dsn.algolia.net` | Rotten Tomatoes scores | No. Scores are left out if it cannot be reached |
 | TMDB `search/movie` and `find/<imdb id>` | Matching folders in Library Import and filling in library movies | Only when you use the Movies library |
 | `api.radarr.video` | IMDb scores (a public service run by the Radarr project, asked for the title's IMDb id only) | No. As above |

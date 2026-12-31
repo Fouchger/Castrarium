@@ -22,7 +22,7 @@ licence text alone is not enough, in a local clone of each project. The commit c
 | [Sonarr](sonarr/NOTICE.md) | GPL-3.0 | Ported in part: episode-number parsing and the monitoring options of the series library (see its NOTICE) |
 | [Radarr](radarr/NOTICE.md) | GPL-3.0 | Ported in part: movie library parsing and import (see its NOTICE) |
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
-| [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
+| [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Ported in part: file-name parsing, the monitoring options and what a refresh keeps in the music library (see its NOTICE) |
 | [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied. Its vendored libraries need their own check |
 | [Byparr](byparr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
 | [autobrr](autobrr/NOTICE.md) | GPL-2.0-or-later | Planned. Nothing copied. "Or later" confirmed in its source headers |

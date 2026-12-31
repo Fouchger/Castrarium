@@ -1,0 +1,179 @@
+# Feature: the Music library
+
+| | |
+|---|---|
+| Status | Implemented (library, monitoring flags, Library Import; no downloading) |
+| Owner | Fouchger |
+| Verified against | `95e5f58` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
+| Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
+| Related | [Series library](series-library.md) and [Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-music-library), [data model](../reference/data-model.md), [configuration](../reference/configuration.md#outbound-connections) |
+
+## 1. Summary
+
+Castrarium's own music library, in the same shape as the Movies and Series libraries: artists, their albums and tracks are
+rows in the database, and the audio files found in each artist folder are matched to them. Artists come **only from Library
+Import**. Metadata comes from **MusicBrainz**, covers from the **Cover Art Archive**. The pages follow Lidarr's layout.
+Nothing is downloaded, searched for, renamed, retagged or sent to Lidarr. The user's wording is in [Music](../../wiki/Music.md).
+
+Non-goals today: downloading, indexer search, quality and metadata profiles, rename or retag, Manage Tracks, history, Manual
+Import, Unmapped Files, custom filters, an "Add artist" search, and any music request flow.
+
+## 2. Where the data comes from
+
+| Data | Source | Who fetches it |
+|---|---|---|
+| Artist, release groups (albums), tracklists, ratings, genres | MusicBrainz web service, `https://musicbrainz.org/ws/2` | The server |
+| Album covers | `https://coverartarchive.org/release-group/<id>/front-250` (lists) and `front-500` (headers) | **The browser**, directly. It follows the Cover Art Archive's redirect to archive.org |
+
+**MusicBrainz client.** No key. One request at a time through a single limiter, 1.1 seconds apart. On HTTP 429 or 503 it
+retries up to three times after 3, 6 and 9 seconds (it does not read `Retry-After`). Answers are cached **in memory** for 15
+minutes (dropped entirely above 400 entries); a refresh skips the cache. Timeout 20 seconds, no redirects, link-local
+addresses refused. It can only call `/artist`, `/release-group` and `/release` with lower-case UUIDs, so user input reaches
+only query values. The `User-Agent` is `Castrarium/dev ( https://github.com/Fouchger/Castrarium )`: the version is the
+literal `dev` in every build. The base URL, rate and cache time are not settings.
+
+**Covers.** The server never fetches covers and there is no image proxy for them. The page loads
+`https://coverartarchive.org/...` as lazy `<img>` tags (allowed by the existing `img-src 'self' data: https:` rule; the
+`Referrer-Policy` is `same-origin`, so no referrer is sent). A visitor's browser, and so their address, contacts
+`coverartarchive.org` and archive.org. A cover that fails to load becomes a grey gradient. The links on the pages to
+MusicBrainz, Last.fm and Discogs only open when clicked.
+
+**Artists have no photo.** The picture is the front cover of the latest album released on or before today (else the
+newest undated or future one).
+
+**Which albums are kept.** Primary type Album, EP or Single, and **none** of these secondary types: compilation, soundtrack,
+spoken word, interview, audiobook, live, remix, DJ-mix, mixtape/street, demo, audio drama, field recording. Broadcast and
+Other never appear. This is not configurable.
+
+## 3. How an artist gets in
+
+Only by **Library Import** (section 6). There is no add-artist route and nothing is picked up from requests: no request kind
+creates an artist, and `source` is always `import` (`request` and `manual` exist in the schema only). A root folder for
+music is a [root folder](folders-and-movies.md#3-folders) whose kind is Music.
+
+Import fetches the artist and **every** release group (100 per page, up to 20 pages), stores the albums, scans the folder
+and applies the Monitor option. Tracklists are fetched later: when an album is opened, and in a background pass after import
+or refresh for albums that have files (30 minutes at most, failures only logged).
+
+## 4. Scanning
+
+An artist with a root folder and no path looks for an immediate sub-folder of the root whose name, ignoring case and
+punctuation and with a trailing `(mbid)` removed, equals the artist's name; it adopts it if it exists inside the root and no
+other artist uses it. Only the database changes. **No audio tags are read**; everything comes from folder and file names.
+
+- **Layout.** Only files at least two levels down count: `<artist>/<album folder>/[CD n/]<file>`. Loose files directly in the
+  artist folder are ignored, and so are non-audio files. There is no extras or sample exclusion. Symlinks and dot-folders
+  are skipped.
+- **Quality** is the file extension: `.flac` FLAC, `.mp3` MP3, `.m4a` and `.aac` AAC, `.ogg` and `.oga` OGG Vorbis, `.opus`
+  Opus, `.wav` WAV, `.wma` WMA, `.ape` APE, `.alac` ALAC, `.wv` WavPack, `.aiff` and `.aif` AIFF. No bitrate. The "best"
+  quality of an artist ranks FLAC, ALAC, WAV and AIFF, APE and WavPack, Opus, OGG, AAC and MP3, then WMA.
+- **Track numbers** come from the file name: `CD2-03`, `1-05 Title`, `101` (disc 1, track 1, unless a `CD n` folder was
+  seen), or a leading number (`01 - Title`). A `CD n`, `Disc n` or `Disk n` folder sets the disc. Files with no leading number
+  are ignored.
+- **Album match.** The album folder name loses trailing bracket groups, a year and a leading `Artist - `, then is compared
+  to each album title: an exact match scores 4, a prefix (4 or more characters) 2, a whole-word contains 1, and a matching
+  year adds 2. Highest score wins; a folder that matches nothing is not stored.
+- A rescan upserts the files found, links each to its track when one has the same disc and number, and **deletes the file
+  rows no longer present**; a missing folder removes them all. Refreshing an artist also **deletes every album that
+  MusicBrainz no longer lists as a standard album, files and tracks included**, and a successful answer with no standard
+  albums would delete them all. Scans run on import, on `PUT` with a root or path change, on Refresh & Scan and on Update All.
+  Nothing runs on a timer.
+
+## 5. Monitoring and counts
+
+Monitoring is a flag on each album and the artist, and does nothing yet (no downloads). **Monitor** options set every
+album of the artist:
+
+| Option | Albums monitored |
+|---|---|
+| `all` | Every album |
+| `future` | Release date missing or today and later |
+| `missing` | Albums with no file |
+| `existing` | Albums with at least one file |
+| `latest` | The most recent album (if only future or undated albums exist, the farthest-dated future one) |
+| `first` | The earliest-dated album |
+| `none` | Nothing, and the artist becomes unmonitored |
+| `noChange` | Accepted by `PUT .../monitoring`, does nothing; refused by Library Import |
+
+Every option except `none` also sets the artist monitored. "Monitor New Albums" (`all` or `none`) applies only to albums
+found on a later refresh: they are monitored if the artist is and the setting is `all`. Unmonitoring an artist unmonitors
+every album; monitoring it again does not restore them. Monitoring an album also monitors the artist.
+
+An album's track total is its tracklist once read, otherwise the number of distinct disc and track numbers among its files.
+So an album that has never been opened and has no files counts as 0 of 0 and never shows as missing; **missing tracks only
+appear for albums whose tracklist has been read**. The album table shows `- / -` until then.
+
+## 6. Library Import for music
+
+Admins only (the folder list is readable by any signed-in user). Same pages and flow as [Movies](folders-and-movies.md#5-library-import):
+a start page of music root folders, then one page listing every unmapped folder (an immediate, non-hidden, non-system
+sub-folder that is not an artist's path), a **Find Artist** button per row and **Search N Folders** for all of them.
+
+- **Match.** A folder name ending in `(<mbid>)` or `[<mbid>]` gives that artist (a single candidate; an unknown id falls
+  back to a name search). Otherwise a MusicBrainz search on the name, up to five candidates.
+- **Preselection is strict.** A candidate is chosen automatically only if its name equals the folder name (ignoring case and
+  punctuation) and it is not already in the library; failing that, the first exact name even if it is in the library.
+  **A near-miss is never picked**: the row says "No exact match. Pick one or search." and waits for the admin.
+- **Import** takes up to **10** folders per call. Per folder: the path must be inside a music root. An artist that is
+  already in the library **without** a folder is given the folder (no albums are re-fetched); one that has a folder is refused
+  with its path; a folder another artist uses is refused. Otherwise the artist is created as above. Files are never moved or
+  renamed.
+- The language control is hidden for music; the page still appends `&language=` and the server ignores it.
+
+## 7. Deleting
+
+`DELETE /library/artists/{id}` removes the artist, albums, tracks and file rows and keeps the files. With `deleteFiles=true`
+and a path it runs `RemoveAll` on the artist folder, the only disk write in the music code. It is allowed only if the path
+is strictly inside a registered music root (never the root itself) after symlinks are resolved, is a directory, and no other
+artist's folder equals it or lies inside it. A folder outside any music root is refused and the artist is **not** deleted.
+The check is one-way: an artist folder nested *inside another artist's folder* is not detected. Bulk delete does the same
+for each artist.
+
+## 8. Availability elsewhere
+
+A library artist does **not** change Discover, title pages or any request status: `title_state.go` and `requests_manage.go`
+were not changed and read only the movie library. A music root folder in use cannot be deleted or have its kind changed.
+
+## 9. Pages
+
+- `#/music`: Posters (square covers, default), Table or Overview; sort (13 options), filter (All, Monitored Only,
+  Unmonitored Only, Continuing Only, Ended Only, Missing Tracks), *Options* and *Table Options*, an A to Z bar when sorted by
+  name. All artists load at once, no paging, and are sorted and filtered in the browser. A colour legend and totals sit under
+  the posters. Choices are kept in the browser (`castrarium.musicView`). With Manage Settings: Update All, Select Artists (bulk
+  Edit, Set Tags, Update Monitoring, Delete) and per-artist Refresh and Edit.
+- `#/music/artist/{id}`: header, albums grouped Album, EP and Single, each with a monitor toggle, release date, rating and a
+  `have / total` status; with Manage Settings Refresh & Scan, Artist Monitoring, Edit and Delete. A Links menu opens MusicBrainz,
+  Last.fm and Discogs. Footer: "Only albums, EPs and singles are listed."
+- `#/music/album/{id}`: tracks per disc (`CD n`) with duration, file, quality and status, and links to the previous and next
+  album. **Opening it reads the tracklist from MusicBrainz the first time.**
+- `#/music/import`, `#/music/import/{rootId}`: Library Import (Manage Settings).
+
+## 10. Data and API
+
+[Data model](../reference/data-model.md): `library_artists`, `library_albums`, `library_tracks`, `library_track_files`.
+[API](../reference/api.md#the-music-library). Reading needs sign-in, writing `MANAGE_SETTINGS`.
+
+## 11. Configuration and security
+
+No new settings. New outbound host: `musicbrainz.org` (server). The browser contacts `coverartarchive.org` (and archive.org by
+redirect). No security-header change was needed. The editor routes take up to 5000 artists, but the 16 KB body limit allows
+only about 3000 ids.
+
+## 12. Tests
+
+`TestParseTrackNumber`, `TestAlbumFolderMatching`, `TestMusicLibraryImportEditDelete` and `TestMusicBrainzClient` (against a
+stub). Not covered: the real MusicBrainz `inc=` encoding, the 429 retry path, and the pages.
+
+## 13. Known gaps
+
+- Monitoring has no effect yet; there is no downloading, search, rename or retag.
+- Opening an album page (a read, open to any signed-in user) triggers MusicBrainz requests and database writes.
+- The `inc=genres+ratings` parameters are sent URL-encoded (`%2B`); this has not been checked against the live service.
+- The `User-Agent` always says `Castrarium/dev`.
+- Bulk edit reports `updated` as the number of ids sent (unknown ids included) and stops at the first invalid item with the
+  earlier ones applied. Changing the root folder alone leaves a path that may not be inside it.
+- Refresh deletes albums that are no longer standard albums on MusicBrainz, and files linked to them.
+- `latest` picks the farthest future album when no album has been released.
+- Update Monitoring on several artists sends one request each. The pages never call the refresh status or lookup routes,
+  so Update All shows no progress.
+- The import row says "requested or in library" although music has no requests.
