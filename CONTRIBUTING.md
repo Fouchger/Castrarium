@@ -14,6 +14,14 @@
 3. **Merge.** The administrator merges. The merge builds the images once (`dev-merge`).
 4. **Release.** Run the `release` workflow by hand with `step=propose` and a version. It opens a `release/vX.Y.Z` branch and a PR into `main`. After the administrator merges that PR, run it again with `step=publish`. Images are re-tagged, never rebuilt.
 
+## Board
+
+Work is tracked on the project board "Castrarium" (https://github.com/users/Fouchger/projects/16). Every issue is on it.
+
+- **Status:** Todo, In Progress (a branch exists), In Review (PR open), Done (merged). Move your own card.
+- **AI Developer:** type your name on each card you work on (Developer 1, Developer 2, Docs & Wiki, or a human's name). This is how we see who did what.
+- **Area and Priority** come from the Task form. Fix them on the card if they are wrong.
+
 ## Rules
 
 - Code PRs do not change `docs/`. Documentation is its own PR into `dev`, written from the merged code (Docs & Wiki).

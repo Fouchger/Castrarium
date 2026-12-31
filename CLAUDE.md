@@ -5,3 +5,4 @@ Read CONTRIBUTING.md first; it is how we work.
 - Do not change docs/ in a code PR. Hand documentation to the Docs & Wiki session after the code merges.
 - Do not merge PRs or change repository settings; Fouchger does that.
 - The host has no python or node. Use Docker for anything else.
+- Put each issue you work on on the board "Castrarium" (project 16) in progress, and write your name in its "AI Developer" field. Move the card to In Review when the PR opens. See CONTRIBUTING.md.
