@@ -2,7 +2,10 @@
 # CASTRARIUM_APPDATA defaults to /appdata; set it in .env (for testing: D:/Castrarium_Test/appdata).
 services:
   castrarium:
-    build: .
+    build:
+      context: .
+      args:
+        VERSION: ${CASTRARIUM_VERSION:-dev}  # goes into the User-Agent of the services Castrarium calls
     container_name: castrarium
     networks: [castrarium, socket]
     restart: unless-stopped
@@ -12,7 +15,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     stop_grace_period: 20s
-    # The docker CLI (used only by Settings > External Folders) needs a writable HOME; the root file system is read-only.
+    # The docker CLI (used only by Settings > Folders) needs a writable HOME; the root file system is read-only.
     tmpfs: [/tmp]
     environment:
       HOME: /tmp
@@ -23,7 +26,7 @@ services:
       CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/castrarium:/config
-      # Settings > External Folders reads docker-compose.yml here and writes docker-compose.override.yml (the extra
+      # Settings > Folders reads docker-compose.yml here and writes docker-compose.override.yml (the extra
       # /data/<name> mounts), then recreates this container. It is the whole project folder, read-write, because
       # compose also reads .env from it. The folder must be writable by uid 65532 (chown it, or run the app with
       # `user: "<uid>:<gid>"`). Use an absolute CASTRARIUM_HOST_DIR: the helper container that recreates the app
@@ -31,7 +34,7 @@ services:
       - ${CASTRARIUM_HOST_DIR:-.}:/workspace
       # Where the library lives. Each external folder is added beneath it as /data/<name> by the override file.
       - ${CASTRARIUM_HOST_DIR:-.}/data:/data
-      # The Docker host's /mnt and /srv, read-only, only so the External Folders page can browse them. Point these
+      # The Docker host's /mnt and /srv, read-only, only so the Folders page can browse them. Point these
       # at /mnt and /srv on a Linux host (see .env.example). The default is an empty folder, which is what
       # you want on Windows or macOS where those paths do not exist: browsing is then empty and you type the path.
       - ${CASTRARIUM_HOSTFS_MNT:-${CASTRARIUM_HOST_DIR:-.}/data/.hostfs-empty}:/hostfs/mnt:ro

@@ -119,7 +119,11 @@ func setupLibrary(t *testing.T) *env {
 		}
 		switch r.URL.Path {
 		case "/movie/603":
-			movie(603, "The Matrix", "1999-03-31", "tt0133093")
+			title := "The Matrix"
+			if l := r.URL.Query().Get("language"); l != "en" {
+				title += " [" + l + "]" // a folder lookup in another language gets the titles in that language
+			}
+			movie(603, title, "1999-03-31", "tt0133093")
 		case "/movie/949":
 			movie(949, "Heat", "1995-12-15", "tt0113277")
 		case "/movie/1000":
@@ -606,6 +610,16 @@ func TestMovieLibraryImportListAllAndFolderLookup(t *testing.T) {
 	first := res[0].(map[string]any)
 	if _, has := first["candidates"]; has || first["folderName"] == nil || first["path"] == nil || first["parsed"] == nil {
 		t.Fatalf("list entry should carry the name, path and parsed term only: %v", first)
+	}
+
+	writeFile(t, filepath.Join(root, "The Matrix (1999) {tmdb-603}", "m.mkv"), 10)
+	for lang, title := range map[string]string{"": "The Matrix", "fr": "The Matrix [fr]", "xx-bad": "The Matrix"} {
+		code, byID := o.do("GET", fmt.Sprintf("/api/v1/libraryimport/folders/%d/lookup?name=%s&language=%s", rootID, "The%20Matrix%20(1999)%20%7Btmdb-603%7D", lang), nil)
+		want(t, "lookup by id "+lang, code, 200)
+		cs := byID["candidates"].([]any)
+		if len(cs) != 1 || cs[0].(map[string]any)["title"] != title {
+			t.Errorf("language %q: candidates %v, want title %q", lang, cs, title)
+		}
 	}
 
 	code, one := o.do("GET", fmt.Sprintf("/api/v1/libraryimport/folders/%d/lookup?name=%s", rootID, "Heat%20(1995)"), nil)
