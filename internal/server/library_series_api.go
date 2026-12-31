@@ -273,7 +273,31 @@ func nonNilMaps(m []map[string]any) []map[string]any {
 func (ls *librarySeries) list(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ls.d.ensureRequestedSeries(ctx)
-	rows, err := ls.d.db.Query(ctx, seriesSelect+` ORDER BY s.sort_title, s.id`)
+	// Optional paging (limit 1-5000, offset): without limit the whole library is returned, as before.
+	var limit *int
+	offset := 0
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 5000 {
+			writeErr(w, http.StatusBadRequest, "limit must be between 1 and 5000.")
+			return
+		}
+		limit = &n
+	}
+	if v := r.URL.Query().Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			writeErr(w, http.StatusBadRequest, "offset must be 0 or more.")
+			return
+		}
+		offset = n
+	}
+	var total int
+	if err := ls.d.db.QueryRow(ctx, `SELECT count(*) FROM library_series`).Scan(&total); err != nil {
+		ls.d.dbFail(w, err, "retrieve the series")
+		return
+	}
+	rows, err := ls.d.db.Query(ctx, seriesSelect+` ORDER BY s.sort_title, s.id LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		ls.d.dbFail(w, err, "retrieve the series")
 		return
@@ -301,7 +325,7 @@ func (ls *librarySeries) list(w http.ResponseWriter, r *http.Request) {
 	for _, s := range list {
 		out = append(out, s.json())
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": out})
+	writeJSON(w, http.StatusOK, map[string]any{"results": out, "total": total})
 }
 
 func (ls *librarySeries) loadSeries(ctx context.Context, id int64) (*seriesRow, error) {
@@ -438,6 +462,13 @@ func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit,
 		if wantRoot == nil {
 			return "That is not a series root folder.", http.StatusBadRequest, nil
 		}
+		if in.Path == nil {
+			// Changing only the root must not leave the series' folder outside it.
+			var cur *string
+			if err := ls.d.db.QueryRow(ctx, `SELECT path FROM library_series WHERE id=$1`, id).Scan(&cur); err == nil && outsideRoot(cur, *wantRoot) {
+				return "The series' folder is not inside that root folder. Give a path inside it too.", http.StatusBadRequest, nil
+			}
+		}
 	}
 	setPath, newPath := false, (*string)(nil)
 	if in.Path != nil {
@@ -544,6 +575,10 @@ func (ls *librarySeries) update(w http.ResponseWriter, r *http.Request) {
 }
 
 // editor is Sonarr's Select Series bar: the same edit for many series, and tags that are added, removed or replaced.
+// maxSeriesIDs is how many series one bulk request may name: the ids have to fit the 16 KB JSON body. The page sends
+// a bigger selection in several requests.
+const maxSeriesIDs = 2000
+
 func (ls *librarySeries) editor(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		SeriesIDs []int64 `json:"seriesIds"`
@@ -553,8 +588,8 @@ func (ls *librarySeries) editor(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if len(in.SeriesIDs) == 0 || len(in.SeriesIDs) > 5000 {
-		writeErr(w, http.StatusBadRequest, "Choose between 1 and 5000 series.")
+	if len(in.SeriesIDs) == 0 || len(in.SeriesIDs) > maxSeriesIDs {
+		writeErr(w, http.StatusBadRequest, "Choose between 1 and "+strconv.Itoa(maxSeriesIDs)+" series.")
 		return
 	}
 	if in.ApplyTags != "" && in.ApplyTags != "add" && in.ApplyTags != "remove" && in.ApplyTags != "replace" {
@@ -579,16 +614,29 @@ func (ls *librarySeries) editor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	known := map[int64]bool{}
-	if rows, err := ls.d.db.Query(ctx, `SELECT id FROM library_series WHERE id = ANY($1)`, in.SeriesIDs); err == nil {
+	outside := 0
+	if rows, err := ls.d.db.Query(ctx, `SELECT id, path FROM library_series WHERE id = ANY($1)`, in.SeriesIDs); err == nil {
 		for rows.Next() {
 			var id int64
-			if rows.Scan(&id) == nil {
+			var p *string
+			if rows.Scan(&id, &p) == nil {
 				known[id] = true
+				if in.RootFolderID != nil {
+					for _, rt := range roots {
+						if rt.ID == *in.RootFolderID && outsideRoot(p, rt) {
+							outside++
+						}
+					}
+				}
 			}
 		}
 		rows.Close()
 	} else {
 		ls.d.dbFail(w, err, "update the series")
+		return
+	}
+	if outside > 0 {
+		writeErr(w, http.StatusBadRequest, strconv.Itoa(outside)+" of the series have a folder outside that root folder. Nothing was changed.")
 		return
 	}
 	updated := 0
@@ -703,6 +751,15 @@ func (ls *librarySeries) monitorSeason(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	var have bool
+	if err := ls.d.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM library_seasons WHERE series_id=$1 AND season_number=$2)`, id, season).Scan(&have); err != nil {
+		ls.d.dbFail(w, err, "update the season")
+		return
+	}
+	if !have {
+		writeErr(w, http.StatusNotFound, "Season not found.")
+		return
+	}
 	if _, err := ls.d.db.Exec(ctx, `UPDATE library_episodes SET monitored=$3 WHERE series_id=$1 AND season_number=$2`, id, season, in.Monitored); err != nil {
 		ls.d.dbFail(w, err, "update the season")
 		return
@@ -796,8 +853,8 @@ func (ls *librarySeries) editorDelete(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if len(in.SeriesIDs) == 0 || len(in.SeriesIDs) > 5000 {
-		writeErr(w, http.StatusBadRequest, "Choose between 1 and 5000 series.")
+	if len(in.SeriesIDs) == 0 || len(in.SeriesIDs) > maxSeriesIDs {
+		writeErr(w, http.StatusBadRequest, "Choose between 1 and "+strconv.Itoa(maxSeriesIDs)+" series.")
 		return
 	}
 	removed := 0

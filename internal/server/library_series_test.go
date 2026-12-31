@@ -497,3 +497,68 @@ func TestSeriesLibraryGaps(t *testing.T) {
 		t.Fatalf("a list read left the series with %d episodes (%v)", n, err)
 	}
 }
+
+// Series gaps 12-14 of the docs review: the root folder, a season that does not exist, paging and the bulk limit.
+func TestSeriesLibraryGapsTwo(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+
+	root := t.TempDir()
+	e.addTVRoot(t, root)
+	otherID := e.addTVRoot(t, t.TempDir())
+	show := filepath.Join(root, "Game Show (2011)")
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.mkv"), 100)
+	other := filepath.Join(root, "Other Show (2020)")
+	writeFile(t, filepath.Join(other, "Season 1", "Other.Show.S01E01.mkv"), 100)
+	code, res := o.do("POST", "/api/v1/libraryimport/series", []map[string]any{
+		{"path": show, "tmdbId": 1399, "monitor": "all"}, {"path": other, "tmdbId": 2000, "monitor": "all"}})
+	want(t, "import", code, 200)
+	rs := res["results"].([]any)
+	id1, id2 := int64(rs[0].(map[string]any)["id"].(float64)), int64(rs[1].(map[string]any)["id"].(float64))
+	base := fmt.Sprintf("/api/v1/library/series/%d", id1)
+
+	// 13. a season the series does not have is a 404, not a quiet 200
+	code, _ = o.do("PUT", base+"/seasons/9/monitor", map[string]any{"monitored": true})
+	want(t, "season that does not exist", code, 404)
+	code, _ = o.do("PUT", base+"/seasons/2/monitor", map[string]any{"monitored": true})
+	want(t, "season that exists", code, 200)
+
+	// 12. changing only the root must not leave the folder outside it, for one series and for the bulk editor
+	code, _ = o.do("PUT", base, map[string]any{"rootFolderId": otherID})
+	want(t, "root without a path", code, 400)
+	code, _ = o.do("PUT", "/api/v1/library/series/editor", map[string]any{"seriesIds": []int64{id1, id2}, "rootFolderId": otherID})
+	want(t, "editor root without a path", code, 400)
+	var rid int64
+	if err := e.pool.QueryRow(context.Background(), `SELECT root_folder_id FROM library_series WHERE id=$1`, id1).Scan(&rid); err != nil || rid == otherID {
+		t.Fatalf("the root changed although it was refused: %d %v", rid, err)
+	}
+
+	// 14. the list can be paged; without limit it is all of it
+	code, d := o.do("GET", "/api/v1/library/series", nil)
+	want(t, "list", code, 200)
+	if len(d["results"].([]any)) != 2 || d["total"].(float64) != 2 {
+		t.Fatalf("list: %v", d)
+	}
+	code, d = o.do("GET", "/api/v1/library/series?limit=1&offset=1", nil)
+	want(t, "page", code, 200)
+	if r := d["results"].([]any); len(r) != 1 || d["total"].(float64) != 2 || int64(r[0].(map[string]any)["id"].(float64)) != id2 {
+		t.Fatalf("page 2: %v", d)
+	}
+	for _, q := range []string{"limit=0", "limit=5001", "limit=x", "offset=-1"} {
+		if code, _ := o.do("GET", "/api/v1/library/series?"+q, nil); code != 400 {
+			t.Errorf("%s: %d", q, code)
+		}
+	}
+
+	// the bulk limit fits the request body; the page sends a bigger selection in pieces
+	ids := make([]int64, maxSeriesIDs+1)
+	code, _ = o.do("PUT", "/api/v1/library/series/editor", map[string]any{"seriesIds": ids, "monitored": true})
+	want(t, "too many ids", code, 400)
+	code, _ = o.do("POST", "/api/v1/library/series/editor/delete", map[string]any{"seriesIds": ids})
+	want(t, "too many ids to delete", code, 400)
+	ids = ids[:maxSeriesIDs]
+	code, _ = o.do("PUT", "/api/v1/library/series/editor", map[string]any{"seriesIds": ids, "monitored": true})
+	want(t, "the most ids that fit", code, 200)
+}
