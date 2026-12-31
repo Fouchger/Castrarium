@@ -394,3 +394,9 @@ a.dc-stitle:hover { color: var(--accentDeep); }
 .fd-list { margin-top: 8px; max-height: 220px; overflow-y: auto; border: 1px solid var(--hairlineStrong); border-radius: 6px; } .fd-none { padding: 10px; }
 .fd-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; } .fd-item:hover { background: var(--paperWarm); } .fd-item svg { width: 16px; height: 16px; }
 .fd-h2 { margin: 28px 0 8px; font-size: 18px; font-weight: 700; } .fd-h2:first-of-type { margin-top: 16px; }
+.fd-intro { max-width: 90ch; margin-bottom: 16px; }
+.fd-form { max-width: 760px; margin-bottom: 24px; } .fd-form .k-row { margin-bottom: 12px; } .fd-form input[type=text], .fd-form select { width: 100%; }
+.fd-inline { display: flex; gap: 8px; } .fd-inline .fd-flex { flex: 1; min-width: 0; }
+.fd-formacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fd-table select { min-width: 110px; }
+.fd-status { font-weight: 600; } .fd-status.ok { color: #16a34a; } .fd-status.bad { color: #dc2626; } .fd-status.warn { color: #d97706; }
