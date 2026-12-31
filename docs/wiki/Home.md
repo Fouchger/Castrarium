@@ -19,6 +19,10 @@ media server.
 12. [Production deployment](Production-Deployment.md)
 13. [Configuration](Configuration.md)
 
+## Not built yet
+
+The sidebar shows Calendar, Activity, Wanted, Indexers, Downloaders, Subtitles, Automation and the main Settings page, but they are placeholders. The working pages are listed above.
+
 ## Words used in this manual
 
 The [glossary](../design/architecture/glossary.md) explains terms such as owner, media server and local user.

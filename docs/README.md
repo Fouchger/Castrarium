@@ -25,7 +25,7 @@ Each fact has one home. Everything else links to it and does not restate it.
 | Terms | `design/architecture/glossary.md` |
 | How a user does a task | `wiki/` |
 | Settings and environment variables | `.env.example` is the code-side source; `wiki/Configuration.md` explains them to users; design pages link to it |
-| Phase and task status | The project board (#11). Docs link to issues and do not keep their own status copy |
+| Phase and task status | The project board ([project 16](https://github.com/users/Fouchger/projects/16)) and its milestones. Docs link to issues and do not keep their own status copy |
 
 The wiki explains tasks and links to the design docs for detail. Design docs never contain user how-tos.
 

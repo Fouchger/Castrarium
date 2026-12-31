@@ -15,7 +15,7 @@ Works on Debian/Ubuntu hosts, VMs and Proxmox LXC containers (an LXC needs `nest
 and `.env` into `~/castrarium` (change it with `CASTRARIUM_DIR`), pulls the published images and starts the stack
 at `http://<host>:6969`. Re-run it to upgrade; an existing `.env` keeps its values.
 See [Production Deployment](https://github.com/Fouchger/Castrarium/wiki/Production-Deployment) for what this does,
-manual/advanced setup, environment variables, reverse proxy, and backups.
+manual/advanced setup, environment variables, backups and upgrading (there is no built-in HTTPS or reverse proxy yet).
 
 ## Mounting a NAS for the library Folders (optional)
 
@@ -38,7 +38,7 @@ docker compose up -d
 ```
 
 The app is at http://localhost:6969. Every container keeps its data in `${CASTRARIUM_APPDATA}/<application>`.
-Pin a release with `CASTRARIUM_VERSION=<tag>` in `.env` (default `latest`). The anti-bot sidecar is optional:
+Pin a release with `CASTRARIUM_VERSION=<tag>` in `.env` (default: the release this package was built for). The anti-bot sidecar is optional:
 `docker compose --profile solver up -d`. Mapping folders in Settings > Folders needs `CASTRARIUM_HOST_DIR` (the
 absolute path of this folder) and a folder the app (uid 65532) can write to. On Windows, Docker cannot see mapped
 network drives (`X:`): use a Linux host for a NAS library.

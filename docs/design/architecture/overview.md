@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `b0d124d` (`dev`) |
+| Verified against | `df32fc8` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -24,11 +24,13 @@ flowchart LR
     ms[(Media server:<br/>Plex, Jellyfin or Emby)]
     tmdb[TMDB<br/>metadata and artwork]
     smtp[SMTP server<br/>password-reset email]
+    other[MusicBrainz, Cover Art Archive,<br/>Algolia, api.radarr.video, flagcdn.com]
 
     user -->|HTTPS| cast
     admin -->|HTTPS and CLI| cast
     cast -->|sign-in, libraries, users| ms
     cast -->|trending, images| tmdb
+    cast -->|artists, covers, scores, flags| other
     cast -.->|planned| smtp
 ```
 
@@ -55,15 +57,15 @@ flowchart LR
     app -->|"internal network, External Folders only"| proxy
 ```
 
-*Caption: ports and addresses are configuration, see `.env.example`.*
+*Caption: ports and addresses are configuration, see `.env.example`. The hosts the server contacts, and what for, are listed in [configuration](../reference/configuration.md#outbound-connections).*
 
 How it reaches a server: a release publishes the images to `ghcr.io` and a `release/` package (`docker-compose.yml`, `.env.example`, `install.sh`, `scripts/setup-shared-drive.sh`) that is merged to `main` by the administrator. `release/install.sh` is the one-line Linux installer; what it does is in [Production deployment](../../wiki/Production-Deployment.md). `release/docker-compose.yml` must stay in step with the root `docker-compose.yml`, which builds from source instead. The steps of a release are in [Release process](release-process.md).
 
 | Container | Holds | Notes |
 |---|---|---|
-| `castrarium` | HTTP API, the embedded plain HTML/CSS/JS UI, background jobs | One binary. The UI needs no build step. |
+| `castrarium` | HTTP API, the embedded plain HTML/CSS/JS UI, background jobs, and the album cover cache (files in the `/config` volume under `covers/`) | One binary. The UI needs no build step. |
 | `postgres` | Users, settings, media records, requests, issues, the movie, series and music libraries and folders | The durable store. |
-| `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches | Loss signs everyone out but loses no data. |
+| `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches, TMDB response and ratings caches | Loss signs everyone out but loses no data. |
 | `solver` | Browser automation used to get past Cloudflare challenges | Optional: starts only with the compose profile `solver`, and nothing in the app calls it yet. |
 | `socket-proxy` | The only service that mounts the Docker socket. The app uses it to recreate itself when an External Folder changes | Runs in every install. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
 

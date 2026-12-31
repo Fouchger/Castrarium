@@ -163,4 +163,3 @@ stub). The test stub rejects an `inc` sent as `%2B`, but the live service was no
 - The cover route is open to any signed-in user for any well-formed MusicBrainz id, not only albums in the library, and each distinct cover is stored with no limit or clean-up.
 - The `inc=genres+ratings` encoding (a literal `+`) has not been checked against the live service.
 - A release image reports `dev-<commit>` in its `User-Agent`, not its release number.
-- The pages never call the refresh status or lookup routes, so Update All shows no progress.

@@ -1,5 +1,7 @@
 # Castrarium to-do
 
+Open work is tracked as issues on the project board (project 16), grouped into the milestones v0.1 to v0.4 and their epics. This file keeps the longer notes behind some of those items; it does not keep status of its own, so when an item here and its issue disagree, the issue is right.
+
 - [ ] **Add Caddy as an optional reverse proxy (later).**
   - New `caddy` service in `docker-compose.yml` plus a `deploy/Caddyfile` that proxies to `castrarium:6969`.
   - Stop publishing 6969 on the app container (`expose` instead of `ports`) so Caddy is the only public entry.
@@ -15,7 +17,7 @@
 - [ ] **Jackett licence: find out whether it grants "or later".** The licence file is plain GPL-2.0 and no "or later" grant was found (autobrr has one in its source headers; Jackett does not). Until the project confirms, treat it as GPL-2.0-only and port no Jackett code or definitions. Ask upstream, or find the grant. Record the answer in `THIRD_PARTY_LICENSES/jackett/NOTICE.md` and the ledger README table. The V1 ledger treats it as "or later".
 - [ ] **Record where the logos came from.** `web/static/img/` `plex.svg`, `jellyfin*.svg`, `emby*.svg` and `web/static/img/ext/` `letterboxd.svg`, `simkl.svg` match no file in the upstream clones. Record each source and its terms of use in `THIRD_PARTY_LICENSES/`, or replace the file. The ten files in `img/ext/` copied from Seerr (TMDB, IMDb, Rotten Tomatoes, Trakt, TheTVDB marks) are covered by their owners' terms, not by Seerr's MIT licence.
 - [ ] **Licence report for Go modules and container images.** List every module in `go.mod` with its licence, regenerate it on release, and note which images in `docker-compose.yml` are shipped to users. Add it to `THIRD_PARTY_LICENSES/`.
-- [ ] **Source headers for ported files.** Every close port or copy names its upstream project and file in a header comment (ledger rule 1). The Go files in the Seerr table do; the JavaScript and CSS files only partly. Add the missing ones.
+- [ ] **Source headers for ported files.** Every close port or copy names its upstream project and file in a header comment (ledger rule 1). The Go files in the Seerr table do, and so do `kit.js` and `api.js` since #87; `notify.js` and `linkaccount.js` have no header naming Seerr, and `library_series_numbering.go` none naming Sonarr. Add the missing ones.
 
 
 - [ ] **SMTP mailer for password-reset and new-user e-mails** (implements `server.Mailer`; settings page in the notifications module). Until then reset uses `castrarium user set-password`.
@@ -25,7 +27,6 @@
 - [ ] **Fetch and proxy Jellyfin/Emby avatars** (users have none yet).
 
 - [ ] **Test Plex sign-in against the real plex.tv and a real Plex server** (phase 3 was built against stubs): PIN popup, owner creation, server list and connection tests (including `*.plex.direct` HTTPS), libraries, shared-user access, import.
-- [ ] **Optional setup token** (`CASTRARIUM_SETUP_TOKEN`) so that the first-run owner cannot be claimed by a stranger on an internet-facing system. Applies to Plex (any account can become owner) and Jellyfin/Emby (any admin of a reachable server).
 
 ## Seerr UI/UX port: what is not the same yet
 - [ ] Setup step 4 "Configure Services": Seerr connects Radarr/Sonarr servers here; Castrarium has them built in, so the step only shows a note and Finish Setup.
@@ -40,13 +41,12 @@
 
 ## Seerr Users pages port: parts held back (spec: `docs/design/upstream/seerr-users-area.md`)
 These parts of the user pages need features Castrarium does not have yet. The pages show an honest empty state (or hide the part) until then.
-- [ ] **Requests**: the "Requests" column and sort on the user list, the Total Requests card, the Recent Requests row on the profile, the `/users/:id/requests` page and the "Requests" item in the user menu. Needs the requests module. `requestCount` is 0 until then.
+- [ ] **Requests**: the "Requests" column and sort on the user list, the Total Requests card, the Recent Requests row on the profile, the `/users/:id/requests` page and the "Requests" item in the user menu. The requests module and the `/requests` pages exist, and so does the "Requests" item in the user menu. What is still missing is the user-list column and sort, the Total Requests card and the Recent Requests row: `requestCount` is never filled in (always 0).
 - [ ] **Watchlist**: the watchlist row and page, the "Auto-Request Movies/Series" switches (stored, but nothing acts on them), the Auto-Request permissions and the "Request Automatically Submitted" notification type.
 - [ ] **Quotas**: the Movie/Series request-limit cards, the per-user "Override Global Limit" rows, the mini quota in the user menu and `GET /user/:id/quota`. Needs requests and the global default quotas.
 - [ ] **Recently Watched row and `/user/:id/watch_data`**: needs Tautulli.
 - [ ] **Notification delivery**: the Notifications tab can store each user's Discord IDs, Pushbullet token, Pushover keys, Telegram chat and notification types, but nothing is sent. Email (and its PGP key) needs the SMTP mailer; Web Push needs VAPID keys and a service worker. Needs the notifications module.
 - [ ] **4K request permissions**: the 4K rows stay disabled (no 4K support). The other request, issue and blocklist permissions are enforced (see the permissions reference).
-- [ ] **Discover Region / Discover Language / Streaming Region controls**: the values are stored and applied to TMDB calls, but the profile has no controls to set them.
 - [ ] **Linking another media-server account** (Plex OAuth link, Jellyfin password and Quick Connect link): the Link Account button is a placeholder. Importing users is built.
 - [ ] **"Automatically Generate Password"** when creating a local user: needs the SMTP mailer and an application URL.
 - [ ] **Avatars**: Jellyfin/Emby avatars need an image proxy; local users show initials until a Gravatar or upload exists.
@@ -54,12 +54,11 @@ These parts of the user pages need features Castrarium does not have yet. The pa
 
 ## Seerr Users pages port: user settings tabs (build status per tab)
 Tabs are General, Password, Linked Accounts, Notifications and Permissions, at `#/profile/settings/...` (own) and `#/users/:id/settings/...` (admin).
-- [ ] **General**: built = display name, email (with the "already taken" check), display language, discover/streaming region and language (stored), watchlist switches (stored). Held back = the Movie/Series request-limit override rows (needs quotas), the region and language lists from TMDB, the "email required" warning (needs the mailer).
+- [ ] **General**: built = display name, email (with the "already taken" check), display language, Discover Region, Streaming Region and Original Language (lists from TMDB), watchlist switches (stored). Held back = the Movie/Series request-limit override rows (needs quotas), the "email required" warning (needs the mailer).
 - [ ] **Password**: built = set or change the local password, the rules for who may change whose. Held back = nothing known; verify "hide the tab when local sign-in is off" once that setting has a screen.
 - [ ] **Linked Accounts**: built = list of linked media-server accounts and unlink. Held back = "Link Account" for Plex (OAuth popup), Jellyfin/Emby (password) and Jellyfin Quick Connect.
-- [ ] **Notifications**: built = the form for each agent (Pushbullet and Pushover; Discord and Telegram details are stored by the API but have no form) that stores the user's own details and the notification types. Held back = Email (PGP key; needs the mailer), Web Push (needs VAPID and a service worker), Pushover sounds list, and all delivery.
-- [ ] **Permissions**: built = the full permission tree with Seerr's checkbox rules and the owner/admin protections. Held back = the rules do nothing for requests, issues and blocklist until those modules exist.
+- [ ] **Notifications**: built = the form for each agent (Discord, Pushbullet, Pushover and Telegram) that stores the user's own details and the notification types. Held back = Email (PGP key; needs the mailer), Web Push (needs VAPID and a service worker), Pushover sounds list, and all delivery.
+- [ ] **Permissions**: built = the full permission tree with Seerr's checkbox rules and the owner/admin protections. Held back = nothing known; the request, issue and blocklist rules are enforced (see the permissions reference), except 4K.
 
 - [ ] **Get Castrarium's own TheTVDB API key** (Sonarr has none to reuse: it reaches TheTVDB through its own metadata server). Series use TMDB, which also carries TVDB ids; a key is only needed for TVDB-only data (alternate episode orders). Register at thetvdb.com, add the key setting to the metadata page, document it.
 - [ ] **Windows equivalent of `scripts/setup-shared-drive.sh`.** The Linux script mounts NAS shares on an LXC or VM host for External Folders. On Windows with Docker Desktop, a network share has to be visible to the Docker VM as a host folder; find and document a method that works, then script it (`scripts/setup-shared-drive.ps1`). Until then run Castrarium in a Linux VM or LXC.
-- [ ] **Decide whether the Docker socket proxy and the project-folder mount should be opt-in** (a compose profile), so installs that never use External Folders do not carry the exposure. The proxy image is now pinned and the script header names its origin, so only this is open: see [ADR 0003](docs/design/adr/0003-docker-access-for-external-folders.md).

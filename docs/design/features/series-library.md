@@ -147,6 +147,6 @@ refresh routes.
 - Monitoring has no effect yet, and there is no downloading, search or rename. Season folder and episode
   order do nothing.
 - Changing the root folder (bulk or single) never moves files or the path. Changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
-- Update Monitoring on several series sends one request per series (Music now has a single bulk route). The page never polls the refresh status route.
+- Update Monitoring on several series sends one request per series (Music now has a single bulk route).
 - The Series page loads the whole library at once (the route supports `limit` and `offset`, the page does not use them).
 - A TV request is picked up by TMDB id only, and pending (status 1) or declined requests are not. Season choices only set the monitoring when the series is first added.

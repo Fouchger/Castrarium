@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `37f0f4b` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `df32fc8` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -44,14 +44,14 @@ sequenceDiagram
    tip of `dev`.
 2. **Run the `release` workflow** from the Actions tab (it is only ever started by hand, `workflow_dispatch`) with
    `step=propose` and `version=X.Y.Z`. The version must be three plain numbers (no `v`, no pre-release).
-   It stops if the image for the `dev` tip does not exist yet or the tag `vX.Y.Z` already exists. Otherwise it cuts
+   It stops if the app image or the solver image for the `dev` tip does not exist yet (`dev-merge` tags both with `sha-<commit>` on every merge) or the tag `vX.Y.Z` already exists. Otherwise it cuts
    `release/vX.Y.Z` from `main`, deletes everything in it and copies in the package, sets the compose default image
    version to `X.Y.Z`, writes a `RELEASE` file (`version=` and `source=<dev commit>`), and pushes the branch. It prints a
    link to open the pull request but does not open it.
 3. **Open and merge that pull request** into `main`.
-4. **Run the workflow again** with `step=publish` and the same version. It reads `RELEASE` on `main` (the version must
+4. **Run the workflow again** with `step=publish` and the same version. It first checks that the latest commit on `main` comes from the merged `release/vX.Y.Z` pull request. It reads `RELEASE` on `main` (the version must
    match and the source must be a full commit hash), re-tags the already-built `castrarium:sha-<source>` image as
-   `X.Y.Z` and `latest`, re-tags the solver image, and creates the GitHub release `vX.Y.Z` with generated notes on the
+   `X.Y.Z` and `latest`, re-tags the solver image of the same commit (`castrarium-solver:sha-<source>`), and creates the GitHub release `vX.Y.Z` with generated notes on the
    current commit of `main`.
 
 ## 3. What is in the package
@@ -62,7 +62,7 @@ builds from source). The installer and what it does on a host are in
 [Production deployment](../../wiki/Production-Deployment.md).
 
 Image tags on `ghcr.io/fouchger/castrarium`: `dev`, `sha-<commit>`, `X.Y.Z` and `latest`. `latest` and `X.Y.Z` exist only
-after a release. Release `v0.0.1` has been published.
+after a release. Releases `v0.0.1` and `v0.0.2` have been published.
 
 ## 4. Things to know
 
@@ -74,13 +74,14 @@ after a release. Release `v0.0.1` has been published.
 - The workflow's own header says it lives on `dev`, the default branch. The Actions tab only offers "Run workflow" for
   workflow files on the default branch.
 - No version number is kept in a file on `dev`: it lives in the compose default and in `RELEASE` on `main`.
-- The `dev-merge` workflow builds each image with `VERSION=dev-<first 7 characters of the commit>` (it becomes the app's `server.Version` and the `User-Agent` sent to MusicBrainz). A release only re-tags that image, so a published release still reports `dev-<commit>`, not `X.Y.Z`.
+- The `dev-merge` workflow builds each image with `VERSION=dev-<first 7 characters of the commit>` (it becomes the app's `server.Version` and the `User-Agent` sent to MusicBrainz). A release only re-tags that image, so the image itself still says `dev-<commit>`. The release compose file passes `CASTRARIUM_VERSION` (the pinned release number) into the container, and `internal/server/version.go` uses it instead when the build name starts with `dev` and the value is a plain `X.Y.Z`; so a published release reports `X.Y.Z`. A value such as `latest` is ignored.
+- Running `publish` again for a version that is already released re-tags the images again and does nothing else; the GitHub release is created once.
 
 ## 5. Reference containers for development
 
 `docker-compose.test.yml` (project `castrarium-test`, on the existing `castrarium` network) starts throw-away Jellyfin
 (6981), Emby (6982), Seerr (6983), Radarr (6984) and Sonarr (6985), bound to `127.0.0.1`, as references to compare
-Castrarium's pages against. Its header comment still lists only the first three. Radarr and Sonarr rename and move files:
+Castrarium's pages against. Radarr and Sonarr rename and move files:
 give them sandbox media, never the real library. It is not part of the product or the release package.
 
 ## 6. Pull request checks and merging
@@ -89,7 +90,7 @@ The rules are in `CONTRIBUTING.md` and `CLAUDE.md` at the top of the repository;
 
 - **Branches.** Work goes on a branch of this repository cut from `dev`, never on `dev` or `main`. `main` accepts only `release/vX.Y.Z` branches made by the release workflow. The `enforce-branch-policy` check fails otherwise.
 - **Linked issue.** Every pull request into `dev` must name an issue in its description (for example `Closes #123`), made with the Task form. The `require-linked-issue` check fails otherwise. Documentation pull requests are no exception.
-- **Tests.** The `test` check runs `go vet` and `go test` on the pull request. It is skipped when the change touches only documentation: `docs/`, `THIRD_PARTY_LICENSES/`, `release/`, templates and workflows under `.github/`, top-level `.md` files and `LICENSE` (`.github/scripts/code-changed.sh`).
+- **Tests.** The `test` check runs `go vet` and `go test` on a pull request into `dev`; it does not run for a pull request into `main` or when only the description was edited. It is also skipped when the change touches only documentation: `docs/`, `THIRD_PARTY_LICENSES/`, `release/`, templates and workflows under `.github/`, top-level `.md` files and `LICENSE` (`.github/scripts/code-changed.sh`).
 - **Reviews.** `dev` and `main` require one approval and a code-owner review (`.github/CODEOWNERS` names Fouchger for everything); the administrator may bypass both. `CONTRIBUTING.md` states this; the branch protection itself is a repository setting that this page does not check.
 - **After the merge.** `dev-merge` no longer repeats the tests. It builds the images once per merge, except that a docs-only merge re-tags the previous commit's image as `sha-<commit>` and `dev` instead of building (it builds if that image is missing). So an image from a docs-only merge still carries the `VERSION` (`dev-<commit>`) of the earlier build.
-- **Docs.** Code pull requests do not change `docs/`; documentation is its own pull request, written from merged code.
+- **Docs.** Code pull requests do not change `docs/`; documentation is its own pull request, written from merged code. When one merges into `dev`, the `docs` workflow checks the links and publishes the wiki (see [ADR 0002](../adr/0002-single-source-documentation.md)); the `wiki-drift` workflow opens an issue when someone edits the generated wiki by hand on github.com.

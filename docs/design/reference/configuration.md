@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `c19d86f` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `df32fc8` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -27,7 +27,7 @@ This page owns what each setting is and its default. `.env.example` lists the co
 
 Compose-level variables (read by `docker-compose.yml`, not by the application): `CASTRARIUM_APPDATA` (host folder for
 every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for the app, default `6969`) and
-`CASTRARIUM_VERSION` (image tag of the published compose file, default `latest`; in the source tree's `docker-compose.yml` it is the build name passed as the image's `VERSION` build argument, default `dev`, and shows in the `User-Agent`). The Linux installer
+`CASTRARIUM_VERSION` (image tag of the published compose file; the package on `main` names the release it was built for, for example `0.0.2`, while `release/docker-compose.yml` on `dev` says `latest` and the release workflow rewrites it. The release compose file also passes it into the container, where `internal/server/version.go` uses it as the app's version and `User-Agent` when the image itself was built as `dev-<commit>` and the value is a plain `X.Y.Z`; in the source tree's `docker-compose.yml` it is the build name passed as the image's `VERSION` build argument, default `dev`, and shows in the `User-Agent`). The Linux installer
 (`release/install.sh`, see [Production deployment](../../wiki/Production-Deployment.md)) reads `CASTRARIUM_DIR`, `CASTRARIUM_VERSION`,
 `CASTRARIUM_PORT` and `CASTRARIUM_REPO_RAW` from its own environment and writes the settings above into `.env`.
 
@@ -51,7 +51,7 @@ every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for t
 | TMDB response size and paths | 8 MiB cap; only allow-listed paths (see the [feature design](../features/discover-and-requests.md)) | `internal/tmdb/get.go` |
 | Rating lookups | 5 seconds for the whole lookup, results cached 24 hours | `internal/server/ratings_api.go` |
 | Flag images | 15 second timeout, no redirects, cached 24 hours | `internal/server/flags.go` |
-| TMDB language and region | Per user, else the global setting, else `en` and `US`. Not applied to season totals and request edits (always `en`), nor to dates and number formats in the browser (fixed to US English) | `internal/server/locale.go`, `web/static/js/title.js` |
+| TMDB language and region | Per user, else the global setting, else `en` and `US`. Not applied to season totals and request edits (always `en`), nor to dates on the Series and Music pages (always en-GB); title pages and the Discover filter drawer use the caller's locale and regions | `internal/server/locale.go`, `web/static/js/title.js` |
 | JSON request bodies | 16 KB (1 MiB for the library imports, 10 MB for any request) | `internal/server/identity.go` |
 | Secret encryption | AES-256-GCM, stored as `v1:` plus base64. Generated key: `<CASTRARIUM_CONFIG_DIR>/secret.key`, mode 0600, created once. **Back it up**: without it stored tokens cannot be read. When no key can be loaded the media-server routes answer 503 | `internal/secrets` |
 

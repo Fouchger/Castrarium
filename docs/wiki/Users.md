@@ -18,9 +18,9 @@ what each number means is in the [permissions reference](../design/reference/per
 
 ## Your own profile
 
-- You can change your username and email, except that **Plex** users keep the email from Plex. An email already used
+- You can change your display name and email, except that **Plex** users keep the email from Plex. An email already used
   by someone else is refused.
-- Your display language is saved. Discover region, streaming region and original language are stored too but have no controls yet. Your **notification details** (Pushbullet and Pushover) are saved: the
+- Your display language is saved. **Discover Region**, **Streaming Region** and **Original Language** are chosen on the General tab (blank means the global default). Your **notification details** (Discord user IDs, Pushbullet, Pushover and Telegram) are saved: the
   tokens are encrypted and shown masked, but **Castrarium does not send notifications yet**, and the "auto-request"
   watchlist switches do nothing yet.
 - Use **Delete** on the Linked Accounts tab to unlink a media-server account and turn it into a plain local account. You need a Castrarium password first, and
