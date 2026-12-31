@@ -580,3 +580,47 @@ func TestMovieLibraryImportAdoptsRequested(t *testing.T) {
 	code, _ = auto.do("GET", "/api/v1/libraryimport/lookup?term=Heat", nil)
 	want(t, "lookup needs ManageSettings", code, 403)
 }
+
+// Library Import lists every folder at once (no scan, no TMDB) and looks them up one by one, as Sonarr's page does.
+func TestMovieLibraryImportListAllAndFolderLookup(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+
+	root := t.TempDir()
+	rootID := e.addRoot(t, root)
+	for i := 0; i < 40; i++ { // more than one page of the old endpoint
+		writeFile(t, filepath.Join(root, fmt.Sprintf("Filler %02d (2001)", i), "a.mkv"), 10)
+	}
+	writeFile(t, filepath.Join(root, "Heat (1995)", "Heat.1995.2160p.WEB-DL.mkv"), 3000)
+	writeFile(t, filepath.Join(root, ".hidden", "a.mkv"), 10)
+
+	code, all := o.do("GET", fmt.Sprintf("/api/v1/libraryimport/folders/%d/movies?lookup=false", rootID), nil)
+	want(t, "list all", code, 200)
+	res := all["results"].([]any)
+	if len(res) != 41 || all["total"].(float64) != 41 {
+		t.Fatalf("list all: %d folders, total %v", len(res), all["total"])
+	}
+	first := res[0].(map[string]any)
+	if _, has := first["candidates"]; has || first["folderName"] == nil || first["path"] == nil || first["parsed"] == nil {
+		t.Fatalf("list entry should carry the name, path and parsed term only: %v", first)
+	}
+
+	code, one := o.do("GET", fmt.Sprintf("/api/v1/libraryimport/folders/%d/lookup?name=%s", rootID, "Heat%20(1995)"), nil)
+	want(t, "folder lookup", code, 200)
+	if one["quality"] != "WEBDL-2160p" || one["size"].(float64) != 3000 || one["selected"].(map[string]any)["tmdbId"].(float64) != 949 || len(one["candidates"].([]any)) != 2 {
+		t.Fatalf("folder lookup: %v", one)
+	}
+	for _, bad := range []string{"", "..", ".", "a%2Fb", "..%2F..%2Fetc"} {
+		code, _ = o.do("GET", fmt.Sprintf("/api/v1/libraryimport/folders/%d/lookup?name=%s", rootID, bad), nil)
+		want(t, "bad name "+bad, code, 400)
+	}
+	code, _ = o.do("GET", fmt.Sprintf("/api/v1/libraryimport/folders/%d/lookup?name=Nope", rootID), nil)
+	want(t, "missing folder", code, 404)
+	code, _ = o.do("GET", "/api/v1/libraryimport/folders/99999/lookup?name=Heat", nil)
+	want(t, "missing root", code, 404)
+	code, _ = viewer.do("GET", fmt.Sprintf("/api/v1/libraryimport/folders/%d/lookup?name=Heat%%20(1995)", rootID), nil)
+	want(t, "lookup needs ManageSettings", code, 403)
+}

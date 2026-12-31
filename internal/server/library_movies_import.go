@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -133,7 +134,7 @@ func (t tmdbResult) candidate() movieCandidate {
 
 // candidates finds up to five movies for what a folder name says: by its TMDB id, then its IMDb id, then the
 // title and year. TMDB's answers are cached, so scrolling back through a big root folder costs nothing.
-func (d *discoverAPI) candidates(ctx context.Context, t movieTerm) ([]movieCandidate, error) {
+func (d *discoverAPI) candidates(ctx context.Context, t movieTerm, lang string) ([]movieCandidate, error) {
 	if t.TmdbID > 0 {
 		if m, err := d.movieDetails(ctx, t.TmdbID, false); err == nil {
 			return []movieCandidate{{TmdbID: m.TmdbID, Title: m.Title, Year: m.Year, PosterPath: m.Poster, Overview: m.Overview}}, nil
@@ -143,7 +144,7 @@ func (d *discoverAPI) candidates(ctx context.Context, t movieTerm) ([]movieCandi
 	}
 	var results []tmdbResult
 	if t.ImdbID != "" {
-		b, err := d.fetch(ctx, "/find/"+t.ImdbID, url.Values{"external_source": {"imdb_id"}, "language": {"en"}}, tmdbStaticTTL)
+		b, err := d.fetch(ctx, "/find/"+t.ImdbID, url.Values{"external_source": {"imdb_id"}, "language": {lang}}, tmdbStaticTTL)
 		if err != nil && !errors.Is(err, tmdb.ErrNotFound) {
 			return nil, err
 		}
@@ -156,7 +157,7 @@ func (d *discoverAPI) candidates(ctx context.Context, t movieTerm) ([]movieCandi
 	}
 	if len(results) == 0 && t.Title != "" {
 		search := func(year int) ([]tmdbResult, error) {
-			q := url.Values{"query": {t.Title}, "include_adult": {"false"}, "language": {"en"}, "page": {"1"}}
+			q := url.Values{"query": {t.Title}, "include_adult": {"false"}, "language": {lang}, "page": {"1"}}
 			if year > 0 {
 				q.Set("year", strconv.Itoa(year))
 			}
@@ -256,6 +257,16 @@ func (lm *libraryMovies) importList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "The root folder cannot be read.")
 		return
 	}
+	// lookup=false: every folder, by name only, with no scan and no TMDB call. Library Import shows this at once and
+	// then looks the folders up one at a time (importFolderLookup), as Sonarr's and Radarr's import pages do.
+	if q.Get("lookup") == "false" {
+		list := make([]map[string]any, 0, len(names))
+		for _, name := range names {
+			list = append(list, map[string]any{"folderName": name, "path": filepath.Join(root.Path, name), "parsed": parseMovieTerm(name)})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"total": len(list), "results": list})
+		return
+	}
 	total := len(names)
 	lo := min((page-1)*size, total)
 	hi := min(lo+size, total)
@@ -280,20 +291,10 @@ func (lm *libraryMovies) importList(w http.ResponseWriter, r *http.Request) {
 		go func(i int, path string, term movieTerm) {
 			defer func() { <-sem; wg.Done() }()
 			o := items[i].out
-			if real, _, err := safeDirIn(roots, path); err == nil {
-				if files, err := findVideoFiles(real); err == nil {
-					var size int64
-					best, rank := "Unknown", -1
-					for _, f := range files {
-						size += f.Size
-						if rk := qualityRank(f.Q); rk > rank {
-							best, rank = f.Q.Quality, rk
-						}
-					}
-					o["quality"], o["size"], o["fileCount"] = best, size, len(files)
-				}
+			if q, sz, n, ok := scanFolderFiles(roots, path); ok {
+				o["quality"], o["size"], o["fileCount"] = q, sz, n
 			}
-			c, err := lm.d.candidates(ctx, term)
+			c, err := lm.d.candidates(ctx, term, queryLanguage(r))
 			if err != nil {
 				mu.Lock()
 				lookupFailed = true
@@ -464,7 +465,7 @@ func (lm *libraryMovies) importLookup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "Enter a title, an IMDb id or tmdb:<id>.")
 		return
 	}
-	cands, err := lm.d.candidates(r.Context(), parseMovieTerm(strings.Replace(term, "tmdb:", "tmdb", 1)))
+	cands, err := lm.d.candidates(r.Context(), parseMovieTerm(strings.Replace(term, "tmdb:", "tmdb", 1)), queryLanguage(r))
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "TMDB could not be reached.")
 		return
@@ -472,5 +473,115 @@ func (lm *libraryMovies) importLookup(w http.ResponseWriter, r *http.Request) {
 	if cands == nil {
 		cands = []movieCandidate{}
 	}
+	lm.d.markInLibrary(r.Context(), cands)
 	writeJSON(w, http.StatusOK, cands)
+}
+
+// scanFolderFiles reads a movie folder's video files: the best quality found, their total size and how many there are.
+func scanFolderFiles(roots []rootRow, path string) (quality string, size int64, count int, ok bool) {
+	real, _, err := safeDirIn(roots, path)
+	if err != nil {
+		return "", 0, 0, false
+	}
+	files, err := findVideoFiles(real)
+	if err != nil {
+		return "", 0, 0, false
+	}
+	quality = "Unknown"
+	rank := -1
+	for _, f := range files {
+		size += f.Size
+		if rk := qualityRank(f.Q); rk > rank {
+			quality, rank = f.Q.Quality, rk
+		}
+	}
+	return quality, size, len(files), true
+}
+
+// importFolderLookup is GET /api/v1/libraryimport/folders/{rootFolderId}/lookup?name=<folder>: one folder of a root
+// folder, scanned (quality, size) and looked up on TMDB. Library Import's "Find Movie" and "Search N Folders" call it.
+func (lm *libraryMovies) importFolderLookup(w http.ResponseWriter, r *http.Request) {
+	rootID, ok := pathInt(w, r, "rootFolderId")
+	if !ok {
+		return
+	}
+	name := r.URL.Query().Get("name")
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		writeErr(w, http.StatusBadRequest, "Give the name of a folder directly inside the root folder.")
+		return
+	}
+	ctx := r.Context()
+	roots, err := lm.d.movieRoots(ctx)
+	if err != nil {
+		lm.d.dbFail(w, err, "retrieve the root folder")
+		return
+	}
+	var root *rootRow
+	for i := range roots {
+		if roots[i].ID == rootID {
+			root = &roots[i]
+		}
+	}
+	if root == nil {
+		writeErr(w, http.StatusNotFound, "Root folder not found.")
+		return
+	}
+	path := filepath.Join(root.Path, name)
+	if _, _, err := safeDirIn(roots, path); err != nil {
+		writeErr(w, http.StatusNotFound, "The folder does not exist.")
+		return
+	}
+	term := parseMovieTerm(name)
+	o := map[string]any{"folderName": name, "path": path, "parsed": term, "quality": "Unknown", "size": int64(0), "fileCount": 0}
+	if q, sz, n, ok := scanFolderFiles(roots, path); ok {
+		o["quality"], o["size"], o["fileCount"] = q, sz, n
+	}
+	c, err := lm.d.candidates(ctx, term, queryLanguage(r))
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "TMDB could not be reached.")
+		return
+	}
+	if c == nil {
+		c = []movieCandidate{}
+	}
+	lm.d.markInLibrary(ctx, c)
+	o["candidates"] = c
+	o["selected"] = bestCandidate(term, c)
+	writeJSON(w, http.StatusOK, o)
+}
+
+var languagePattern = regexp.MustCompile(`^[a-z]{2}(-[A-Z]{2})?$`)
+
+// queryLanguage is the metadata language Library Import asks TMDB for (?language=fr, de-DE ...); English when absent or invalid.
+func queryLanguage(r *http.Request) string {
+	if l := r.URL.Query().Get("language"); languagePattern.MatchString(l) {
+		return l
+	}
+	return "en"
+}
+
+// markInLibrary sets InLibrary on the candidates whose TMDB id is already a library movie (imported or requested).
+func (d *discoverAPI) markInLibrary(ctx context.Context, c []movieCandidate) {
+	if len(c) == 0 {
+		return
+	}
+	ids := make([]int64, 0, len(c))
+	for _, x := range c {
+		ids = append(ids, x.TmdbID)
+	}
+	rows, err := d.db.Query(ctx, `SELECT tmdb_id FROM library_movies WHERE tmdb_id = ANY($1)`, ids)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	have := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			have[id] = true
+		}
+	}
+	for i := range c {
+		c[i].InLibrary = have[c[i].TmdbID]
+	}
 }

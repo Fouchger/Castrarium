@@ -51,6 +51,7 @@ func (lm *libraryMovies) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/libraryimport/folders/{rootFolderId}/movies", write(lm.importList))
 	mux.Handle("POST /api/v1/libraryimport/movies", write(lm.importMovies))
 	mux.Handle("GET /api/v1/libraryimport/lookup", write(lm.importLookup))
+	mux.Handle("GET /api/v1/libraryimport/folders/{rootFolderId}/lookup", write(lm.importFolderLookup))
 }
 
 // ---- SQL ----
