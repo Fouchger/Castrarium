@@ -34,5 +34,27 @@ services:
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/seerr/config:/app/config
     networks: { castrarium: { aliases: [seerr] } }
+  # Radarr and Sonarr: reference for the Movies/Series pages and Library Import. Sandbox media only; never mount the real library here
+  # (they rename and move files). http://localhost:6984 (Radarr), http://localhost:6985 (Sonarr).
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: castrarium-test-radarr
+    restart: unless-stopped
+    ports: ["127.0.0.1:6984:7878"]
+    environment: { PUID: "1000", PGID: "1000", TZ: "UTC" }
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/radarr/config:/config
+      - ${CASTRARIUM_APPDATA:-/appdata}/radarr/media:/movies
+    networks: { castrarium: { aliases: [radarr] } }
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:latest
+    container_name: castrarium-test-sonarr
+    restart: unless-stopped
+    ports: ["127.0.0.1:6985:8989"]
+    environment: { PUID: "1000", PGID: "1000", TZ: "UTC" }
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/sonarr/config:/config
+      - ${CASTRARIUM_APPDATA:-/appdata}/sonarr/media:/tv
+    networks: { castrarium: { aliases: [sonarr] } }
 networks:
   castrarium: { external: true, name: castrarium }
