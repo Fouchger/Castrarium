@@ -44,11 +44,11 @@ or MDBList. **On Discover** opens the title page.
 - **Monitoring** (a bookmark per episode and season, and **Episode Monitoring** on the page, or **Update Monitoring** for
   several series): chooses which episodes count as monitored (all, future, missing, existing, recent, pilot, first season,
   last season, specials, none). Monitoring is bookkeeping for now, because Castrarium does not download anything yet.
-  Unmonitoring a whole series clears every episode, and switching it on again does not turn them back on.
+  Unmonitoring a whole series clears every episode, and switching it on again turns every season back on except Specials. Saving the Edit window without changing the Monitored switch leaves episodes alone.
 - **Select Series** lets you Edit, Set Tags, Update Monitoring or Delete several at once.
 - **Delete** removes the series from the library and keeps its requests. **Delete Files**, unticked, deletes the series'
-  whole folder from disk, but only if it is inside a TV root folder and holds no other series. A series that came from an
-  approved request comes back after the next refresh while that request stays approved.
+  whole folder from disk, but only if it is inside a TV root folder and holds no other series. A series that came
+  from an approved request stays deleted until that request is updated again (for example approved again).
 
 ## Library Import
 
