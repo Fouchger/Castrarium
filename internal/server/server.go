@@ -32,8 +32,14 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB)}
 	da.routes(s.mux)
 	newLibraryMovies(da).routes(s.mux)
+	newLibrarySeries(da).routes(s.mux)
 	if deps.DB != nil {
-		rootFolderInUse = da.movieLibraryUsesRootPath
+		rootFolderInUse = func(ctx context.Context, path string) (bool, error) {
+			if used, err := da.movieLibraryUsesRootPath(ctx, path); used || err != nil {
+				return used, err
+			}
+			return da.seriesLibraryUsesRootPath(ctx, path)
+		}
 	}
 	if deps.DB != nil && deps.TMDB != nil {
 		// approved requests that are not in the movie library yet (made while this server was down)
@@ -41,6 +47,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			da.ensureRequestedMovies(ctx)
+			da.ensureRequestedSeries(ctx)
 		}()
 	}
 	newFoldersAPI(deps.DB, opts.Docker, log).routes(s.mux)
