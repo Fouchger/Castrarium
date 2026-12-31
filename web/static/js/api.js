@@ -1,3 +1,5 @@
+// Parts of this file follow Seerr (MIT), https://github.com/seerr-team/seerr: the CSRF token header follows the
+// csurf protection of server/index.ts. Re-written in plain JavaScript, not copied. See THIRD_PARTY_LICENSES/seerr/NOTICE.md.
 // Tiny API helper shared by every page. Keeps the CSRF token of the current session.
 (function () {
   'use strict';

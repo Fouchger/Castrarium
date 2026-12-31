@@ -1,3 +1,6 @@
+// Parts of this file follow Seerr (MIT), https://github.com/seerr-team/seerr: the modal, alert, badge, avatar,
+// confirm button and password input behave like src/components/Common/{Modal,Alert,Badge,ConfirmButton,SensitiveInput}.
+// Re-written in plain JavaScript, not copied. See THIRD_PARTY_LICENSES/seerr/NOTICE.md.
 // Small DOM helpers and widgets shared by the Users pages: element builder, modal, alert, badge,
 // avatar, confirm button, password input. No framework and no build step; everything is built with
 // textContent / DOM nodes, never innerHTML, so user-supplied names and emails cannot inject markup.

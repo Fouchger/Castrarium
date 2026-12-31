@@ -1,3 +1,7 @@
+// Parts of this file are a translation of Seerr (MIT), https://github.com/seerr-team/seerr: the Rotten Tomatoes and
+// IMDb ratings and the title matching (server/api/rating/rottentomatoes.ts, imdbRadarrProxy.ts).
+// See THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+
 package server
 
 import (
