@@ -142,7 +142,7 @@
     if ((m = path.match(/^\/movies\/(\d+)$/))) { open("Movie", "/movies", function (p) { window.Library.movie(p, +m[1]); }); return true; }
     if (path === "/settings/folders" || path === "/settings/folders/external") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
-      open("Folders", "/settings/folders", function (p) { window.Folders.page(p, path.slice(-8) === "external" ? "external" : "root"); }); return true;
+      open("Folders", "/settings/folders", function (p) { window.Folders.page(p); }); return true;
     }
     if (path === "/discover/movies") { open("Movies", "/discover/movies", function (p) { D.browse(p, "movie"); }); return true; }
     if (path === "/discover/tv") { open("Series", "/discover/tv", function (p) { D.browse(p, "tv"); }); return true; }
