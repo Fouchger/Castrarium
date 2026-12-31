@@ -8,6 +8,8 @@ The file `.env.example` lists every variable with its default and is the authori
 | Variable | Meaning |
 |---|---|
 | `CASTRARIUM_APPDATA` | Host folder that holds every container's settings and data. |
+| `CASTRARIUM_PORT` | Host port Castrarium is published on. Default 6969. The installer can set it. |
+| `CASTRARIUM_VERSION` | Image version to run. Default `latest`. The installer can set it. |
 | `CASTRARIUM_TRUST_PROXY=true` | Believe `X-Forwarded-For`. Set this only behind a reverse proxy you control. It drives the per-IP sign-in limits. |
 | `CASTRARIUM_TMDB_API_KEY` | TMDB key for Discover, title pages and the sign-in pictures. A temporary shared key is used when this is not set; get your own free key from TMDB and set it. |
 | `CASTRARIUM_SECRET_KEY` | Optional. The key that encrypts the media-server tokens Castrarium stores (base64 of 32 random bytes). When it is not set, Castrarium creates one for you. |

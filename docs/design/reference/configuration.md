@@ -26,7 +26,10 @@ This page owns what each setting is and its default. `.env.example` is the code-
 | `CASTRARIUM_CONFIG_DIR` | `/config` | Folder that holds the generated key file. In Compose this is the `${CASTRARIUM_APPDATA}/castrarium` volume |
 
 Compose-level variables (read by `docker-compose.yml`, not by the application): `CASTRARIUM_APPDATA` (host folder for
-every container's data) and `POSTGRES_PASSWORD`.
+every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for the app, default `6969`) and
+`CASTRARIUM_VERSION` (image tag of the published compose file, default `latest`). The Linux installer
+(`release/install.sh`, see [Production deployment](../../wiki/Production-Deployment.md)) reads `CASTRARIUM_DIR`, `CASTRARIUM_VERSION`,
+`CASTRARIUM_PORT` and `CASTRARIUM_REPO_RAW` from its own environment and writes the settings above into `.env`.
 
 ## Fixed values (not configurable yet)
 
@@ -82,7 +85,7 @@ External Folders is reported unavailable, with the reason, until all of them are
 | `DOCKER_HOST` | set in `docker-compose.yml` to `tcp://socket-proxy:2375` | Where the app finds the Docker socket proxy. Must start with `tcp://` |
 | `CASTRARIUM_SOCKET_NETWORK` | `<project>_socket` | The network the recreate helper joins to reach the proxy |
 
-Compose services and mounts that go with it: a `socket-proxy` service (`tecnativa/docker-socket-proxy:latest`, every install, no compose profile, on the internal network `castrarium_socket` with no published port) is the only service that mounts `/var/run/docker.sock`; the app container mounts the project folder at `/workspace` and `/data` at `/data`, both read-write. The app image is Alpine with `docker-cli` and `docker-cli-compose`, running as uid 65532 with a read-only root file system, all capabilities dropped and `no-new-privileges`.
+Compose services and mounts that go with it: a `socket-proxy` service (`tecnativa/docker-socket-proxy`, pinned by digest, every install, no compose profile, on the internal network `castrarium_socket` with no published port) is the only service that mounts `/var/run/docker.sock`; the app container mounts the project folder at `/workspace` and `/data` at `/data`, both read-write. The app image is Alpine with `docker-cli` and `docker-cli-compose`, running as uid 65532 with a read-only root file system, all capabilities dropped and `no-new-privileges`.
 
 ## Application settings (built)
 

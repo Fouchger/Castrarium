@@ -57,6 +57,8 @@ flowchart LR
 
 *Caption: ports and addresses are configuration, see `.env.example`.*
 
+How it reaches a server: a release publishes the images to `ghcr.io` and a `release/` package (`docker-compose.yml`, `.env.example`, `install.sh`, `scripts/setup-shared-drive.sh`) that is merged to `main` by the administrator. `release/install.sh` is the one-line Linux installer; what it does is in [Production deployment](../../wiki/Production-Deployment.md). `release/docker-compose.yml` must stay in step with the root `docker-compose.yml`, which builds from source instead.
+
 | Container | Holds | Notes |
 |---|---|---|
 | `castrarium` | HTTP API, the embedded plain HTML/CSS/JS UI, background jobs | One binary. The UI needs no build step. |

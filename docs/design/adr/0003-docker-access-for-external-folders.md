@@ -43,7 +43,7 @@ Read this as the plain worst case.
 - **The app can write its own project folder.** `/workspace` is read-write and holds `.env` (database password, and the
   secret key if set) and `docker-compose.yml`. The code writes only the override file, but a compromised app could
   rewrite either.
-- The proxy image tag is `latest`, not pinned.
+- The proxy image is pinned to an exact digest (changed in PR #24; it was `latest` when this ADR was first written). Updating it is a deliberate edit.
 - The app image is now Alpine with a shell and a package manager, no longer distroless.
 
 What limits it: the proxy is not published to the host and is on an internal network that has no route out; the app

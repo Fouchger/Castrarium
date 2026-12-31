@@ -22,4 +22,6 @@ Castrarium also starts a small helper service (a Docker socket proxy) and mounts
 
 Each container keeps its data in `${CASTRARIUM_APPDATA}/<application>`, so you can back up that one folder.
 
+On a Linux server, or in a Proxmox container, there is a one-line installer: see [Production deployment](Production-Deployment.md).
+
 Next: [create the first account](First-Account.md).
