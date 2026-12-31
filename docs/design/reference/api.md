@@ -104,6 +104,7 @@ non-numeric, zero or non-canonical `{id}` (for example `007`) on a title, genre,
 | `GET /api/v1/discover/tv/network/{id}` | List for a network; adds `network` |
 | `GET /api/v1/discover/{movies\|tv}/language/{lang}` | List for an original language; adds `language`. Unknown code: 404 `Language not found.` |
 | `GET /api/v1/discover/trending` | `mediaType` `movie` or `tv` (otherwise all), `timeWindow` `week` (otherwise `day`), `page` |
+| `GET /api/v1/discover/preferences` | The caller's resolved `{locale, discoverRegion, streamingRegion}` (profile, else the global setting, else `en` and `US`) |
 | `GET /api/v1/discover/genreslider/{kind}` | `kind` `movie` or `tv`. Each genre with backdrop pictures, sorted by name |
 | `GET /api/v1/discover/recentlyadded` | `RECENT_VIEW` (403 `You do not have permission to view recently added titles.`). The 20 most recently scanned titles that have a TMDB id. No paging |
 | `GET /api/v1/discover/watchlist` | `WATCHLIST_VIEW` (403 `You do not have permission to view the watchlist.`). The caller's own watchlist, newest first, 20 a page |

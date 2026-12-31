@@ -20,8 +20,7 @@ Too many failed attempts block further attempts for 15 minutes. Wait, then try a
 
 This applies to accounts that have a Castrarium password.
 
-- **Email:** the sign-in page has a *Forgot Password?* link and a *Send Reset Link* button, but Castrarium cannot send email yet, so they do not work. Use the command line:
-- **Command line:** an administrator resets it from the command line:
+Castrarium cannot send email yet, so the sign-in page does not show a *Forgot Password?* link (it appears only once email is set up). Until then an administrator resets the password from the command line:
 
   ```powershell
   'a-new-long-password' | docker exec -i castrarium /castrarium user set-password you@example.com
