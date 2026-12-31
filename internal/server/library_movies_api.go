@@ -192,7 +192,7 @@ func (lm *libraryMovies) decorate(ctx context.Context, rows []*movieRow, detail 
 	}
 	rr, err := lm.d.db.Query(ctx, `SELECT r.id, r.tmdb_id, r.status, r.created_at, `+dispExpr("u")+`
 		FROM media_requests r JOIN users u ON u.id = r.requested_by
-		WHERE r.media_type='movie' AND r.tmdb_id = ANY($1) AND r.status IN (1,2,5) ORDER BY r.id`, tmdbs)
+		WHERE r.media_type='movie' AND r.tmdb_id = ANY($1) AND r.status IN (2,5) ORDER BY r.id`, tmdbs)
 	if err != nil {
 		return err
 	}

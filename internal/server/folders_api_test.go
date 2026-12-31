@@ -178,6 +178,13 @@ func TestRootFolderCRUDAndRules(t *testing.T) {
 	if n := countRoots(t, o, ""); n != 4 {
 		t.Fatalf("all roots: %d", n)
 	}
+	// an empty folder is flagged (a host path Docker cannot see is mounted as an empty folder); one with content is not
+	if got := rootByPath(t, o, movies); got["empty"] != false {
+		t.Fatalf("folder with content: %v", got)
+	}
+	if got := rootByPath(t, o, tv); got["accessible"] != true || got["empty"] != true {
+		t.Fatalf("empty folder: %v", got)
+	}
 	// a folder that vanished is listed as not accessible
 	if err := os.RemoveAll(movies2); err != nil {
 		t.Fatal(err)
