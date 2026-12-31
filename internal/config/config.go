@@ -10,7 +10,7 @@ type Config struct {
 	Addr        string
 	DatabaseURL string
 	RedisURL    string
-	SolverURL   string
+	SolverURL   string // CASTRARIUM_SOLVER_URL: read but not used yet (see internal/solver)
 	LogLevel    string
 	WebDir      string // optional: serve the UI from disk instead of the embedded copy
 	TMDBAPIKey  string // TMDB API key; falls back to tmdb.TemporaryDefaultKey
