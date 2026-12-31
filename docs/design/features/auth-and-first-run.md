@@ -102,7 +102,7 @@ Castrarium choices (implementation details that do not change the process):
 10. No background jobs are started on first sign-in; none exist yet. The only background work is the manual library scan (section 10).
 11. Jellyfin sign-in refreshes the username, device id and stored token, and does not fetch an avatar. Plex stores an avatar only when it is an https URL, and never fetches or proxies it.
 
-The library scan is built only as far as reading titles into `media_items` (section 10). Availability tracking and matching titles to requests belong to the library design.
+The library scan is built only as far as reading titles into `media_items` (section 10). Titles found by the scan show as Available and block new requests ([Discover, requests and watchlist](discover-and-requests.md)); matching to Radarr and Sonarr belongs to the library design.
 
 ## 4. Process flow
 
@@ -311,7 +311,7 @@ Screens that follow Seerr (reference: `src/components/Setup`, `src/components/Lo
 - Login (`/login`): the same card layout, the heading "Sign in to continue", the media-server button or form on top and "Or sign in with" the local form below, the language picker, the Jellyfin/Emby email prompt (`AddEmailModal`) and the Quick Connect modal.
 - Reset password: the request form reached from the login card, and the new-password page at `/resetpassword/{token}`.
 
-Library scan (built, manual): from the libraries step of the wizard (there is no Settings page for it yet, so afterwards only the API), a `MANAGE_SETTINGS` user starts a scan (`POST settings/{plex|jellyfin}/sync`, body `{"start": true}`) and can cancel it. One scan runs at a time per process, in the background, over the enabled libraries only, 50 items per page. Each title is added or updated in `media_items` ([data model](../reference/data-model.md)); titles removed from the server are never deleted. Progress is held in memory (lost on restart) and read with `GET settings/{plex|jellyfin}/sync`. There is no schedule and nothing reads `media_items` yet. The wizard's text "Normally, this will only be run once every 24 hours" is therefore wrong until a schedule exists.
+Library scan (built, manual): from the libraries step of the wizard (there is no Settings page for it yet, so afterwards only the API), a `MANAGE_SETTINGS` user starts a scan (`POST settings/{plex|jellyfin}/sync`, body `{"start": true}`) and can cancel it. One scan runs at a time per process, in the background, over the enabled libraries only, 50 items per page. Each title is added or updated in `media_items` ([data model](../reference/data-model.md)); titles removed from the server are never deleted. Progress is held in memory (lost on restart) and read with `GET settings/{plex|jellyfin}/sync`. There is no schedule. Discover and the title pages read `media_items` to show "Available" and the Play link ([Discover, requests and watchlist](discover-and-requests.md)), and "Clear data" deletes a title's rows. The wizard's text "Normally, this will only be run once every 24 hours" is therefore wrong until a schedule exists.
 
 Backdrop (built): the pre-login screens show a rotating backdrop of this week's trending titles, as Seerr does.
 

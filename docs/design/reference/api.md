@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `224795d` (`dev`), `internal/server/*_api.go` and `server.go` |
+| Verified against | `e9388c9` (`dev`), `internal/server/*_api.go` and `server.go`. The sign-in, settings and user routes are unchanged since `224795d` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -85,10 +85,93 @@ The rules these routes enforce (owner protection, local-user creation, import, p
 in section 7 of the [feature design](../features/auth-and-first-run.md). A taken email on `settings/main` answers
 400 `INVALID_EMAIL`.
 
+## Discover and metadata
+
+All of these need only a signed-in user. Page numbers (`page`) must be 1 to 500; anything else becomes 1. Text is
+always requested from TMDB in English. Invalid filter values are dropped without an error. Cache lifetimes are in the
+[data model](data-model.md#redis).
+
+Errors from TMDB: 404 `<thing> not found.` when TMDB has no such item, 503 `TMDB is not configured.` when there is no
+key at all, and 502 `Unable to retrieve <thing>.` for anything else, including a path the allow-list refuses. A
+non-numeric or zero `{id}` on a title, request, issue, watchlist or media route is a 404 `not found`.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/discover/movies`, `/discover/tv` | Filtered, sorted list (parameters below) |
+| `GET /api/v1/discover/{movies\|tv}/upcoming` | The same list from today onwards (release date for movies, first air date for series) |
+| `GET /api/v1/discover/{movies\|tv}/genre/{id}` | List for a genre; adds `genre`. Unknown genre: 404 `Genre not found.` |
+| `GET /api/v1/discover/movies/studio/{id}` | List for a studio; adds `studio` |
+| `GET /api/v1/discover/tv/network/{id}` | List for a network; adds `network` |
+| `GET /api/v1/discover/{movies\|tv}/language/{lang}` | List for an original language; adds `language`. Unknown code: 404 `Language not found.` |
+| `GET /api/v1/discover/trending` | `mediaType` `movie` or `tv` (otherwise all), `timeWindow` `week` (otherwise `day`), `page` |
+| `GET /api/v1/discover/genreslider/{kind}` | `kind` `movie` or `tv`. Each genre with backdrop pictures, sorted by name |
+| `GET /api/v1/discover/recentlyadded` | The 20 most recently scanned titles that have a TMDB id. No paging |
+| `GET /api/v1/discover/watchlist` | The caller's own watchlist, newest first, 20 a page |
+| `GET /api/v1/genres/{kind}` | `[{id, name}]` |
+| `GET /api/v1/languages` | `[{iso_639_1, english_name, name}]` |
+| `GET /api/v1/search/keyword`, `/search/company` | `?query=` (up to 100 characters; empty or longer gives `[]`) returns at most 20 `{id, name}`; `?ids=1,2,3` (digits, at most 20) looks them up |
+| `GET /api/v1/watchproviders/regions` | `[{iso_3166_1, english_name}]` |
+| `GET /api/v1/watchproviders/{movies\|tv}` | `?watchRegion=XX` (default `US`) returns `[{id, name, logoPath}]` |
+
+Discover list parameters (movies and series): `sortBy` (a fixed list, default `popularity.desc`), release or first-air
+date range (`primaryReleaseDateGte`/`Lte`, `firstAirDateGte`/`Lte`, `YYYY-MM-DD`; one bound alone gets the other
+filled in), `genre`, `studio` (movies), `network` (series), `keywords`, `excludeKeywords`, `status` (series, `|`
+separated), `language` (original language, not `all`), `withRuntimeGte`/`Lte`, `voteAverageGte`/`Lte`,
+`voteCountGte`/`Lte`, `watchRegion` with `watchProviders` (`|` separated; both needed), `certification` with
+`certificationCountry`. Adult titles are always excluded. The reply is
+`{page, totalPages, totalResults, results}`, plus `keywords` when `keywords` was used. A result card carries `id`,
+`mediaType` and the TMDB fields, and `mediaInfo` when the title has a status (see the
+[feature design](../features/discover-and-requests.md#42-the-status-shown-on-a-title-mediainfostatus)).
+
+## Titles and ratings
+
+Signed-in users only.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/movie/{id}`, `/tv/{id}` | Title detail (cast, crew, videos, keywords, certifications, streaming services, external ids), `mediaInfo` and `onUserWatchlist` |
+| `GET /api/v1/tv/{id}/season/{n}` | One season with its episodes. `n` is 0 to 999 |
+| `GET /api/v1/{movie\|tv}/{id}/recommendations`, `/similar` | Same envelope as a discover list, `?page=` |
+| `GET /api/v1/person/{id}`, `/person/{id}/combined_credits` | A person, and `{cast, crew}` as cards (adult entries removed) |
+| `GET /api/v1/collection/{id}` | `{id, name, overview, posterPath, backdropPath, parts}`, parts sorted by release date |
+| `GET /api/v1/movie/{id}/ratingscombined` | `{rt?, imdb?}`. Neither found: 404 `No ratings found.` |
+| `GET /api/v1/tv/{id}/ratings` | Rotten Tomatoes only. None found: 404 `Rotten Tomatoes ratings not found.` |
+
+## Requests, issues, watchlist and blocklist
+
+All need a signed-in user, plus what the table says. `take` is 1 to 100 (default 10; blocklist 25), `skip` defaults to 0.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `POST /api/v1/request` | `REQUEST`, or `REQUEST_MOVIE` / `REQUEST_TV` | Body `{mediaType, mediaId, seasons?, tvdbId?}`; `seasons` is `"all"` or a list (series only). Answers 201. 400 `Invalid media type or id.`, `4K requests are not supported.`, `Invalid seasons.`, `No seasons selected.`; 403; 404 unknown title; 409 `This title is already available.` or `Request for this media already exists.`; 412 `This title is blocklisted.` |
+| `GET /api/v1/request` | sign-in | List. `filter` (`pending`, `approved`, `declined`, `failed`, `available`, `processing`), `mediaType`, `sort` (`modified`, otherwise created), `sortDirection`, `requestedBy` (only for `MANAGE_REQUESTS` or `REQUEST_VIEW`; others always see their own). Reply `{pageInfo, results}` |
+| `GET /api/v1/request/count` | sign-in | `{total, movie, tv, pending, approved, declined, processing, available, completed}`, own requests unless the caller can view all |
+| `GET /api/v1/request/{id}` | owner, `MANAGE_REQUESTS` or `REQUEST_VIEW` | One request. 404 `Request not found.` |
+| `POST /api/v1/request/{id}/approve`, `/decline` | `MANAGE_REQUESTS` | Set status 2 or 3. No check of the current status |
+| `DELETE /api/v1/request/{id}` | `MANAGE_REQUESTS`, or the requester while pending | 204 |
+| `POST /api/v1/issue` | `CREATE_ISSUES` or `MANAGE_ISSUES` | Body `{issueType, message, mediaId, mediaType?, problemSeason?, problemEpisode?}`. 400 `Invalid issue.`; 404 `Media does not exist.` Answers 201 |
+| `GET /api/v1/issue`, `/issue/count` | `MANAGE_ISSUES`, `VIEW_ISSUES` or `CREATE_ISSUES` | List (`filter` `open` or `resolved`, `sort`, `createdBy` only for `MANAGE_ISSUES` / `VIEW_ISSUES`); counts `{total, video, audio, subtitles, others, open, closed}` |
+| `GET /api/v1/issue/{id}` | creator, `MANAGE_ISSUES` or `VIEW_ISSUES` | One issue with its comments |
+| `POST /api/v1/issue/{id}/comment` | creator or `MANAGE_ISSUES` | Body `{message}`. 400 `Invalid comment.` |
+| `POST /api/v1/issue/{id}/{open\|resolved}` | creator or `MANAGE_ISSUES` | Change status. Anything else: 400 `You must provide a valid status.` |
+| `DELETE /api/v1/issue/{id}` | creator or `MANAGE_ISSUES` | 204; comments go with it |
+| `POST /api/v1/watchlist` | sign-in | Body `{tmdbId, mediaType, title}`. 201; 409 `This item is already on the watchlist.` |
+| `DELETE /api/v1/watchlist/{tmdbId}` | sign-in | `?mediaType=` optional (omitted: both kinds). 204; 404 `Watchlist item not found.` |
+| `GET /api/v1/blocklist` | `MANAGE_BLOCKLIST` or `VIEW_BLOCKLIST` | `take`, `skip`, `search` (title). Reply `{pageInfo, results}` |
+| `POST /api/v1/blocklist` | `MANAGE_BLOCKLIST` | Body `{tmdbId, mediaType, title}`. 201 with no body; 412 `Item already blocklisted.` |
+| `DELETE /api/v1/blocklist/{tmdbId}` | `MANAGE_BLOCKLIST` | `?mediaType=` required. 204; 404 `Blocklist item not found.` |
+| `DELETE /api/v1/media/{tmdbId}` | `MANAGE_REQUESTS` | Clear data. `?mediaType=` required (400 `Invalid or missing mediaType query parameter.`). 204 |
+| `POST /api/v1/media/{tmdbId}/available` | `MANAGE_REQUESTS` | Mark available. `?mediaType=` required; optional body `{seasons: [n]}`. Reply `{tmdbId, mediaType, status: 5, seasons, mediaInfo}` |
+
+What the rules mean (statuses, who may see or change what, what "clear data" deletes) is in the
+[feature design](../features/discover-and-requests.md#5-rules). A status or permission check on `{id}` routes is
+made after the id is checked, so an unknown id is 404 and a known id you may not see is 403.
+
 ## Other
 
 | Method and path | Needs | Purpose |
 |---|---|---|
 | `GET /api/v1/backdrops` | none | Sign-in background images (TMDB trending, cached) |
 | `GET /imageproxy/tmdb/t/p/{size}/{file}` | none | TMDB images from our own origin |
+| `GET /imageproxy/flags/{size}/{file}` | none | Country flags from flagcdn.com, cached 24 hours. `size` is `16x12`, `32x24` or `48x36`, `file` is two lower-case letters and `.png`; otherwise 400 |
 | `GET /api/v1/modules` | none | The registered feature modules |

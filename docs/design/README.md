@@ -10,17 +10,19 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 |---|---|---|
 | [Architecture overview](architecture/overview.md) | Architecture | Accepted |
 | [Glossary](architecture/glossary.md) | Architecture | Accepted |
-| [First run, sign-in, sessions and users](features/auth-and-first-run.md) | Feature | Draft (phase 1 built and verified; phases 2 and 3 are notes for code not yet on `dev`) |
+| [First run, sign-in, sessions and users](features/auth-and-first-run.md) | Feature | Draft (phases 1 to 3 built and verified) |
+| [Discover, title pages, requests, issues and watchlist](features/discover-and-requests.md) | Feature | Implemented |
 | [Reference: permissions](reference/permissions.md) | Reference | Implemented |
 | [Reference: configuration](reference/configuration.md) | Reference | Implemented |
 | [Reference: data model](reference/data-model.md) | Reference | Implemented |
 | [Reference: HTTP API](reference/api.md) | Reference | Implemented |
 | [Upstream analysis: Seerr users area](upstream/seerr-users-area.md) | Upstream | Accepted |
+| [Upstream analysis: Seerr Discover](upstream/seerr-discover-spec.md) | Upstream | Accepted |
+| [Upstream analysis: Seerr title pages](upstream/seerr-title-spec.md) | Upstream | Accepted |
 | [ADR 0001: the media server holds the identities](adr/0001-media-server-holds-identities.md) | Decision | Accepted |
 | [ADR 0002: one source for documentation, generated wiki](adr/0002-single-source-documentation.md) | Decision | Accepted |
 
-Still to do (tracked on the project board): fold the phase 2 and 3 build notes into the feature design when that code
-lands on `dev`, and add the media-server routes, tables and settings to the reference pages as they are built.
+Still to do (tracked on the project board): requests are not yet sent to Radarr or Sonarr, there is no Requests or Issues list page.
 
 ## Status values
 

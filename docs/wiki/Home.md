@@ -10,7 +10,9 @@ media server.
 3. [Sign in and reset a password](Signing-In.md)
 4. [Users and permissions](Users.md)
 5. [Libraries and scanning](Libraries.md)
-6. [Configuration](Configuration.md)
+6. [Discover: browsing films and series](Discover.md)
+7. [Requests, issues and watchlist](Requests.md)
+8. [Configuration](Configuration.md)
 
 ## Words used in this manual
 

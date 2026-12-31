@@ -8,8 +8,10 @@ the [API reference](../design/reference/api.md)), and you need the **Manage Sett
 - **Scan:** starts a background read of the titles in the enabled libraries. In the setup screen you can watch the
   progress and cancel it. Only one scan runs at a time.
 
-Scanning is **manual only**: it does not run on a schedule (ignore the setup screen's text about every 24 hours),
-and nothing uses the scanned titles yet. Titles you remove from your media server stay in Castrarium's list.
+Scanning is **manual only**: it does not run on a schedule (ignore the setup screen's text about every 24 hours).
+Titles you scan show as Available in [Discover](Discover.md) and stop people requesting them. Titles you remove from your
+media server stay in Castrarium's list, and stay Available, until someone with Manage Requests uses **Clear Data** on the title
+([Requests, issues and watchlist](Requests.md)).
 
 ## If your media server's address changes
 

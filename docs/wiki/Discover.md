@@ -1,0 +1,64 @@
+# Discover
+
+Discover is where you browse films and series and open a title. It opens when you sign in. Everything here comes from
+TMDB (The Movie Database), through your Castrarium server, so your browser never contacts TMDB itself.
+
+You need to be signed in. Castrarium needs a TMDB key to show anything; see [Configuration](Configuration.md).
+
+## The pages
+
+- **Discover** (home): rows of titles you can scroll sideways: Recently Added (titles found in your libraries),
+  Trending, Popular Movies, Movie Genres, Upcoming Movies, Studios, Popular Series, Series Genres, Upcoming Series
+  and Networks. Each row ends with a **See More** card.
+- **Movies** and **Series**: every title, with sorting and a filter panel. Scrolling loads more. The header shows how
+  many filters are active, and **Clear Active Filters** resets them.
+- Pages for one genre, studio, network, original language or keyword. Click the name on a title page, or a row's card.
+- **Upcoming** movies and series, and **Trending**.
+
+### Sorting and filtering
+
+You can sort by popularity, release date (first air date for series), TMDB rating or title, either way round. The
+filter panel has: release dates, studio (movies), genres, status (series), keywords, keywords to leave out,
+original language, content rating, running time, TMDB score, number of votes, and streaming services.
+
+Two limits for now: titles are always shown in English, and content ratings and streaming services use the United
+States. Your own language and region settings are not used yet.
+
+## A title page
+
+Open a title to see its poster, rating chips, overview, cast, crew, keywords, trailer, and (for series) a list of
+seasons you can open to read the episodes. Below are **Recommendations** and **Similar** titles, and **View
+full cast** and **View full crew** links.
+
+The facts panel shows scores from Rotten Tomatoes (critics and audience), IMDb (movies only) and TMDB; the release
+dates, running time, budget and revenue; countries with flags; networks or studios; where it is streaming (United
+States); and links to TMDB, TheTVDB, IMDb, Rotten Tomatoes, Trakt, Simkl and Letterboxd, as they apply.
+
+Scores are fetched from Rotten Tomatoes and IMDb when you open a title and kept for a day. If either cannot be
+reached, its score is simply left out.
+
+**Play on Plex** or **Play on Jellyfin** appears when the title is in your library and the server's address is saved
+in Castrarium. The link uses the address Castrarium has saved. If that is an address only your server can reach (for
+example a Jellyfin address inside your home network), the link will not work from elsewhere. There is no Play link for Emby.
+
+People and collections have their own pages (a person's films and series; a collection's parts).
+
+## What the labels mean
+
+A title can carry a status badge:
+
+| Badge | Meaning |
+|---|---|
+| Available | The title was found in a library scan, or an administrator marked it available |
+| Pending | Someone requested it and it is waiting for approval |
+| Requested | It was requested and approved. Nothing is fetched yet; see [Requests, issues and watchlist](Requests.md) |
+| Blocklisted | An administrator stopped it being requested |
+
+No badge means nobody has requested it and it is not in your libraries. A series where only some seasons are in your
+library shows as Available.
+
+## Not available yet
+
+- The Recent Requests and Your Watchlist rows on the home page. Your watchlist page exists, but there is no link to it yet.
+- Changing, hiding or reordering the rows, hiding available or requested titles, and searching from the page header.
+- Pages that list all requests, all issues or the blocklist.

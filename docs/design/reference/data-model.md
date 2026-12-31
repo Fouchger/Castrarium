@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `224795d` (`dev`), migrations `0001` to `0005`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `e9388c9` (`dev`), migrations `0001` to `0007`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -68,6 +68,58 @@ erDiagram
         jsonb value
         timestamptz updated_at
     }
+    users ||--o{ media_requests : "requested_by (cascade delete)"
+    users ||--o{ issues : "created_by (cascade delete)"
+    issues ||--o{ issue_comments : "has (cascade delete)"
+    users ||--o{ user_watchlist_items : "has (cascade delete)"
+    media_requests {
+        bigserial id PK
+        text media_type "movie or tv"
+        bigint tmdb_id
+        bigint tvdb_id
+        bigint requested_by FK
+        bigint modified_by FK "set null on delete"
+        smallint status "1 pending, 2 approved, 3 declined, 4 failed, 5 completed"
+        boolean is_4k "always false"
+        int_array seasons "tv only"
+    }
+    issues {
+        bigserial id PK
+        smallint issue_type "1 video, 2 audio, 3 subtitles, 4 other"
+        smallint status "1 open, 2 resolved"
+        text media_type
+        bigint tmdb_id
+        int problem_season "0 = all"
+        int problem_episode "0 = all"
+        bigint created_by FK
+        bigint modified_by FK
+    }
+    issue_comments {
+        bigserial id PK
+        bigint issue_id FK
+        bigint user_id FK
+        text message
+    }
+    user_watchlist_items {
+        bigserial id PK
+        bigint user_id FK
+        bigint tmdb_id
+        text media_type
+        text title "as sent by the browser"
+    }
+    media_blocklist {
+        bigserial id PK
+        bigint tmdb_id
+        text media_type
+        text title
+        bigint user_id FK "set null on delete"
+    }
+    media_overrides {
+        text media_type PK
+        bigint tmdb_id PK
+        int_array seasons "tv: the seasons marked"
+        bigint created_by FK "set null on delete"
+    }
     media_items {
         bigserial id PK
         text source "plex or jellyfin"
@@ -84,8 +136,9 @@ erDiagram
     }
 ```
 
-*Caption: tables created by migrations 0001 to 0005. `settings` and `media_items` have no relations to the others.
-`media_items` is unique on (`source`, `external_id`).*
+*Caption: tables created by migrations 0001 to 0007. `settings`, `media_items`, `media_blocklist` and `media_overrides`
+have no relations to the others except the user references shown. `media_items` is unique on (`source`, `external_id`).
+The request, issue, watchlist, blocklist and override tables are described in [Discover, requests and watchlist](../features/discover-and-requests.md).*
 
 Notes:
 
@@ -99,8 +152,14 @@ Notes:
   Redis lock and a database advisory lock (see the feature design).
 - Deleting a user deletes their `user_settings` and `password_resets` rows.
 - The watchlist-sync flags and notification details are stored but nothing acts on them yet.
-- Nothing reads `media_items` yet. The scanner only adds and updates rows; it never deletes, so a title removed from
-  the media server stays.
+- The scanner only adds and updates rows; it never deletes, so a title removed from
+  the media server stays. Only "Clear data" in a title's Manage panel deletes `media_items` rows (and that title's requests, issues and override).
+- Titles are keyed by (`media_type`, `tmdb_id`) in the request, issue, watchlist, blocklist and override tables. There is no
+  media table. A title is "in the library" when `media_items` has a row for it, whichever source or library.
+- `media_requests.status` and `issues.status` are Seerr's numbers. The status shown on a title (`mediaInfo.status`: 2, 3, 5, 6)
+  is derived at read time and is not stored. See the feature design.
+- `media_overrides` holds titles marked available by hand. For a series, `seasons` lists the seasons marked. Any row makes the
+  whole title Available.
 
 ### Settings keys
 
@@ -124,6 +183,10 @@ Notes:
 | `poll:ip:<ip>\|poll` | Plex PIN polling counter | 15 minutes |
 | `plexpin:<handle>` | The Plex PIN waiting for approval | 15 minutes, deleted on use |
 | `setup-lock` | Serialises first-run attempts | 1 minute |
+| `tmdb:get:v1:<path>?<query>` | A TMDB response body (no user data) | 15 minutes for lists, trending, related and keyword or company search; 3 hours for title, season, person and collection pages; 24 hours for genre, language, region and provider lists, companies, networks and keywords |
+| `tmdb:genreslider:v1:<movie or tv>` | Genre names with their backdrop pictures | 6 hours |
+| `ratings:v1:<movie or tv>:<tmdb id>` | Rotten Tomatoes and IMDb scores (`{}` when none found) | 24 hours |
+| `img:flag:<size>:<file>` | A flag image from flagcdn.com | 24 hours |
 
 The session id in the cookie is never stored as is: only its hash is the Redis key. The TMDB backdrop list and
 proxied images are also cached in Redis (the backdrop list for 1 hour, images for 7 days). Scan progress is held in
