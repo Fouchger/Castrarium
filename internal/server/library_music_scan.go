@@ -105,7 +105,7 @@ func (d *discoverAPI) updateArtistMeta(ctx context.Context, id int64, a musicbra
 
 // storeAlbums makes the albums of an artist match MusicBrainz's. New albums are monitored when the artist is and
 // "monitor new albums" says so; the monitoring of albums that are already there is left alone, and so are their
-// tracks. The artist's cover is the cover of its latest released album.
+// tracks. Albums MusicBrainz no longer lists are removed, except those with files, and an empty list removes none. The artist's cover is the cover of its latest released album.
 func (d *discoverAPI) storeAlbums(ctx context.Context, id int64, rgs []musicbrainz.ReleaseGroup) error {
 	var monitored bool
 	var newAlbums string
@@ -118,6 +118,10 @@ func (d *discoverAPI) storeAlbums(ctx context.Context, id int64, rgs []musicbrai
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if len(rgs) == 0 {
+		// An answer without a single album is a hiccup of the service, not an artist that lost all albums.
+		return errors.New("musicbrainz listed no albums for the artist")
+	}
 	mbids := []string{}
 	for _, g := range rgs {
 		mbids = append(mbids, g.MBID)
@@ -129,7 +133,8 @@ func (d *discoverAPI) storeAlbums(ctx context.Context, id int64, rgs []musicbrai
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM library_albums WHERE artist_id=$1 AND NOT (mbid = ANY($2))`, id, mbids); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM library_albums a WHERE a.artist_id=$1 AND NOT (a.mbid = ANY($2))
+		AND NOT EXISTS (SELECT 1 FROM library_track_files f WHERE f.album_id = a.id)`, id, mbids); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE library_artists SET cover_mbid = COALESCE((SELECT mbid FROM library_albums WHERE artist_id=$1

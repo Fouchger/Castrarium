@@ -108,6 +108,8 @@ const (
 type musicStub struct {
 	releaseLookups atomic.Int64
 	extraAlbum     atomic.Bool
+	dropRecords    atomic.Bool // First and Second Record are no longer listed
+	empty          atomic.Bool // no albums at all are listed
 	requests       atomic.Int64
 }
 
@@ -115,6 +117,12 @@ func (m *musicStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.requests.Add(1)
 	if !strings.HasPrefix(r.Header.Get("User-Agent"), "Castrarium/") || r.URL.Query().Get("fmt") != "json" {
 		http.Error(w, "bad client", http.StatusBadRequest)
+		return
+	}
+	// MusicBrainz joins the "inc" list with a literal plus sign, which must not arrive as %2B.
+	if (strings.HasPrefix(r.URL.Path, "/artist/") && !strings.Contains(r.URL.RawQuery, "inc=genres+ratings+annotation")) ||
+		(r.URL.Path == "/release-group" && r.URL.Query().Get("artist") != "" && !strings.Contains(r.URL.RawQuery, "inc=genres+ratings")) {
+		http.Error(w, "bad inc: "+r.URL.RawQuery, http.StatusBadRequest)
 		return
 	}
 	out := func(v any) { _ = json.NewEncoder(w).Encode(v) }
@@ -157,6 +165,18 @@ func (m *musicStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				rg(mbCompil, "Greatest Hits", "Album", []string{"Compilation"}, "2004-01-01")}
 			if m.extraAlbum.Load() {
 				all = append(all, rg(mbFourth, "Fourth Record", "Album", nil, "2010-01-01"))
+			}
+			if m.dropRecords.Load() {
+				var keep []o
+				for _, g := range all {
+					if g["id"] != mbFirst && g["id"] != mbSecond {
+						keep = append(keep, g)
+					}
+				}
+				all = keep
+			}
+			if m.empty.Load() {
+				all = nil
 			}
 		case mbBand2:
 			all = []o{rg(mbOnly, "Only Record", "Album", nil, "2008-01-01")}
@@ -683,5 +703,94 @@ func TestMusicBrainzClient(t *testing.T) {
 	}
 	if d := musicbrainz.ParseDate("2005-03"); d == nil || d.Format("2006-01-02") != "2005-03-01" {
 		t.Errorf("partial date: %v", d)
+	}
+}
+
+// The gaps the docs review found in the Music library.
+func TestMusicLibraryGaps(t *testing.T) {
+	musicBackfillAsync = false
+	defer func() { musicBackfillAsync = true }()
+	e, stub := setupMusicLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+
+	root := t.TempDir()
+	e.addMusicRoot(t, root)
+	band := filepath.Join(root, "Band One")
+	writeFile(t, filepath.Join(band, "First Record [2000-06-12]", "CD1", "01 - Intro.flac"), 100)
+	code, res := o.do("POST", "/api/v1/libraryimport/music", []map[string]any{{"path": band, "mbid": mbBand1}})
+	want(t, "import", code, 200)
+	id := int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	var firstID, secondID int64
+	for _, q := range []struct {
+		mbid string
+		into *int64
+	}{{mbFirst, &firstID}, {mbSecond, &secondID}} {
+		if err := e.pool.QueryRow(context.Background(), `SELECT id FROM library_albums WHERE artist_id=$1 AND mbid=$2`, id, q.mbid).Scan(q.into); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 1. an album read by someone who may not change the library does not read from MusicBrainz or store anything
+	if _, err := e.pool.Exec(context.Background(), `UPDATE library_albums SET tracks_fetched=false WHERE id=$1`, secondID); err != nil {
+		t.Fatal(err)
+	}
+	before := stub.releaseLookups.Load()
+	code, d := viewer.do("GET", fmt.Sprintf("/api/v1/library/albums/%d", secondID), nil)
+	want(t, "viewer reads an album", code, 200)
+	if stub.releaseLookups.Load() != before || d["tracks"] != nil && len(d["tracks"].([]any)) != 0 {
+		t.Fatal("a read by a viewer fetched or stored a tracklist")
+	}
+	code, d = o.do("GET", fmt.Sprintf("/api/v1/library/albums/%d", secondID), nil)
+	want(t, "owner reads an album", code, 200)
+	if stub.releaseLookups.Load() == before || len(d["tracks"].([]any)) != 3 {
+		t.Fatalf("the owner's read should read the tracklist: %v", d["tracks"])
+	}
+
+	// 4. a refresh keeps an album that has files even when MusicBrainz stops listing it, and an empty answer removes nothing
+	stub.dropRecords.Store(true)
+	code, _ = o.do("POST", fmt.Sprintf("/api/v1/library/artists/%d/refresh", id), nil)
+	want(t, "refresh", code, 200)
+	var n int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_albums WHERE id=$1`, firstID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("an album with files was deleted by a refresh (%d, %v)", n, err)
+	}
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_albums WHERE id=$1`, secondID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("an album without files that MusicBrainz dropped should go (%d, %v)", n, err)
+	}
+	stub.dropRecords.Store(false)
+	stub.empty.Store(true)
+	var albums int
+	_ = e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_albums WHERE artist_id=$1`, id).Scan(&albums)
+	o.do("POST", fmt.Sprintf("/api/v1/library/artists/%d/refresh", id), nil)
+	var after int
+	_ = e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_albums WHERE artist_id=$1`, id).Scan(&after)
+	if after != albums || albums == 0 {
+		t.Fatalf("an empty answer changed the albums: %d -> %d", albums, after)
+	}
+	stub.empty.Store(false)
+
+	// 5. more ids than fit the request are refused with a clear limit
+	ids := make([]int64, maxArtistIDs+1)
+	code, _ = o.do("PUT", "/api/v1/library/artists/editor", map[string]any{"artistIds": ids, "monitored": true})
+	want(t, "too many ids", code, 400)
+	code, _ = o.do("POST", "/api/v1/library/artists/editor/delete", map[string]any{"artistIds": ids})
+	want(t, "too many ids to delete", code, 400)
+
+	// 6. an artist folder inside another artist's folder is not deleted with deleteFiles
+	inner := filepath.Join(band, "Band Two")
+	writeFile(t, filepath.Join(inner, "Only Record", "01 One.flac"), 50)
+	code, res = o.do("POST", "/api/v1/libraryimport/music", []map[string]any{{"path": inner, "mbid": mbBand2}})
+	want(t, "import inner", code, 200)
+	if st := res["results"].([]any)[0].(map[string]any)["status"].(float64); st != 201 {
+		t.Fatalf("import inner: %v", res)
+	}
+	innerID := int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/library/artists/%d?deleteFiles=true", innerID), nil)
+	want(t, "inner folder is guarded", code, 409)
+	if _, err := os.Stat(inner); err != nil {
+		t.Fatal("the folder inside the other artist's was removed:", err)
 	}
 }

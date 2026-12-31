@@ -116,7 +116,7 @@ func (c *Client) Get(ctx context.Context, path string, q url.Values) ([]byte, er
 	}
 	q = cloneValues(q)
 	q.Set("fmt", "json")
-	key := path + "?" + q.Encode()
+	key := path + "?" + encodeQuery(q)
 	ttl := c.CacheTTL
 	if ttl == 0 {
 		ttl = 15 * time.Minute
@@ -179,6 +179,26 @@ func (c *Client) Get(ctx context.Context, path string, q url.Values) ([]byte, er
 	c.cache[key] = cacheEntry{body: body, at: time.Now()}
 	c.mu.Unlock()
 	return body, nil
+}
+
+// encodeQuery encodes the query the way MusicBrainz reads it: its "inc" list is joined with a literal "+", which
+// url.Values.Encode would turn into %2B.
+func encodeQuery(q url.Values) string {
+	inc := q.Get("inc")
+	if inc == "" {
+		return q.Encode()
+	}
+	rest := cloneValues(q)
+	rest.Del("inc")
+	parts := strings.Split(strings.NewReplacer(" ", "+").Replace(inc), "+")
+	for i, p := range parts {
+		parts[i] = url.QueryEscape(p)
+	}
+	out := "inc=" + strings.Join(parts, "+")
+	if e := rest.Encode(); e != "" {
+		out += "&" + e
+	}
+	return out
 }
 
 func cloneValues(q url.Values) url.Values {

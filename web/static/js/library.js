@@ -529,7 +529,7 @@
           c.posterPath ? h('img', { class: 'lb-mini', src: poster(c.posterPath, 'w300'), alt: '' }) : (c.coverMbid ? h('img', { class: 'lb-mini mu-sqimg', src: 'https://coverartarchive.org/release-group/' + c.coverMbid + '/front-250', alt: '' }) : null),
           h('b', { text: c.title }), c.year ? h('span', { class: 'y', text: ' (' + c.year + ')' }) : null,
           h('button', { class: 'lb-ic', type: 'button', title: 'Search for another match', 'aria-label': 'Search for another match', onclick: function () { it.editing = true; paintRow(it); } }, K.icon('search')),
-          tmdbLink(c), c.inLibrary ? h('span', { class: 'lb-pill', text: 'requested or in library' }) : null));
+          tmdbLink(c), c.inLibrary ? h('span', { class: 'lb-pill', text: cfg.music ? 'in library' : 'requested or in library' }) : null));
         main.appendChild(h('div', { class: 'p', text: it.name }));
         var opts = h('div', { class: 'lb-imp-opts' }, fieldLabel('Monitor', monSelect(it.monitored, function (v) { it.monitored = v; })));
         if (cfg.tv) {
@@ -568,7 +568,7 @@
       function run() {
         var q = input.value.trim(); if (q.length < 2) { drop.hidden = true; return; }
         it.searchText = q; var mine = ++seq;
-        A.call('GET', cfg.search + '?term=' + encodeURIComponent(q) + '&language=' + encodeURIComponent(lang)).then(function (r) {
+        A.call('GET', cfg.search + '?term=' + encodeURIComponent(q) + (cfg.music ? '' : '&language=' + encodeURIComponent(lang))).then(function (r) {
           if (mine !== seq) return;
           if (!r.ok) { toast('error', msg(r, 'The search failed.')); return; }
           it.candidates = (r.data || []).map(cfg.norm || function (x) { return x; }); show(it.candidates);
@@ -589,7 +589,7 @@
     // ---- looking up ----
     function findOne(it) {
       it.state = 'loading'; it.error = ''; paintRow(it); bar();
-      return A.call('GET', cfg.lookup(rootId) + '?name=' + encodeURIComponent(it.name) + '&language=' + encodeURIComponent(lang)).then(function (r) {
+      return A.call('GET', cfg.lookup(rootId) + '?name=' + encodeURIComponent(it.name) + (cfg.music ? '' : '&language=' + encodeURIComponent(lang))).then(function (r) {
         if (!r.ok) { it.state = 'pending'; it.error = msg(r, 'The lookup failed.'); paintRow(it); bar(); return; }
         var d = r.data;
         var nm = cfg.norm || function (x) { return x; };
