@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `b0d124d` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `23c03ce` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -115,8 +115,8 @@ be deleted or have its kind changed.
 ## 8. Pages
 
 - `#/series`: Posters (default), Table or Overview; sort (18 options), filter (All, Monitored Only, Unmonitored Only,
-  Continuing Only, Ended Only, Missing Episodes), *Options* for posters, *Table Options* for columns, an A to Z bar when
-  sorted by title. All series load at once, there is no paging. Choices are kept in the browser (`castrarium.seriesView`).
+  Continuing Only, Upcoming Only, Ended Only, Missing Episodes), *Options* for posters, *Table Options* for columns, an A to Z bar when
+  sorted by title. All series load at once (the route can page, the page does not use it). A series whose TMDB status is Planned, In Production or Pilot and has not aired shows as **Upcoming** (own label and tooltip); Continuing Only no longer includes it. Choices are kept in the browser (`castrarium.seriesView`).
   With Manage Settings: Update All, Select Series (bulk Edit, Set Tags, Update Monitoring, Delete), and per-item Refresh
   and Edit.
 - `#/series/{id}`: header, seasons (newest first, the latest expanded, Specials last) with episode tables, a monitor
@@ -133,7 +133,7 @@ be deleted or have its kind changed.
 ## 10. Configuration and security
 
 No new settings or outbound hosts: TMDB through the existing client (`/tv/{id}`, `/tv/{id}/season/{n}`, `search/tv`,
-`find`). Writes need `MANAGE_SETTINGS`; the editor routes accept up to 5000 series (the 16 KB body limit allows only about 3000 ids). The only disk write is the guarded
+`find`). Writes need `MANAGE_SETTINGS`; the editor routes accept up to 2000 series (the ids have to fit the 16 KB body; the page splits a bigger selection into several requests). The only disk write is the guarded
 delete above.
 
 ## 11. Tests
@@ -147,8 +147,7 @@ refresh routes.
 
 - Monitoring has no effect yet, and there is no downloading, search or rename. Series type, season folder and episode
   order do nothing.
-- Changing the root folder (bulk or single) does not move the path.
+- Changing the root folder (bulk or single) never moves files or the path. Changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
 - Update Monitoring on several series sends one request per series (Music now has a single bulk route). The page never polls the refresh status route.
-- Season monitoring for a season that does not exist returns 200 and does nothing.
-- TMDB's "upcoming" is shown as Continuing. No pagination; "Select All" on more than about 3000 series fails on the body limit, and on more than 5000 on the count.
+- The Series page loads the whole library at once (the route supports `limit` and `offset`, the page does not use them).
 - A TV request is picked up by TMDB id only, and pending (status 1) or declined requests are not.
