@@ -8,7 +8,7 @@ You need Docker with Docker Compose.
    Copy-Item .env.example .env
    ```
 
-2. In `.env`, set `CASTRARIUM_APPDATA` to the folder where you want Castrarium to keep its data, and change `POSTGRES_PASSWORD` and the same password inside `CASTRARIUM_DATABASE_URL` (both must match).
+2. In `.env`, set `CASTRARIUM_APPDATA` to the folder where you want Castrarium to keep its data, and change `POSTGRES_PASSWORD` and the same password inside `CASTRARIUM_DATABASE_URL` (both must match). If you want to use **Settings > Folders**, also set `CASTRARIUM_HOST_DIR` to the full path of this folder (see [Configuration](Configuration.md)).
 3. Start Castrarium:
 
    ```powershell

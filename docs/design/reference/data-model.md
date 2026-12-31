@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `b0d124d` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `df32fc8` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -166,6 +166,8 @@ erDiagram
         bool monitored
         text monitor_new_seasons "all or none"
         text series_type "standard, daily or anime"
+        text language "TMDB language for this series, default en"
+        text episode_order "aired (the only value used)"
         text_array tags
         bigint root_folder_id FK
         text path "unique when set"
@@ -287,7 +289,7 @@ Notes:
 - `root_folders` are the places the library reads, as the app sees them (under `/data`). `external_mounts` are host folders mapped into the app at `/data/<name>`; the app writes `docker-compose.override.yml` from these rows. Neither stores any credential. See [folders and movies](../features/folders-and-movies.md).
 - `library_series_dismissed` (`tmdb_id` primary key, `dismissed_at`) remembers series deleted from the library, so request pick-up does not add them again until an approved or completed request for them is updated after `dismissed_at`.
 - `library_artists` is the music library, keyed by the MusicBrainz id; `library_albums` (one per MusicBrainz release group, an Album, EP or Single), `library_tracks` (read from MusicBrainz when an album is first opened) and `library_track_files` (one row per audio file found, linked to its track when disc and number match). Only `source = import` is ever written. Everything cascades from the artist; a root folder cannot be deleted while an artist uses it. See [the Music library](../features/music-library.md).
-- `library_series` is the series library, keyed by TMDB id; `library_seasons` and `library_episodes` hold the seasons and episodes read from TMDB with their monitored flags; `library_episode_files` holds one row per video file found on disk (a file with several episodes lists them all in `episode_numbers`). Tags are a text array on the series, not a table. Everything cascades from the series; a root folder cannot be deleted while a series uses it. See [the Series library](../features/series-library.md).
+- `library_series` is the series library, keyed by TMDB id (`language` is the per-series metadata language, default `en`; `episode_order` is stored and only `aired` is used); `library_seasons` and `library_episodes` hold the seasons and episodes read from TMDB with their monitored flags; `library_episode_files` holds one row per video file found on disk (a file with several episodes lists them all in `episode_numbers`). Tags are a text array on the series, not a table. Everything cascades from the series; a root folder cannot be deleted while a series uses it. See [the Series library](../features/series-library.md).
 - `library_movies` is the movie library, keyed by TMDB id (about 25 columns of TMDB metadata, plus the release dates, collection, monitored flag, folder and path). `source` is `request` or `import`; nothing writes `manual`. `library_movie_files` holds one row per video file found on disk. A movie with at least one file row is Available on title pages and the request filters, independently of `media_items`.
 - `media_item_seasons` holds, for each scanned series, the seasons the library has (written by the scan, one extra call per series, replaced on every scan of that series). `tv_season_totals` caches TMDB's season list for a series, refreshed lazily when older than 7 days. Together they decide Partially Available. A series scanned before migration 0008 has no seasons and stays Available until it is scanned again.
 - `media_overrides` holds titles marked available by hand. For a series, `seasons` lists the seasons marked. Any row makes the
@@ -297,7 +299,7 @@ Notes:
 
 | Key | Holds |
 |---|---|
-| `main` | `applicationTitle`, `applicationUrl`, `localLogin`, `mediaServerLogin`, `newMediaServerLogin`, `defaultPermissions`, `mediaServerType`, `apiKeyHash`. Meanings and defaults: [configuration](configuration.md) |
+| `main` | `applicationTitle`, `applicationUrl`, `localLogin`, `mediaServerLogin`, `newMediaServerLogin`, `defaultPermissions`, `mediaServerType`, `apiKeyHash`, and the TMDB defaults `locale`, `discoverRegion`, `streamingRegion` and `originalLanguage`. Meanings and defaults: [configuration](configuration.md) |
 | `public.initialized` | Boolean. Set when first run finishes, or by `castrarium user create-owner` |
 | `jellyfin` | `name`, `serverId`, `ip` (the host), `port`, `urlBase`, `useSsl`, `apiKeyEnc` (encrypted), `libraries` (`id`, `name`, `type`, `enabled`). Also used for Emby |
 | `plex` | `name`, `machineId`, `ip`, `port`, `useSsl`, `webAppUrl`, `libraries`. Holds no token; the owner's Plex token is in `users.plex_token` |
@@ -321,6 +323,8 @@ Notes:
 | `tmdb:backdrops:v1` | The list of backdrop pictures for the sign-in page | 1 hour (5 minutes after a failure) |
 | `img:tmdb:<size>:<file>` | A proxied TMDB image | 7 days |
 | `img:flag:<size>:<file>` | A flag image from flagcdn.com | 24 hours |
+
+Album covers are not in Redis or the database: the server keeps them as files in `<CASTRARIUM_CONFIG_DIR>/covers`.
 
 The session id in the cookie is never stored as is: only its hash is the Redis key. The TMDB backdrop list and
 proxied images are also cached in Redis (the backdrop list for 1 hour, images for 7 days). Scan progress is held in

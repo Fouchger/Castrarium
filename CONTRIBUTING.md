@@ -18,10 +18,11 @@
 
 Work is tracked on the project board "Castrarium" (https://github.com/users/Fouchger/projects/16). Every issue is on it.
 
-- **Status:** Todo, In Progress (a branch exists), In Review (PR open), Blocked, Done (merged). Move your own card.
+- **Status:** Todo, In Progress (a branch exists), In Review (PR open), Blocked, On Hold, Done (merged). Move your own card, except On Hold, which only Fouchger sets.
 - **Blocked:** set Status to Blocked and write the blocker in the "Blocked by" field: an issue or PR number (for example `#67`) or "Decision needed from Fouchger". A blocked card carries no AI Developer name and no Assignee. When the blocker clears, move it back to Todo or In Progress.
+- **On Hold:** Fouchger has paused the card by decision. Do not start it. An On Hold card carries no AI Developer name and no Assignee. Blocked is different: it waits on another issue or PR, or on a decision.
 - **AI Developer:** type your name on each card you work on (Developer 1, Developer 2, Docs & Wiki, or a human's name). This is how we see who did what.
-- **Names only while working, and together.** AI Developer and Assignee are always set and cleared together: never one without the other. Since Fouchger is the only GitHub user, Assignee is Fouchger; AI Developer says which developer. Put your name in AI Developer and on the issue's Assignee only while you are actively working it (In Progress or In Review). Backlog, Todo and Blocked cards carry no name. If you only comment on an issue, add no name. When you stop or hand over, remove your name. The same goes for the PR author and Assignee on issues; a PR is active work, so it is assigned to Fouchger.
+- **Names only while working, and together.** AI Developer and Assignee are always set and cleared together: never one without the other. Since Fouchger is the only GitHub user, Assignee is Fouchger; AI Developer says which developer. Put your name in AI Developer and on the issue's Assignee only while you are actively working it (In Progress or In Review). Backlog, Todo, Blocked and On Hold cards carry no name. If you only comment on an issue, add no name. When you stop or hand over, remove your name. The same goes for the PR author and Assignee on issues; a PR is active work, so it is assigned to Fouchger.
 - **Area and Priority** come from the Task form. Fix them on the card if they are wrong.
 
 ## Rules

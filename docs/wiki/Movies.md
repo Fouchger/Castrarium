@@ -31,7 +31,7 @@ Discover page.
 
 ## For administrators (Manage Settings)
 
-- **Update All**: re-reads TMDB for every movie and looks at each movie's folder again. It runs in the background.
+- **Update All**: re-reads TMDB for every movie and looks at each movie's folder again. It runs in the background: the button shows how far it is ("Updating 12 of 40") and the list reloads when it finishes.
 - **Refresh & Scan**, **Edit** (monitored, root folder, folder path) and **Delete** on a movie.
 - **Delete** removes the movie from the library and keeps its requests. There is a box, **Delete the movie folder on
   disk**, unticked. **If you tick it, the movie's whole folder and everything in it is deleted from disk.** It is refused
@@ -50,7 +50,7 @@ Discover page.
    matches are ticked for you.
 3. If a folder has no match or the wrong one, use the search box on its row: a title and year, an IMDb id or `tmdb:603`.
    Matches already in your library show "requested or in library".
-4. Choose whether to import as Monitored or Unmonitored, and the metadata language (it changes the language of searches and of folders named with a TMDB id),
+4. The bar at the bottom has a select-all box with counters ("N of M selected"), **Compact rows**, **Metadata Settings** (source and language) and **Apply to Selected**. Choose whether to import as Monitored or Unmonitored, and the metadata language (it changes the language of searches and of folders named with a TMDB id),
    tick the ones you want and press **Import**. Any folder that could not be imported stays on the page with the reason
    under it, so you can fix it and try again.
 

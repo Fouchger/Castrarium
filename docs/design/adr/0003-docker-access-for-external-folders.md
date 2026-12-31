@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted (records what was built in PR #18; the owner should review the risk below) |
+| Status | Accepted. Records what was built in PR #18. On 2026-12-31 the owner decided there is no opt-in: the proxy and the project-folder mount stay on in every install ([#102](https://github.com/Fouchger/Castrarium/issues/102), closed as not planned) |
 | Date | 2026-12-31 |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
@@ -57,13 +57,13 @@ only (see the [feature design](../features/folders-and-movies.md#9-security)).
 - The app restarts itself after every add, change or removal.
 - Anyone who can reach an app flaw, or who holds Manage Settings, is trusted far more than before. Give Manage Settings
   to as few people as possible.
-- Installs that do not use External Folders still carry the exposure.
+- Installs that do not use External Folders still carry the exposure. The owner has accepted this: folders are always mounted, and making the proxy and mounts opt-in was tried (#41), rolled back (#43) and not planned again.
 
 ## Alternatives considered
 
 - **Edit the compose file by hand** and restart yourself. No Docker access in the app at all. Not chosen because the
   feature then needs a shell on the host for every folder.
 - **Turn the proxy and the mounts on only with a compose profile or an environment switch.** This would remove the
-  exposure from installs that do not need it. Not done; it is the first thing to reconsider.
+  exposure from installs that do not need it. Rejected by the owner. It was tried (#41) and rolled back (#43); the proxy and the mounts are on in every install and stay so ([#102](https://github.com/Fouchger/Castrarium/issues/102)).
 - **A narrower proxy** (for example only the calls compose needs). Not attempted.
 - **Run the helper on the host** (a small agent outside Docker). Not built.

@@ -175,11 +175,11 @@ TMDB.
 ## 12. Known gaps
 
 - Scheduled or automatic scans, and any download or Radarr step, are not built. The Series and Music libraries are described in [their own pages](series-library.md) ([music](music-library.md)).
-- Update All's toast only says the job started; progress is at `GET /library/movies/refresh/status` and the page does not poll.
+- **Update All** shows progress: it starts the refresh, then reads `.../refresh/status` every 2 seconds and shows "Updating 12 of 40". The button is disabled while the job runs, resumes watching when the page is opened while a refresh is already running, and when it ends the list reloads and a toast reports the result (with the number that failed). Progress is held in memory, so a restart loses it. The same button (`kit.updateAll` in `library.js`) is used by Movies, Series and Music.
 - `GET /libraryimport/folders` returns a free space of `-1` when unknown. The Folders page shows an unknown or zero size as a dash; the Library Import list was not checked.
 - "Accessible" on the Folders page only means Docker mounted the path and the app can read it. A folder that opens but holds no entries (`empty: true` in the API) shows "Accessible, but empty" in the warning colour with a tooltip, because a host path Docker cannot see (for example a mapped network drive in Docker Desktop on Windows) is mounted as an empty folder. It is only a hint: a new folder that really is empty gets the same warning, and a path Docker cannot see is not detected if the folder has contents.
 - The Windows version of the shared-drive script is not written.
 
 ## 13. Open questions
 
-- Should the Docker proxy and the project-folder mount be off unless External Folders is switched on? See the ADR.
+- No open questions about Docker access: the proxy and the project-folder mount are always on, by the owner's decision (opt-in was tried in #41, rolled back in #43; see the ADR).

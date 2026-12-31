@@ -32,8 +32,7 @@ seasons you can open to read the episodes. Below are **Recommendations** and **S
 full cast** and **View full crew** links.
 
 The facts panel shows scores from Rotten Tomatoes (critics and audience), IMDb (movies only) and TMDB; the release
-dates, running time, budget and revenue; countries with flags; networks or studios; where it is streaming (United
-States); and links to TMDB, TheTVDB, IMDb, Rotten Tomatoes, Trakt, Simkl and Letterboxd, as they apply.
+dates, running time, budget and revenue; countries with flags; networks or studios; where it is streaming (in your streaming region: the United States unless you or an administrator set another); and links to TMDB, TheTVDB, IMDb, Rotten Tomatoes, Trakt, Simkl and Letterboxd, as they apply.
 
 Scores are fetched from Rotten Tomatoes and IMDb when you open a title and kept for a day. If either cannot be
 reached, its score is simply left out.
