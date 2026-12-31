@@ -1,3 +1,6 @@
+// Parts of this file are a translation of Seerr (MIT), https://github.com/seerr-team/seerr: the sign-in, the
+// error codes and the library listing of server/api/jellyfin.ts. See THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+
 // Package jellyfin is a client for the parts of the Jellyfin and Emby APIs that sign-in,
 // user import and library selection need.
 package jellyfin

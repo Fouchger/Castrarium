@@ -1,3 +1,7 @@
+// Parts of this file are a translation of Seerr (MIT), https://github.com/seerr-team/seerr: the Plex PIN and token
+// sign-in and the rule for who may sign in (server/routes/auth.ts, server/api/plextv.ts).
+// See THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+
 package server
 
 import (

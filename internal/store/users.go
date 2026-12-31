@@ -1,3 +1,7 @@
+// Parts of this file are a translation of Seerr (MIT), https://github.com/seerr-team/seerr: the user types and
+// permissions (server/constants/user.ts, server/entity/User.ts) and how the user list is sorted and paged.
+// See THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+
 package store
 
 import (
