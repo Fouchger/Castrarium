@@ -139,7 +139,7 @@ Setup is open only while the system is not initialised **and** no media server i
 
 Race: two browsers signing in at once must not create two owners. First-run attempts are serialised by a Redis lock (`setup-lock`, 1 minute; a second attempt gets 409 `SETUP_IN_PROGRESS`), and the owner is created in a transaction under a database advisory lock. `id 1` is the owner by convention; the schema does not enforce it. A half-finished attempt (owner created, but the API key or server details not stored) is repaired by repeating the sign-in with the same account: the same Jellyfin user id, or for Plex the same Plex id (or the owner's email before an id is linked). Nobody else can take it over, and nothing can once the server is configured.
 
-Known risk, as in Seerr: on a new system that is reachable from the internet, whoever signs in first becomes the owner. Do the first-run setup before exposing the app. A setup token would remove this risk; it is on the to-do list.
+Known risk, as in Seerr: on a new system that is reachable from the internet, whoever signs in first becomes the owner. Do the first-run setup before exposing the app. A setup token would remove this risk, but the owner decided to keep the first-run sign-in as it is ([#115](https://github.com/Fouchger/Castrarium/issues/115), closed as not planned).
 
 ### 4.2 Every other visit
 
@@ -384,5 +384,5 @@ Tracked as issues on the project board; this page does not keep its own status.
 - Notifications are stored but never delivered ([#123](https://github.com/Fouchger/Castrarium/issues/123)); request quotas are not built ([#121](https://github.com/Fouchger/Castrarium/issues/121)).
 - The Manage Settings permission has no checkbox in the permission tree ([#77](https://github.com/Fouchger/Castrarium/issues/77)); the profile's watchlist pages, Link Account and header search are placeholders ([#75](https://github.com/Fouchger/Castrarium/issues/75)).
 - Media-server avatars are not fetched ([#114](https://github.com/Fouchger/Castrarium/issues/114)); the interface is English only ([#117](https://github.com/Fouchger/Castrarium/issues/117)).
-- Jellyfin, Emby and Plex sign-in was built against stubs and is not tested against real servers ([#113](https://github.com/Fouchger/Castrarium/issues/113)); there is no setup token for the first-run owner ([#115](https://github.com/Fouchger/Castrarium/issues/115)).
+- Jellyfin, Emby and Plex sign-in was built against stubs and is not tested against real servers ([#113](https://github.com/Fouchger/Castrarium/issues/113)).
 - `internal/solver` and `CASTRARIUM_SOLVER_URL` are read but unused until the Indexers work ([#71](https://github.com/Fouchger/Castrarium/issues/71)).

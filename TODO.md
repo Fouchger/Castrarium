@@ -27,7 +27,6 @@ Open work is tracked as issues on the project board (project 16), grouped into t
 - [ ] **Fetch and proxy Jellyfin/Emby avatars** (users have none yet).
 
 - [ ] **Test Plex sign-in against the real plex.tv and a real Plex server** (phase 3 was built against stubs): PIN popup, owner creation, server list and connection tests (including `*.plex.direct` HTTPS), libraries, shared-user access, import.
-- [ ] **Optional setup token** (`CASTRARIUM_SETUP_TOKEN`) so that the first-run owner cannot be claimed by a stranger on an internet-facing system. Applies to Plex (any account can become owner) and Jellyfin/Emby (any admin of a reachable server).
 
 ## Seerr UI/UX port: what is not the same yet
 - [ ] Setup step 4 "Configure Services": Seerr connects Radarr/Sonarr servers here; Castrarium has them built in, so the step only shows a note and Finish Setup.
@@ -63,4 +62,3 @@ Tabs are General, Password, Linked Accounts, Notifications and Permissions, at `
 
 - [ ] **Get Castrarium's own TheTVDB API key** (Sonarr has none to reuse: it reaches TheTVDB through its own metadata server). Series use TMDB, which also carries TVDB ids; a key is only needed for TVDB-only data (alternate episode orders). Register at thetvdb.com, add the key setting to the metadata page, document it.
 - [ ] **Windows equivalent of `scripts/setup-shared-drive.sh`.** The Linux script mounts NAS shares on an LXC or VM host for External Folders. On Windows with Docker Desktop, a network share has to be visible to the Docker VM as a host folder; find and document a method that works, then script it (`scripts/setup-shared-drive.ps1`). Until then run Castrarium in a Linux VM or LXC.
-- [ ] **Decide whether the Docker socket proxy and the project-folder mount should be opt-in** (a compose profile), so installs that never use External Folders do not carry the exposure. The proxy image is now pinned and the script header names its origin, so only this is open: see [ADR 0003](docs/design/adr/0003-docker-access-for-external-folders.md).

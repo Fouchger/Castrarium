@@ -182,4 +182,4 @@ TMDB.
 
 ## 13. Open questions
 
-- The Docker proxy and the project-folder mount are always on. Making them opt-in was tried (#41) and rolled back (#43); whether to try again is open ([#102](https://github.com/Fouchger/Castrarium/issues/102), see the ADR).
+- No open questions about Docker access: the proxy and the project-folder mount are always on, by the owner's decision (opt-in was tried in #41, rolled back in #43; see the ADR).
