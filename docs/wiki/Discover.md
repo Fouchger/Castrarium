@@ -23,7 +23,7 @@ original language, content rating, running time, TMDB score, number of votes, an
 
 Titles, release dates, content ratings and streaming services follow your language and region settings (only the display language can be changed in the interface so far), then the
 administrator's, then English and the United States. The filter panel's content-rating country and the provider
-region it starts with are still the United States, and dates and numbers are always shown in US style.
+region it starts with follow those settings too, and title pages show dates and numbers in your language's style. The Series and Music pages still show dates in British style.
 
 ## A title page
 

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Discover, title pages, requests and the Requests page, issues, watchlist and blocklist; see section 3 for what is not built) |
 | Owner | Fouchger |
-| Verified against | `b0d124d` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
+| Verified against | `37f0f4b` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
 
@@ -28,11 +28,11 @@ Non-goals today: sending requests to Radarr or Sonarr, 4K requests, quotas, noti
 | Area | Seerr | Castrarium today |
 |---|---|---|
 | Fulfilling a request | Sends it to Radarr or Sonarr | **Nothing is sent anywhere.** A request is a row; approving it only changes its status. There is no Remove from Radarr or Sonarr and no profile or folder choice. `serviceErrors` is always empty |
-| Failed requests | Set when the download service fails | **Nothing sets status 4 (failed).** Retry exists but can only act on a request that is already failed |
+| Failed requests | Set when the download service fails | An approved **movie** request is set to status 4 (failed) when TMDB answers 404 for the title (checked whenever approved movie requests are picked up into the Movies library: on approval, on the library list and at startup). A TMDB outage leaves it alone. TV requests are never marked failed. Nothing is sent to a download service |
 | 4K | Separate requests and servers | `is4k: true` is refused (400). The `is_4k` column exists and is always false |
 | Quotas | Per user | None |
 | Partial availability | Computed from seasons | Built, season level only: see 4.2. Existing libraries stay Available until they are scanned again |
-| TMDB language and region | From the user's settings | Built: user setting, then the global setting, then `en` and `US`. Some lookups still use `en` (season totals, request edits), and dates and number formats in the browser are fixed to US English |
+| TMDB language and region | From the user's settings | Built: user setting, then the global setting, then `en` and `US`. Some lookups still use `en` (season totals, request edits). Title pages format dates and the budget in the caller's locale and the discover filter drawer starts from the caller's regions (`GET /discover/preferences`); the Series and Music pages still use en-GB dates |
 | Library state | Radarr and Sonarr availability | Titles found by the [library scan](auth-and-first-run.md) (`media_items`, with their seasons), movies with a file in the [Movies library](folders-and-movies.md), or titles marked by hand (`media_overrides`) |
 | Slider editor, hide-available and hide-requested settings, header search | Yes | Not built |
 | Issues list page, issue thread page, blocklist page | Yes | Not built. The API exists for all of them |
@@ -141,7 +141,7 @@ The cache key includes them, so users with different settings do not share an en
   it is not partial.
 - **Approve and decline** need `MANAGE_REQUESTS` and act only on a pending request (409 otherwise).
 - **Retry** needs `MANAGE_REQUESTS` and acts only on a failed request (409 otherwise). It sets the request to approved
-  and contacts nothing.
+  and picks it up again; a movie that TMDB still does not have fails again at once.
 - **Edit** (`PUT`) acts only on a pending request (409 otherwise). It is allowed to `MANAGE_REQUESTS`, or to the
   requester for a series, or for a movie only with `REQUEST_ADVANCED`. A series edit replaces the seasons, with the
   same rules as creating; an empty list is refused, and if every chosen season is taken the answer is 202 and nothing
@@ -184,7 +184,7 @@ available, and `processing` as approved requests whose title is not.
 removing needs only sign-in. The title text is sent by the browser and stored as given (300 characters at most); TMDB
 is not asked.
 
-**Recently Added and Recent Requests.** Recently Added needs `RECENT_VIEW` (403 without). Recent Requests (the 20 newest
+**Recently Added and Recent Requests.** Recently Added needs `RECENT_VIEW` (403 without; the Discover home only asks for it when the user has the permission). Recent Requests (the 20 newest
 requests) is shown to callers with `MANAGE_REQUESTS` or `REQUEST_VIEW`.
 
 **Blocklist.** `MANAGE_BLOCKLIST` adds and removes; `MANAGE_BLOCKLIST` or `VIEW_BLOCKLIST` lists. Blocklisting stops
@@ -259,13 +259,9 @@ stubs, never against live TMDB, Rotten Tomatoes, IMDb, Plex or Jellyfin.
 
 ## 12. Known gaps in what is built
 
-- Nothing sets a request to failed (4), so Retry and the `failed` filter have nothing to act on, and the `deleted`
-  filter is always empty.
-- The edit window's season list can include Specials if TMDB lists them, though the server refuses season 0.
-- Dates and numbers in the browser are fixed to US English, and the discover filter drawer's content-rating country
-  and provider-region default are fixed to `US`.
-- Recently Added is hidden by swallowing the 403, not by checking the permission in the browser.
-- A TMDB outage during a genre or language lookup shows as a TMDB error (502 or 503), not a 404.
+- The `deleted` filter is always empty (requests are deleted outright), and only movie requests can fail.
+- The Series and Music pages still show dates in en-GB, whatever the caller's locale.
+- A TMDB outage during a genre or language lookup shows as a TMDB error (502 or 503). This is deliberate: a 404 would wrongly say the genre does not exist.
 
 ## 13. Open questions
 

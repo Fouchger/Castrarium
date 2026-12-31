@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `b0d124d` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `37f0f4b` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -82,3 +82,14 @@ after a release. Release `v0.0.1` has been published.
 (6981), Emby (6982), Seerr (6983), Radarr (6984) and Sonarr (6985), bound to `127.0.0.1`, as references to compare
 Castrarium's pages against. Its header comment still lists only the first three. Radarr and Sonarr rename and move files:
 give them sandbox media, never the real library. It is not part of the product or the release package.
+
+## 6. Pull request checks and merging
+
+The rules are in `CONTRIBUTING.md` and `CLAUDE.md` at the top of the repository; this is what the workflows do.
+
+- **Branches.** Work goes on a branch of this repository cut from `dev`, never on `dev` or `main`. `main` accepts only `release/vX.Y.Z` branches made by the release workflow. The `enforce-branch-policy` check fails otherwise.
+- **Linked issue.** Every pull request into `dev` must name an issue in its description (for example `Closes #123`), made with the Task form. The `require-linked-issue` check fails otherwise. Documentation pull requests are no exception.
+- **Tests.** The `test` check runs `go vet` and `go test` on the pull request. It is skipped when the change touches only documentation: `docs/`, `THIRD_PARTY_LICENSES/`, `release/`, templates and workflows under `.github/`, top-level `.md` files and `LICENSE` (`.github/scripts/code-changed.sh`).
+- **Reviews.** `dev` and `main` require one approval and a code-owner review (`.github/CODEOWNERS` names Fouchger for everything); the administrator may bypass both. `CONTRIBUTING.md` states this; the branch protection itself is a repository setting that this page does not check.
+- **After the merge.** `dev-merge` no longer repeats the tests. It builds the images once per merge, except that a docs-only merge re-tags the previous commit's image as `sha-<commit>` and `dev` instead of building (it builds if that image is missing). So an image from a docs-only merge still carries the `VERSION` (`dev-<commit>`) of the earlier build.
+- **Docs.** Code pull requests do not change `docs/`; documentation is its own pull request, written from merged code.
