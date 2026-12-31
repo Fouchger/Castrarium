@@ -270,9 +270,7 @@
 
     function paintBar() {
       bar.textContent = '';
-      if (can()) bar.appendChild(tbtn('arrowcircle', 'Update All', function () {
-        A.call('POST', '/library/series/refresh').then(function (r) { toast(r.ok ? 'success' : 'error', r.ok ? 'Updating the library.' : msg(r, 'Could not start the update.')); });
-      }));
+      if (can()) bar.appendChild(L.updateAll('/library/series', reload));
       if (can()) {
         bar.appendChild(sep());
         selectBtn.querySelector('span').textContent = selecting ? 'Stop Selecting' : 'Select Series';
