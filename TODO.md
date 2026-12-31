@@ -10,6 +10,12 @@
 - [ ] **Replace the temporary TMDB API key with Castrarium's own.**
   - Today `internal/tmdb/defaultkey.go` holds the key published in the Seerr source, used when `CASTRARIUM_TMDB_API_KEY` is not set. Its rate limits are shared with Seerr and TMDB's terms tie a key to its owner.
   - Register a key at themoviedb.org, ship or document it, remove `TemporaryDefaultKey` and the startup warning, and add the key field to the metadata settings page (phase 4).
+  - Check that TMDB's attribution (its logo and the "This product uses the TMDB API but is not endorsed or certified by TMDB" line) is shown wherever its data appears.
+
+- [ ] **Jackett licence: find out whether it grants "or later".** The licence file is plain GPL-2.0 and no "or later" grant was found (autobrr has one in its source headers; Jackett does not). Until the project confirms, treat it as GPL-2.0-only and port no Jackett code or definitions. Ask upstream, or find the grant. Record the answer in `THIRD_PARTY_LICENSES/jackett/NOTICE.md` and the ledger README table. The V1 ledger treats it as "or later".
+- [ ] **Record where the logos came from.** `web/static/img/` `plex.svg`, `jellyfin*.svg`, `emby*.svg` and `web/static/img/ext/` `letterboxd.svg`, `simkl.svg` match no file in the upstream clones. Record each source and its terms of use in `THIRD_PARTY_LICENSES/`, or replace the file. The ten files in `img/ext/` copied from Seerr (TMDB, IMDb, Rotten Tomatoes, Trakt, TheTVDB marks) are covered by their owners' terms, not by Seerr's MIT licence.
+- [ ] **Licence report for Go modules and container images.** List every module in `go.mod` with its licence, regenerate it on release, and note which images in `docker-compose.yml` are shipped to users. Add it to `THIRD_PARTY_LICENSES/`.
+- [ ] **Source headers for ported files.** Every close port or copy names its upstream project and file in a header comment (ledger rule 1). The Go files in the Seerr table do; the JavaScript and CSS files only partly. Add the missing ones.
 
 - [ ] **Replace the placeholder `web/static/login.html` with the real sign-in** (phase 1 of `docs/design/auth-and-first-run.md`), and add the matching `/setup` and `/resetpassword` pages. They reuse `css/auth.css` and `js/backdrop.js`.
 
