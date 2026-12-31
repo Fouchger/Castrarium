@@ -26,8 +26,8 @@ Daily (dated) and anime (absolute) numbering is not read yet.
 ## The list
 
 Choose **Posters**, **Table** or **Overview**. Sort by title, network, next or previous airing, date added, seasons,
-episodes, size, rating and more. Filter by All, Monitored Only, Unmonitored Only, Continuing Only, Ended Only or Missing
-Episodes. **Options** and **Table Options** choose what each poster or column shows. The page remembers your choices.
+episodes, size, rating and more. Filter by All, Monitored Only, Unmonitored Only, Continuing Only, Upcoming Only, Ended Only or Missing
+Episodes. A series that has not started airing shows as **Upcoming**. **Options** and **Table Options** choose what each poster or column shows. The page remembers your choices.
 The bar under each poster shows files found against episodes aired.
 
 ## A series page
@@ -39,13 +39,13 @@ or MDBList. **On Discover** opens the title page.
 ## For administrators (Manage Settings)
 
 - **Update All** and **Refresh & Scan**: re-read TMDB and look at the folder again.
-- **Edit**: monitored, monitor new seasons, season folder, series type, language, root folder, path and tags. Series type
+- **Edit**: monitored, monitor new seasons, season folder, series type, language, root folder, path and tags. Changing only the root folder is refused if the series' folder is not inside the new root: give a path inside it as well. Files are not moved. Series type
   and season folder are only recorded for now.
 - **Monitoring** (a bookmark per episode and season, and **Episode Monitoring** on the page, or **Update Monitoring** for
   several series): chooses which episodes count as monitored (all, future, missing, existing, recent, pilot, first season,
   last season, specials, none). Monitoring is bookkeeping for now, because Castrarium does not download anything yet.
   Unmonitoring a whole series clears every episode, and switching it on again turns every season back on except Specials. Saving the Edit window without changing the Monitored switch leaves episodes alone.
-- **Select Series** lets you Edit, Set Tags, Update Monitoring or Delete several at once.
+- **Select Series** lets you Edit, Set Tags, Update Monitoring or Delete several at once. A very large selection is sent in several requests.
 - **Delete** removes the series from the library and keeps its requests. **Delete Files**, unticked, deletes the series'
   whole folder from disk, but only if it is inside a TV root folder and holds no other series. A series that came
   from an approved request stays deleted until that request is updated again (for example approved again).
