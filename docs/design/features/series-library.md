@@ -148,6 +148,7 @@ refresh routes.
 - Monitoring has no effect yet, and there is no downloading, search or rename. Series type, season folder and episode
   order do nothing.
 - Changing the root folder (bulk or single) does not move the path.
+- Update Monitoring on several series sends one request per series (Music now has a single bulk route). The page never polls the refresh status route.
 - Season monitoring for a season that does not exist returns 200 and does nothing.
 - TMDB's "upcoming" is shown as Continuing. No pagination; "Select All" on more than about 3000 series fails on the body limit, and on more than 5000 on the count.
 - A TV request is picked up by TMDB id only, and pending (status 1) or declined requests are not.
