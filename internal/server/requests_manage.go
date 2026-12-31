@@ -19,6 +19,7 @@ const mediaStatusSQL = `(CASE
 	WHEN r.media_type='tv' AND EXISTS (SELECT 1 FROM media_items mi WHERE mi.media_type='tv' AND mi.tmdb_id=r.tmdb_id)
 		AND ` + partialR + ` THEN 4
 	WHEN EXISTS (SELECT 1 FROM media_items mi WHERE mi.media_type=r.media_type AND mi.tmdb_id=r.tmdb_id) THEN 5
+	WHEN r.media_type='movie' AND EXISTS (SELECT 1 FROM library_movies lm JOIN library_movie_files lf ON lf.movie_id = lm.id WHERE lm.tmdb_id=r.tmdb_id) THEN 5
 	WHEN EXISTS (SELECT 1 FROM media_blocklist mb WHERE mb.media_type=r.media_type AND mb.tmdb_id=r.tmdb_id) THEN 6
 	WHEN EXISTS (SELECT 1 FROM media_requests q WHERE q.media_type=r.media_type AND q.tmdb_id=r.tmdb_id AND q.status=2) THEN 3
 	WHEN EXISTS (SELECT 1 FROM media_requests q WHERE q.media_type=r.media_type AND q.tmdb_id=r.tmdb_id AND q.status=1) THEN 2
@@ -65,6 +66,9 @@ func (d *discoverAPI) retryRequest(w http.ResponseWriter, r *http.Request) {
 	if _, err := d.db.Exec(r.Context(), `UPDATE media_requests SET status=$1, modified_by=$2, updated_at=now() WHERE id=$3`, reqApproved, who.ID, req.ID); err != nil {
 		d.dbFail(w, err, "retry the request")
 		return
+	}
+	if req.Kind == "movie" {
+		d.ensureRequestedMovies(r.Context())
 	}
 	d.writeRequest(w, r, req.ID, http.StatusOK)
 }

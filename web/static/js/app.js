@@ -11,8 +11,8 @@
       tools: ['Approve', 'Decline'] },
     { path: '/series', title: 'Series', blurb: 'TV series in your library.',
       tools: ['Update all', 'RSS sync', '|', 'Add series'], grid: true, empty: 'No series yet' },
-    { path: '/movies', title: 'Movies', blurb: 'Movies in your library.',
-      tools: ['Update all', 'RSS sync', '|', 'Add movie'], grid: true, empty: 'No movies yet' },
+    { path: '/movies', title: 'Movies', blurb: 'Movies in your library.' },
+    { path: '/movies/import', title: 'Library Import', sub: true, perm: 4, blurb: 'Bring in movies you already have.' },
     { path: '/music', title: 'Music', blurb: 'Artists and albums in your library.',
       tools: ['Update all', 'RSS sync', '|', 'Add artist'], grid: true, empty: 'No artists yet' },
     { path: '/calendar', title: 'Calendar', blurb: 'Upcoming releases and air dates.' },
@@ -29,6 +29,7 @@
     { path: '/users', title: 'Users', blurb: 'Manage users and their permissions.', perm: 8 },
     { path: '/settings', title: 'Settings', blurb: 'Media management, quality profiles, general and UI settings.',
       tools: ['Save'] },
+    { path: '/settings/folders', title: 'Folders', sub: true, perm: 4, blurb: 'Root folders and External Folders.' },
     { path: '/system', title: 'System', blurb: 'Service health, modules, logs and tasks.', tools: ['Refresh'] },
     { path: '/system/solver', title: 'Solver', sub: true, blurb: 'Cloudflare-bypass sidecar (Camoucat / Camouwolf).' }
   ];
@@ -135,6 +136,14 @@
     var D = window.Discover;
     if (path === "/requests") { open("Requests", "/requests", function (p) { window.RequestList.page(p, {}); }); return true; }
     if (path === "/discover") { open("Discover", "/discover", function (p) { D.home(p); }); return true; }
+    if (path === "/movies") { open("Movies", "/movies", function (p) { window.Library.movies(p); }); return true; }
+    if (path === "/movies/import") { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importFolders(p); }); return true; }
+    if ((m = path.match(/^\/movies\/import\/(\d+)$/))) { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importScan(p, +m[1]); }); return true; }
+    if ((m = path.match(/^\/movies\/(\d+)$/))) { open("Movie", "/movies", function (p) { window.Library.movie(p, +m[1]); }); return true; }
+    if (path === "/settings/folders" || path === "/settings/folders/external") {
+      if (!can(4)) { location.hash = "#/discover"; return true; }
+      open("Folders", "/settings/folders", function (p) { window.Folders.page(p, path.slice(-8) === "external" ? "external" : "root"); }); return true;
+    }
     if (path === "/discover/movies") { open("Movies", "/discover/movies", function (p) { D.browse(p, "movie"); }); return true; }
     if (path === "/discover/tv") { open("Series", "/discover/tv", function (p) { D.browse(p, "tv"); }); return true; }
     if (path === "/discover/trending") { open("Trending", null, function (p) { D.trending(p); }); return true; }

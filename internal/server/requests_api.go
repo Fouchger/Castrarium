@@ -203,7 +203,8 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 		d.ensureSeasonTotals(ctx, []int64{in.MediaID})
 	}
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM media_blocklist WHERE media_type=$1 AND tmdb_id=$2),
-		(EXISTS(SELECT 1 FROM media_items WHERE media_type=$1 AND tmdb_id=$2) AND NOT ($1 = 'tv' AND `+seasonPartialSQL("$2")+`)) OR ($1 = 'movie' AND EXISTS(SELECT 1 FROM media_overrides WHERE media_type=$1 AND tmdb_id=$2))`, in.MediaType, in.MediaID).Scan(&blocked, &have); err != nil {
+		(EXISTS(SELECT 1 FROM media_items WHERE media_type=$1 AND tmdb_id=$2) AND NOT ($1 = 'tv' AND `+seasonPartialSQL("$2")+`)) OR ($1 = 'movie' AND EXISTS(SELECT 1 FROM media_overrides WHERE media_type=$1 AND tmdb_id=$2))
+		OR ($1 = 'movie' AND EXISTS(SELECT 1 FROM library_movies lm JOIN library_movie_files lf ON lf.movie_id = lm.id WHERE lm.tmdb_id=$2))`, in.MediaType, in.MediaID).Scan(&blocked, &have); err != nil {
 		d.dbFail(w, err, "create the request")
 		return
 	}
@@ -281,6 +282,9 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(ctx); err != nil {
 		d.dbFail(w, err, "create the request")
 		return
+	}
+	if status == reqApproved && in.MediaType == "movie" {
+		d.ensureRequestedMovies(ctx)
 	}
 	out, err := d.requestJSON(ctx, []int64{newID})
 	if err != nil || len(out) == 0 {
@@ -471,6 +475,9 @@ func (d *discoverAPI) setRequestStatus(status int) http.HandlerFunc {
 		if _, err := d.db.Exec(r.Context(), `UPDATE media_requests SET status=$1, modified_by=$2, updated_at=now() WHERE id=$3`, status, who.ID, req.ID); err != nil {
 			d.dbFail(w, err, "update the request")
 			return
+		}
+		if status == reqApproved && req.Kind == "movie" {
+			d.ensureRequestedMovies(r.Context())
 		}
 		out, err := d.requestJSON(r.Context(), []int64{req.ID})
 		if err != nil || len(out) == 0 {
