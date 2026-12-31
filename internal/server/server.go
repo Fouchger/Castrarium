@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"castrarium/internal/modules"
+	"castrarium/internal/musicbrainz"
 	"castrarium/internal/store"
 )
 
@@ -30,15 +31,24 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	api := newAuthAPI(deps.DB, deps.Redis, opts, log)
 	api.routes(s.mux)
 	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB)}
+	if opts.MusicBrainz != nil {
+		da.mb = opts.MusicBrainz
+	} else {
+		da.mb = musicbrainz.New("", "dev")
+	}
 	da.routes(s.mux)
 	newLibraryMovies(da).routes(s.mux)
 	newLibrarySeries(da).routes(s.mux)
+	newLibraryMusic(da).routes(s.mux)
 	if deps.DB != nil {
 		rootFolderInUse = func(ctx context.Context, path string) (bool, error) {
 			if used, err := da.movieLibraryUsesRootPath(ctx, path); used || err != nil {
 				return used, err
 			}
-			return da.seriesLibraryUsesRootPath(ctx, path)
+			if used, err := da.seriesLibraryUsesRootPath(ctx, path); used || err != nil {
+				return used, err
+			}
+			return da.musicLibraryUsesRootPath(ctx, path)
 		}
 	}
 	if deps.DB != nil && deps.TMDB != nil {

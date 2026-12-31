@@ -16,6 +16,7 @@ import (
 
 	"castrarium/internal/auth"
 	"castrarium/internal/cache"
+	"castrarium/internal/musicbrainz"
 	"castrarium/internal/store"
 	"castrarium/internal/tmdb"
 
@@ -27,6 +28,7 @@ import (
 type discoverAPI struct {
 	db    *pgxpool.Pool
 	tm    *tmdb.Client
+	mb    *musicbrainz.Client // artists and albums for the music library
 	blobs cache.Blobs
 	log   *slog.Logger
 

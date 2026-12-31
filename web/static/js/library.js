@@ -23,6 +23,17 @@
     folders: '/libraryimport/series/folders', search: '/libraryimport/series/lookup', post: '/libraryimport/series',
     list: function (id) { return '/libraryimport/series/folders/' + id + '/series'; }, lookup: function (id) { return '/libraryimport/series/folders/' + id + '/lookup'; }
   };
+  var MUSIC_MODES = [['all', 'All Albums'], ['future', 'Future Albums'], ['missing', 'Missing Albums'], ['existing', 'Existing Albums'], ['latest', 'Latest Album'], ['first', 'First Album'], ['none', 'None']];
+  // MusicBrainz artists, made to look like the TMDB candidates the rows are written for.
+  function normMusic(c) {
+    return { tmdbId: c.mbid, mbid: c.mbid, title: c.name + (c.disambiguation ? ' (' + c.disambiguation + ')' : ''), year: c.beginYear || '', coverMbid: c.coverMbid, inLibrary: c.inLibrary };
+  }
+  var IMPORT_MUSIC = {
+    tv: false, music: true, mediaType: 'music', one: 'Artist', many: 'Artists', lower: 'artist', lowerMany: 'artists', base: '#/music', importBase: '#/music/import', find: 'Find Artist', chunk: 10,
+    crumb: 'Music', word: 'music', eg: 'artist/album/01 track.flac', rootEg: '/music', oneEg: '/music/artist name', modes: MUSIC_MODES, norm: normMusic,
+    folders: '/libraryimport/music/folders', search: '/libraryimport/music/lookup', post: '/libraryimport/music',
+    list: function (id) { return '/libraryimport/music/folders/' + id + '/artists'; }, lookup: function (id) { return '/libraryimport/music/folders/' + id + '/lookup'; }
+  };
   function fieldLabel(text, ctl) { return h('label', {}, h('span', { text: text }), ctl); }
   function selectOf(options, value, on) {
     var sel = h('select', { class: 'lb-sel' });
@@ -379,9 +390,9 @@
     wrap.appendChild(h('div', { class: 'lb-tips' },
       h('div', { class: 'lb-tips-h', text: 'Some tips to ensure the import goes smoothly:' }),
       h('ul', {},
-        h('li', {}, 'Make sure that your files include the quality in their filenames. e.g. ', h('code', { text: cfg.tv ? 'episode.s02e15.bluray.mkv' : 'movie.2008.bluray.mkv' })),
-        h('li', {}, 'Point Castrarium to the folder containing all of your ' + (cfg.tv ? 'TV shows' : 'movies') + ', not a specific one. e.g. ', h('code', { text: cfg.tv ? '/tv' : '/movies' }), ' and not ',
-          h('code', { text: cfg.tv ? '/tv/show name' : '/movies/the matrix' }), '. Additionally, each ' + cfg.lower + ' must be in its own folder within the root/library folder.'),
+        h('li', {}, 'Make sure that your files include the quality in their filenames. e.g. ', h('code', { text: cfg.music ? cfg.eg : (cfg.tv ? 'episode.s02e15.bluray.mkv' : 'movie.2008.bluray.mkv') })),
+        h('li', {}, 'Point Castrarium to the folder containing all of your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ', not a specific one. e.g. ', h('code', { text: cfg.music ? cfg.rootEg : (cfg.tv ? '/tv' : '/movies') }), ' and not ',
+          h('code', { text: cfg.music ? cfg.oneEg : (cfg.tv ? '/tv/show name' : '/movies/the matrix') }), '. Additionally, each ' + cfg.lower + ' must be in its own folder within the root/library folder.'),
         h('li', {}, 'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.'),
         h('li', {}, 'Files are never moved or renamed.'))));
     wrap.appendChild(h('h2', { class: 'lb-h2', text: 'Recent Folders' }));
@@ -407,7 +418,7 @@
       A.call('GET', cfg.folders).then(function (r) {
         box.textContent = '';
         var rows = r.ok ? (r.data || []) : [];
-        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', { text: 'No folders yet. Choose the folder that holds your ' + (cfg.tv ? 'TV shows' : 'movies') + '.' }))); return; }
+        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', { text: 'No folders yet. Choose the folder that holds your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + '.' }))); return; }
         var t = h('table', { class: 'lb-table' }, h('thead', {}, h('tr', {}, h('th', { text: 'Path' }), h('th', { text: 'Free Space' }), h('th', { text: 'Unmapped Folders' }), h('th', {}))));
         var tb = h('tbody');
         rows.forEach(function (f) {
@@ -428,12 +439,12 @@
     container.textContent = '';
     var wrap = h('div', { class: 'dc-page lb-imp lb-scan' });
     container.appendChild(wrap);
-    wrap.appendChild(h('div', { class: 'lb-crumb' }, h('a', { href: cfg.base, text: cfg.tv ? 'Series' : 'Movies' }), ' · ', h('a', { href: cfg.importBase, text: 'Import ' + cfg.many })));
+    wrap.appendChild(h('div', { class: 'lb-crumb' }, h('a', { href: cfg.base, text: cfg.crumb || (cfg.tv ? 'Series' : 'Movies') }), ' · ', h('a', { href: cfg.importBase, text: 'Import ' + cfg.many })));
     var sub = h('p', { class: 'dc-sub', text: 'Reading the folder…' });
     var listEl = h('div', { class: 'lb-imp-list' });
     wrap.appendChild(sub); wrap.appendChild(listEl);
 
-    var items = [], lang = store('importLang') || 'en', defMonitor = cfg.tv ? 'all' : true, defType = 'standard', defFolder = true, compact = store('importCompact') === '1';
+    var items = [], lang = store('importLang') || 'en', defMonitor = cfg.modes || cfg.tv ? 'all' : true, defType = 'standard', defFolder = true, compact = store('importCompact') === '1';
     var searching = false, stopFlag = false, importing = false;
     if (compact) listEl.classList.add('compact');
     var dismiss = null;
@@ -446,8 +457,9 @@
     var compactCb = h('input', { type: 'checkbox', checked: compact, onchange: function () {
       compact = compactCb.checked; store('importCompact', compact ? '1' : '0'); listEl.classList.toggle('compact', compact); } });
     function monSelect(val, on) {
-      var opts = cfg.tv ? MONITOR_MODES : [['1', 'Monitored'], ['0', 'Unmonitored']];
-      return selectOf(opts, typeof val === 'boolean' ? (val ? '1' : '0') : val, function (v) { on(cfg.tv ? v : v === '1'); });
+      var opts = cfg.modes || (cfg.tv ? MONITOR_MODES : [['1', 'Monitored'], ['0', 'Unmonitored']]);
+      var multi = !!(cfg.modes || cfg.tv);
+      return selectOf(opts, typeof val === 'boolean' ? (val ? '1' : '0') : val, function (v) { on(multi ? v : v === '1'); });
     }
     var monSel = monSelect(defMonitor, function (v) { defMonitor = v; });
     var typeSel = selectOf(SERIES_TYPES, defType, function (v) { defType = v; });
@@ -460,13 +472,13 @@
     var searchBtn = h('button', { class: 'k-btn primary', type: 'button', onclick: function () { if (searching) stopFlag = true; else searchAll(); } });
     var barEl = h('div', { class: 'lb-imp-bar' },
       h('div', { class: 'lb-imp-defaults' }, h('span', { class: 'lb-b-h', text: 'Defaults' }),
-        h('label', {}, h('span', { text: 'Monitor' }), monSel), h('label', {}, h('span', { text: 'Metadata Language' }), langSel), applyBtn),
+        h('label', {}, h('span', { text: 'Monitor' }), monSel), cfg.music ? null : h('label', {}, h('span', { text: 'Metadata Language' }), langSel), applyBtn),
       h('div', { class: 'lb-imp-bottom' },
         h('label', { class: 'lb-b-chk' }, selAll, selTxt), readyTxt, pendTxt,
         h('label', { class: 'lb-b-chk' }, compactCb, h('span', { text: 'Compact rows' })),
         h('span', { class: 'lb-b-fill' }), metaBtn, importBtn, searchBtn));
     wrap.appendChild(barEl);
-    if (cfg.tv) {
+    if (cfg.tv && !cfg.music) {
       var defs = barEl.querySelector('.lb-imp-defaults');
       defs.insertBefore(fieldLabel('Series Type', typeSel), applyBtn);
       defs.insertBefore(fieldLabel('Season Folder', folderSel), applyBtn);
@@ -491,13 +503,16 @@
     function metadataSettings() {
       var s = langSelect(lang, function () {});
       var mo = K.modal({ title: 'Metadata Settings', okText: 'Save',
-        body: h('div', {}, K.row('Metadata Source', h('span', { text: 'TMDB' })),
-          K.row('Metadata Language', s, { tip: 'The language of the titles and overviews TMDB returns when a folder is looked up.' })),
+        body: h('div', {}, K.row('Metadata Source', h('span', { text: cfg.music ? 'MusicBrainz' : 'TMDB' })),
+          cfg.music ? null : K.row('Metadata Language', s, { tip: 'The language of the titles and overviews TMDB returns when a folder is looked up.' })),
         onOk: function () { setLang(s.value); mo.close(); } });
     }
 
     // ---- one row ----
-    function tmdbLink(c) { return h('a', { class: 'lb-ic', href: 'https://www.themoviedb.org/' + cfg.tmdb + '/' + c.tmdbId, target: '_blank', rel: 'noopener noreferrer', title: 'Open on TMDB', 'aria-label': 'Open on TMDB' }, K.icon('external')); }
+    function tmdbLink(c) {
+      var name = cfg.music ? 'MusicBrainz' : 'TMDB', url = cfg.music ? 'https://musicbrainz.org/artist/' + c.mbid : 'https://www.themoviedb.org/' + cfg.tmdb + '/' + c.tmdbId;
+      return h('a', { class: 'lb-ic', href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Open on ' + name, 'aria-label': 'Open on ' + name }, K.icon('external'));
+    }
     function paintRow(it) {
       var row = h('div', { class: 'lb-imp-row' + (it.selected ? '' : ' attn') + (it.state === 'loading' ? ' loading' : '') });
       var cb = h('input', { type: 'checkbox', 'aria-label': 'Select row', checked: !!(it.picked && it.selected), disabled: !it.selected || importing,
@@ -511,7 +526,7 @@
       } else if (it.selected) {
         var c = it.selected;
         main.appendChild(h('div', { class: 't' },
-          c.posterPath ? h('img', { class: 'lb-mini', src: poster(c.posterPath, 'w300'), alt: '' }) : null,
+          c.posterPath ? h('img', { class: 'lb-mini', src: poster(c.posterPath, 'w300'), alt: '' }) : (c.coverMbid ? h('img', { class: 'lb-mini mu-sqimg', src: 'https://coverartarchive.org/release-group/' + c.coverMbid + '/front-250', alt: '' }) : null),
           h('b', { text: c.title }), c.year ? h('span', { class: 'y', text: ' (' + c.year + ')' }) : null,
           h('button', { class: 'lb-ic', type: 'button', title: 'Search for another match', 'aria-label': 'Search for another match', onclick: function () { it.editing = true; paintRow(it); } }, K.icon('search')),
           tmdbLink(c), c.inLibrary ? h('span', { class: 'lb-pill', text: 'requested or in library' }) : null));
@@ -528,7 +543,7 @@
         if (it.state === 'loading') main.appendChild(h('div', { class: 'p' }, K.spinner(), ' Looking up…'));
       }
       if (it.error && it.state !== 'nomatch') main.appendChild(h('div', { class: 'lb-rowerr', text: it.error }));
-      if (it.scanned) side.appendChild(h('div', { class: 'lb-imp-q' }, h('div', { text: it.quality }), h('div', { class: 'dc-sub', text: (it.size ? size(it.size) : '0 B') + ' · ' + it.fileCount + (it.fileCount === 1 ? ' file' : ' files') + (cfg.tv && it.seasonCount ? ' · ' + it.seasonCount + (it.seasonCount === 1 ? ' season' : ' seasons') : '') })));
+      if (it.scanned) side.appendChild(h('div', { class: 'lb-imp-q' }, h('div', { text: it.quality }), h('div', { class: 'dc-sub', text: (it.size ? size(it.size) : '0 B') + ' · ' + it.fileCount + (it.fileCount === 1 ? ' file' : ' files') + (cfg.tv && it.seasonCount ? ' · ' + it.seasonCount + (it.seasonCount === 1 ? ' season' : ' seasons') : '') + (cfg.music && it.albumCount ? ' · ' + it.albumCount + (it.albumCount === 1 ? ' album' : ' albums') : '') })));
       if (it.state === 'pending' && !it.editing) side.appendChild(h('button', { class: 'k-btn', type: 'button', text: cfg.find, disabled: importing, onclick: function () { findOne(it); } }));
       row.appendChild(main); row.appendChild(side);
       if (it.el && it.el.parentNode) it.el.parentNode.replaceChild(row, it.el); else listEl.appendChild(row);
@@ -556,7 +571,7 @@
         A.call('GET', cfg.search + '?term=' + encodeURIComponent(q) + '&language=' + encodeURIComponent(lang)).then(function (r) {
           if (mine !== seq) return;
           if (!r.ok) { toast('error', msg(r, 'The search failed.')); return; }
-          it.candidates = r.data || []; show(it.candidates);
+          it.candidates = (r.data || []).map(cfg.norm || function (x) { return x; }); show(it.candidates);
         });
       }
       var deb = K.debounce(run, 400);
@@ -577,8 +592,9 @@
       return A.call('GET', cfg.lookup(rootId) + '?name=' + encodeURIComponent(it.name) + '&language=' + encodeURIComponent(lang)).then(function (r) {
         if (!r.ok) { it.state = 'pending'; it.error = msg(r, 'The lookup failed.'); paintRow(it); bar(); return; }
         var d = r.data;
-        it.candidates = d.candidates || []; it.quality = d.quality; it.size = d.size; it.fileCount = d.fileCount; it.seasonCount = d.seasonCount || 0; it.scanned = true;
-        it.selected = d.selected || null; it.picked = !!it.selected; it.state = it.selected ? 'ready' : 'nomatch';
+        var nm = cfg.norm || function (x) { return x; };
+        it.candidates = (d.candidates || []).map(nm); it.quality = d.quality; it.albumCount = d.albumCount || 0; it.size = d.size; it.fileCount = d.fileCount; it.seasonCount = d.seasonCount || 0; it.scanned = true;
+        it.selected = d.selected ? nm(d.selected) : null; it.picked = !!it.selected; it.state = it.selected ? 'ready' : 'nomatch';
         it.editing = false; it.error = it.selected ? '' : (it.candidates.length ? 'No exact match. Pick one or search.' : 'No match found. Search for the ' + cfg.lower + '.');
         paintRow(it); bar();
       });
@@ -617,7 +633,8 @@
         if (i >= sel.length) { finish(); return; }
         var part = sel.slice(i, i + cfg.chunk); i += cfg.chunk;
         A.call('POST', cfg.post, part.map(function (it) {
-          return cfg.tv ? { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, seriesType: it.seriesType, seasonFolder: it.seasonFolder, language: lang }
+          return cfg.music ? { path: it.path, mbid: it.selected.mbid, monitor: it.monitored }
+            : cfg.tv ? { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, seriesType: it.seriesType, seasonFolder: it.seasonFolder, language: lang }
             : { path: it.path, tmdbId: it.selected.tmdbId, monitored: it.monitored };
         })).then(function (r) {
           if (!r.ok) { part.forEach(function (it) { it.error = msg(r, 'Import failed.'); it.picked = false; failed++; }); chunk(); return; }
@@ -635,14 +652,14 @@
     }
     function empty() {
       if (items.length) return;
-      listEl.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'Nothing left to import in this folder. '), h('a', { href: cfg.base, text: 'Go to ' + (cfg.tv ? 'Series' : 'Movies') })));
+      listEl.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'Nothing left to import in this folder. '), h('a', { href: cfg.base, text: 'Go to ' + (cfg.crumb || (cfg.tv ? 'Series' : 'Movies')) })));
       sub.textContent = '';
     }
 
     A.call('GET', cfg.list(rootId)).then(function (r) {
       if (!r.ok) { sub.textContent = msg(r, 'Could not read this folder.'); barEl.hidden = true; return; }
       items = (r.data.results || []).map(function (x) {
-        return { name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.tv ? 'all' : true, seriesType: 'standard', seasonFolder: true };
+        return { name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.modes || cfg.tv ? 'all' : true, seriesType: 'standard', seasonFolder: true };
       });
       sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Files are never moved or renamed.' : '';
       items.forEach(paintRow); bar(); empty();
@@ -650,7 +667,7 @@
   }
 
   window.Library = {
-    movies: movies, movie: movie, importFolders: importFolders, importScan: importScan, IMPORT_TV: IMPORT_TV,
+    movies: movies, movie: movie, importFolders: importFolders, importScan: importScan, IMPORT_TV: IMPORT_TV, IMPORT_MUSIC: IMPORT_MUSIC,
     // pieces the Series pages use
     kit: { tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
   };
