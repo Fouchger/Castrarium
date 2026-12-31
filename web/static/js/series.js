@@ -135,8 +135,15 @@
         K.row('Root Folder', root), K.row('Path', path), K.row('Tags', tags), del),
       onOk: function () {
         mo.busy(true);
-        var body = { monitored: monitored.checked, monitorNewSeasons: newSeasons.value, seasonFolder: folder.checked, seriesType: type.value, language: lang.value,
-          episodeOrder: 'aired', tags: tagsOf(tags.value) };
+        // Only what changed is sent, so saving the dialog never touches the rest.
+        var body = {};
+        if (monitored.checked !== !!s.monitored) body.monitored = monitored.checked;
+        if (newSeasons.value !== s.monitorNewSeasons) body.monitorNewSeasons = newSeasons.value;
+        if (folder.checked !== !!s.seasonFolder) body.seasonFolder = folder.checked;
+        if (type.value !== s.seriesType) body.seriesType = type.value;
+        if (lang.value !== s.language) body.language = lang.value;
+        var newTags = tagsOf(tags.value);
+        if (newTags.join(',') !== (s.tags || []).join(',')) body.tags = newTags;
         if (root.value && +root.value !== s.rootFolderId) body.rootFolderId = +root.value;
         if (path.value.trim() !== (s.path || '')) body.path = path.value.trim();
         A.call('PUT', '/library/series/' + s.id, body).then(function (r) {

@@ -386,6 +386,34 @@ func cleanTags(in []string) []string {
 	return out
 }
 
+// validateEdit checks the parts of an edit that do not depend on the series. It returns a message for a bad request.
+func validateEdit(in seriesEdit, roots []rootRow) (bad string, status int) {
+	if in.RootFolderID != nil {
+		found := false
+		for i := range roots {
+			if roots[i].ID == *in.RootFolderID {
+				found = true
+			}
+		}
+		if !found {
+			return "That is not a series root folder.", http.StatusBadRequest
+		}
+	}
+	if in.MonitorNewSeasons != nil && *in.MonitorNewSeasons != "all" && *in.MonitorNewSeasons != "none" {
+		return "monitorNewSeasons must be all or none.", http.StatusBadRequest
+	}
+	if in.SeriesType != nil && *in.SeriesType != "standard" && *in.SeriesType != "daily" && *in.SeriesType != "anime" {
+		return "seriesType must be standard, daily or anime.", http.StatusBadRequest
+	}
+	if in.Language != nil && !reLangCode.MatchString(*in.Language) {
+		return "That is not a language code.", http.StatusBadRequest
+	}
+	if in.EpisodeOrder != nil && *in.EpisodeOrder != "aired" {
+		return "Only the aired order is available.", http.StatusBadRequest
+	}
+	return "", 0
+}
+
 // applyEdit validates and writes the changes of one series. It returns a message for a bad request and an error for a failure.
 func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit, roots []rootRow) (bad string, status int, err error) {
 	if in.MonitorNewSeasons != nil && *in.MonitorNewSeasons != "all" && *in.MonitorNewSeasons != "none" {
@@ -431,19 +459,34 @@ func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit,
 	if in.Tags != nil {
 		tags = cleanTags(*in.Tags)
 	}
+	var wasMonitored bool
+	if err := ls.d.db.QueryRow(ctx, `SELECT monitored FROM library_series WHERE id=$1`, id).Scan(&wasMonitored); err != nil {
+		return "", 0, err
+	}
 	if _, err := ls.d.db.Exec(ctx, `UPDATE library_series SET monitored = COALESCE($2, monitored), monitor_new_seasons = COALESCE($3, monitor_new_seasons),
 		season_folder = COALESCE($4, season_folder), series_type = COALESCE($5, series_type), language = COALESCE($6, language),
 		episode_order = COALESCE($7, episode_order), tags = CASE WHEN $8::text[] IS NULL THEN tags ELSE $8 END WHERE id=$1`,
 		id, in.Monitored, in.MonitorNewSeasons, in.SeasonFolder, in.SeriesType, in.Language, in.EpisodeOrder, nilIfNoTags(in.Tags, tags)); err != nil {
 		return "", 0, err
 	}
-	if in.Monitored != nil && !*in.Monitored {
-		// an unmonitored series has no monitored seasons or episodes
-		if _, err := ls.d.db.Exec(ctx, `UPDATE library_episodes SET monitored=false WHERE series_id=$1`, id); err != nil {
-			return "", 0, err
-		}
-		if _, err := ls.d.db.Exec(ctx, `UPDATE library_seasons SET monitored=false WHERE series_id=$1`, id); err != nil {
-			return "", 0, err
+	// Only a change of the Monitored switch touches the episodes: saving the dialog with it unchanged leaves them alone.
+	if in.Monitored != nil && *in.Monitored != wasMonitored {
+		if !*in.Monitored {
+			// an unmonitored series has no monitored seasons or episodes
+			if _, err := ls.d.db.Exec(ctx, `UPDATE library_episodes SET monitored=false WHERE series_id=$1`, id); err != nil {
+				return "", 0, err
+			}
+			if _, err := ls.d.db.Exec(ctx, `UPDATE library_seasons SET monitored=false WHERE series_id=$1`, id); err != nil {
+				return "", 0, err
+			}
+		} else {
+			// Monitoring it again brings back every season but the specials, which Sonarr also leaves out.
+			if _, err := ls.d.db.Exec(ctx, `UPDATE library_episodes SET monitored=true WHERE series_id=$1 AND season_number>0`, id); err != nil {
+				return "", 0, err
+			}
+			if _, err := ls.d.db.Exec(ctx, `UPDATE library_seasons SET monitored=true WHERE series_id=$1 AND season_number>0`, id); err != nil {
+				return "", 0, err
+			}
 		}
 	}
 	if wantRoot != nil || setPath {
@@ -528,7 +571,31 @@ func (ls *librarySeries) editor(w http.ResponseWriter, r *http.Request) {
 	if in.Tags != nil {
 		given = cleanTags(*in.Tags)
 	}
+	// Everything that can be wrong is checked before the first series changes, so a bad request changes none.
+	probe := in.seriesEdit
+	probe.Path = nil
+	if bad, code := validateEdit(probe, roots); bad != "" {
+		writeErr(w, code, bad)
+		return
+	}
+	known := map[int64]bool{}
+	if rows, err := ls.d.db.Query(ctx, `SELECT id FROM library_series WHERE id = ANY($1)`, in.SeriesIDs); err == nil {
+		for rows.Next() {
+			var id int64
+			if rows.Scan(&id) == nil {
+				known[id] = true
+			}
+		}
+		rows.Close()
+	} else {
+		ls.d.dbFail(w, err, "update the series")
+		return
+	}
+	updated := 0
 	for _, id := range in.SeriesIDs {
+		if !known[id] {
+			continue
+		}
 		edit := in.seriesEdit
 		edit.Path = nil // one path cannot belong to many series
 		if in.Tags != nil && (in.ApplyTags == "add" || in.ApplyTags == "remove") {
@@ -561,8 +628,9 @@ func (ls *librarySeries) editor(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, code, bad)
 			return
 		}
+		updated++
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"updated": len(in.SeriesIDs)})
+	writeJSON(w, http.StatusOK, map[string]any{"updated": updated})
 }
 
 // monitoring is Sonarr's "Episode Monitoring" dialog.
@@ -620,8 +688,12 @@ func (ls *librarySeries) monitorEpisodes(w http.ResponseWriter, r *http.Request)
 
 func (ls *librarySeries) monitorSeason(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(w, r, "id")
-	season, ok2 := pathInt(w, r, "season")
-	if !ok || !ok2 || !ls.exists(w, r, id) {
+	// Season 0 is Specials, so this is not pathInt (which wants a number above zero).
+	season, serr := strconv.Atoi(r.PathValue("season"))
+	if !ok || serr != nil || season < 0 || season > 999 || !ls.exists(w, r, id) {
+		if ok && (serr != nil || season < 0 || season > 999) {
+			writeErr(w, http.StatusNotFound, "not found")
+		}
 		return
 	}
 	var in struct {
@@ -689,6 +761,11 @@ func (ls *librarySeries) deleteSeries(ctx context.Context, id int64, deleteFiles
 		default:
 			return "The series' folder is not inside a series root folder, so its files were not removed.", http.StatusBadRequest, nil
 		}
+	}
+	// A series that a request put here must not come back at the next list, refresh or start.
+	if _, err := ls.d.db.Exec(ctx, `INSERT INTO library_series_dismissed(tmdb_id) SELECT tmdb_id FROM library_series WHERE id=$1
+		ON CONFLICT (tmdb_id) DO UPDATE SET dismissed_at=now()`, id); err != nil {
+		return "", 0, err
 	}
 	_, err = ls.d.db.Exec(ctx, `DELETE FROM library_series WHERE id=$1`, id)
 	return "", 0, err
@@ -872,6 +949,8 @@ func (d *discoverAPI) ensureRequestedSeries(ctx context.Context) {
 	defer cancel()
 	rows, err := d.db.Query(ctx, `SELECT DISTINCT r.tmdb_id FROM media_requests r
 		WHERE r.media_type='tv' AND r.status IN (2,5) AND NOT EXISTS (SELECT 1 FROM library_series s WHERE s.tmdb_id = r.tmdb_id)
+		AND NOT EXISTS (SELECT 1 FROM library_series_dismissed x WHERE x.tmdb_id = r.tmdb_id
+			AND NOT EXISTS (SELECT 1 FROM media_requests q WHERE q.media_type='tv' AND q.tmdb_id = r.tmdb_id AND q.status IN (2,5) AND q.updated_at > x.dismissed_at))
 		ORDER BY r.tmdb_id LIMIT $1`, maxSeriesPickup)
 	if err != nil {
 		d.log.Warn("library: series request pickup failed", "err", err)
@@ -892,6 +971,7 @@ func (d *discoverAPI) ensureRequestedSeries(ctx context.Context) {
 			rootID = &rid
 		}
 	}
+	d.fillMissingEpisodes(ctx, maxSeriesPickup)
 	for _, id := range ids {
 		m, err := d.seriesDetails(ctx, id, "en", true, false)
 		if err != nil {
@@ -907,6 +987,38 @@ func (d *discoverAPI) ensureRequestedSeries(ctx context.Context) {
 		}
 		if err := d.storeEpisodes(ctx, sid, m); err != nil {
 			d.log.Warn("library: could not store the episodes of a requested series", "tmdbId", id, "err", err)
+		}
+	}
+}
+
+// fillMissingEpisodes reads the episodes of series that have none (a TMDB read that failed when the series was added),
+// at most limit of them per call.
+func (d *discoverAPI) fillMissingEpisodes(ctx context.Context, limit int) {
+	rows, err := d.db.Query(ctx, `SELECT s.id, s.tmdb_id, s.language FROM library_series s
+		WHERE NOT EXISTS (SELECT 1 FROM library_episodes e WHERE e.series_id = s.id) ORDER BY s.id LIMIT $1`, limit)
+	if err != nil {
+		return
+	}
+	type row struct {
+		id, tmdbID int64
+		lang       string
+	}
+	var todo []row
+	for rows.Next() {
+		var x row
+		if rows.Scan(&x.id, &x.tmdbID, &x.lang) == nil {
+			todo = append(todo, x)
+		}
+	}
+	rows.Close()
+	for _, x := range todo {
+		m, err := d.seriesDetails(ctx, x.tmdbID, x.lang, true, false)
+		if err != nil {
+			d.log.Warn("library: could not read the episodes of a series", "series", x.id, "err", err)
+			continue
+		}
+		if err := d.storeEpisodes(ctx, x.id, m); err != nil {
+			d.log.Warn("library: could not store the episodes of a series", "series", x.id, "err", err)
 		}
 	}
 }

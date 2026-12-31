@@ -360,3 +360,140 @@ func TestSeriesLibraryImportEditDelete(t *testing.T) {
 		t.Fatal("another folder was touched:", err)
 	}
 }
+
+// monitoredEpisodes counts the monitored episodes of a series and says whether the specials are among them.
+func monitoredEpisodes(t *testing.T, o *client, id int64) (n int, specials bool) {
+	t.Helper()
+	code, d := o.do("GET", fmt.Sprintf("/api/v1/library/series/%d", id), nil)
+	want(t, "detail", code, 200)
+	for _, e := range d["episodes"].([]any) {
+		ep := e.(map[string]any)
+		if ep["monitored"].(bool) {
+			n++
+			if ep["seasonNumber"].(float64) == 0 {
+				specials = true
+			}
+		}
+	}
+	return n, specials
+}
+
+// The gaps the docs review found in the Series library: Specials, the Edit dialog, deleting a requested series,
+// the bulk editor and requested series without episodes.
+func TestSeriesLibraryGaps(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	owner := e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+
+	root := t.TempDir()
+	e.addTVRoot(t, root)
+	show := filepath.Join(root, "Game Show (2011)")
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.mkv"), 100)
+	code, res := o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399, "monitor": "all"}})
+	want(t, "import", code, 200)
+	id := int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	base := fmt.Sprintf("/api/v1/library/series/%d", id)
+
+	// 1. the Specials season can be monitored and unmonitored
+	code, _ = o.do("PUT", base+"/seasons/0/monitor", map[string]any{"monitored": true})
+	want(t, "season 0 monitor", code, 200)
+	if _, sp := monitoredEpisodes(t, o, id); !sp {
+		t.Fatal("specials should be monitored")
+	}
+	code, _ = o.do("PUT", base+"/seasons/0/monitor", map[string]any{"monitored": false})
+	want(t, "season 0 unmonitor", code, 200)
+	code, _ = o.do("PUT", base+"/seasons/-1/monitor", map[string]any{"monitored": true})
+	want(t, "negative season", code, 404)
+
+	// 2. saving an edit that leaves Monitored alone keeps the episodes; turning it off and on again restores them
+	before, _ := monitoredEpisodes(t, o, id)
+	code, _ = o.do("PUT", base, map[string]any{"tags": []string{"a"}})
+	want(t, "tags only", code, 200)
+	if n, _ := monitoredEpisodes(t, o, id); n != before {
+		t.Fatalf("a tags-only edit changed the episodes: %d -> %d", before, n)
+	}
+	code, _ = o.do("PUT", base, map[string]any{"monitored": true, "seriesType": "standard"})
+	want(t, "monitored unchanged", code, 200)
+	if n, _ := monitoredEpisodes(t, o, id); n != before {
+		t.Fatalf("saving with Monitored unchanged changed the episodes: %d -> %d", before, n)
+	}
+	code, _ = o.do("PUT", base, map[string]any{"monitored": false})
+	want(t, "unmonitor", code, 200)
+	if n, _ := monitoredEpisodes(t, o, id); n != 0 {
+		t.Fatalf("unmonitored series still has %d monitored episodes", n)
+	}
+	code, _ = o.do("PUT", base, map[string]any{"monitored": true})
+	want(t, "monitor again", code, 200)
+	if n, sp := monitoredEpisodes(t, o, id); n != before || sp {
+		t.Fatalf("monitoring again: %d episodes (want %d), specials %v", n, before, sp)
+	}
+
+	// 4. the bulk editor counts what it changed and changes nothing when part of the request is bad
+	code, d := o.do("PUT", "/api/v1/library/series/editor", map[string]any{"seriesIds": []int64{id, 987654}, "monitored": true})
+	want(t, "editor", code, 200)
+	if d["updated"].(float64) != 1 {
+		t.Fatalf("editor updated %v, want 1", d["updated"])
+	}
+	code, _ = o.do("PUT", "/api/v1/library/series/editor", map[string]any{"seriesIds": []int64{id}, "monitorNewSeasons": "none", "seriesType": "bogus"})
+	want(t, "editor bad", code, 400)
+	_, dd := o.do("GET", base, nil)
+	if dd["monitorNewSeasons"] != "all" {
+		t.Fatalf("a refused editor request changed the series: %v", dd["monitorNewSeasons"])
+	}
+
+	// 3. a series from a request can be deleted and stays deleted until its request is touched again
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_requests(media_type, tmdb_id, requested_by, status) VALUES('tv', 2000, $1, 2)`, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	requested := func() (int64, bool) {
+		code, l := o.do("GET", "/api/v1/library/series", nil)
+		want(t, "list", code, 200)
+		for _, it := range l["results"].([]any) {
+			if m := it.(map[string]any); m["tmdbId"].(float64) == 2000 {
+				return int64(m["id"].(float64)), true
+			}
+		}
+		return 0, false
+	}
+	rid, ok := requested()
+	if !ok {
+		t.Fatal("the approved request should add its series")
+	}
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/library/series/%d", rid), nil)
+	want(t, "delete requested", code, 204)
+	if _, ok := requested(); ok {
+		t.Fatal("a deleted requested series came back")
+	}
+	if _, err := e.pool.Exec(context.Background(), `UPDATE media_requests SET updated_at = now() + interval '1 minute' WHERE tmdb_id = 2000`); err != nil {
+		t.Fatal(err)
+	}
+	rid, ok = requested()
+	if !ok {
+		t.Fatal("a request touched again should add its series again")
+	}
+
+	// 5. a requested series without episodes gets them when it is imported
+	if _, err := e.pool.Exec(context.Background(), `DELETE FROM library_episodes WHERE series_id=$1`, rid); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(root, "Other Show (2020)")
+	writeFile(t, filepath.Join(other, "Season 1", "Other.Show.S01E01.720p.HDTV.mkv"), 50)
+	code, res = o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": other, "tmdbId": 2000}})
+	want(t, "import requested", code, 200)
+	if st := res["results"].([]any)[0].(map[string]any)["status"].(float64); st != 201 {
+		t.Fatalf("import requested: %v", res)
+	}
+	var n int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_episodes WHERE series_id=$1`, rid).Scan(&n); err != nil || n == 0 {
+		t.Fatalf("the imported requested series has %d episodes (%v)", n, err)
+	}
+	// and a list read fills them in for one that was never imported
+	if _, err := e.pool.Exec(context.Background(), `DELETE FROM library_episodes WHERE series_id=$1`, rid); err != nil {
+		t.Fatal(err)
+	}
+	o.do("GET", "/api/v1/library/series", nil)
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_episodes WHERE series_id=$1`, rid).Scan(&n); err != nil || n == 0 {
+		t.Fatalf("a list read left the series with %d episodes (%v)", n, err)
+	}
+}
