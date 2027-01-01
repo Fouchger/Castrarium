@@ -44,6 +44,7 @@ The page matches the server you chose in setup.
 **Settings > Quality Profiles** (people with **Manage Settings**) is where you add, rename and delete the profiles a request can name, separately for **Movies** and **Series**. The first profile of a kind becomes its default; **Make Default** changes it, and deleting the default hands it to another profile of that kind.
 
 - A request made with no choice gets the default profile of its kind. People with **Request Advanced** or **Manage Requests** get a **Quality Profile** drop-down in the request dialog and in **Edit Request** and **Approve Request**; anyone else who sends a profile is refused. The request card shows "Profile <name>" under its date. The quick **Approve** buttons approve with the profile already on the request; only Edit Request lets you change it.
+- Movies and series in your library have a profile too: see [Movies](Movies.md) and [Series](Series.md).
 - These profiles are Castrarium's own, kept in its database. **Today a profile is only a name.** What a profile asks of a download (qualities, sizes, cut-offs) comes with the downloader, planned for 0.0.5.
 
 ## What is not here

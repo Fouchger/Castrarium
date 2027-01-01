@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `ef9d060` (`dev`), migrations `0001` to `0022`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `0a846bf` (`dev`), migrations `0001` to `0024`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -318,7 +318,7 @@ Notes:
   the media server stays. Only "Clear data" in a title's Manage panel deletes `media_items` rows (and that title's requests, issues and override).
 - Titles are keyed by (`media_type`, `tmdb_id`) in the request, issue, watchlist, blocklist and override tables. There is no
   media table. A title is "in the library" when `media_items` has a row for it, whichever source or library.
-- `quality_profiles` (migration 0022): `id`, `media_type` (`movie` or `tv`), `name` (unique per kind, ignoring case, at most 100 characters), `is_default` (one per kind). They are Castrarium's own; nothing reads a profile for a download yet. `media_requests.profile_id` points at one and is cleared when it is deleted. `media_requests.ignore_quota` (migration 0020) marks a request that does not count towards the request limit. `library_series.alt_titles` (migration 0021, `TEXT[]`) holds the other names of a series from TMDB's `alternative_titles`, filled when a series is added or refreshed (a series added earlier has none until it is refreshed) and returned as `alternateTitles`.
+- `quality_profiles` (migration 0022): `id`, `media_type` (`movie` or `tv`), `name` (unique per kind, ignoring case, at most 100 characters), `is_default` (one per kind). They are Castrarium's own; nothing reads a profile for a download yet. `media_requests.profile_id` points at one and is cleared when it is deleted. So do `library_series.profile_id` and `library_movies.profile_id` (migration 0024, cleared when the profile is deleted; a new item takes its kind's default, existing items got the default when it ran). `library_movies` also has `digital_release`, `physical_release`, `rating`, `popularity` and `original_title` (migration 0023). `media_requests.ignore_quota` (migration 0020) marks a request that does not count towards the request limit. `library_series.alt_titles` (migration 0021, `TEXT[]`) holds the other names of a series from TMDB's `alternative_titles`, filled when a series is added or refreshed (a series added earlier has none until it is refreshed) and returned as `alternateTitles`.
 - `media_requests.status` and `issues.status` are Seerr's numbers. The status shown on a title (`mediaInfo.status`: 2, 3, 4, 5, 6)
   is derived at read time and is not stored. See the feature design.
 - `root_folders` are the places the library reads, as the app sees them (under `/data`). `external_mounts` are host folders mapped into the app at `/data/<name>`; the app writes `docker-compose.override.yml` from these rows. Neither stores any credential. See [folders and movies](../features/folders-and-movies.md).

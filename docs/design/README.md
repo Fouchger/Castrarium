@@ -23,6 +23,7 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [Reference: configuration](reference/configuration.md) | Reference | Implemented |
 | [Reference: data model](reference/data-model.md) | Reference | Implemented |
 | [Reference: HTTP API](reference/api.md) | Reference | Implemented |
+| [Reference: the fresh-install and UI test pack](reference/test-pack.md) | Reference | Implemented (upgrade checks not yet run on a real release) |
 | [Reference: upstream map (which upstream page each Castrarium page comes from)](reference/upstream-map.md) | Reference | Implemented |
 | [Upstream analysis: Seerr users area](upstream/seerr-users-area.md) | Upstream | Accepted |
 | [Upstream analysis: Seerr Discover](upstream/seerr-discover-spec.md) | Upstream | Accepted |
