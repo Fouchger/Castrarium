@@ -106,7 +106,12 @@
     $(k).addEventListener('input', function () { touched[k] = true; jfRender(); });
     $(k).addEventListener('blur', function () { touched[k] = true; jfRender(); });
   });
-  $('useSsl').addEventListener('change', function () { $('port').value = $('useSsl').checked ? 443 : 8096; touched.port = true; jfRender(); });
+  // The SSL switch moves the port between the two defaults (8096 and 443) but never overwrites a port the person typed.
+  $('useSsl').addEventListener('change', function () {
+    var on = $('useSsl').checked, cur = $('port').value.trim();
+    if (cur === '' || cur === String(on ? 8096 : 443)) { $('port').value = on ? 443 : 8096; touched.port = true; }
+    jfRender();
+  });
 
   $('jf-form').addEventListener('submit', function (ev) {
     ev.preventDefault();

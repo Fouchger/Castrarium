@@ -33,6 +33,10 @@
   t('S2-08', 'Email "a@b" accepted (no TLD) - informational', $('e-email').hidden, 'accepts a@b');
   type($('port'), '70000'); await wait();
   t('S2-09', 'Port 70000 rejected', !$('e-port').hidden);
+  type($('port'), '8096'); $('useSsl').checked = true; $('useSsl').dispatchEvent(new Event('change', { bubbles: true })); await wait();
+  var toSsl = $('port').value;
+  $('useSsl').checked = false; $('useSsl').dispatchEvent(new Event('change', { bubbles: true })); await wait();
+  t('S2-13b', 'An untouched default port follows the SSL switch (8096 to 443 and back)', toSsl === '443' && $('port').value === '8096', toSsl + ' then ' + $('port').value);
   type($('port'), '8096');
   type($('urlBase'), 'jellyfin'); await wait();
   t('S2-10', 'URL base needs leading slash', $('e-urlBase').textContent === 'URL base must have a leading slash', $('e-urlBase').textContent);
@@ -42,7 +46,7 @@
   $('useSsl').checked = true; $('useSsl').dispatchEvent(new Event('change', { bubbles: true })); await wait();
   t('S2-12', 'SSL -> https:// and port 443', $('proto').textContent === 'https://' && $('port').value === '443');
   type($('port'), '9443'); $('useSsl').checked = false; $('useSsl').dispatchEvent(new Event('change', { bubbles: true })); await wait();
-  t('S2-13', 'Custom port survives toggling SSL off (BUG if reset)', $('port').value === '9443', 'port=' + $('port').value);
+  t('S2-13', 'Custom port survives toggling SSL off', $('port').value === '9443', 'port=' + $('port').value);
   type($('port'), '8096');
   t('S2-14', 'Password field is type=password, autocomplete off', $('password').type === 'password');
   var orph = ['hostname', 'port', 'useSsl', 'urlBase', 'email', 'username', 'password'].filter(function (i) { return !document.querySelector('label[for="' + i + '"]'); });
