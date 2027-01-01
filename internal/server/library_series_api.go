@@ -40,6 +40,7 @@ func (ls *librarySeries) routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/library/series/{id}", write(ls.update))
 	mux.Handle("DELETE /api/v1/library/series/{id}", write(ls.remove))
 	mux.Handle("POST /api/v1/library/series/{id}/refresh", write(ls.refreshOne))
+	mux.Handle("GET /api/v1/library/series/{id}/episode-orders", read(ls.orders))
 	mux.Handle("GET /api/v1/library/series/{id}/rename", read(ls.renamePreview))
 	mux.Handle("POST /api/v1/library/series/{id}/rename", write(ls.renameApply))
 	mux.Handle("PUT /api/v1/library/series/{id}/monitoring", write(ls.monitoring))
@@ -452,8 +453,25 @@ func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit,
 	if in.Language != nil && !reLangCode.MatchString(*in.Language) {
 		return "That is not a language code.", http.StatusBadRequest, nil
 	}
-	if in.EpisodeOrder != nil && *in.EpisodeOrder != "aired" {
-		return "Only the aired order is available.", http.StatusBadRequest, nil
+	if in.EpisodeOrder != nil && !reOrderID.MatchString(*in.EpisodeOrder) {
+		return "episodeOrder must be aired or group:<id> of one of the series' episode groups.", http.StatusBadRequest, nil
+	}
+	// A new order renumbers the episodes, so it is read from TMDB first: one that cannot be read is not saved.
+	var newOrder *seriesMeta
+	if in.EpisodeOrder != nil {
+		var cur, lang string
+		var tmdb int64
+		if err := ls.d.db.QueryRow(ctx, `SELECT episode_order, language, tmdb_id FROM library_series WHERE id=$1`, id).Scan(&cur, &lang, &tmdb); err != nil {
+			return "", 0, err
+		}
+		if *in.EpisodeOrder != cur {
+			m, err := ls.d.seriesDetailsOrdered(ctx, tmdb, lang, true, true, *in.EpisodeOrder)
+			if err != nil {
+				ls.d.log.Warn("library: could not read an episode order", "series", id, "order", *in.EpisodeOrder, "err", err)
+				return "That episode order could not be read from TMDB.", http.StatusBadGateway, nil
+			}
+			newOrder = &m
+		}
 	}
 	var wantRoot *rootRow
 	if in.RootFolderID != nil {
@@ -527,6 +545,14 @@ func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit,
 		episode_order = COALESCE($7, episode_order), tags = CASE WHEN $8::text[] IS NULL THEN tags ELSE $8 END WHERE id=$1`,
 		id, in.Monitored, in.MonitorNewSeasons, in.SeasonFolder, in.SeriesType, in.Language, in.EpisodeOrder, nilIfNoTags(in.Tags, tags)); err != nil {
 		return "", 0, err
+	}
+	if newOrder != nil {
+		if err := ls.d.storeEpisodes(ctx, id, *newOrder); err != nil {
+			return "", 0, err
+		}
+		if err := ls.d.scanSeries(ctx, id); err != nil {
+			ls.d.log.Warn("library: scan failed", "series", id, "err", err)
+		}
 	}
 	// Only a change of the Monitored switch touches the episodes: saving the dialog with it unchanged leaves them alone.
 	if in.Monitored != nil && *in.Monitored != wasMonitored {
@@ -909,7 +935,11 @@ func (ls *librarySeries) editorDelete(w http.ResponseWriter, r *http.Request) {
 
 // refreshSeries re-reads the series' metadata and episodes from TMDB (when it can) and rescans its folder.
 func (ls *librarySeries) refreshSeries(ctx context.Context, id, tmdb int64, lang string) (metaErr, scanErr error) {
-	if m, err := ls.d.seriesDetails(ctx, tmdb, lang, true, true); err != nil {
+	var order string
+	if err := ls.d.db.QueryRow(ctx, `SELECT episode_order FROM library_series WHERE id=$1`, id).Scan(&order); err != nil {
+		order = "aired"
+	}
+	if m, err := ls.d.seriesDetailsOrdered(ctx, tmdb, lang, true, true, order); err != nil {
 		metaErr = err
 	} else if err := ls.d.updateSeriesMeta(ctx, id, m); err != nil {
 		metaErr = err
