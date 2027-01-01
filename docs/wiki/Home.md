@@ -18,10 +18,11 @@ media server.
 11. [Folders and External Folders](Folders.md)
 12. [Production deployment](Production-Deployment.md)
 13. [Configuration](Configuration.md)
+14. [Indexers](Indexers.md)
 
 ## Not built yet
 
-The sidebar shows Calendar, Activity, Wanted, Indexers, Downloaders, Subtitles, Automation and the main Settings page, but they are placeholders. The working pages are listed above.
+The sidebar shows Calendar, Activity, Wanted, Downloaders, Subtitles, Automation and the main Settings page, but they are placeholders. The working pages are listed above.
 
 ## Words used in this manual
 

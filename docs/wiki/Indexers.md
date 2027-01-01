@@ -1,0 +1,49 @@
+# Indexers
+
+**Indexers** are the search engines for torrents and usenet. Castrarium can now connect to them and search them, but it
+**does not download anything yet**. The Indexers page is for administrators only (it needs the **Manage Settings**
+permission); other people do not see it.
+
+## What you can add
+
+Only **Torznab** (torrents) and **Newznab** (usenet) addresses. Most people already have these: **Prowlarr** and
+**Jackett** show a Torznab address and an API key for every indexer they manage, and usenet indexers give a Newznab address and key of their own.
+A tracker that has no Torznab or Newznab address cannot be added yet, because Castrarium does not read indexer definition files.
+
+## Add an indexer
+
+1. Open **Indexers** in the sidebar and press **Add indexer**.
+2. Give it a name, choose **Torznab (torrents)** or **Newznab (usenet)**, and paste the address and the API key. The address looks like `http://prowlarr:9696/1/api`.
+3. Press **Add**. Castrarium tests it straight away and shows **Working** or the reason it failed.
+
+**Priority** is a number from 1 to 50 (1 is preferred). When two indexers offer the same release, Castrarium keeps the
+copy with more seeders, and then the one from the indexer with the lower number.
+
+The API key is stored encrypted and is never shown again. When you edit an indexer, leave the key blank to keep it, or tick **Remove the stored key**.
+Changing the address, key or type makes Castrarium forget what it knew about the indexer and test it again.
+
+## Test, and what the status means
+
+**Test** checks one indexer and **Test all** checks every one. The status is:
+
+- **Working**: the last request worked.
+- **Not tested**: added, but not tried yet.
+- **Failing**: the last request failed. Hover the badge, or read the line under it, for the reason.
+- **Paused**: it failed and Castrarium is leaving it alone for a while, starting at 1 minute and doubling after each failure up to 6 hours. Searches skip a paused indexer and tell you so. **Test** tries it again at once, and one success puts it back to normal.
+- **Off**: you switched it off. Searches ignore it.
+
+## Search
+
+Type what you are looking for and press **Search**. Castrarium asks every enabled indexer at the same time and shows one list,
+with the most seeders first. Each row shows the title, the indexer, the size, the age, and for torrents the seeders and peers;
+**Freeleech** is marked when the indexer says so. Above the list you see how many indexers answered and which failed and why.
+If one indexer is down the others still answer.
+
+## What is not there yet
+
+- **No downloading.** You cannot send a result to a download client yet, and there is no link to a downloader.
+- **No searching from a movie, series or album page**, and nothing searches by itself. Monitoring still does nothing.
+- **Only Torznab and Newznab addresses**, as above.
+- It has **not been tried against a real indexer** by the developers yet, only against a test stand-in.
+
+Castrarium uses nothing from Jackett or Prowlarr's code or indexer lists; it only speaks the public Torznab and Newznab protocols.
