@@ -535,3 +535,4 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .lb-empty > svg { display: block; width: 40px; height: 40px; margin: 0 auto 12px; opacity: .6; }
 .lb-empty > p { margin: 0; }
 .rn-extra { font-size: 12px; opacity: .8; padding-left: 12px; }
+.lb-pill svg { width: 12px; height: 12px; vertical-align: -2px; color: inherit; }
