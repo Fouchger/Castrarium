@@ -1,6 +1,8 @@
 // Parts of this file are a translation of Sonarr (GPL-3.0), https://github.com/Sonarr/Sonarr:
 // src/NzbDrone.Core/Organizer/FileNameBuilder.cs (the tokens, CleanFileName, the season folder and the
-// multi-episode ranges) and NamingConfig.cs (the default formats). See THIRD_PARTY_LICENSES/sonarr/NOTICE.md.
+// multi-episode ranges) and NamingConfig.cs (the default formats), and of Radarr (GPL-3.0),
+// https://github.com/Radarr/Radarr: src/NzbDrone.Core/Organizer/FileNameBuilder.cs and NamingConfig.cs (the movie
+// formats and tokens). See THIRD_PARTY_LICENSES/sonarr/NOTICE.md and THIRD_PARTY_LICENSES/radarr/NOTICE.md.
 
 // Package organize names episode files the way Sonarr does and moves them safely inside a series folder.
 package organize
@@ -39,6 +41,11 @@ type Series struct {
 // {Episode Title}, {Air-Date}, {Quality Full}, {Quality Title}. A multi-episode file uses Sonarr's prefixed range
 // (S01E02-E03) and joins the titles with " + ".
 func Format(format string, s Series, e Episode, quality string) string {
+	return expand(format, func(tok string) string { return token(tok, s, e, quality) })
+}
+
+// expand replaces each {token} of a format by what handler returns for it, then cleans the result.
+func expand(format string, handler func(tok string) string) string {
 	var b strings.Builder
 	for i := 0; i < len(format); i++ {
 		if format[i] != '{' {
@@ -52,10 +59,73 @@ func Format(format string, s Series, e Episode, quality string) string {
 		}
 		tok := format[i+1 : i+end]
 		i += end
-		b.WriteString(token(tok, s, e, quality))
+		b.WriteString(handler(tok))
 	}
 	return Clean(b.String())
 }
+
+// Radarr's default formats (NamingConfig.Default) and the movie tokens ({Movie Title}, {Movie CleanTitle},
+// {Release Year}, {Quality Full}, {Quality Title}).
+const (
+	StandardMovieFormat = "{Movie Title} ({Release Year}) {Quality Full}"
+	MovieFolderFormat   = "{Movie Title} ({Release Year})"
+)
+
+// Movie is what the movie names need to know.
+type Movie struct {
+	Title string
+	Year  int
+}
+
+// MovieName expands a movie format. A movie without a year drops the " ()" the empty year token leaves behind.
+func MovieName(format string, m Movie, quality string) string {
+	out := expand(format, func(tok string) string {
+		switch strings.ToLower(tok) {
+		case "movie title":
+			return m.Title
+		case "movie cleantitle":
+			return cleanTitle(m.Title)
+		case "release year":
+			if m.Year > 0 {
+				return strconv.Itoa(m.Year)
+			}
+			return ""
+		case "quality full", "quality title":
+			if quality == "" || quality == "Unknown" {
+				return ""
+			}
+			return quality
+		}
+		return "{" + tok + "}"
+	})
+	return Clean(strings.ReplaceAll(out, "()", ""))
+}
+
+// cleanTitle is Radarr's CleanTitle: the title without the characters a name cannot hold.
+func cleanTitle(t string) string {
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`<>:"/\|?*`, r) || r < 32 {
+			return -1
+		}
+		return r
+	}, t)
+}
+
+// MovieFile is the name of a movie's file inside its folder: "Title (2010) Bluray-1080p.mkv". ext includes the dot.
+func MovieFile(m Movie, quality, ext string) string {
+	name := MovieName(StandardMovieFormat, m, quality)
+	for len(name)+len(ext) > maxName && utf8.RuneCountInString(name) > 1 {
+		r := []rune(name)
+		name = strings.TrimRight(string(r[:len(r)-1]), " ")
+	}
+	if name == "" {
+		return ""
+	}
+	return name + ext
+}
+
+// MovieFolder is the name of a movie's folder: "Title (2010)".
+func MovieFolder(m Movie) string { return MovieName(MovieFolderFormat, m, "") }
 
 func token(tok string, s Series, e Episode, quality string) string {
 	name, pad := tok, ""

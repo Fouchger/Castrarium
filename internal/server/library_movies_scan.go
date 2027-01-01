@@ -413,8 +413,15 @@ func (d *discoverAPI) scanMovie(ctx context.Context, id int64) error {
 		rels = append(rels, f.Rel)
 		if _, err := tx.Exec(ctx, `INSERT INTO library_movie_files(movie_id, relative_path, size, quality, resolution, source_tag, video_codec, audio_codec, languages, release_group)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-			ON CONFLICT (movie_id, relative_path) DO UPDATE SET size=EXCLUDED.size, quality=EXCLUDED.quality, resolution=EXCLUDED.resolution,
-			  source_tag=EXCLUDED.source_tag, video_codec=EXCLUDED.video_codec, audio_codec=EXCLUDED.audio_codec, languages=EXCLUDED.languages, release_group=EXCLUDED.release_group`,
+			ON CONFLICT (movie_id, relative_path) DO UPDATE SET size=EXCLUDED.size,
+			  -- a renamed file keeps what its old name said: a tag the new name lacks does not erase it
+			  quality=CASE WHEN EXCLUDED.quality='Unknown' THEN library_movie_files.quality ELSE EXCLUDED.quality END,
+			  resolution=COALESCE(NULLIF(EXCLUDED.resolution,''), library_movie_files.resolution),
+			  source_tag=COALESCE(NULLIF(EXCLUDED.source_tag,''), library_movie_files.source_tag),
+			  video_codec=COALESCE(NULLIF(EXCLUDED.video_codec,''), library_movie_files.video_codec),
+			  audio_codec=COALESCE(NULLIF(EXCLUDED.audio_codec,''), library_movie_files.audio_codec),
+			  languages=CASE WHEN cardinality(EXCLUDED.languages)=0 THEN library_movie_files.languages ELSE EXCLUDED.languages END,
+			  release_group=COALESCE(NULLIF(EXCLUDED.release_group,''), library_movie_files.release_group)`,
 			id, f.Rel, f.Size, f.Q.Quality, f.Q.Resolution, f.Q.Source, f.Q.VideoCodec, f.Q.AudioCodec, nzStrings(f.Q.Languages), f.Q.Group); err != nil {
 			return err
 		}
