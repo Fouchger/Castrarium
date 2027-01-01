@@ -50,10 +50,20 @@
       var seeStats = own || (can(me, 8) && can(me, 16));
       if (seeStats) {
         var reqLink = can(me, 16 | 16384) ? '#/users/' + t.id + '/requests?filter=all' : '#/requests';
-        page.appendChild(h('div', { class: 'u-stats' },
-          h('div', { class: 'u-stat' }, h('div', { class: 't', text: 'Total Requests' }), h('a', { class: 'v', href: reqLink, text: String(t.requestCount) })),
-          h('div', { class: 'u-stat' }, h('div', { class: 't', text: 'Movie Requests' }), h('div', { class: 'v', text: 'Unlimited' })),
-          h('div', { class: 'u-stat' }, h('div', { class: 't', text: 'Series Requests' }), h('div', { class: 'v', text: 'Unlimited' }))));
+        // Seerr's cards: "Movie Requests (past 7 days)  N of N remaining", or Unlimited; red when nothing is left.
+        var stats = h('div', { class: 'u-stats' }, h('div', { class: 'u-stat' }, h('div', { class: 't', text: 'Total Requests' }), h('a', { class: 'v', href: reqLink, text: String(t.requestCount) })));
+        page.appendChild(stats);
+        A.call('GET', '/user/' + t.id + '/quota').then(function (qr) {
+          if (!qr.ok) return;
+          function card(title, q) {
+            var left = q.remaining == null ? 0 : q.remaining;
+            return h('div', { class: 'u-stat' + (q.restricted ? ' over' : '') },
+              h('div', { class: 't', text: q.limit ? title + ' (past ' + q.days + ' days)' : title }),
+              q.limit ? h('div', { class: 'u-quota' }, K.ring(Math.round(left / q.limit * 100), 32), h('div', {}, h('span', { class: 'v', text: left + ' of ' + q.limit }), ' remaining'))
+                : h('div', { class: 'v', text: 'Unlimited' }));
+          }
+          stats.appendChild(card('Movie Requests', qr.data.movie)); stats.appendChild(card('Series Requests', qr.data.tv));
+        });
       }
       // Recent Requests and Recently Watched appear only when there is something to show. There are no requests yet.
       if (own) {
@@ -140,6 +150,17 @@
       var autoM = h('input', { class: 'k-check', type: 'checkbox', id: 'g-am', checked: !!s.watchlistSyncMovies });
       var autoT = h('input', { class: 'k-check', type: 'checkbox', id: 'g-at', checked: !!s.watchlistSyncTv });
       var rEmail = K.row('Email', email, { for: 'g-email' });
+      // Seerr: someone who manages users can give a user their own request limits (not users who are exempt from limits).
+      var quotaRows = [], showQuota = can(c.me, 8) && !can(t, 8) && c.me.id !== t.id;
+      function quotaRow(label, kind, ownLimit, ownDays, gLimit, gDays) {
+        var on = ownLimit != null && ownDays != null, sw = h('input', { class: 'k-check', type: 'checkbox', id: 'g-' + kind + '-ov', checked: on });
+        var qs = K.quotaSelector(kind, on ? ownLimit : gLimit, on ? ownDays : gDays);
+        function sync() { if (!sw.checked) qs.set(gLimit, gDays); qs.disable(!sw.checked); }
+        sw.addEventListener('change', sync); sync();
+        var rw = K.row(label, h('div', {}, h('label', { class: 'k-q-ov' }, sw, ' Override Global Limit'), qs.el));
+        quotaRows.push({ on: function () { return sw.checked; }, qs: qs, kind: kind });
+        return rw;
+      }
       var form = h('form', { class: 'k-form', novalidate: true },
         K.row('Account Type', K.typeBadge(t)),
         K.row('Role', h('div', { class: 'k-static', text: K.roleName(t) })),
@@ -147,6 +168,8 @@
         K.row('Display Language', lang, { for: 'g-lang' }),
         K.row('Discover Region', discover, { for: 'g-dr', tip: 'Filter content by regional availability' }),
         K.row('Streaming Region', stream, { for: 'g-sr', tip: 'Where streaming services are shown' }),
+        showQuota ? quotaRow('Movie Request Limit', 'movie', s.movieQuotaLimit, s.movieQuotaDays, s.globalMovieQuotaLimit, s.globalMovieQuotaDays) : null,
+        showQuota ? quotaRow('Series Request Limit', 'tv', s.tvQuotaLimit, s.tvQuotaDays, s.globalTvQuotaLimit, s.globalTvQuotaDays) : null,
         K.row('Original Language', orig, { for: 'g-ol', tip: 'Filter content by original language' }),
         t.userType === 1 && (t.permissions & (8388608 | 16777216 | 2)) ? K.row('Auto-Request Movies', autoM, { for: 'g-am', tip: 'Automatically request movies on your Plex Watchlist' }) : null,
         t.userType === 1 && (t.permissions & (8388608 | 33554432 | 2)) ? K.row('Auto-Request Series', autoT, { for: 'g-at', tip: 'Automatically request series on your Plex Watchlist' }) : null);
@@ -157,11 +180,13 @@
         var msg = em && !/^[^\s@]+@[^\s@]+$/.test(em) ? 'Valid email required' : (!em && !optional && !t.plexUsername ? 'Email required' : '');
         rEmail.setError(msg); if (msg) return;
         btn.disabled = true; btn.lastChild.textContent = 'Saving…';
-        A.call('POST', '/user/' + t.id + '/settings/main', {
+        var ql = {};
+        quotaRows.forEach(function (q) { var v = q.on() ? q.qs.get() : { limit: null, days: null }; ql[q.kind === 'movie' ? 'movieQuotaLimit' : 'tvQuotaLimit'] = v.limit; ql[q.kind === 'movie' ? 'movieQuotaDays' : 'tvQuotaDays'] = v.days; });
+        A.call('POST', '/user/' + t.id + '/settings/main', Object.assign(ql, {
           username: username.value.trim(), email: em || t.jellyfinUsername || t.plexUsername || '', locale: lang.value,
           discoverRegion: discover.value, streamingRegion: stream.value, originalLanguage: orig.value,
           watchlistSyncMovies: autoM.checked, watchlistSyncTv: autoT.checked
-        }).then(function (res) {
+        })).then(function (res) {
           btn.disabled = false; btn.lastChild.textContent = 'Save Changes';
           if (res.ok) { toast('Settings saved successfully!', 'success'); if (c.own) fetchUser(t.id).then(function (u) { if (u.ok) { App.me = u.data; App.refreshMenu(); } }); }
           else if (res.data && res.data.error === 'INVALID_EMAIL') toast(em ? 'This email is already taken!' : 'Another user already has this username. You must set an email', 'error');
@@ -182,19 +207,35 @@
     A.call('GET', '/user/' + t.id + '/settings/password').then(function (r) {
       var has = r.ok && r.data.hasPassword;
       var cur = K.secret({ id: 'p-cur', autocomplete: 'current-password' }), nw = K.secret({ id: 'p-new' }), cf = K.secret({ id: 'p-conf' });
-      var rCur = K.row('Current Password', cur.el, { required: true, for: 'p-cur' }), rNew = K.row('New Password', nw.el, { required: true, for: 'p-new' }), rCf = K.row('Confirm Password', cf.el, { required: true, for: 'p-conf' });
+      var rCur = K.row('Current Password', cur.el, { required: true, for: 'p-cur' }), rNew = K.row('New Password', nw.el, { required: true, for: 'p-new', tip: 'At least 8 characters.' }), rCf = K.row('Confirm Password', cf.el, { required: true, for: 'p-conf' });
       var needCur = has && c.own;
       var form = h('form', { class: 'k-form', novalidate: true },
         !has ? K.alert('warning', c.own ? 'Your account currently does not have a password set. Configure a password below to enable sign-in as a "local user" using your email address.' : 'This user account currently does not have a password set. Configure a password below to enable this account to sign in as a "local user."') : null,
         needCur ? rCur : null, rNew, rCf);
       var btn = saveBtn(); form.appendChild(saveBar(btn));
+      // As in Seerr (Formik): every field is checked on each change, a message shows under a field once it has been left,
+      // and Save is disabled while anything is wrong. Pressing Save on an untouched form shows every message.
+      var touched = {}, dirty = false;
+      function check() {
+        return {
+          cur: needCur && !cur.input.value ? 'You must provide your current password' : '',
+          nw: !nw.input.value ? 'You must provide a new password' : nw.input.value.length < 8 ? 'Password is too short; should be a minimum of 8 characters' : '',
+          cf: !cf.input.value ? 'You must confirm the new password' : cf.input.value !== nw.input.value ? 'Passwords must match' : ''
+        };
+      }
+      function paint() {
+        var m = check();
+        rCur.setError(touched.cur ? m.cur : ''); rNew.setError(touched.nw ? m.nw : ''); rCf.setError(touched.cf ? m.cf : '');
+        btn.disabled = dirty && !!(m.cur || m.nw || m.cf);
+      }
+      [[cur.input, 'cur'], [nw.input, 'nw'], [cf.input, 'cf']].forEach(function (p) {
+        p[0].addEventListener('input', function () { dirty = true; paint(); });
+        p[0].addEventListener('blur', function () { touched[p[1]] = true; paint(); });
+      });
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        var bad = false;
-        if (needCur) { var m1 = cur.input.value ? '' : 'You must provide your current password'; rCur.setError(m1); bad = bad || !!m1; }
-        var m2 = !nw.input.value ? 'You must provide a new password' : nw.input.value.length < 8 ? 'Password is too short; should be a minimum of 8 characters' : ''; rNew.setError(m2); bad = bad || !!m2;
-        var m3 = !cf.input.value ? 'You must confirm the new password' : cf.input.value !== nw.input.value ? 'Passwords must match' : ''; rCf.setError(m3); bad = bad || !!m3;
-        if (bad) return;
+        touched = { cur: true, nw: true, cf: true }; dirty = true; paint();
+        var mm = check(); if (mm.cur || mm.nw || mm.cf) return;
         btn.disabled = true; btn.lastChild.textContent = 'Saving…';
         A.call('POST', '/user/' + t.id + '/settings/password', { currentPassword: cur.input.value, newPassword: nw.input.value, confirmPassword: cf.input.value }).then(function (res) {
           btn.disabled = false; btn.lastChild.textContent = 'Save Changes';

@@ -18,6 +18,7 @@ import (
 // issues, the watchlist and the blocklist. They follow Seerr's /request, /issue, /watchlist and /blocklist.
 func (d *discoverAPI) libraryRoutes(mux *http.ServeMux) {
 	h := func(f http.HandlerFunc, perms ...auth.Permission) http.Handler { return need(f, perms...) }
+	mux.Handle("GET /api/v1/user/{id}/quota", h(d.getUserQuota))
 	mux.Handle("POST /api/v1/request", h(d.createRequest))
 	mux.Handle("GET /api/v1/request", h(d.listRequests))
 	mux.Handle("GET /api/v1/request/count", h(d.requestCount))
@@ -93,6 +94,8 @@ type createReq struct {
 	TVDBID    int64           `json:"tvdbId"`
 	Seasons   json.RawMessage `json:"seasons"`
 	Is4K      bool            `json:"is4k"`
+	// IgnoreQuota asks for the request not to count against the limit; only someone who manages requests may.
+	IgnoreQuota bool `json:"ignoreQuota"`
 }
 
 // parseSeasons reads "all" or a list of numbers. all is true for "all".
@@ -132,6 +135,32 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 	if !auth.HasAny(who.Permissions, auth.Request, typePerm) {
 		writeErr(w, http.StatusForbidden, "You do not have permission to make requests of this type.")
 		return
+	}
+	// Request limit (Seerr): someone who manages requests may ask for a request not to count, but only where a limit applies.
+	quota, err := d.userQuota(r.Context(), who.ID)
+	if err != nil {
+		d.dbFail(w, err, "check the request limit")
+		return
+	}
+	limitNow := quota.Movie
+	if in.MediaType == "tv" {
+		limitNow = quota.TV
+	}
+	canBypass := auth.HasAny(who.Permissions, auth.ManageRequests)
+	ignoreQuota := in.IgnoreQuota && canBypass && limitNow.Limit > 0
+	if !ignoreQuota {
+		if in.IgnoreQuota && !canBypass {
+			writeErr(w, http.StatusForbidden, "You do not have permission to bypass user quota limits.")
+			return
+		}
+		if limitNow.Restricted {
+			if in.MediaType == "tv" {
+				writeErr(w, http.StatusForbidden, "Series Quota exceeded.")
+			} else {
+				writeErr(w, http.StatusForbidden, "Movie Quota exceeded.")
+			}
+			return
+		}
 	}
 	id := strconv.FormatInt(in.MediaID, 10)
 	b, err := d.fetch(r.Context(), "/"+in.MediaType+"/"+id, url.Values{"language": {"en"}}, tmdbStaticTTL)
@@ -262,6 +291,10 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		seasons = fresh
 	}
+	if in.MediaType == "tv" && !ignoreQuota && quota.TV.Limit > 0 && len(seasons) > *quota.TV.Remaining {
+		writeErr(w, http.StatusForbidden, "Series Quota exceeded.")
+		return
+	}
 	var tvdb any
 	if in.TVDBID > 0 {
 		tvdb = in.TVDBID
@@ -274,8 +307,8 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 		seasons = []int32{}
 	}
 	var newID int64
-	if err := tx.QueryRow(ctx, `INSERT INTO media_requests(media_type, tmdb_id, tvdb_id, requested_by, modified_by, status, seasons)
-		VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, in.MediaType, in.MediaID, tvdb, who.ID, modBy, status, seasons).Scan(&newID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO media_requests(media_type, tmdb_id, tvdb_id, requested_by, modified_by, status, seasons, ignore_quota)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, in.MediaType, in.MediaID, tvdb, who.ID, modBy, status, seasons, ignoreQuota).Scan(&newID); err != nil {
 		d.dbFail(w, err, "create the request")
 		return
 	}

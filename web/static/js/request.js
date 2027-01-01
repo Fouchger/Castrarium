@@ -38,6 +38,35 @@
     } else {
       body.appendChild(h('p', { text: 'Request ' + name + '?' }));
     }
+    // Seerr's QuotaDisplay: how many requests are left; for a series, what the chosen seasons leave.
+    var quotaBox = h('div', {}), quota = null, over = false, paintQuota = function () {};
+    body.insertBefore(quotaBox, body.firstChild);
+    var me = window.App && window.App.me;
+    if (me) A.call('GET', '/user/' + me.id + '/quota').then(function (qr) {
+      if (!qr.ok) return;
+      var q = mt === 'tv' ? qr.data.tv : qr.data.movie; if (!q.limit) return;
+      var open = false;
+      paintQuota = function () {
+        var picked = mt === 'tv' ? seasonBoxes.filter(function (x) { return x.cb.checked && !x.cb.disabled; }).length : 0;
+        var left = Math.max(0, (q.remaining || 0) - picked), bad = q.restricted || (mt === 'tv' && picked > (q.remaining || 0));
+        over = bad && (mt === 'tv' ? picked > (q.remaining || 0) : q.restricted);
+        var kind = mt === 'tv' ? 'season' : 'movie', word = kind + (left === 1 ? '' : 's');
+        var head = h('div', { class: 'rq-q-head' }, K.ring(Math.round(left / q.limit * 100), 32),
+          h('div', { class: 'rq-q-t', text: over && mt === 'tv' && !q.restricted ? 'Not enough season requests remaining' : (left === 0 ? 'No' : String(left)) + ' ' + (mt === 'tv' ? 'season' : 'movie') + ' request' + (left === 1 ? '' : 's') + ' remaining' }));
+        var box = h('div', { class: 'rq-quota' + (over || left <= 0 ? ' red' : ''), role: 'button', tabindex: '0' }, head);
+        if (open) {
+          if (over && mt === 'tv') box.appendChild(h('div', { class: 'rq-q-d', text: 'You need to have at least ' + picked + ' season request' + (picked === 1 ? '' : 's') + ' remaining in order to submit a request for this series.' }));
+          box.appendChild(h('div', { class: 'rq-q-d', text: 'You are allowed to request ' + q.limit + ' ' + (mt === 'tv' ? (q.limit === 1 ? 'season' : 'seasons') : (q.limit === 1 ? 'movie' : 'movies')) + (q.days ? (q.days === 1 ? ' every day' : ' every ' + q.days + ' days') : '') + '.' }));
+          box.appendChild(h('div', { class: 'rq-q-d' }, 'You can view a summary of your request limits on your ', h('a', { href: '#/profile', text: 'profile page', onclick: function () { if (mm0) mm0.close(); } }), '.'));
+        }
+        box.addEventListener('click', function (e) { if (e.target.tagName === 'A') return; open = !open; paintQuota(); });
+        quotaBox.textContent = ''; quotaBox.appendChild(box);
+        if (mm0) mm0.disable(over);
+      };
+      paintQuota();
+    });
+    seasonBoxes.forEach(function (x) { x.cb.addEventListener('change', function () { paintQuota(); }); });
+    var mm0 = null;
     var m = K.modal({ title: 'Request ' + (mt === 'tv' ? 'Series' : 'Movie'), subTitle: name, body: body, okText: 'Request', onOk: function (mm) {
       var seasons = mt === 'tv' ? seasonBoxes.filter(function (x) { return x.cb.checked && !x.cb.disabled; }).map(function (x) { return x.n; }) : undefined;
       if (mt === 'tv' && !seasons.length) { toast('error', 'Select at least one season.'); return; }
@@ -48,6 +77,9 @@
         else { mm.busy(false, { busy: 'Requesting…', idle: 'Request' }); toast('error', msg(r, 'The request could not be created.')); }
       });
     } });
+    mm0 = m;
+    var allBox = body.querySelector('.rq-row.head input');
+    if (allBox) allBox.addEventListener('change', function () { paintQuota(); });
     return m;
   }
 
