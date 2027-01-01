@@ -93,6 +93,7 @@
       if (M || hasAny([P.REQUEST_VIEW])) fields.appendChild(field('Requested', [ago(r.createdAt) + ' by ', userLink(r.requestedBy)]));
       else fields.appendChild(field('Requested', ago(r.createdAt)));
       if (r.modifiedBy) fields.appendChild(field('Modified', [ago(r.updatedAt) + ' by ', userLink(r.modifiedBy)]));
+      if (r.profileName) fields.appendChild(field('Profile', r.profileName));
 
       var acts = h('div', { class: 'rl-c' });
       if (r.status === 4 && M) {
@@ -145,6 +146,7 @@
       all.checked = boxes.length > 0 && boxes.every(function (x) { return x.cb.checked; });
       all.addEventListener('change', function () { boxes.forEach(function (x) { x.cb.checked = all.checked; }); });
     }
+    var picker = window.Requests && window.Requests.profilePicker(kind, r.profileId || 0); if (picker) body.appendChild(picker.el);
     var m;
     function selected() { return boxes.filter(function (x) { return x.cb.checked; }).map(function (x) { return x.n; }).sort(function (a, b) { return a - b; }); }
     function cancelReq(mm) {
@@ -158,6 +160,7 @@
         var l = label(); mm.busy(true);
         if (l === 'Cancel Request') return cancelReq(mm);
         var payload = { mediaType: kind }; if (kind === 'tv') payload.seasons = selected();
+        if (picker && picker.value() && picker.value() !== (r.profileId || 0)) payload.profileId = picker.value();
         A.call('PUT', '/request/' + r.id, payload).then(function (x) {
           if (x.status === 202) { mm.busy(false); toast('info', 'All of the selected seasons are already requested or available.'); return; }
           if (!x.ok) { mm.busy(false); toast('error', msg(x, 'Something went wrong while editing the request.')); return; }
