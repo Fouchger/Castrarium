@@ -37,4 +37,3 @@ func TestRutorShape(t *testing.T) {
 		t.Fatalf("%d results for an empty page", len(got))
 	}
 }
-
