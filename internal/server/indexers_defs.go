@@ -194,6 +194,7 @@ func (a *indexersAPI) runnerFor(x store.Indexer) (*cardigann.Runner, error) {
 	}
 	r := cardigann.New(def, vals)
 	r.UserAgent = a.userAgent
+	r.Solver = a.solver
 	if a.runners == nil {
 		a.runners = map[int64]runnerEntry{}
 	}
@@ -239,6 +240,9 @@ func definitionCaps(def *cardigann.Definition) indexers.Caps {
 }
 
 // testDefinition runs the definition end to end (address, login, a search) and returns what it offers.
+// errChallengeHint is what the page says when a site asks for a browser check and no solver is configured.
+var errChallengeHint = errors.New("the site asks for a browser check (Cloudflare). Set CASTRARIUM_SOLVER_URL to a Locksmith solver to pass it")
+
 func (a *indexersAPI) testDefinition(ctx context.Context, x store.Indexer) (indexers.Caps, error) {
 	r, err := a.runnerFor(x)
 	if err != nil {
@@ -246,6 +250,9 @@ func (a *indexersAPI) testDefinition(ctx context.Context, x store.Indexer) (inde
 	}
 	if err := r.Test(ctx); err != nil {
 		a.forget(x.ID) // start the next attempt with a fresh session
+		if errors.Is(err, cardigann.ErrChallenge) {
+			err = errChallengeHint
+		}
 		return indexers.Caps{}, err
 	}
 	return definitionCaps(r.Def), nil
@@ -262,7 +269,7 @@ func (a *indexersAPI) definitionSource(x store.Indexer) (indexers.Source, error)
 			res, err := r.Search(ctx, q)
 			if err != nil {
 				if errors.Is(err, cardigann.ErrChallenge) {
-					return nil, errors.New("the site asks for a browser check (Cloudflare) that this install cannot pass yet")
+					return nil, errChallengeHint
 				}
 				a.forget(x.ID)
 			}
