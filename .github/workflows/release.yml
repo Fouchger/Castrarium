@@ -62,9 +62,9 @@ jobs:
           docker manifest inspect "ghcr.io/fouchger/castrarium-solver:sha-$sha" >/dev/null || { echo "No solver image for dev $sha yet (dev-merge tags one on every merge)"; exit 1; }
           if git -C pkg ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then echo "Version $VERSION is already released"; exit 1; fi
           find pkg -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp src/release/docker-compose.yml src/release/.env.example src/release/README.md src/release/install.sh src/LICENSE pkg/
+          cp src/release/docker-compose.yml src/release/.env.example src/release/README.md src/release/install.sh src/release/upgrade.sh src/LICENSE pkg/
           mkdir -p pkg/scripts && cp src/scripts/setup-shared-drive.sh pkg/scripts/
-          chmod +x pkg/install.sh pkg/scripts/setup-shared-drive.sh
+          chmod +x pkg/install.sh pkg/upgrade.sh pkg/scripts/setup-shared-drive.sh
           sed -i "s/CASTRARIUM_VERSION:-latest/CASTRARIUM_VERSION:-$VERSION/g" pkg/docker-compose.yml
           # .env.example must say what the compose file now defaults to; fail rather than ship a wrong comment.
           sed -i -e "s/^# Image tag to run (default: latest)\./# Image tag to run (default: $VERSION, the release this package was built for)./" -e "s/^# CASTRARIUM_VERSION=latest/# CASTRARIUM_VERSION=$VERSION/" pkg/.env.example

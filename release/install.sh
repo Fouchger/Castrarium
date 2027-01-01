@@ -9,7 +9,8 @@
 # Modelled on the installer of Castrarium V1 (Fouchger/Castrarium_V1, branch V1_20261228).
 #
 # Safe to re-run: an existing .env keeps its values (only the paths the app depends on are refreshed), and
-# `docker compose up -d` only recreates what actually changed. Re-running is also how you upgrade.
+# `docker compose up -d` only recreates what actually changed. To upgrade an installed stack use ./upgrade.sh in the
+# install folder: it backs up the database first and rolls back if the new version does not become healthy.
 #
 # Override defaults via environment variables, e.g.:
 #   sudo CASTRARIUM_VERSION=0.1.0 bash -c "$(curl -fsSL .../install.sh)"
@@ -103,6 +104,14 @@ mv docker-compose.yml.new docker-compose.yml
 chmod 644 docker-compose.yml
 ok "Wrote ${INSTALL_DIR}/docker-compose.yml"
 
+# upgrade.sh upgrades this install in place (database backup first, rollback if the new version is not healthy).
+info "Downloading upgrade.sh ..."
+if curl -fsSL "${REPO_RAW}/upgrade.sh" -o upgrade.sh.new; then
+  mv upgrade.sh.new upgrade.sh; chmod 755 upgrade.sh
+else
+  rm -f upgrade.sh.new; warn "Could not download upgrade.sh (not needed to run Castrarium; re-running this installer also upgrades)."
+fi
+
 info "Downloading scripts/setup-shared-drive.sh (optional NAS helper, not run) ..."
 if curl -fsSL "${REPO_RAW}/scripts/setup-shared-drive.sh" -o scripts/setup-shared-drive.sh.new; then
   mv scripts/setup-shared-drive.sh.new scripts/setup-shared-drive.sh; chmod 755 scripts/setup-shared-drive.sh
@@ -189,7 +198,7 @@ echo
 echo "  URL:      http://${IP:-<this-host>}:${PORT}"
 echo "  Files:    ${INSTALL_DIR}"
 echo "  Logs:     docker compose -f ${INSTALL_DIR}/docker-compose.yml logs -f castrarium"
-echo "  Upgrade:  re-run this installer, or: cd ${INSTALL_DIR} && docker compose pull && docker compose up -d"
+echo "  Upgrade:  cd ${INSTALL_DIR} && sudo ./upgrade.sh   (backs up the database first, rolls back if the new version is not healthy)"
 echo
 warn "The first run opens the Setup wizard: complete it now, before this port is reachable from anywhere you do not trust."
 echo

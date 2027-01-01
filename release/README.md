@@ -13,7 +13,18 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium
 Works on Debian/Ubuntu hosts, VMs and Proxmox LXC containers (an LXC needs `nesting=1` and, if unprivileged,
 `keyctl=1`: `pct set <id> --features nesting=1,keyctl=1`). It installs Docker if needed, writes `docker-compose.yml`
 and `.env` into `~/castrarium` (change it with `CASTRARIUM_DIR`), pulls the published images and starts the stack
-at `http://<host>:6969`. Re-run it to upgrade; an existing `.env` keeps its values.
+at `http://<host>:6969`. An existing `.env` keeps its values when it is re-run.
+
+## Upgrade
+
+```bash
+cd ~/castrarium && sudo ./upgrade.sh
+```
+
+Upgrades in place and keeps your data, settings and `.env`: it backs up the database into `backups/` first, pulls the
+new images, recreates only what changed, waits for the app to report healthy and, if it does not, goes back to the
+version you had. `./upgrade.sh --check` only reports the versions; `--version 0.4.1` picks a version;
+`./upgrade.sh --restore backups/<file>` puts a backup back.
 See [Production Deployment](https://github.com/Fouchger/Castrarium/wiki/Production-Deployment) for what this does,
 manual/advanced setup, environment variables, backups and upgrading (there is no built-in HTTPS or reverse proxy yet).
 
