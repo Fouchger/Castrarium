@@ -998,3 +998,69 @@ func TestSeriesDeleteFiles(t *testing.T) {
 		t.Fatalf("library files after: %v", after)
 	}
 }
+
+// Subtitle files beside an episode are renamed with it, shown in the preview, and a subtitle file that cannot
+// be renamed is reported (the video is still renamed, and the person is told which file kept its name).
+func TestSeriesRenameExtras(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	root := t.TempDir()
+	e.addTVRoot(t, root)
+	show := filepath.Join(root, "Game Show (2011)")
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.en.srt"), 10)
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.de.forced.srt"), 10)
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E02.1080p.WEB-DL.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E02.1080p.WEB-DL.en.srt"), 10)
+	code, res := o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399}})
+	want(t, "import", code, 200)
+	id := int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	base := fmt.Sprintf("/api/v1/library/series/%d/rename", id)
+	code, d := o.do("GET", base, nil)
+	want(t, "preview", code, 200)
+	var ids []int64
+	byFrom := map[string]map[string]any{}
+	for _, it := range d["items"].([]any) {
+		m := it.(map[string]any)
+		ids = append(ids, int64(m["fileId"].(float64)))
+		byFrom[m["from"].(string)] = m
+	}
+	first := byFrom["Season 1/Game.Show.S01E01.1080p.WEB-DL.mkv"]
+	ex, _ := first["extras"].([]any)
+	if len(ex) != 2 {
+		t.Fatalf("preview extras of episode 1: %v", first)
+	}
+	stem := strings.TrimSuffix(first["to"].(string), ".mkv")
+	// a file is already at the new name of episode 2's subtitle file: that one keeps its name, and it is said so
+	second := byFrom["Season 1/Game.Show.S01E02.1080p.WEB-DL.mkv"]
+	stem2 := strings.TrimSuffix(second["to"].(string), ".mkv")
+	writeFile(t, filepath.Join(show, filepath.FromSlash(stem2)+".en.srt"), 5)
+
+	code, res = o.do("POST", base, map[string]any{"fileIds": ids})
+	want(t, "apply", code, 200)
+	if res["renamed"].(float64) != 2 || res["extrasRenamed"].(float64) != 2 || res["extrasNotRenamed"].(float64) != 1 {
+		t.Fatalf("apply: %v", res)
+	}
+	for _, p := range []string{stem + ".en.srt", stem + ".de.forced.srt"} {
+		if _, err := os.Stat(filepath.Join(show, filepath.FromSlash(p))); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(show, "Season 1", "Game.Show.S01E02.1080p.WEB-DL.en.srt")); err != nil {
+		t.Fatal("the subtitle file that could not be renamed keeps its name")
+	}
+	if b, _ := os.ReadFile(filepath.Join(show, filepath.FromSlash(stem2)+".en.srt")); len(b) != 5 {
+		t.Fatal("a file at the new name is never overwritten")
+	}
+	said := false
+	for _, r := range res["results"].([]any) {
+		if x, ok := r.(map[string]any)["extrasNotRenamed"].([]any); ok && len(x) == 1 && x[0] == "Season 1/Game.Show.S01E02.1080p.WEB-DL.en.srt" {
+			said = true
+		}
+	}
+	if !said {
+		t.Fatalf("the result must name the subtitle file that kept its name: %v", res["results"])
+	}
+}
