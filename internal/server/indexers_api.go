@@ -34,6 +34,7 @@ type indexersAPI struct {
 	mu        sync.Mutex
 	runners   map[int64]runnerEntry
 	log       *slog.Logger
+	sessions  interactiveSessions // browser sessions this app started (indexers_interactive.go)
 }
 
 func newIndexersAPI(db *pgxpool.Pool, box *secrets.Box, client *indexers.Client, defs *cardigann.Catalog, sv cardigann.Solver, log *slog.Logger) *indexersAPI {
@@ -56,6 +57,7 @@ func (a *indexersAPI) routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/indexers/{id}", need(a.update, p))
 	mux.Handle("DELETE /api/v1/indexers/{id}", need(a.remove, p))
 	mux.Handle("POST /api/v1/indexers/{id}/test", need(a.test, p))
+	a.interactiveRoutes(mux)
 }
 
 func (a *indexersAPI) dbFail(w http.ResponseWriter, err error, what string) {
@@ -88,6 +90,7 @@ type indexerView struct {
 	DefinitionID  string            `json:"definitionId,omitempty"`
 	Settings      map[string]string `json:"settings,omitempty"`
 	SecretsSet    []string          `json:"secretsSet,omitempty"` // settings that hold a value the page never sees
+	BrowserSession *time.Time        `json:"browserSession,omitempty"` // a browser session is saved (when it was); its cookies are never sent
 	Enabled       bool              `json:"enabled"`
 	Priority      int               `json:"priority"`
 	Status        string            `json:"status"` // off, untested, ok, failing or paused
