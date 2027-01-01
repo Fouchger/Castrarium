@@ -68,7 +68,7 @@
   function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } }
 
   // ---- small helpers ----
-  function dateText(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
+  function dateText(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''; }
   function longDate(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'TBA'; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function langName(code) { var f = L.LANGS.filter(function (l) { return l[0] === code; })[0]; return f ? f[1] : (code || '').toUpperCase(); }
@@ -309,8 +309,8 @@
       tb.textContent = '';
       shown.forEach(function (f) {
         var cb = h('input', { type: 'checkbox', 'aria-label': 'Select ' + f.relativePath, checked: !!picked[f.id], onchange: function () { if (cb.checked) picked[f.id] = true; else delete picked[f.id]; bar(); } });
-        tb.appendChild(h('tr', {}, h('td', { class: 'sr-c' }, cb), h('td', { text: code(f) }), h('td', { class: 'lb-path', text: f.relativePath }),
-          h('td', { text: f.quality }), h('td', { text: size(f.size) })));
+        tb.appendChild(h('tr', {}, h('td', { class: 'sr-c' }, cb), h('td', { class: 'lb-path', text: f.relativePath }), h('td', { text: f.seasonNumber === 0 ? 'Specials' : String(f.seasonNumber) }), h('td', { text: code(f).replace(/^S\d+/, '') }),
+          h('td', { text: f.releaseGroup || '' }), h('td', { text: f.quality }), h('td', { text: (f.languages || []).join(', ') }), h('td', { text: size(f.size) })));
       });
       all.checked = shown.length > 0 && shown.every(function (f) { return picked[f.id]; });
       bar();
@@ -324,7 +324,7 @@
       ? h('div', { class: 'lb-form' },
         h('div', { class: 'lb-imp-defaults' }, h('label', {}, h('span', { text: 'Season' }), sel), count),
         h('div', { class: 'lb-table-wrap' }, h('table', { class: 'lb-table sr-eps' },
-          h('thead', {}, h('tr', {}, h('th', { class: 'sr-c' }, all), h('th', { text: 'Episode' }), h('th', { text: 'Relative Path' }), h('th', { text: 'Quality' }), h('th', { text: 'Size' }))), tb)),
+          h('thead', {}, h('tr', {}, h('th', { class: 'sr-c' }, all), h('th', { text: 'Relative Path' }), h('th', { text: 'Season' }), h('th', { text: 'Episodes' }), h('th', { text: 'Release Group' }), h('th', { text: 'Quality' }), h('th', { text: 'Languages' }), h('th', { text: 'Size' }))), tb)),
         h('p', { class: 'dc-sub', text: 'Delete removes the ticked files from the disk, inside this series folder only, and from the library. The episodes stay and are marked missing.' }))
       : h('p', { text: 'This series has no episode files.' });
     mo = K.modal({
@@ -728,7 +728,7 @@
             { title: 'Show the new names of the episode files before renaming them' }));
           bar.appendChild(tbtn('stack', 'Manage Episodes', function () { manageModal(s, undefined, refetch); }, { title: 'List the episode files and delete the ones you tick' }));
           bar.appendChild(sep());
-          bar.appendChild(tbtn('bookmark', 'Series Monitoring', function () {
+          bar.appendChild(tbtn('bookmark', 'Episode Monitoring', function () {
             monitoringModal('Monitor Episodes', [id], function (d) { if (d) show(d); });
           }));
           bar.appendChild(tbtn('pencil', 'Edit', function () { editModal(s, show); }));
@@ -876,6 +876,7 @@
   }
 
   function episodeModal(s, e) {
+    var ff = e.hasFile ? (s.files || []).filter(function (x) { return x.id === e.file.id; })[0] || {} : {};
     function two(n) { return (n < 10 ? '0' : '') + n; }
     var mo = K.modal({
       title: s.title + ' - ' + e.seasonNumber + 'x' + two(e.episodeNumber) + ' - ' + (e.title || 'TBA'), okText: 'Close', hideCancel: true, okClass: '',
@@ -885,7 +886,11 @@
         e.runtime ? K.row('Runtime', h('span', { text: e.runtime + ' minutes' })) : null,
         K.row('Monitored', h('span', { text: e.monitored ? 'Yes' : 'No' })),
         e.hasFile ? K.row('File', h('span', { class: 'lb-path', text: e.file.relativePath })) : null,
-        e.hasFile ? K.row('Quality', h('span', { text: e.file.quality + ' · ' + size(e.file.size) })) : null),
+        s.network ? K.row('Network', h('span', { text: s.network })) : null,
+        e.hasFile ? K.row('Quality', h('span', { text: e.file.quality + ' · ' + size(e.file.size) })) : null,
+        ff.videoCodec || ff.audioCodec ? K.row('Media Info', h('span', { text: [ff.resolution, ff.videoCodec, ff.audioCodec].filter(Boolean).join(' · ') })) : null,
+        (ff.languages || []).length ? K.row('Languages', h('span', { text: ff.languages.join(', ') })) : null,
+        ff.releaseGroup ? K.row('Release Group', h('span', { text: ff.releaseGroup })) : null),
       onOk: function () { mo.close(); }
     });
   }
