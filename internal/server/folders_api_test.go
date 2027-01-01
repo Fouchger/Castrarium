@@ -542,3 +542,42 @@ func getList(t *testing.T, c *client, path string) (int, []any) {
 	_ = json.NewDecoder(resp.Body).Decode(&out)
 	return resp.StatusCode, out
 }
+
+// The page waits for the app to restart before it calls an added or removed folder live. A mount point left behind by
+// an earlier mapping already looks Accessible in the old process, so the page needs something that changes on restart.
+func TestExternalMountBootID(t *testing.T) {
+	e := setupFolders(t, true)
+	o := e.admin(t)
+	e.mkdir(t, "again") // the mount point an earlier mapping with this name left behind
+
+	code, st := o.do("GET", "/api/v1/settings/externalmounts/status", nil)
+	want(t, "status", code, 200)
+	boot, _ := st["bootId"].(string)
+	if boot == "" {
+		t.Fatalf("status has no bootId: %v", st)
+	}
+
+	code, add := o.do("POST", "/api/v1/settings/externalmounts", map[string]any{"name": "again", "hostPath": "/mnt/again", "mediaType": "movie"})
+	want(t, "add", code, 201)
+	if add["bootId"] != boot {
+		t.Fatalf("add answered with bootId %v, status said %v", add["bootId"], boot)
+	}
+	// Before the restart the old process already lists the name as accessible: that alone must not be taken as live.
+	code, st = o.do("GET", "/api/v1/settings/externalmounts/status", nil)
+	want(t, "status after add", code, 200)
+	ms, _ := st["mounts"].([]any)
+	if len(ms) != 1 || ms[0].(map[string]any)["accessible"] != true || st["bootId"] != boot {
+		t.Fatalf("status after add: %v", st)
+	}
+
+	code, del := o.do("DELETE", "/api/v1/settings/externalmounts/"+fmt.Sprint(int64(add["id"].(float64))), nil)
+	want(t, "remove", code, 200)
+	if del["bootId"] != boot {
+		t.Fatalf("remove answered with bootId %v, status said %v", del["bootId"], boot)
+	}
+
+	// A new process (the restarted app) names itself differently.
+	if a, b := newBootID(), newBootID(); a == b || a == boot || len(a) != 16 {
+		t.Fatalf("boot ids: %q %q %q", a, b, boot)
+	}
+}
