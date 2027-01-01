@@ -11,6 +11,7 @@
 | Session | A signed-in browser, held in Redis with a 30-day sliding lifetime. |
 | Quick Connect | Jellyfin sign-in by entering a code on an already signed-in device. Jellyfin only. |
 | Solver | The sidecar container that gets past Cloudflare challenges for indexer features. |
+| Torznab, Newznab | The search protocols of torrent and usenet indexers (Prowlarr and Jackett speak Torznab). Castrarium's [Indexers](../features/indexers.md) page connects to addresses that speak them. |
 | Seerr | The upstream request application whose behaviour Castrarium ports. |
 | ADR | Architecture decision record: a short note of one decision and why. |
 | Root folder | A folder under `/data` that holds one kind of media (movies, series, music or other). The library reads from it. See [folders and movies](../features/folders-and-movies.md). |
