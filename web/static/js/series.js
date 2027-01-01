@@ -223,8 +223,8 @@
         A.call('POST', '/library/series/' + s.id + '/rename', { fileIds: ids }).then(function (r) {
           mo.busy(false);
           if (!r.ok) { toast('error', msg(r, 'Could not rename.')); return; }
-          var skipped = r.data.results.length - r.data.renamed;
-          toast(skipped ? 'warning' : 'success', r.data.renamed + (r.data.renamed === 1 ? ' file' : ' files') + ' renamed' + (skipped ? ', ' + skipped + ' skipped.' : '.'));
+          var skipped = r.data.results.length - r.data.renamed, kept = r.data.extrasNotRenamed || 0;
+          toast(skipped || kept ? 'warning' : 'success', r.data.renamed + (r.data.renamed === 1 ? ' file' : ' files') + ' renamed' + (skipped ? ', ' + skipped + ' skipped' : '') + (kept ? (skipped ? '; ' : ', ') + kept + (kept === 1 ? ' subtitle file' : ' subtitle files') + ' could not be renamed with the video and still ' + (kept === 1 ? 'has' : 'have') + ' the old name' : '') + '.');
           mo.close(); if (done) done();
         });
       }
@@ -241,7 +241,7 @@
         var cb = h('input', { type: 'checkbox', checked: ok, disabled: !ok });
         ticks.push({ id: it.fileId, cb: cb });
         body.appendChild(h('label', { class: 'rn-row' + (ok ? '' : ' bad') }, cb,
-          h('span', {}, h('div', { class: 'rn-from', text: it.from }), h('div', { class: 'rn-to', text: '→ ' + it.to }), ok ? null : h('div', { class: 'lb-rowerr', text: why[it.status] || it.status }))));
+          h('span', {}, h('div', { class: 'rn-from', text: it.from }), h('div', { class: 'rn-to', text: '→ ' + it.to }), (it.extras || []).map(function (x) { return h('div', { class: 'rn-extra', text: '+ ' + x.from + ' → ' + x.to + (x.status === 'rename' ? '' : ' (a file with the new name is already there, so this one keeps its name)') }); }), ok ? null : h('div', { class: 'lb-rowerr', text: why[it.status] || it.status }))));
       });
     });
   }

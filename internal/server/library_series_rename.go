@@ -28,6 +28,8 @@ type renameItem struct {
 	From     string `json:"from"`
 	To       string `json:"to"`
 	Status   string `json:"status"` // rename, exists, conflict, missing
+	// Extras are the subtitle files beside the video; they are renamed with it (and shown in the preview).
+	Extras []organize.Extra `json:"extras,omitempty"`
 }
 
 func (ls *librarySeries) renamePlan(ctx context.Context, id int64) (base string, items []renameItem, code int, msg string) {
@@ -76,6 +78,7 @@ func (ls *librarySeries) renamePlan(ctx context.Context, id int64) (base string,
 	series := organize.Series{Title: title, Year: year}
 	naming := d.naming(ctx, "series")
 	targets := map[string]int{}
+	var allRels []string // every video file of the series, so a subtitle file goes to the right video
 	for fr.Next() {
 		var fid int64
 		var season int
@@ -96,6 +99,7 @@ func (ls *librarySeries) renamePlan(ctx context.Context, id int64) (base string,
 			ep.AirDate = airs[key{season, ep.Numbers[0]}]
 		}
 		to := naming.EpisodeFile(series, ep, quality, path.Ext(rel), seasonFolder, seriesType == "daily")
+		allRels = append(allRels, rel)
 		if to == "" || to == rel {
 			continue
 		}
@@ -118,6 +122,9 @@ func (ls *librarySeries) renamePlan(ctx context.Context, id int64) (base string,
 	}
 	if items == nil {
 		items = []renameItem{}
+	}
+	for i := range items {
+		items[i].Extras = organize.FindExtras(base, items[i].From, items[i].To, allRels)
 	}
 	return base, items, 0, ""
 }
@@ -164,18 +171,19 @@ func (ls *librarySeries) renameApply(w http.ResponseWriter, r *http.Request) {
 		want[f] = true
 	}
 	type result struct {
-		FileID int64  `json:"fileId"`
-		Status string `json:"status"` // renamed, or why not
+		FileID int64    `json:"fileId"`
+		Status string   `json:"status"` // renamed, or why not
+		Extras []string `json:"extrasNotRenamed,omitempty"` // subtitle files that kept their old name
 	}
 	results := []result{}
-	renamed := 0
+	renamed, extrasRenamed, extrasKept := 0, 0, 0
 	for _, it := range items {
 		if !want[it.FileID] {
 			continue
 		}
 		delete(want, it.FileID)
 		if it.Status != "rename" {
-			results = append(results, result{it.FileID, it.Status})
+			results = append(results, result{it.FileID, it.Status, nil})
 			continue
 		}
 		if err := organize.Move(base, it.From, it.To); err != nil {
@@ -186,7 +194,7 @@ func (ls *librarySeries) renameApply(w http.ResponseWriter, r *http.Request) {
 			case errors.Is(err, organize.ErrSourceGone):
 				st = "missing"
 			}
-			results = append(results, result{it.FileID, st})
+			results = append(results, result{it.FileID, st, nil})
 			continue
 		}
 		if _, err := ls.d.db.Exec(ctx, `UPDATE library_episode_files SET relative_path=$3 WHERE id=$1 AND series_id=$2`, it.FileID, id, it.To); err != nil {
@@ -195,10 +203,15 @@ func (ls *librarySeries) renameApply(w http.ResponseWriter, r *http.Request) {
 		}
 		organize.PruneEmpty(base, it.From)
 		renamed++
-		results = append(results, result{it.FileID, "renamed"})
+		n, kept := organize.MoveExtras(base, it.Extras)
+		for _, x := range it.Extras {
+			organize.PruneEmpty(base, x.From)
+		}
+		extrasRenamed, extrasKept = extrasRenamed+n, extrasKept+len(kept)
+		results = append(results, result{it.FileID, "renamed", kept})
 	}
 	for f := range want { // ticked, but no longer a file that needs renaming
-		results = append(results, result{f, "unchanged"})
+		results = append(results, result{f, "unchanged", nil})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"renamed": renamed, "results": results})
+	writeJSON(w, http.StatusOK, map[string]any{"renamed": renamed, "extrasRenamed": extrasRenamed, "extrasNotRenamed": extrasKept, "results": results})
 }

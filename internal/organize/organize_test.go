@@ -212,3 +212,77 @@ func TestNamingSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestFindExtras(t *testing.T) {
+	base := t.TempDir()
+	touch := func(rel string) {
+		p := filepath.Join(base, filepath.FromSlash(rel))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte("x"), 0o644)
+	}
+	for _, f := range []string{"Old.mkv", "Old.srt", "Old.en.srt", "Old.pt-BR.forced.SRT", "Old.idx", "Old.sub", "Old.nfo", "Old.mkv.bak", "Olden.srt",
+		"Old.Extended.mkv", "Old.Extended.en.srt", "Other.srt", "Season 1/Ep.mkv", "Season 1/Ep.en.srt"} {
+		touch(f)
+	}
+	videos := []string{"Old.mkv", "Old.Extended.mkv", "Season 1/Ep.mkv"}
+	got := map[string]string{}
+	for _, x := range FindExtras(base, "Old.mkv", "New (2020)/New (2020) WEBDL-1080p.mkv", videos) {
+		got[x.From] = x.To
+	}
+	want := map[string]string{
+		"Old.srt":              "New (2020)/New (2020) WEBDL-1080p.srt",
+		"Old.en.srt":           "New (2020)/New (2020) WEBDL-1080p.en.srt",
+		"Old.pt-BR.forced.SRT": "New (2020)/New (2020) WEBDL-1080p.pt-BR.forced.SRT",
+		"Old.idx":              "New (2020)/New (2020) WEBDL-1080p.idx",
+		"Old.sub":              "New (2020)/New (2020) WEBDL-1080p.sub",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %v", got)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("%s: %q, want %q (all: %v)", k, got[k], v, got)
+		}
+	}
+	// the longer video takes its own subtitles; another folder is its own
+	ext := FindExtras(base, "Old.Extended.mkv", "X.mkv", videos)
+	if len(ext) != 1 || ext[0].From != "Old.Extended.en.srt" || ext[0].To != "X.en.srt" {
+		t.Fatalf("extended: %v", ext)
+	}
+	if s := FindExtras(base, "Season 1/Ep.mkv", "Season 1/S01E01.mkv", videos); len(s) != 1 || s[0].To != "Season 1/S01E01.en.srt" {
+		t.Fatalf("season folder: %v", s)
+	}
+	// a file already at the new name is reported, and a link is not followed
+	touch("X.en.srt")
+	if len(FindExtras(base, "Old.Extended.mkv", "X.mkv", videos)) != 1 || FindExtras(base, "Old.Extended.mkv", "X.mkv", videos)[0].Status != "exists" {
+		t.Fatal("exists")
+	}
+	outside := t.TempDir()
+	os.WriteFile(filepath.Join(outside, "Old.en.srt"), []byte("x"), 0o644)
+	if os.Symlink(outside, filepath.Join(base, "link")) == nil {
+		if r := FindExtras(base, "link/Old.mkv", "Y.mkv", nil); len(r) != 0 {
+			t.Fatalf("a folder that leads outside is not read: %v", r)
+		}
+	}
+	// a name that does not change gives nothing
+	if r := FindExtras(base, "Old.mkv", "Old.mkv", videos); len(r) != 0 {
+		t.Fatalf("unchanged: %v", r)
+	}
+}
+
+func TestMoveExtrasReportsWhatWasNotDone(t *testing.T) {
+	base := t.TempDir()
+	os.WriteFile(filepath.Join(base, "A.en.srt"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(base, "A.de.srt"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(base, "B.de.srt"), []byte("other"), 0o644) // already at the new name
+	n, kept := MoveExtras(base, []Extra{{"A.en.srt", "B.en.srt", "rename"}, {"A.de.srt", "B.de.srt", "rename"}, {"A.xx.srt", "B.xx.srt", "rename"}, {"A.fr.srt", "B.fr.srt", "exists"}})
+	if n != 1 || len(kept) != 3 {
+		t.Fatalf("renamed %d, kept %v", n, kept)
+	}
+	if b, _ := os.ReadFile(filepath.Join(base, "B.de.srt")); string(b) != "other" {
+		t.Fatal("an existing file must never be overwritten")
+	}
+	if _, err := os.Stat(filepath.Join(base, "A.de.srt")); err != nil {
+		t.Fatal("the file that could not move stays where it is")
+	}
+}
