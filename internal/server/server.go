@@ -17,6 +17,7 @@ import (
 )
 
 type Server struct {
+	music   *libraryMusic
 	deps    modules.Deps
 	mux     *http.ServeMux
 	handler http.Handler
@@ -53,7 +54,8 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	da.routes(s.mux)
 	newLibraryMovies(da).routes(s.mux)
 	newLibrarySeries(da).routes(s.mux)
-	newLibraryMusic(da).routes(s.mux)
+	s.music = newLibraryMusic(da)
+	s.music.routes(s.mux)
 	newNamingAPI(da).routes(s.mux)
 	newUpdateAPI(store.NewSettings(deps.DB), log, opts).routes(s.mux)
 	if deps.DB != nil {

@@ -57,6 +57,7 @@ type env struct {
 	users  *store.Users
 	mailer *fakeMailer
 	coverDir string // set by setupMusicLibrary
+	music    *libraryMusic // set by setupMusicLibrary
 }
 
 func setup(t *testing.T) *env { return setupWith(t, nil) }
