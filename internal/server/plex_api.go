@@ -539,46 +539,47 @@ func (a *authAPI) plexLibraries(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, cfg.Libraries)
 }
 
-// sharedWithServer lists the shared users who may use the configured server.
-func (a *authAPI) sharedWithServer(w http.ResponseWriter, r *http.Request) ([]plex.SharedUser, bool) {
+// plexFriends lists all the owner's Plex friends (the shared users) and the configured server, as Seerr's import and
+// Sync read them: the dialog offers every friend who is not here yet, and Sync refreshes every friend who is.
+func (a *authAPI) plexFriends(w http.ResponseWriter, r *http.Request) ([]plex.SharedUser, store.Plex, bool) {
 	token, ok := a.ownerToken(w, r)
 	if !ok {
-		return nil, false
+		return nil, store.Plex{}, false
 	}
 	ctx := r.Context()
 	cfg, err := a.settings.Plex(ctx)
 	if err != nil || !cfg.Configured() {
 		writeErr(w, http.StatusNotFound, "no Plex server is configured")
-		return nil, false
+		return nil, store.Plex{}, false
 	}
 	tv, err := a.tv(ctx)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to read settings")
-		return nil, false
+		return nil, store.Plex{}, false
 	}
 	all, err := tv.SharedUsers(ctx, token)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "CONNECTION_ERROR")
-		return nil, false
+		return nil, store.Plex{}, false
 	}
-	out := []plex.SharedUser{}
+	friends := []plex.SharedUser{}
 	for _, u := range all {
-		if plex.HasAccess(all, u.ID, cfg.MachineID) {
-			out = append(out, u)
+		if u.Email != "" {
+			friends = append(friends, u)
 		}
 	}
-	return out, true
+	return friends, cfg, true
 }
 
 func (a *authAPI) plexUsers(w http.ResponseWriter, r *http.Request) {
-	list, ok := a.sharedWithServer(w, r)
+	list, _, ok := a.plexFriends(w, r)
 	if !ok {
 		return
 	}
 	out := []map[string]any{}
 	for _, u := range list {
-		if _, err := a.users.ByPlexID(r.Context(), u.ID); err == nil {
-			continue
+		if _, err := a.users.ByPlexOrEmail(r.Context(), u.ID, u.Email); err == nil {
+			continue // already here, by Plex id or by email, as Seerr matches them
 		}
 		out = append(out, map[string]any{"id": u.ID, "username": u.Username, "email": u.Email})
 	}
@@ -586,17 +587,19 @@ func (a *authAPI) plexUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *authAPI) importPlex(w http.ResponseWriter, r *http.Request) {
+	// As in Seerr: an empty list imports nobody and still refreshes the Plex users who already exist (the Sync button
+	// of the dialog), and the answer says how many users were created and how many were refreshed.
 	var body struct {
 		IDs []int64 `json:"plexIds"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	if len(body.IDs) == 0 || len(body.IDs) > 500 {
-		writeErr(w, http.StatusBadRequest, "choose between 1 and 500 users")
+	if len(body.IDs) > 500 {
+		writeErr(w, http.StatusBadRequest, "choose at most 500 users")
 		return
 	}
-	list, ok := a.sharedWithServer(w, r)
+	list, cfg, ok := a.plexFriends(w, r)
 	if !ok {
 		return
 	}
@@ -610,17 +613,28 @@ func (a *authAPI) importPlex(w http.ResponseWriter, r *http.Request) {
 	for _, id := range body.IDs {
 		want[id] = true
 	}
-	out := []userView{}
+	out, refreshed := []userView{}, 0
 	for _, su := range list {
-		if !want[su.ID] || su.Email == "" {
-			continue
-		}
-		if _, err := a.users.ByPlexID(ctx, su.ID); err == nil {
+		if su.Email == "" {
 			continue
 		}
 		thumb := ""
 		if u, err := url.Parse(su.Thumb); err == nil && u.Scheme == "https" && u.Host != "" {
 			thumb = su.Thumb
+		}
+		if have, err := a.users.ByPlexOrEmail(ctx, su.ID, su.Email); err == nil {
+			// Someone who is already here: their avatar, email and Plex username are brought up to date, and a local
+			// account with the same email becomes a Plex account.
+			if err := a.users.RefreshPlex(ctx, have.ID, su.ID, su.Email, su.Username, thumb); err != nil {
+				a.log.Warn("refreshing a Plex user failed", "plexId", su.ID, "err", err)
+				continue
+			}
+			refreshed++
+			continue
+		}
+		// Only someone who is chosen and who may use the server is created (Seerr checks the access per user).
+		if !want[su.ID] || !plex.HasAccess(list, su.ID, cfg.MachineID) {
+			continue
 		}
 		u, err := a.users.Create(ctx, store.User{
 			Email: su.Email, UserType: plexUserType(), Permissions: m.DefaultPermissions, Avatar: thumb,
@@ -632,5 +646,5 @@ func (a *authAPI) importPlex(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, view(u))
 	}
-	writeJSON(w, http.StatusCreated, out)
+	writeJSON(w, http.StatusCreated, map[string]any{"createdUsers": out, "refreshedUsers": refreshed})
 }
