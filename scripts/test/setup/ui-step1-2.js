@@ -48,7 +48,7 @@
   var orph = ['hostname', 'port', 'useSsl', 'urlBase', 'email', 'username', 'password'].filter(function (i) { return !document.querySelector('label[for="' + i + '"]'); });
   t('S2-15', 'All inputs have labels', orph.length === 0, orph.join(','));
   t('S2-16', 'Label "Use SSL" click target: checkbox has label[for]', !!document.querySelector('label[for="useSsl"]'));
-  t('S2-17', 'Tooltip info icons reachable by keyboard (tabindex)', !!document.querySelector('.label-tip[tabindex]'), 'title-only tooltip');
+  t('S2-17', 'Tooltip info icons are buttons (reachable by keyboard and touch)', !!document.querySelector('#step2jf button.tip-btn') && !document.querySelector('#step2jf .label-tip[title]'), 'title-only tooltip');
 
   // Real submit to a closed port: must show a friendly error and recover
   type($('hostname'), '127.0.0.1'); type($('port'), '1'); type($('email'), 'tester@example.test'); type($('username'), 'tester'); type($('password'), 'x');
@@ -66,7 +66,7 @@
   await click('#step1 [data-type="3"]');
   t('S2-31', 'Emby labels', $('hostname-l').textContent === 'Emby URL' && /Emby/.test($('jf-sub').textContent));
   t('S2-32', 'Emby form keeps previous values after Back (informational)', $('hostname').value === '127.0.0.1', 'hostname=' + $('hostname').value);
-  t('S2-33', 'Emby URL-base tooltip names Emby', /Emby/.test(document.querySelector('label[for=urlBase] .label-tip').title), document.querySelector('label[for=urlBase] .label-tip').title);
+  t('S2-33', 'Emby URL-base tooltip names Emby', /Emby/.test($('tip-urlbase').textContent), $('tip-urlbase').textContent);
   await click('#back-jf');
 
   // Plex pane
