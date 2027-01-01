@@ -22,7 +22,7 @@
   function langName(code, fallback) { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || fallback; } catch (e) { return fallback || code; } }
   function countryName(code, fallback) { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || fallback; } catch (e) { return fallback || code; } }
   function link(href, text, cls) { return h('a', { href: href, class: cls || null, text: text }); }
-  function pageTitle(parts) { document.title = (Array.isArray(parts) ? parts.join(' - ') : parts) + ' - Castrarium'; }
+  function pageTitle(parts) { K.setTitle(parts); }
   function notFoundPage(container, text) { container.textContent = ''; container.appendChild(h('div', { class: 'dc-page' }, h('div', { class: 'dc-none', text: text || 'This title could not be found.' }))); }
 
   function sortCrew(crew) {
