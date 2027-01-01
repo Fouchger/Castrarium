@@ -28,7 +28,7 @@
   var MUSIC_MODES = [['all', 'All Albums'], ['future', 'Future Albums'], ['missing', 'Missing Albums'], ['existing', 'Existing Albums'], ['latest', 'Latest Album'], ['first', 'First Album'], ['none', 'None']];
   // MusicBrainz artists, made to look like the TMDB candidates the rows are written for.
   function normMusic(c) {
-    return { tmdbId: c.mbid, mbid: c.mbid, title: c.name + (c.disambiguation ? ' (' + c.disambiguation + ')' : ''), year: c.beginYear || '', coverUrl: c.cover, inLibrary: c.inLibrary };
+    return { tmdbId: c.mbid, mbid: c.mbid, title: c.name + (c.disambiguation ? ' (' + c.disambiguation + ')' : ''), year: c.beginYear || '', coverUrl: c.cover, inLibrary: c.inLibrary, fromTags: !!c.fromTags };
   }
   var IMPORT_MUSIC = {
     tv: false, music: true, mediaType: 'music', one: 'Artist', many: 'Artists', lower: 'artist', lowerMany: 'artists', base: '#/music', importBase: '#/music/import', find: 'Find Artist', chunk: 10,
@@ -448,7 +448,7 @@
         h('li', {}, 'Point Castrarium to the folder containing all of your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ', not a specific one. e.g. ', h('code', { text: cfg.music ? cfg.rootEg : (cfg.tv ? '/tv' : '/movies') }), ' and not ',
           h('code', { text: cfg.music ? cfg.oneEg : (cfg.tv ? '/tv/show name' : '/movies/the matrix') }), '. Additionally, each ' + cfg.lower + ' must be in its own folder within the root/library folder.'),
         h('li', {}, 'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.'),
-        h('li', {}, 'Importing never moves or renames files. You can rename them afterwards with Preview Rename, which shows the new names first and changes nothing until you confirm.'))));
+        h('li', {}, 'Importing adds the artists to Castrarium and reads your files; it does not change them. Use Preview Rename afterwards if you want them renamed, which shows the new names first and changes nothing until you confirm.'))));
     wrap.appendChild(h('h2', { class: 'lb-h2', text: 'Folders' }));
     var box = h('div', {}, K.spinner());
     wrap.appendChild(box);
@@ -571,7 +571,11 @@
         })() : null);
       row.appendChild(h('div', { class: 'lb-imp-poster' + (pic ? '' : ' ph') }, pic || '?'));
       var main = h('div', { class: 'lb-imp-main' }), side = h('div', { class: 'lb-imp-side' });
-      if (it.editing || it.state === 'nomatch') {
+      if (it.state === 'skip') {
+        main.appendChild(h('div', { class: 't' }, h('b', { text: it.name })));
+        main.appendChild(h('div', { class: 'p', text: it.path }));
+        side.appendChild(h('span', { class: 'lb-label warn', text: 'Not an artist' }));
+      } else if (it.editing || it.state === 'nomatch') {
         main.appendChild(searchBox(it));
         if (it.state === 'nomatch' && !it.editing) main.appendChild(h('div', { class: 'lb-rowerr', text: it.error || 'No match found. Search for the ' + cfg.lower + '.' }));
         main.appendChild(h('div', { class: 'p', text: it.path }));
@@ -579,9 +583,11 @@
         main.appendChild(h('div', { class: 't' },
           h('b', { text: c.title }), c.year ? h('span', { class: 'y', text: ' (' + c.year + ')' }) : null,
           h('button', { class: 'lb-ic', type: 'button', title: 'Search for another match', 'aria-label': 'Search for another match', onclick: function () { it.editing = true; paintRow(it); } }, K.icon('search')),
-          tmdbLink(c), c.inLibrary ? h('span', { class: 'lb-pill', text: cfg.music ? 'in library' : 'requested or in library' }) : null));
+          tmdbLink(c), c.inLibrary ? h('span', { class: 'lb-pill', text: cfg.music ? 'in library' : 'requested or in library' }) : null,
+          it.dupSame ? h('span', { class: 'lb-pill', text: 'same artist as ' + it.dupSame }) : null));
         var facts = [];
         if (c.network) facts.push(c.network);
+        if (c.fromTags) facts.push('from the file tags');
         if (it.scanned) facts.push(it.quality, (it.size ? size(it.size) : '0 B') + ' · ' + it.fileCount + (it.fileCount === 1 ? ' file' : ' files') + (cfg.tv && it.seasonCount ? ' · ' + it.seasonCount + (it.seasonCount === 1 ? ' season' : ' seasons') : '') + (cfg.music && it.albumCount ? ' · ' + it.albumCount + (it.albumCount === 1 ? ' album' : ' albums') : ''));
         main.appendChild(h('div', { class: 'p' }, h('span', { text: it.name }), facts.filter(Boolean).length ? h('span', { class: 'lb-imp-facts', text: ' · ' + facts.filter(Boolean).join(' · ') }) : null));
         var opts = h('div', { class: 'lb-imp-opts' }, fieldLabel('Monitor', monSelect(it.monitored, function (v) { it.monitored = v; })));
@@ -600,6 +606,8 @@
         if (it.state === 'pending') side.appendChild(h('button', { class: 'k-btn', type: 'button', text: cfg.find, disabled: importing, onclick: function () { findOne(it); } }));
       }
       if (it.error && it.state !== 'nomatch') main.appendChild(h('div', { class: 'lb-rowerr', text: it.error }));
+      if (it.duplicateOf && !it.selected && it.state !== 'skip') main.appendChild(h('div', { class: 'lb-rowerr', text: 'Probably the same artist as the folder "' + it.duplicateOf + '". It is not ticked; look it up to check.' }));
+      if (it.problem && it.state !== 'loading') main.appendChild(h('button', { class: 'k-btn', type: 'button', text: 'Try again', disabled: importing, onclick: function () { findOne(it); } }));
       row.appendChild(main); row.appendChild(side);
       if (it.el && it.el.parentNode) it.el.parentNode.replaceChild(row, it.el); else listEl.appendChild(row);
       it.el = row;
@@ -647,10 +655,12 @@
       return A.call('GET', cfg.lookup(it.rootId) + '?name=' + encodeURIComponent(it.name) + (cfg.music ? '' : '&language=' + encodeURIComponent(lang))).then(function (r) {
         if (!r.ok) { it.state = 'pending'; it.error = msg(r, 'The lookup failed.'); paintRow(it); bar(); return; }
         var d = r.data;
+        if (d.kind && d.kind !== 'artist') { it.state = 'skip'; it.selected = null; it.picked = false; it.candidates = []; it.problem = null; it.scanned = true; it.error = d.message || 'This folder is not an artist.'; paintRow(it); bar(); return; }
+        it.problem = d.problem || null; it.tagged = d.tagged || null;
         var nm = cfg.norm || function (x) { return x; };
         it.candidates = (d.candidates || []).map(nm); it.quality = d.quality; it.albumCount = d.albumCount || 0; it.size = d.size; it.fileCount = d.fileCount; it.seasonCount = d.seasonCount || 0; it.scanned = true;
         it.selected = d.selected ? nm(d.selected) : null; it.picked = !!it.selected; it.state = it.selected ? 'ready' : 'nomatch';
-        it.editing = false; it.error = it.selected ? '' : (it.candidates.length ? 'No exact match. Pick one or search.' : 'No match found. Search for the ' + cfg.lower + '.');
+        it.editing = false; it.error = it.problem ? it.problem.message : it.selected ? '' : (it.candidates.length ? 'No exact match. Pick one or search.' : 'No match found. Search for the ' + cfg.lower + '.');
         paintRow(it); bar();
       });
     }
@@ -724,10 +734,11 @@
       items = [];
       rs.forEach(function (r) {
         (r.data.results || []).forEach(function (x) {
-          items.push({ rootId: r.rootId, name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.music || cfg.tv ? 'all' : 'movieOnly', seriesType: 'standard', seasonFolder: true });
+          items.push({ rootId: r.rootId, duplicateOf: x.duplicateOf || '', name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.music || cfg.tv ? 'all' : 'movieOnly', seriesType: 'standard', seasonFolder: true });
         });
       });
-      sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Importing never moves or renames files.' : '';
+      sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Files are only read, never changed.' : '';
+      rs.forEach(function (r) { if (cfg.music && r.data.looseFiles) { sub.textContent += (sub.textContent ? ' ' : '') + r.data.looseFiles + (r.data.looseFiles === 1 ? ' audio file sits' : ' audio files sit') + ' loose in the library folder itself; they belong to no artist and are left out.'; } });
       items.forEach(paintRow); bar(); empty();
     });
   }
