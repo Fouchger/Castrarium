@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (a map of what exists today) |
 | Owner | Fouchger |
-| Verified against | `7a462aa` (`dev`), `web/static/js/app.js` (the sidebar), the design pages named in each row |
+| Verified against | `03daabd` (`dev`), `web/static/js/app.js` (the sidebar), the design pages named in each row |
 | Issues | [#364](https://github.com/Fouchger/Castrarium/issues/364) |
 | Related | [Architecture overview](../architecture/overview.md), [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md), [licence ledger](../../../THIRD_PARTY_LICENSES/README.md) |
 
@@ -17,8 +17,11 @@ Two rules hold for every row:
 
 - **Castrarium never connects to Radarr, Sonarr or Seerr** ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)).
   It does their work itself. Anything in an upstream app whose job is to talk to another upstream app is not ported.
-- **Downloading, and searching the indexers for a release, are not built** (planned for v0.0.5). A page that looks
-  like an upstream page but has no download or release search is complete as it is, not a gap.
+- **Decided by Fouchger (2027-01-01): the three libraries follow Sonarr, Radarr and Lidarr, including downloading,
+  release search, quality profiles and the queue.** Those parts are **not built yet** (the downloader is planned for
+  v0.0.5), so the tables below give two things for a library: what exists **today**, and the **target** it is measured
+  against. Test what exists today against the target's pages, and file the missing parts as gaps only once they are
+  scheduled.
 
 ## Where the references are
 
@@ -55,11 +58,11 @@ Two rules hold for every row:
 
 | Castrarium page or action | Taken from | Left out or different | Reference |
 |---|---|---|---|
-| Series library, series page, seasons and episodes | Sonarr: series index and series details (the design page says the pages follow Sonarr's layout) | Data from TMDB, not from Sonarr's metadata service. Episode orders are TMDB groups only. **No downloading, no release search, no quality profiles, no queue**. Manage Episodes, season actions and table options exist (see the design page) | [series-library](../features/series-library.md) |
-| Movies library, movie page | Radarr: movie index and movie details. Monitor choices (`MonitorTypes`), naming defaults and rename behave as Radarr's. **Layout is not recorded in the design page** | As for Series: no downloading, no search, no quality profiles. A movie appears as Requested when a request is approved | [folders-and-movies](../features/folders-and-movies.md) |
-| Music library, artist and album pages | Lidarr: artist index, artist and album pages (the design page says the pages follow Lidarr's layout), cover folder behaviour | Artists come **only from Library Import**; there is no add-artist search; metadata from MusicBrainz and covers from the Cover Art Archive; no downloading, no retagging | [music-library](../features/music-library.md) |
-| Library Import (Movies, Series, Music) | Radarr, Sonarr and Lidarr "Library Import": pick a root folder, match each folder, choose Monitor, import | Music also reads file tags, can import now and match later, and marks folders that are not artists. Nothing is moved or renamed by an import | [folders-and-movies](../features/folders-and-movies.md) section 5, [music-library](../features/music-library.md) section 6 |
-| Preview Rename and Move Files | Radarr `RenameMovieFileService`, Sonarr `MoveSeriesService` and rename, Lidarr rename | The action always shows a preview first and changes nothing until confirmed; a move stays on one file system | [series-library](../features/series-library.md) sections 4a and 5a, [folders-and-movies](../features/folders-and-movies.md) |
+| Series library, series page, seasons and episodes | **Sonarr**: series index and series details (the design page says the pages follow Sonarr's layout) | **Today:** data from TMDB, not from Sonarr's metadata service; episode orders are TMDB groups only; Manage Episodes, season actions and table options exist (see the design page); **no downloading, release search, quality profiles or queue yet**. **Target (decided):** downloading, release search, quality profiles and the queue, all as Sonarr has them, except anything that connects to another app | [series-library](../features/series-library.md) |
+| Movies library, movie page | **Radarr**: movie index and movie details (**decided: built like the Series library, adjusted for movies**). Monitor choices (`MonitorTypes`), naming defaults and rename already behave as Radarr's | **Today:** as for Series, no downloading, release search, quality profiles or queue; a movie appears as Requested when a request is approved. **Target (decided):** the same full set as Series, with Radarr's movie behaviour (collections, release dates, minimum availability) | [folders-and-movies](../features/folders-and-movies.md) |
+| Music library, artist and album pages | **Lidarr**: artist index, artist and album pages, cover folder behaviour (**decided: the same as Lidarr**) | **Today:** artists come **only from Library Import** (there is no add-artist search yet); metadata from MusicBrainz, covers from the Cover Art Archive; no downloading, release search, quality profiles, queue or retagging. **Target (decided):** as Lidarr, including adding an artist by search | [music-library](../features/music-library.md) |
+| Library Import (Movies, Series, Music) | **Radarr, Sonarr and Lidarr** "Library Import": pick a root folder, match each folder, choose Monitor, import. **Music must work like Lidarr's (decided)** | **Today:** Music also reads file tags, can import now and match later, and marks folders that are not artists, which are Castrarium's additions on top of Lidarr's flow; nothing is moved or renamed by an import. **Not yet checked against Lidarr's import screen line by line**, so expect gaps the Tester should file | [folders-and-movies](../features/folders-and-movies.md) section 5, [music-library](../features/music-library.md) section 6 |
+| Preview Rename and Move Files | **Movies work like Radarr, Series like Sonarr, Music like Lidarr (decided)**: Radarr `RenameMovieFileService`, Sonarr `MoveSeriesService` and rename, Lidarr rename | The action always shows a preview first and changes nothing until confirmed; a move stays on one file system. Whether Move Files exists for Movies and Music as it does in Radarr and Lidarr is **not recorded** in the design pages | [series-library](../features/series-library.md) sections 4a and 5a, [folders-and-movies](../features/folders-and-movies.md) |
 
 ### Settings and system
 
@@ -76,7 +79,7 @@ Two rules hold for every row:
 
 The design pages do not record the upstream screen for these, and I have not guessed:
 
-- The **layout** of the Movies pages and of the Indexers page (which upstream screen, if any, it copies).
+- The **layout** of the Indexers page (which upstream screen, if any, it copies). *Movies was decided: Radarr's movie index and details, built like Series.*
 - Exactly which Seerr **settings pages** are ported beyond the users area (only the analyses above exist).
 - Whether the Series page's newer pieces (Manage Episodes, season actions, table options, header chips) follow specific
   Sonarr screens; the design page names them but cites no upstream file.
