@@ -1,0 +1,66 @@
+# The Pirate Bay, through apibay.org, the JSON service its own website uses for search.
+# Written for Castrarium from the service's own answers; checked live on 2027-01-01.
+id: thepiratebay
+name: The Pirate Bay
+description: Public torrent site, searched through its JSON service apibay.org
+language: en-US
+type: public
+links:
+  - https://apibay.org/
+caps:
+  categorymappings:
+    - {id: "100", cat: Audio}
+    - {id: "101", cat: Audio/MP3, desc: Music}
+    - {id: "102", cat: Audio/Audiobook, desc: Audio books}
+    - {id: "104", cat: Audio/Lossless, desc: FLAC}
+    - {id: "201", cat: Movies, desc: Movies}
+    - {id: "207", cat: Movies/HD, desc: HD - Movies}
+    - {id: "205", cat: TV, desc: TV shows}
+    - {id: "208", cat: TV/HD, desc: HD - TV shows}
+    - {id: "301", cat: PC, desc: Applications - Windows}
+    - {id: "303", cat: PC, desc: Applications - UNIX}
+    - {id: "305", cat: PC/Mobile-iOS, desc: Applications - iOS}
+    - {id: "400", cat: PC/Games}
+    - {id: "401", cat: PC/Games, desc: Games - PC}
+    - {id: "403", cat: Console, desc: Games - PSx}
+    - {id: "500", cat: XXX}
+    - {id: "506", cat: XXX, desc: Porn - Other}
+    - {id: "601", cat: Books/EBook, desc: E-books}
+    - {id: "602", cat: Books/Comics, desc: Comics}
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+    movie-search: [q]
+search:
+  path: /q.php
+  response:
+    type: json
+    noresultsmessage: No results returned
+  inputs:
+    # apibay answers only when q comes before cat, so the query string is sent exactly as written
+    $raw: "q={{ .Keywords | urlencode }}&cat={{ if .Categories }}{{ index .Categories 0 }}{{ else }}0{{ end }}"
+  rows:
+    selector: "*"
+  fields:
+    id:
+      selector: id
+    title:
+      selector: name
+    infohash:
+      selector: info_hash
+    magnet:
+      text: "magnet:?xt=urn:btih:{{ .Result.infohash }}&dn={{ .Result.title | urlencode }}&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce"
+    details:
+      text: "https://thepiratebay.org/description.php?id={{ .Result.id }}"
+    category:
+      selector: category
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: added
+      filters:
+        - name: dateparse
