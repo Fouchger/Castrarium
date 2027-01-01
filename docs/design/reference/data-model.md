@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `0db656f` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `ef9d060` (`dev`), migrations `0001` to `0022`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -69,6 +69,13 @@ erDiagram
         timestamptz updated_at
     }
     users ||--o{ media_requests : "requested_by (cascade delete)"
+    quality_profiles ||--o{ media_requests : "profile_id (set null on delete)"
+    quality_profiles {
+        bigserial id PK
+        text media_type "movie or tv"
+        text name
+        boolean is_default "one per kind"
+    }
     users ||--o{ issues : "created_by (cascade delete)"
     issues ||--o{ issue_comments : "has (cascade delete)"
     users ||--o{ user_watchlist_items : "has (cascade delete)"
@@ -82,6 +89,8 @@ erDiagram
         smallint status "1 pending, 2 approved, 3 declined, 4 failed, 5 completed"
         boolean is_4k "always false"
         int_array seasons "tv only"
+        boolean ignore_quota "migration 0020, default false"
+        bigint profile_id FK "migration 0022, set null when the profile is deleted"
     }
     issues {
         bigserial id PK
@@ -168,6 +177,7 @@ erDiagram
         text monitor_new_seasons "all or none"
         text series_type "standard, daily or anime"
         text language "TMDB language for this series, default en"
+        text_array alt_titles "other names, migration 0021"
         text episode_order "aired or group:TMDB-group-id"
         text_array tags
         bigint root_folder_id FK
@@ -288,7 +298,7 @@ erDiagram
     }
 ```
 
-*Caption: tables created by migrations 0001 to 0014. `settings`, `media_items`, `media_blocklist` and `media_overrides`
+*Caption: tables created by migrations 0001 to 0014, plus `quality_profiles` (0022) and the columns of 0020 and 0021 (the later tables are in the notes below). `settings`, `media_items`, `media_blocklist` and `media_overrides`
 have no relations to the others except the user references shown. `media_items` is unique on (`source`, `external_id`).
 The request, issue, watchlist, blocklist and override tables are described in [Discover, requests and watchlist](../features/discover-and-requests.md).*
 
@@ -308,6 +318,7 @@ Notes:
   the media server stays. Only "Clear data" in a title's Manage panel deletes `media_items` rows (and that title's requests, issues and override).
 - Titles are keyed by (`media_type`, `tmdb_id`) in the request, issue, watchlist, blocklist and override tables. There is no
   media table. A title is "in the library" when `media_items` has a row for it, whichever source or library.
+- `quality_profiles` (migration 0022): `id`, `media_type` (`movie` or `tv`), `name` (unique per kind, ignoring case, at most 100 characters), `is_default` (one per kind). They are Castrarium's own; nothing reads a profile for a download yet. `media_requests.profile_id` points at one and is cleared when it is deleted. `media_requests.ignore_quota` (migration 0020) marks a request that does not count towards the request limit. `library_series.alt_titles` (migration 0021, `TEXT[]`) holds the other names of a series from TMDB's `alternative_titles`, filled when a series is added or refreshed (a series added earlier has none until it is refreshed) and returned as `alternateTitles`.
 - `media_requests.status` and `issues.status` are Seerr's numbers. The status shown on a title (`mediaInfo.status`: 2, 3, 4, 5, 6)
   is derived at read time and is not stored. See the feature design.
 - `root_folders` are the places the library reads, as the app sees them (under `/data`). `external_mounts` are host folders mapped into the app at `/data/<name>`; the app writes `docker-compose.override.yml` from these rows. Neither stores any credential. See [folders and movies](../features/folders-and-movies.md).
