@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `b0cf19e` (`dev`) |
+| Verified against | `d1b30d7` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -81,7 +81,7 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `internal/httpx` | The HTTP client used for those calls (short timeouts, no redirects, link-local addresses refused) |
 | `internal/scan` | Background scan that reads the titles in enabled libraries into the database, with progress and cancel |
 | `internal/secrets` | Encrypts media-server tokens and API keys before they are stored |
-| `internal/cardigann` | Runs Cardigann-format indexer definitions against a tracker's website (login, search, selectors, filters); not connected to the Indexers page yet ([Indexers, section 10](../features/indexers.md#10-the-cardigann-engine-205-not-connected-yet)) |
+| `internal/cardigann` | Runs Cardigann-format indexer definitions against a tracker's website (login, search, selectors, filters); used by the Indexers page for definition-based indexers, with no definitions shipped yet ([Indexers, section 10](../features/indexers.md#10-the-cardigann-engine-205-and-definition-based-indexers-215)) |
 | `internal/indexers` | Torznab and Newznab client (caps, search, health rules) and the merging search across indexers; the page is [Indexers](../features/indexers.md) |
 | `internal/db` | Migrations |
 | `internal/cache` | Redis helpers |

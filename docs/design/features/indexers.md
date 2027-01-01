@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Implemented, slice 1 of [#90](https://github.com/Fouchger/Castrarium/issues/90) (Torznab and Newznab addresses only; no grabbing). The Cardigann engine of #205 is built but not connected (section 10) |
+| Status | Implemented, slice 1 of [#90](https://github.com/Fouchger/Castrarium/issues/90) (Torznab, Newznab and definition-based indexers; no grabbing, no shipped definitions). Definition-based indexers are [#215](https://github.com/Fouchger/Castrarium/issues/215), on the engine of #205 (section 10) |
 | Owner | Fouchger |
-| Verified against | `b0cf19e` (`dev`), `internal/indexers/`, `internal/store/indexers.go`, `internal/server/indexers_api.go`, migration `0015_indexers.sql`, `web/static/js/indexers.js`, `web/static/js/app.js` |
+| Verified against | `d1b30d7` (`dev`), `internal/indexers/`, `internal/store/indexers.go`, `internal/server/indexers_api.go`, migration `0015_indexers.sql`, `web/static/js/indexers.js`, `web/static/js/app.js` |
 | Issues | [#192](https://github.com/Fouchger/Castrarium/issues/192) (this slice), [#90](https://github.com/Fouchger/Castrarium/issues/90) (stays open) |
 | Related | [HTTP API](../reference/api.md#indexers), [data model](../reference/data-model.md), [architecture overview](../architecture/overview.md), user wording in [Indexers](../../wiki/Indexers.md) |
 
@@ -23,7 +23,7 @@ results, and keep a failing indexer from slowing every search.
 
 **Not built yet** (slices of #90 that follow):
 
-- **Nothing uses definitions yet.** The engine that reads Cardigann-format definitions exists (section 10) but is not connected to the Indexers page or the database, and no definitions are shipped ([#206](https://github.com/Fouchger/Castrarium/issues/206)). So only an address that already speaks Torznab or Newznab can be added; a tracker that has no such address cannot.
+- **No definitions ship in the box.** The Indexers page can use site definitions (section 10), but the catalogue of definitions is [#206](https://github.com/Fouchger/Castrarium/issues/206) and comes in later pull requests. Until one is added to the config folder, the only indexers that can be added are Torznab and Newznab addresses.
 - **No grab or download.** A result cannot be sent anywhere. The result's download address (it carries the API key) is kept on the server and never sent to the browser, for the step that will need it.
 - **No downloader link**, no search from a movie, series or album page, no Wanted search, no automation, no search cache (Redis is available when it is wanted).
 
@@ -44,15 +44,17 @@ Status shown on the page: **Off** (disabled), **Paused**, **Failing** (failed la
 
 ## 5. Data
 
-Migration `0015_indexers.sql`: table `indexers` (`name` unique ignoring case, `protocol` `torznab` or `newznab`, `base_url`, `api_key_enc`, `enabled`, `priority` 1 to 50 default 25, `caps` and `caps_at`, `failures`, `disabled_until`, `last_error`, `last_ok`, `created_at`). The API key is sealed with `internal/secrets` (the same box as the media-server tokens) and is never stored or sent in clear.
+Migration `0017_indexer_definitions.sql` widens `protocol` to `torznab`, `newznab` or `cardigann` and adds `definition_id` and `settings_enc` (section 10). Migration `0015_indexers.sql`: table `indexers` (`name` unique ignoring case, `protocol` `torznab` or `newznab`, `base_url`, `api_key_enc`, `enabled`, `priority` 1 to 50 default 25, `caps` and `caps_at`, `failures`, `disabled_until`, `last_error`, `last_ok`, `created_at`). The API key is sealed with `internal/secrets` (the same box as the media-server tokens) and is never stored or sent in clear.
 
 ## 6. API
 
 [`/api/v1/indexers`](../reference/api.md#indexers); every route needs `MANAGE_SETTINGS`. The list never contains the key (`hasApiKey` says whether one is stored), an update without `apiKey` keeps the stored key, and `""` removes it. Error messages never contain the address or the key.
 
+Definition-based routes are in section 10: `GET /api/v1/indexers/definitions`, and `definitionId` and `settings` on add and update.
+
 ## 7. Page
 
-`#/indexers` (administrators only; anyone else is sent to Discover). A table of name, type (Torrent or Usenet), address, priority, what the indexer offers and status (with the last error as a tip), with **Test**, edit and **Delete** per row, **Test all**, and **Add indexer**. The Add or Edit dialog has name, type, address, API key (blank keeps the stored key; a tick removes it), priority and enabled, and **tests the indexer right after saving**. Below, a **Search** box lists the merged results (title, indexer, size, age, seeders, peers, a Freeleech badge) and, above them, which indexers answered and which failed and why.
+`#/indexers` (administrators only; anyone else is sent to Discover). A table of name, type (Torrent, Usenet or Site), address, priority, what the indexer offers and status (with the last error as a tip), with **Test**, edit and **Delete** per row, **Test all**, and **Add indexer**. The Add or Edit dialog has name, type, address, API key (blank keeps the stored key; a tick removes it), priority and enabled, and **tests the indexer right after saving**. Below, a **Search** box lists the merged results (title, indexer, size, age, seeders, peers, a Freeleech badge) and, above them, which indexers answered and which failed and why. Choosing **Site definition** as the type swaps the address and key for a definition select, an optional site address and the settings the definition asks for (secret ones as password boxes that stay empty and keep the stored value; a line says when the list of definitions is empty and where to put files).
 
 ## 8. Security
 
@@ -64,9 +66,9 @@ Migration `0015_indexers.sql`: table `indexers` (`name` unique ignoring case, `p
 
 `internal/indexers` (caps, a wrong key, an HTML page instead of XML, an unreachable host, a 502, parameters that follow the caps, result parsing, merge and de-duplication, one indexer failing, time-out) and `internal/server/indexers_api_test.go` (permissions, add, edit and delete, the key sealed and never returned, validation, duplicate names, test and health, back-off, search with a lazy caps fetch, a paused indexer skipped, bad parameters), all against a stub Torznab server. The page was tried once in a browser against a stub. **Not tried against a real indexer**, because that needs a real address and key.
 
-## 10. The Cardigann engine (#205), not connected yet
+## 10. The Cardigann engine (#205) and definition-based indexers (#215)
 
-`internal/cardigann` reads **Cardigann-format definitions** (YAML files that describe how to log in to a tracker's website, how to search it and how to turn the result page into releases) and runs them, for trackers that have no Torznab address. **Nothing calls it yet**: it has no page, no route, no table and no shipped definitions, so it changes nothing a user can see. It is the first piece of [#90](https://github.com/Fouchger/Castrarium/issues/90)'s definitions work; connecting it and shipping definitions are the next pull requests (#206).
+`internal/cardigann` reads **Cardigann-format definitions** (YAML files that describe how to log in to a tracker's website, how to search it and how to turn the result page into releases) and runs them, for trackers that have no Torznab address. Since #224 the **Indexers page uses it** (below), but **no definitions ship in the box**, so it does nothing until someone adds a definition file. It is a piece of [#90](https://github.com/Fouchger/Castrarium/issues/90)'s definitions work; connecting it and shipping definitions are the next pull requests (#206).
 
 - **Definition.** `cardigann.Parse` reads the YAML and rejects a definition that cannot work: it needs an `id` (lower-case letters, digits and dashes), at least one http or https link, a search path, a `rows` selector, a `title` field, and one of `download`, `magnet`, `infohash` or `details`; an unknown category is refused. Blocks: `settings` (what the user provides: text, password, checkbox, select), `caps` (categories and `categorymappings`), `login`, `search` (`paths`, `inputs`, `rows`, `fields`), `download` and a `requestdelay` (seconds between requests).
 - **Runner** steps: pick the base link (the user's `url` setting first, then each link in order, skipping ones that fail or answer 5xx) then sign in when the definition has a login (`form`, `post`, `get` or `cookie`), checking a login test and the error blocks then search each path (GET or POST; a path that lists categories only applies when the query's categories include one of them) then read the rows then read each field in order (a later field sees earlier ones as `.Result.name`) then a result. HTML and JSON responses are read (any other declared type is read as HTML). If a search finds the session gone, it signs in again once. A failing path does not fail the search while another path answered; at most 100 results are kept unless the query asks for fewer.
@@ -74,11 +76,19 @@ Migration `0015_indexers.sql`: table `indexers` (`name` unique ignoring case, `p
 - **Templates.** Values in a definition may hold Go template actions: `{{ .Config.name }}` (the user's settings over the setting defaults), `{{ .Keywords }}`, `{{ .Query.Season }}` (also `.Ep`, `.Year`, `.IMDBID`, `.IMDBIDShort`, `.TMDBID`, `.TVDBID`), `{{ .Categories }}` (the tracker's category codes for the query) and `{{ .Today.Year }}`.
 - **Categories.** A tracker's categories are mapped to the standard Newznab list (`internal/indexers/categories.go`, now shared with the Torznab client).
 - **Limits and safety.** Each request has a 30 second limit and a page is read up to 16 MiB; links must be http or https; `requestdelay` spaces requests out.
-- **Cloudflare hook.** A `Solver` interface is the hook for the browser-check work in [#91](https://github.com/Fouchger/Castrarium/issues/91). The runner recognises a check (a `cf-mitigated` header, or a 403, 429 or 503 page with a known title such as "Just a moment"), hands that one request to the solver once, and keeps the cookies and user agent it returns. With no solver set it returns `ErrChallenge` ("The site asked for a browser check that was not passed"). Nothing implements the interface yet.
+- **Cloudflare hook.** A `Solver` interface is the hook for the browser-check work in [#91](https://github.com/Fouchger/Castrarium/issues/91). The runner recognises a check (a `cf-mitigated` header, or a 403, 429 or 503 page with a known title such as "Just a moment"), hands that one request to the solver once, and keeps the cookies and user agent it returns. With no solver set it returns `ErrChallenge`. **Nothing implements or sets the interface yet**, so on the Indexers page a site behind such a check fails with "the site asks for a browser check (Cloudflare) that this install cannot pass yet".
 - **Licence.** Ported in part from the MIT-licensed original, [cardigann/cardigann](https://github.com/cardigann/cardigann): the block names and shape of a definition, the selector and filter meanings and the login order (see `THIRD_PARTY_LICENSES/cardigann/NOTICE.md`; its 58 definitions are **not** copied). The engine accepts more keys than the original (`categorymappings`, `search.paths`, `login.cookies`, JSON responses and others). Their names are the ones used by the wider Cardigann ecosystem, Jackett and Prowlarr's format, and **were written from memory, not copied from any Jackett or Prowlarr file**. The notice records that some of those names may originate in Jackett's GPL-2.0-only schema, and that Fouchger decided on 2027-01-01 to keep them for compatibility. Nothing from Jackett or Prowlarr's definitions is used.
+- **Definitions on the page (#215, #224).** `indexers_defs.go` runs a definition as an indexer next to Torznab and Newznab, and `indexers.Source` has an optional `Search` function so the merging search treats both kinds alike.
+  - **Where definitions come from.** The catalogue (`cardigann.Catalog`) reads every `.yml` and `.yaml` file in the **`definitions` folder of the config directory**, once **at start-up** (add a file, then restart). A file that cannot be read is listed as a problem and shown on the page. A shipped set is planned (#206); a file in the folder would replace a shipped definition with the same id.
+  - **Data.** Migration `0017`: protocol `cardigann`, `definition_id`, and `settings_enc` (the user's settings for the definition, such as username, password and cookie, as one JSON object sealed with `internal/secrets`, the same box as API keys). Saving settings needs the app's secret key (503 without it).
+  - **Secrets never come back.** A setting is secret if its type is `password` or its name contains `cookie` or `apikey`. The list returns ordinary settings (for example the username) in `settings`, and for secrets only their names in `secretsSet`. An update that leaves a secret out keeps the stored value, as long as the definition is the same. The settings are not checked for missing values when saved: a test shows what is wrong.
+  - **Session.** One running session per indexer is kept between searches (so the login is reused) and is rebuilt when the definition, the site address or the settings change, after a failed test or search, and after an update. A search that finds the login lost signs in again once (section 10, runner).
+  - **Test.** The same Test button runs the definition end to end (address, login, a search) with a 60 second limit and shows the site's own message on a failed login. The caps are built from the definition's categories (tv, movie, music, book) and shown like a Torznab indexer's.
+  - **Site address.** Optional. Empty means the first link in the definition that answers.
+  - **Tests.** A server test with a fixture site: the list of definitions, an unknown definition refused, add with settings, the password in no response, test, search, an update that keeps the password, and a wrong password giving the site's message. The page was checked in the browser pane against a real server with a demo definition. Not tried against a real tracker.
 - **Modules.** The engine adds `goquery` (BSD-3-Clause) and `yaml.v3` to the Go module list.
 - **Tests** (`internal/cardigann`): local fixture sites for a form login with a hidden token, a wrong-password message, HTML search (size, seeders, dates, category map, a `case` rule for free-leech), JSON search, a challenge handed to a solver, rejected definitions, filters and sizes. Not tried against a real tracker.
 
 ## 11. Open questions
 
-- The next slices of #90: connecting the engine and shipping definitions (#206), passing Cloudflare checks (#91), grabbing, the downloader link, and searching from the library pages.
+- The next slices of #90: shipping definitions (#206), passing Cloudflare checks (#91), grabbing, the downloader link, and searching from the library pages.

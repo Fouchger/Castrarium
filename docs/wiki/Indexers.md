@@ -6,9 +6,18 @@ permission); other people do not see it.
 
 ## What you can add
 
-Only **Torznab** (torrents) and **Newznab** (usenet) addresses. Most people already have these: **Prowlarr** and
+**Torznab** (torrents) and **Newznab** (usenet) addresses, and **site definitions** (below). Most people already have these: **Prowlarr** and
 **Jackett** show a Torznab address and an API key for every indexer they manage, and usenet indexers give a Newznab address and key of their own.
-A tracker that has no Torznab or Newznab address cannot be added yet, because Castrarium cannot use indexer definition files yet. The part that reads them is built, but it is not connected to this page, and no definitions are included.
+## Sites without a Torznab address (site definitions)
+
+A tracker that has no Torznab or Newznab address can be added with a **site definition**: a small text file (`.yml`) that tells Castrarium how to sign in to the site and read its search results.
+
+- **No definitions are included yet.** Castrarium ships none (a catalogue is planned). You have to have one: put the file in the **`definitions` folder inside Castrarium's config folder** and **restart Castrarium**. The dialog says so when the list is empty, and it tells you if a file could not be read.
+- Choose **Site definition** as the type, pick the definition, and fill in what it asks for (a username and password, a cookie, or nothing). The **Site address** can stay empty: Castrarium then uses the first address in the definition that answers.
+- **Your password or cookie is stored encrypted and is never shown again.** When you edit the indexer the box stays empty; leave it empty to keep the saved one. Storing it needs Castrarium's secret key to be set.
+- **Test** signs in and runs a search, and shows the site's own message if the login fails. Castrarium stays signed in between searches.
+- **Sites that use a browser check** (Cloudflare) fail with a message for now: Castrarium cannot pass those checks yet.
+- Like Torznab indexers, these are only searched; nothing is grabbed or downloaded yet.
 
 ## Add an indexer
 
