@@ -5,7 +5,7 @@
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
 <<<<<<< HEAD
-| Verified against | `3490d6e` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `3b60b67` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 =======
 | Verified against | `9126cbc` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 >>>>>>> b3952d9 (Docs: Upgrade available notice and About part of System (#279))
@@ -21,7 +21,9 @@ This page owns what each setting is and its default. `.env.example` lists the co
 | `CASTRARIUM_ADDR` | `:6969` | Address the HTTP server listens on |
 | `CASTRARIUM_DATABASE_URL` | none, **required** | PostgreSQL connection string |
 | `CASTRARIUM_REDIS_URL` | none, **required** | Redis connection string |
-| `CASTRARIUM_SOLVER_URL` | empty | Address of the solver sidecar ([Locksmith](../features/locksmith.md)). Used by definition-based indexers to pass Cloudflare checks (`internal/solver`); empty means no solver, and such sites then show a message telling the administrator to set it. The solver only starts with the compose profile `solver` |
+| `CASTRARIUM_SOLVER_URL` | `http://solver:6970` (set in the compose file; an older `.env` without the line works) | Address of the solver ([Locksmith](../features/locksmith.md)), used by definition-based indexers to pass Cloudflare checks and for Solve in browser. **Empty means no solver**: such sites then show a message telling the administrator to set it. Locksmith is part of the compose stack since #305 (no profile) |
+| `CASTRARIUM_SKIP_DISK_CHECK` | unset | Read by `install.sh` and `upgrade.sh`, not by the app: `1` skips the free-disk check before the 6 GB of images are pulled |
+| `CASTRARIUM_UPGRADE_NO_PULL`, `CASTRARIUM_UPGRADE_WAIT` | unset | **For tests only.** Read by the Upgrade button's helper (`internal/upgrade`): do not pull images (they were loaded by hand) and how long to wait for healthy. Not in the manual |
 | `CASTRARIUM_MUSICBRAINZ_URL` | empty (the public `https://musicbrainz.org/ws/2`) | Address of a MusicBrainz mirror or caching proxy for the [Music library](../features/music-library.md), for example `http://musicbrainz.lan:5000/ws/2`. Must start with `http://` or `https://` (otherwise ignored with a warning). Read at start-up |
 | `CASTRARIUM_LOG_LEVEL` | `info` | Log level |
 | `CASTRARIUM_WEB_DIR` | empty | Serve the UI from this directory instead of the copy embedded in the binary (saves a rebuild while editing the UI) |
