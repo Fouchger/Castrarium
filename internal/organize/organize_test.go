@@ -95,6 +95,21 @@ func TestMovieNames(t *testing.T) {
 	if got := MovieFile(Movie{Title: "Heat"}, "Unknown", ".mkv"); got != "Heat.mkv" {
 		t.Errorf("no year, no quality: %q", got)
 	}
+	// The default folder keeps the IMDb id (Radarr's {ImdbId}); a movie without one gets no empty brackets.
+	with := Movie{Title: "10 Things I Hate About You", Year: 1999, ImdbID: "tt0147800", TmdbID: 4951}
+	if got := MovieFolder(with); got != "10 Things I Hate About You (1999) (tt0147800)" {
+		t.Errorf("folder with the IMDb id: %q", got)
+	}
+	if got := MovieFolder(Movie{Title: "Heat", Year: 1995}); got != "Heat (1995)" {
+		t.Errorf("folder without an IMDb id: %q", got)
+	}
+	n := Default("movie")
+	if got := n.MovieName("{Movie CleanTitle} {TmdbId}", with, ""); got != "10 Things I Hate About You 4951" {
+		t.Errorf("tmdb token: %q", got)
+	}
+	if msg := n.Validate("movie"); msg != "" {
+		t.Errorf("the default movie settings are refused: %s", msg)
+	}
 }
 
 func TestMoveDir(t *testing.T) {

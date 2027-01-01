@@ -111,7 +111,7 @@ func (na *namingAPI) example(w http.ResponseWriter, r *http.Request) {
 		add("Season folder", n.SeasonFolderName(1))
 		add("Specials folder", n.SeasonFolderName(0))
 	case "movie":
-		m := organize.Movie{Title: "The Movie: Title", Year: 2010}
+		m := organize.Movie{Title: "The Movie: Title", Year: 2010, ImdbID: "tt1375666", TmdbID: 27205}
 		add("Movie file", n.MovieFile(m, "Bluray-1080p", ".mkv"))
 		add("Movie folder", n.MovieFolderName(m))
 	case "music":
