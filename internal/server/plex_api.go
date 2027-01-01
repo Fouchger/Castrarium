@@ -415,6 +415,10 @@ func (a *authAPI) savePlex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := in.Addr
+	if body.Port < 0 || body.Port > 65535 { // 0 means the default, 32400
+		writeErr(w, http.StatusBadRequest, "INVALID_PORT")
+		return
+	}
 	if in.WebAppURL != "" {
 		if u, err := url.Parse(in.WebAppURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			writeErr(w, http.StatusBadRequest, "INVALID_URL")

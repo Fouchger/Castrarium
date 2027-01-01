@@ -358,7 +358,10 @@ func TestPlexRefusedOnLocalSystemAndBeforeSetup(t *testing.T) {
 	e.owner("owner@example.com", "owner-password")
 	o := e.client()
 	want(t, "login", o.login("owner@example.com", "owner-password"), 200)
-	o.do("POST", "/api/v1/settings/initialize", nil)
+	// the API now refuses to finish setup without a server (#311), so a setup that ended without one is set up directly
+	if err := store.NewSettings(e.pool).SetInitialized(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
 	code, out := s.signIn(e.client(), tokOwner)
 	want(t, "initialised without a media server", code, 403)
 	if errOf(out) != "SETUP_CLOSED" {

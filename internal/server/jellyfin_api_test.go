@@ -281,6 +281,8 @@ func firstRun(t *testing.T, e *env, jf *stubJellyfin) *client {
 	code, out := jf.setup(c, "admin", "adminpw")
 	want(t, "first run: "+fmt.Sprint(out), code, 200)
 	c.csrf, _ = out["csrfToken"].(string)
+	code, _ = c.doList("GET", "/api/v1/settings/jellyfin/library?sync=true&enable=l2") // Finish Setup needs a library on
+	want(t, "enable a library", code, 200)
 	code, _ = c.do("POST", "/api/v1/settings/initialize", nil)
 	want(t, "initialize", code, 200)
 	return c
@@ -564,5 +566,26 @@ func TestJellyfinLibraryScan(t *testing.T) {
 	e.pool.QueryRow(context.Background(), `SELECT count(*) FROM media_items WHERE source='jellyfin' AND tmdb_id IS NOT NULL`).Scan(&n)
 	if n != 64 {
 		t.Fatalf("stored %d titles, want 64 (status %v)", n, st)
+	}
+}
+
+// A port outside 1-65535 is refused by the settings forms on the server too (0 means the default). #306
+func TestSettingsRefuseAPortOutOfRange(t *testing.T) {
+	e := setup(t)
+	jf := newStub(t)
+	c := firstRun(t, e, jf)
+	for _, port := range []int{-1, 65536, 99999999} {
+		body := jf.addr()
+		body["port"] = port
+		code, out := c.do("POST", "/api/v1/settings/jellyfin", body)
+		want(t, fmt.Sprintf("jellyfin port %d", port), code, 400)
+		if errOf(out) != "INVALID_PORT" {
+			t.Fatalf("port %d: %v", port, out)
+		}
+		code, out = c.do("POST", "/api/v1/settings/plex", map[string]any{"ip": "192.168.1.10", "port": port})
+		want(t, fmt.Sprintf("plex port %d", port), code, 400)
+		if errOf(out) != "INVALID_PORT" {
+			t.Fatalf("plex port %d: %v", port, out)
+		}
 	}
 }
