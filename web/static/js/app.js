@@ -234,6 +234,7 @@
     }
     var D = window.Discover;
     if (path === "/requests") { open("Requests", "/requests", function (p) { window.RequestList.page(p, {}); }); return true; }
+    if (path === "/search") { open("Search", null, function (p) { window.Search.page(p); }); return true; }
     if (path === "/discover") { open("Discover", "/discover", function (p) { D.home(p); }); return true; }
     if (path === "/music") { open("Music", "/music", function (p) { window.Music.list(p); }); return true; }
     if (path === "/music/import") { if (!can(4)) { location.hash = "#/music"; return true; } open("Library Import", "/music/import", function (p) { window.Library.importFolders(p, window.Library.IMPORT_MUSIC); }); return true; }

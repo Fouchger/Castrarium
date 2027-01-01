@@ -135,3 +135,13 @@ table.table { width: 100%; border-collapse: collapse; }
 .about-table td:first-child { width: 220px; color: var(--helpTextColor); }
 .up-steps { margin: 8px 0 0; padding-left: 18px; font-size: 13px; font-family: ui-monospace, monospace; max-height: 260px; overflow: auto; }
 #update-banner .k-btn { margin-left: auto; }
+
+/* Header search: magnifier on the left, a clear button on the right while there is text (as in Seerr) */
+.hs { position: relative; display: flex; align-items: center; }
+.hs .header-search { padding-left: 34px; padding-right: 30px; border-radius: 999px; }
+.hs-icon { position: absolute; left: 11px; display: flex; pointer-events: none; color: var(--pageHeaderMutedColor); }
+.hs-icon svg, .hs-clear svg { width: 18px; height: 18px; }
+.hs-clear { position: absolute; right: 6px; border: 0; background: none; padding: 2px; cursor: pointer; display: flex; color: var(--pageHeaderMutedColor); }
+.hs-clear:hover { color: var(--textColor); }
+.hs .header-search::-webkit-search-cancel-button { display: none; }
+.hs-clear[hidden] { display: none; }

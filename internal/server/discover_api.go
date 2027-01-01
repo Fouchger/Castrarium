@@ -64,6 +64,7 @@ func (d *discoverAPI) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/genres/{kind}", h(d.genres))
 	mux.Handle("GET /api/v1/languages", h(d.languages))
 	mux.Handle("GET /api/v1/discover/preferences", h(d.preferences))
+	mux.Handle("GET /api/v1/search", h(d.search))
 	mux.Handle("GET /api/v1/search/keyword", h(d.searchNamed("keyword")))
 	mux.Handle("GET /api/v1/search/company", h(d.searchNamed("company")))
 	mux.Handle("GET /api/v1/watchproviders/regions", h(d.providerRegions))
