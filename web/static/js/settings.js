@@ -1,7 +1,7 @@
 // Settings > General and Settings > Media Server. Setup is forward-only (no Back button), so every choice made
 // there can be changed here: the application's own settings, and the media server's address, sign-in, libraries and
 // scan. The pages follow Seerr's (MIT, https://github.com/seerr-team/seerr) Settings > General, Plex, Jellyfin and
-// Tautulli pages in src/components/Settings: their fields, texts and messages, not their code. See
+// Tautulli pages (and Settings > Users, SettingsUsers) in src/components/Settings: their fields, texts and messages, not their code. See
 // THIRD_PARTY_LICENSES/seerr/NOTICE.md. Keys and tokens are only written here; the server never sends them back.
 (function () {
   'use strict';
@@ -44,31 +44,21 @@
       var box = section(wrap, 'Application');
       var title = field('text', m.applicationTitle, { maxlength: 60 });
       var url = field('text', m.applicationUrl, { placeholder: 'https://castrarium.example.com' });
-      var local = h('input', { type: 'checkbox', checked: !!m.localLogin });
-      var ms = h('input', { type: 'checkbox', checked: !!m.mediaServerLogin });
-      var newms = h('input', { type: 'checkbox', checked: !!m.newMediaServerLogin });
       var locale = field('text', m.locale, { placeholder: 'en', maxlength: 12 });
       var region = field('text', m.discoverRegion, { placeholder: 'US', maxlength: 2 });
       var stream = field('text', m.streamingRegion, { placeholder: 'US', maxlength: 2 });
       var lang = field('text', m.originalLanguage, { placeholder: 'all, or a language such as en', maxlength: 12 });
       box.appendChild(K.row('Application Title', title));
       box.appendChild(K.row('Application URL', h('div', {}, url, h('div', { class: 'dc-sub', text: 'Set this if Castrarium is reached through a reverse proxy; it is used in links in emails.' }))));
-      box.appendChild(K.row('Enable Local Sign-In', h('div', {}, local, h('div', { class: 'dc-sub', text: 'Allow users to sign in with an email address and password.' }))));
-      var msRow = K.row('Enable ' + server + ' Sign-In', h('div', {}, ms, h('div', { class: 'dc-sub', text: 'Allow users to sign in with their ' + server + ' account.' })));
-      if (m.mediaServerType !== 4) box.appendChild(msRow);
-      if (m.mediaServerType !== 4) box.appendChild(K.row('Enable New ' + server + ' Sign-In', h('div', {}, newms, h('div', { class: 'dc-sub', text: 'Allow ' + server + ' users who have not been imported to sign in.' }))));
       box.appendChild(K.row('Display Language', h('div', {}, locale, h('div', { class: 'dc-sub', text: 'TMDB language for users who have not chosen their own. Empty means English.' }))));
       box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Two-letter country code. Empty means US.' }))));
       box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Two-letter country code for streaming availability. Empty means US.' }))));
       box.appendChild(K.row('Original Language', lang));
-      var perms = PermEdit.render({ value: m.defaultPermissions, acting: window.App.me, target: null, serverName: server });
-      box.appendChild(K.row('Default Permissions', h('div', {}, h('div', { class: 'dc-sub', text: 'What users created by an import or a first sign-in may do. New users are never administrators.' }), perms.el)));
       var err = errBox(box), acts = actions(box);
       var save = btn('Save Changes', 'primary', function () {
         save.disabled = true; err('');
         A.call('POST', '/settings/main', {
-          applicationTitle: title.value, applicationUrl: url.value.trim(), localLogin: local.checked,
-          mediaServerLogin: ms.checked, newMediaServerLogin: newms.checked, defaultPermissions: perms.get(),
+          applicationTitle: title.value, applicationUrl: url.value.trim(),
           locale: locale.value.trim(), discoverRegion: region.value.trim().toUpperCase(), streamingRegion: stream.value.trim().toUpperCase(),
           originalLanguage: lang.value.trim()
         }).then(function (r) {
@@ -104,6 +94,45 @@
       });
       kb.appendChild(K.row('API Key', h('div', {}, status, shown)));
       kb.appendChild(regen);
+    });
+  }
+
+  // ---------------------------------------------------------------- Users
+  // Seerr's Settings > Users: who can sign in, what new users may do, and the global request limits.
+  function users(container) {
+    var wrap = pageShell(container, 'Users', 'Who can sign in, what new users may do, and how many requests they may make.');
+    wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
+    A.call('GET', '/settings/main').then(function (r) {
+      wrap.removeChild(wrap.lastChild);
+      if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the settings.')); return; }
+      var m = r.data, server = NAMES[m.mediaServerType] || 'Media Server', box = section(wrap, 'Users');
+      var local = h('input', { type: 'checkbox', checked: !!m.localLogin });
+      var ms = h('input', { type: 'checkbox', checked: !!m.mediaServerLogin });
+      var newms = h('input', { type: 'checkbox', checked: !!m.newMediaServerLogin });
+      box.appendChild(K.row('Enable Local Sign-In', h('div', {}, local, h('div', { class: 'dc-sub', text: 'Allow users to sign in with an email address and password.' }))));
+      if (m.mediaServerType !== 4) {
+        box.appendChild(K.row('Enable ' + server + ' Sign-In', h('div', {}, ms, h('div', { class: 'dc-sub', text: 'Allow users to sign in with their ' + server + ' account.' }))));
+        box.appendChild(K.row('Enable New ' + server + ' Sign-In', h('div', {}, newms, h('div', { class: 'dc-sub', text: 'Allow ' + server + ' users who have not been imported to sign in.' }))));
+      }
+      var dq = m.defaultQuotas || { movie: { limit: 0, days: 7 }, tv: { limit: 0, days: 7 } };
+      var mq = K.quotaSelector('movie', dq.movie.limit, dq.movie.days), tq = K.quotaSelector('tv', dq.tv.limit, dq.tv.days);
+      box.appendChild(K.row('Global Movie Request Limit', mq.el));
+      box.appendChild(K.row('Global Series Request Limit', tq.el));
+      var perms = PermEdit.render({ value: m.defaultPermissions, acting: window.App.me, target: null, serverName: server });
+      box.appendChild(K.row('Default Permissions', h('div', {}, h('div', { class: 'dc-sub', text: 'What users created by an import or a first sign-in may do. New users are never administrators.' }), perms.el)));
+      var err = errBox(box), acts = actions(box);
+      var save = btn('Save Changes', 'primary', function () {
+        save.disabled = true; err('');
+        A.call('POST', '/settings/main', {
+          localLogin: local.checked, mediaServerLogin: ms.checked, newMediaServerLogin: newms.checked, defaultPermissions: perms.get(),
+          defaultQuotas: { movie: { limit: mq.get().limit, days: mq.get().days }, tv: { limit: tq.get().limit, days: tq.get().days } }
+        }).then(function (r2) {
+          save.disabled = false;
+          if (!r2.ok) { err(code(r2) || 'Could not save.'); return; }
+          toast('success', 'User settings saved successfully!');
+        });
+      });
+      acts.appendChild(save);
     });
   }
 
@@ -383,5 +412,5 @@
     });
   }
 
-  window.Settings = { general: general, mediaServer: mediaServer };
+  window.Settings = { general: general, users: users, mediaServer: mediaServer };
 })();

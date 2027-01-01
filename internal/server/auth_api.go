@@ -366,6 +366,7 @@ func mainView(m store.Main) map[string]any {
 		"newMediaServerLogin": m.NewMediaServerLogin, "defaultPermissions": m.DefaultPermissions,
 		"mediaServerType": m.MediaServerType, "apiKeySet": m.APIKeyHash != "",
 		"locale": m.Locale, "discoverRegion": m.DiscoverRegion, "streamingRegion": m.StreamingRegion, "originalLanguage": m.OriginalLanguage,
+		"defaultQuotas": m.DefaultQuotas,
 	}
 }
 
@@ -390,9 +391,18 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 		DiscoverRegion      *string `json:"discoverRegion"`
 		StreamingRegion     *string `json:"streamingRegion"`
 		OriginalLanguage    *string `json:"originalLanguage"`
+		DefaultQuotas       *store.DefaultQuotas `json:"defaultQuotas"`
 	}
 	if !decode(w, r, &body) {
 		return
+	}
+	if q := body.DefaultQuotas; q != nil {
+		for _, v := range []int{q.Movie.Limit, q.Movie.Days, q.TV.Limit, q.TV.Days} {
+			if v < 0 || v > 100 {
+				writeErr(w, http.StatusBadRequest, "request limits must be between 0 and 100")
+				return
+			}
+		}
 	}
 	for _, f := range []struct {
 		v  *string
@@ -427,6 +437,9 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		m.ApplicationURL = u
+	}
+	if body.DefaultQuotas != nil {
+		m.DefaultQuotas = *body.DefaultQuotas
 	}
 	if body.Locale != nil {
 		m.Locale = *body.Locale

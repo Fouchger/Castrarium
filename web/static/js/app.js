@@ -27,6 +27,7 @@
     { path: '/automation', title: 'Automation', blurb: 'IRC/RSS release filters, cross-seeding and torrent housekeeping.' },
     { path: '/users', title: 'Users', blurb: 'Manage users and their permissions.', perm: 8 },
     { path: '/settings', title: 'Settings', perm: 2, blurb: 'General settings, and the media server chosen in setup.' },
+    { path: '/settings/users', title: 'Users', sub: true, perm: 2, blurb: 'Sign-in methods, default permissions and request limits.' },
     { path: '/settings/mediaserver', title: 'Media Server', sub: true, perm: 2, blurb: 'The media server address, sign-in, libraries and scan.' },
     { path: '/settings/folders', title: 'Folders', sub: true, perm: 4, blurb: 'Root folders and External Folders.' },
     { path: '/settings/naming', title: 'Naming', sub: true, perm: 4, blurb: 'How Preview Rename names series, movie and music files.' },
@@ -253,10 +254,10 @@
       if (!can(4)) { location.hash = "#/discover"; return true; }
       open("Indexers", "/indexers", function (p) { window.Indexers.page(p); }); return true;
     }
-    if (path === "/settings" || path === "/settings/mediaserver") {
+    if (path === "/settings" || path === "/settings/mediaserver" || path === "/settings/users") {
       if (!can(2)) { location.hash = "#/discover"; return true; }
-      var media = path === "/settings/mediaserver";
-      open(media ? "Media Server" : "General - Settings", path, function (p) { if (media) window.Settings.mediaServer(p); else window.Settings.general(p); }); return true;
+      var media = path === "/settings/mediaserver", usr = path === "/settings/users";
+      open(media ? "Media Server" : usr ? "Users - Settings" : "General - Settings", path, function (p) { if (media) window.Settings.mediaServer(p); else if (usr) window.Settings.users(p); else window.Settings.general(p); }); return true;
     }
     if (path === "/settings/folders" || path === "/settings/folders/external") {
       if (!can(4)) { location.hash = "#/discover"; return true; }

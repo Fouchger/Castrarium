@@ -1,5 +1,5 @@
 // Parts of this file follow Seerr (MIT), https://github.com/seerr-team/seerr: the modal, alert, badge, avatar,
-// confirm button and password input behave like src/components/Common/{Modal,Alert,Badge,ConfirmButton,SensitiveInput}.
+// confirm button and password input behave like src/components/Common/{Modal,Alert,Badge,ConfirmButton,SensitiveInput}. The ring and the quota selector behave like src/components/Common/ProgressCircle and src/components/QuotaSelector.
 // Re-written in plain JavaScript, not copied. See THIRD_PARTY_LICENSES/seerr/NOTICE.md.
 // Small DOM helpers and widgets shared by the Users pages: element builder, modal, alert, badge,
 // avatar, confirm button, password input. No framework and no build step; everything is built with
@@ -140,6 +140,37 @@
     if (t === 4) return badge('success', 'Emby User');
     return badge('default', 'Local User');
   }
+  // Seerr's ProgressCircle with heat level: green, yellow at 50% or less, red at 10% or less.
+  function ring(pct, size) {
+    var c = 2 * Math.PI * 14, p = Math.max(0, Math.min(100, pct)), col = p <= 10 ? '#ef4444' : p <= 50 ? '#eab308' : '#22c55e';
+    var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 36 36'); s.setAttribute('class', 'k-ring'); s.style.width = s.style.height = (size || 32) + 'px';
+    function circle(stroke, dash) { var e = document.createElementNS(ns, 'circle'); e.setAttribute('cx', 18); e.setAttribute('cy', 18); e.setAttribute('r', 14); e.setAttribute('fill', 'none'); e.setAttribute('stroke', stroke); e.setAttribute('stroke-width', 3); if (dash != null) { e.setAttribute('stroke-dasharray', dash + ' ' + c); e.setAttribute('transform', 'rotate(-90 18 18)'); e.setAttribute('stroke-linecap', 'round'); } return e; }
+    s.appendChild(circle(p === 0 ? '#dc2626' : '#d1d5db', null)); if (p > 0) s.appendChild(circle(col, c * p / 100));
+    return s;
+  }
+
+  // Seerr's QuotaSelector: "[limit] movies per [days] days"; the units are hidden while the limit is Unlimited.
+  function quotaSelector(kind, limit, days) {
+    function sel(v) {
+      var s = h('select', { class: 'k-select short' }, h('option', { value: '0', text: 'Unlimited' }));
+      for (var i = 1; i <= 100; i++) s.appendChild(h('option', { value: String(i), text: String(i) }));
+      s.value = String(v || 0); return s;
+    }
+    var lim = sel(limit), d = sel(days), noun = h('span', {}), dayWord = h('span', {});
+    var units = h('span', { class: 'k-q-units' }, ' ', noun, ' per ', d, ' ', dayWord);
+    var el = h('div', { class: 'k-quota' }, lim, units);
+    function paint() {
+      var n = +lim.value, k = +d.value;
+      noun.textContent = kind === 'movie' ? (n === 1 ? 'movie' : 'movies') : (n === 1 ? 'season' : 'seasons');
+      dayWord.textContent = k === 1 ? 'day' : 'days';
+      units.hidden = n === 0;
+    }
+    lim.addEventListener('change', paint); d.addEventListener('change', paint); paint();
+    return { el: el, get: function () { return { limit: +lim.value, days: +d.value }; },
+      set: function (l, k) { lim.value = String(l || 0); d.value = String(k || 0); paint(); },
+      disable: function (on) { lim.disabled = d.disabled = !!on; el.classList.toggle('off', !!on); } };
+  }
   function roleName(u) { return u.id === 1 ? 'Owner' : (u.permissions & 2) ? 'Admin' : 'User'; }
 
   // The tab title is "<page> - <Application Title>", as in Seerr; it follows the setting (Settings > General).
@@ -151,5 +182,5 @@
   }
 
   window.K = { appName: appName, setTitle: setTitle, h: h, icon: icon, badge: badge, alert: alert, avatar: avatar, modal: modal, confirmButton: confirmButton,
-    secret: secret, row: row, spinner: spinner, when: when, debounce: debounce, typeBadge: typeBadge, roleName: roleName };
+    secret: secret, row: row, spinner: spinner, when: when, debounce: debounce, typeBadge: typeBadge, roleName: roleName, ring: ring, quotaSelector: quotaSelector };
 })();
