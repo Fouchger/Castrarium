@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"castrarium/internal/dockerctl"
 	"castrarium/internal/modules"
 	"castrarium/internal/musicbrainz"
 	"castrarium/internal/store"
@@ -55,7 +56,13 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	newLibrarySeries(da).routes(s.mux)
 	newLibraryMusic(da).routes(s.mux)
 	newNamingAPI(da).routes(s.mux)
-	newUpdateAPI(store.NewSettings(deps.DB), log, opts).routes(s.mux)
+	ctl := opts.Docker
+	if ctl == nil {
+		ctl = dockerctl.New(dockerctl.FromEnv(), nil)
+	}
+	ua := newUpdateAPI(store.NewSettings(deps.DB), log, opts)
+	ua.routes(s.mux)
+	newUpgradeAPI(deps.DB, ua, ctl, log, opts).routes(s.mux)
 	if deps.DB != nil {
 		rootFolderInUse = func(ctx context.Context, path string) (bool, error) {
 			if used, err := da.movieLibraryUsesRootPath(ctx, path); used || err != nil {
@@ -76,7 +83,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 			da.ensureRequestedSeries(ctx)
 		}()
 	}
-	newFoldersAPI(deps.DB, opts.Docker, log).routes(s.mux)
+	newFoldersAPI(deps.DB, ctl, log).routes(s.mux)
 	newIndexersAPI(deps.DB, opts.Secrets, opts.Indexers, opts.Definitions, opts.Solver, log).routes(s.mux)
 	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))
 	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandler(tmdbImageBase, deps.Blobs, nil, log))
