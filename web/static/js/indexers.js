@@ -82,11 +82,87 @@
             h('td', { class: 'lb-path', text: x.baseUrl || (x.protocol === 'cardigann' ? x.definitionId : '') }),
             h('td', { text: String(x.priority) }),
             h('td', { text: offers }),
-            h('td', {}, statusBadge(x), x.lastError && x.status !== 'ok' ? h('div', { class: 'dc-sub ix-err', text: x.lastError }) : null),
-            h('td', { class: 'fd-acts' }, testBtn, h('button', { class: 'k-btn', type: 'button', onclick: function () { edit(x); } }, 'Edit'),
+            h('td', {}, statusBadge(x), x.lastError && x.status !== 'ok' ? h('div', { class: 'dc-sub ix-err', text: x.lastError }) : null, x.browserSession ? h('div', { class: 'dc-sub', text: 'Browser session saved' + (x.browserSession.indexOf('0001') === 0 ? '' : ' ' + new Date(x.browserSession).toLocaleDateString()) }) : null),
+            h('td', { class: 'fd-acts' }, testBtn, x.protocol === 'cardigann' ? h('button', { class: 'k-btn', type: 'button', title: 'Open a real browser on this site to solve a check or sign in by hand', onclick: function () { solveInBrowser(x); } }, 'Solve in browser') : null, h('button', { class: 'k-btn', type: 'button', onclick: function () { edit(x); } }, 'Edit'),
               K.confirmButton({ icon: 'trash', text: 'Delete', onConfirm: function () { remove(x); } }))));
         });
         t.appendChild(tb); listBox.appendChild(h('div', { class: 'lb-table-wrap' }, t));
+      });
+    }
+
+    // Solve in browser: a live picture of a real browser (Locksmith) on the site, driven by the mouse and keyboard here.
+    // Done keeps the cookies it earned with the indexer; Cancel throws the session away.
+    function solveInBrowser(x) {
+      var sess = null, done = false, alive = true, queue = [], sending = false, lastMove = 0, down = false;
+      var status = h('div', { class: 'dc-sub', text: 'Starting the browser…' });
+      var img = h('img', { class: 'ix-live', alt: 'The browser', tabindex: '0', draggable: 'false' });
+      img.style.cssText = 'width:100%;max-width:1280px;border:1px solid var(--border,#888);background:#111;cursor:default;outline:none;display:block';
+      var box = h('div', {}, h('p', { class: 'dc-sub', text: 'This is a real browser running next to Castrarium, opened on ' + x.name + '\'s own site. Solve the check (or sign in) in the picture as you would in any browser, then press Done. The cookies it earns are kept with this indexer, sealed like a password.' }), img, status);
+      var mo = K.modal({ title: 'Solve in browser: ' + x.name, okText: 'Done', cancelText: 'Cancel', body: box, noBackdropClose: true, okDisabled: true,
+        onOk: function () {
+          mo.busy(true);
+          done = true;
+          A.call('POST', base() + '/finish').then(function (r) {
+            mo.busy(false);
+            if (!r.ok) { done = false; status.textContent = msg(r, 'Could not finish the session.'); return; }
+            mo.close();
+            toast(r.data.saved ? 'success' : 'warning', r.data.saved ? 'Browser session saved (' + r.data.cookies + ' cookies). Testing ' + x.name + '…' : (r.data.message || 'Nothing was saved.'));
+            refresh().then(function () { return r.data.saved ? testOne(x) : null; }).then(refresh);
+          });
+        },
+        onClose: function () {
+          alive = false;
+          if (sess && !done) A.call('DELETE', base());
+        } });
+      function base() { return '/indexers/' + x.id + '/interactive/' + sess; }
+      function flush() {
+        if (sending || !queue.length || !sess) return;
+        sending = true;
+        var batch = queue.splice(0, 40);
+        A.call('POST', base() + '/input', { events: batch }).then(function (r) {
+          sending = false;
+          if (!r.ok && r.status === 404) { over('The session is over (it timed out). Close this and start again.'); return; }
+          flush();
+        });
+      }
+      function send(ev) { queue.push(ev); flush(); }
+      function over(text) { alive = false; status.textContent = text; mo.disable(true); }
+      function pos(e) {
+        var r = img.getBoundingClientRect();
+        return { x: Math.round((e.clientX - r.left) / r.width * sess_w), y: Math.round((e.clientY - r.top) / r.height * sess_h) };
+      }
+      var sess_w = 1280, sess_h = 800;
+      img.addEventListener('mousedown', function (e) { e.preventDefault(); img.focus(); down = true; var p = pos(e); send({ type: 'mouse_down', x: p.x, y: p.y, button: e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left' }); });
+      img.addEventListener('mouseup', function (e) { e.preventDefault(); down = false; send({ type: 'mouse_up', button: e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left' }); });
+      img.addEventListener('mousemove', function (e) { var n = Date.now(); if (n - lastMove < 60) return; lastMove = n; var p = pos(e); send({ type: 'mouse_move', x: p.x, y: p.y }); });
+      img.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      img.addEventListener('wheel', function (e) { e.preventDefault(); send({ type: 'wheel', deltaX: e.deltaX, deltaY: e.deltaY }); }, { passive: false });
+      img.addEventListener('keydown', function (e) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); send({ type: 'key_down', key: e.key }); });
+      img.addEventListener('keyup', function (e) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); send({ type: 'key_up', key: e.key }); });
+      img.addEventListener('paste', function (e) { e.preventDefault(); var t = (e.clipboardData || window.clipboardData).getData('text'); if (t) send({ type: 'type', text: t }); });
+      var tick = 0, fails = 0;
+      function frames() {
+        if (!alive) return;
+        // The page's security policy allows images from this address but not from blob: URLs, so the picture is loaded
+        // from the frame address itself (a new query each time, so it is never cached).
+        img.onload = function () { fails = 0; setTimeout(frames, 200); };
+        img.onerror = function () {
+          if (!alive) return;
+          fetch('/api/v1' + base() + '/frame?n=' + (++tick), { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+            if (r.status === 404) { over('The session is over (it timed out, or it was finished).'); return; }
+            if (++fails > 20) { over('The browser stopped answering.'); return; }
+            setTimeout(frames, 1000);
+          }).catch(function () { setTimeout(frames, 1000); });
+        };
+        img.src = '/api/v1' + base() + '/frame?n=' + (++tick);
+      }
+      A.call('POST', '/indexers/' + x.id + '/interactive').then(function (r) {
+        if (!r.ok) { over(msg(r, 'The browser could not be started.')); return; }
+        sess = r.data.session; sess_w = r.data.width; sess_h = r.data.height;
+        status.textContent = 'Click in the picture to use it. The session ends after ' + Math.round(r.data.idleSeconds / 60) + ' minutes without activity, or ' + Math.round(r.data.maxSeconds / 60) + ' minutes in all.';
+        mo.disable(false);
+        if (!alive) { A.call('DELETE', base()); return; }
+        frames();
       });
     }
 
