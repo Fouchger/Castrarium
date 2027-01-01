@@ -299,8 +299,10 @@ func TestPlexImportUsers(t *testing.T) {
 
 	code, list := owner.doList("GET", "/api/v1/settings/plex/users")
 	want(t, "list", code, 200)
-	if len(list) != 1 || list[0]["username"] != "friendp" {
-		t.Fatalf("only users with access to the server are offered: %v", list)
+	// As in Seerr the dialog offers every Plex friend who is not here yet, with or without access to this server; the
+	// access is checked when someone is created.
+	if len(list) != 2 || list[0]["username"] != "friendp" || list[1]["username"] != "strangerp" {
+		t.Fatalf("every friend who is not here yet is offered: %v", list)
 	}
 	code, _ = s.signIn(e.client(), tokFriend)
 	want(t, "not yet imported", code, 403)
@@ -327,6 +329,11 @@ func TestPlexImportUsers(t *testing.T) {
 
 	// Sync, as in Seerr: an empty list imports nobody and refreshes the Plex users that exist; the answer says how many
 	// were created and how many were refreshed.
+	// a local account with the email of a friend who has no access to this server is refreshed too (Seerr refreshes every
+	// friend) and becomes a Plex account; it is not created, only refreshed
+	if _, err := e.users.Create(context.Background(), store.User{Email: "stranger@example.com", UserType: store.UserTypeLocal, Permissions: 32}); err != nil {
+		t.Fatal(err)
+	}
 	bs, _ := json.Marshal(map[string]any{"plexIds": []int{}})
 	req2, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/user/import-from-plex", strings.NewReader(string(bs)))
 	req2.Header.Set("X-CSRF-Token", owner.csrf)
@@ -337,8 +344,11 @@ func TestPlexImportUsers(t *testing.T) {
 	}
 	_ = json.NewDecoder(resp2.Body).Decode(&synced)
 	resp2.Body.Close()
-	if resp2.StatusCode != 201 || len(synced.CreatedUsers) != 0 || synced.RefreshedUsers != 1 {
-		t.Fatalf("sync = %d %+v, want nobody created and the imported friend refreshed", resp2.StatusCode, synced)
+	if resp2.StatusCode != 201 || len(synced.CreatedUsers) != 0 || synced.RefreshedUsers != 2 {
+		t.Fatalf("sync = %d %+v, want nobody created and both friends refreshed", resp2.StatusCode, synced)
+	}
+	if st, err := e.users.ByPlexID(context.Background(), 300); err != nil || st.UserType != store.UserTypePlex {
+		t.Fatalf("the local account of a friend must become a Plex account: %+v %v", st, err)
 	}
 }
 
