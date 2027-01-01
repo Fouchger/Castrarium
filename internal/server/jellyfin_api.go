@@ -31,6 +31,7 @@ func (a *authAPI) jellyfinRoutes(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/v1/settings/jellyfin", need(a.getJellyfin, auth.ManageSettings))
 	mux.Handle("POST /api/v1/settings/jellyfin", need(a.saveJellyfin, auth.ManageSettings))
+	mux.Handle("POST /api/v1/settings/jellyfin/signin", need(a.jellyfinResignin, auth.Admin))
 	mux.Handle("GET /api/v1/settings/jellyfin/library", need(a.jellyfinLibraries, auth.ManageSettings))
 	mux.Handle("GET /api/v1/settings/jellyfin/users", need(a.jellyfinUsers, auth.ManageUsers))
 	mux.Handle("POST /api/v1/user/import-from-jellyfin", need(a.importJellyfin, auth.ManageUsers))
@@ -535,6 +536,7 @@ func jfView(j store.Jellyfin, serverType int) map[string]any {
 	return map[string]any{
 		"name": j.Name, "serverId": j.ServerID, "hostname": j.Host, "port": j.Port, "urlBase": j.URLBase,
 		"useSsl": j.UseSSL, "libraries": j.Libraries, "apiKeySet": j.APIKeyEnc != "", "mediaServerType": serverType,
+		"externalUrl": j.ExternalURL, "forgotPasswordUrl": j.ForgotPasswordURL,
 	}
 }
 
@@ -551,7 +553,12 @@ func (a *authAPI) getJellyfin(w http.ResponseWriter, r *http.Request) {
 // saveJellyfin changes the server's address. The new address must answer with the same server id,
 // so stored identities stay valid, and the stored API key must work there.
 func (a *authAPI) saveJellyfin(w http.ResponseWriter, r *http.Request) {
-	var body addrBody
+	var body struct {
+		addrBody
+		ExternalURL       *string `json:"externalUrl"`
+		ForgotPasswordURL *string `json:"forgotPasswordUrl"`
+		APIKey            string  `json:"apiKey"` // write-only: a new key to use, proven before it is kept
+	}
 	if !decode(w, r, &body) {
 		return
 	}
@@ -560,7 +567,29 @@ func (a *authAPI) saveJellyfin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	for _, f := range []struct {
+		in    *string
+		out   *string
+		loose bool
+	}{{body.ExternalURL, &jf.ExternalURL, false}, {body.ForgotPasswordURL, &jf.ForgotPasswordURL, true}} {
+		if f.in == nil {
+			continue
+		}
+		u, ok := cleanHTTPURL(*f.in, f.loose)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "INVALID_URL")
+			return
+		}
+		*f.out = u
+	}
 	key, _ := a.box.Open(jf.APIKeyEnc)
+	if k := strings.TrimSpace(body.APIKey); k != "" {
+		if len(k) > 256 || strings.ContainsAny(k, " \r\n\t") {
+			writeErr(w, http.StatusBadRequest, "INVALID_AUTH_TOKEN")
+			return
+		}
+		key = k
+	}
 	addr := body.addr()
 	c, err := jellyfin.New(addr, ownerDevice, key)
 	if err != nil {
@@ -572,12 +601,25 @@ func (a *authAPI) saveJellyfin(w http.ResponseWriter, r *http.Request) {
 		_, err = c.Users(ctx) // proves the API key is accepted at the new address
 	}
 	if err != nil {
+		var je *jellyfin.Error
+		if errors.As(err, &je) && (je.Status == http.StatusUnauthorized || je.Status == http.StatusForbidden) {
+			writeErr(w, http.StatusForbidden, jellyfin.CodeInvalidAuthToken) // the key is not accepted
+			return
+		}
 		jfErr(w, err)
 		return
 	}
 	if jf.ServerID != "" && info.ID != "" && info.ID != jf.ServerID {
 		writeErr(w, http.StatusBadRequest, "SERVER_MISMATCH")
 		return
+	}
+	if k := strings.TrimSpace(body.APIKey); k != "" {
+		enc, err := a.box.Seal(k)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "unable to protect the key")
+			return
+		}
+		jf.APIKeyEnc = enc
 	}
 	jf.Name, jf.Host, jf.URLBase, jf.UseSSL = info.ServerName, strings.TrimSpace(addr.Host), strings.Trim(addr.URLBase, "/"), addr.UseSSL
 	jf.Port = addr.Port

@@ -534,5 +534,16 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 /* the folder icon of an empty state is a small icon above the message, not the width of the box */
 .lb-empty > svg { display: block; width: 40px; height: 40px; margin: 0 auto 12px; opacity: .6; }
 .lb-empty > p { margin: 0; }
+
+/* Settings > General, Media Server */
+.st-h2 { font-size: 18px; margin: 28px 0 4px; }
+.st-port { max-width: 120px; }
+.st-libs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.st-lib { display: flex; align-items: center; gap: 10px; }
+.st-bar { height: 8px; border-radius: 4px; background: var(--hairline); overflow: hidden; margin: 8px 0; max-width: 460px; }
+.st-bar > div { height: 100%; width: 0; background: var(--accent, #8b72be); transition: width .3s; }
+.st-badges { margin-bottom: 8px; }
+.st-key { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.st-key code { padding: 6px 10px; border-radius: 6px; background: var(--hairline); word-break: break-all; }
 .rn-extra { font-size: 12px; opacity: .8; padding-left: 12px; }
 .lb-pill svg { width: 12px; height: 12px; vertical-align: -2px; color: inherit; }

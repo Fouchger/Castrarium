@@ -120,6 +120,10 @@ type Jellyfin struct {
 	UseSSL    bool              `json:"useSsl"`
 	APIKeyEnc string            `json:"apiKeyEnc,omitempty"`
 	Libraries []JellyfinLibrary `json:"libraries"`
+	// ExternalURL is the address people outside the network use; ForgotPasswordURL is where the sign-in page
+	// sends someone who forgot the media-server password (Seerr: externalHostname, jellyfinForgotPasswordUrl).
+	ExternalURL       string `json:"externalUrl,omitempty"`
+	ForgotPasswordURL string `json:"forgotPasswordUrl,omitempty"`
 }
 
 func (j Jellyfin) Configured() bool { return j.Host != "" }
@@ -136,6 +140,26 @@ func (s *Settings) Jellyfin(ctx context.Context) (Jellyfin, error) {
 func (s *Settings) SaveJellyfin(ctx context.Context, j Jellyfin) error {
 	return s.set(ctx, "jellyfin", j)
 }
+
+// Tautulli is the optional connection to a Tautulli server (Plex watch statistics). The API key is encrypted.
+type Tautulli struct {
+	Host        string `json:"hostname"`
+	Port        int    `json:"port"`
+	UseSSL      bool   `json:"useSsl"`
+	URLBase     string `json:"urlBase"`
+	ExternalURL string `json:"externalUrl"`
+	APIKeyEnc   string `json:"apiKeyEnc,omitempty"`
+}
+
+func (t Tautulli) Configured() bool { return t.Host != "" }
+
+func (s *Settings) Tautulli(ctx context.Context) (Tautulli, error) {
+	t := Tautulli{Port: 8181}
+	err := s.get(ctx, "tautulli", &t)
+	return t, err
+}
+
+func (s *Settings) SaveTautulli(ctx context.Context, t Tautulli) error { return s.set(ctx, "tautulli", t) }
 
 // Plex is the stored connection to a Plex Media Server. Which server it is, is chosen by the owner
 // from the servers their Plex account owns. Tokens are not kept here: the owner's token lives,
