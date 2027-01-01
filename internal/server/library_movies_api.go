@@ -63,7 +63,7 @@ const requestedSQL = `(m.source = 'request' OR EXISTS (SELECT 1 FROM media_reque
 
 const movieSelect = `SELECT m.id, m.tmdb_id, m.imdb_id, m.title, m.year, m.overview, m.runtime, m.certification, m.genres, m.studio,
 	m.original_language, m.collection_tmdb_id, m.collection_name, m.poster_path, m.backdrop_path, m.monitored, m.root_folder_id, m.path,
-	m.source, m.added_at, m.release_date, COALESCE(fs.n,0), COALESCE(fs.sz,0), ` + requestedSQL + `
+	m.source, m.added_at, m.release_date, m.digital_release, m.physical_release, m.rating::float8, m.popularity, m.original_title, COALESCE(fs.n,0), COALESCE(fs.sz,0), ` + requestedSQL + `
 	FROM library_movies m LEFT JOIN (SELECT movie_id, count(*) n, sum(size) sz FROM library_movie_files GROUP BY movie_id) fs ON fs.movie_id = m.id`
 
 type movieRow struct {
@@ -82,6 +82,11 @@ type movieRow struct {
 	Source           string
 	Added            time.Time
 	Release          *time.Time
+	Digital          *time.Time
+	Physical         *time.Time
+	Rating           *float64
+	Popularity       *float64
+	OrigTitle        string
 	Files            int64
 	Size             int64
 	Requested        bool
@@ -99,7 +104,7 @@ type pgRows interface {
 func scanMovieRow(r pgRows) (movieRow, error) {
 	var m movieRow
 	err := r.Scan(&m.ID, &m.TMDB, &m.Imdb, &m.Title, &m.Year, &m.Overview, &m.Runtime, &m.Cert, &m.Genres, &m.Studio, &m.Lang,
-		&m.CollID, &m.CollName, &m.Poster, &m.Backdrop, &m.Monitored, &m.RootID, &m.Path, &m.Source, &m.Added, &m.Release,
+		&m.CollID, &m.CollName, &m.Poster, &m.Backdrop, &m.Monitored, &m.RootID, &m.Path, &m.Source, &m.Added, &m.Release, &m.Digital, &m.Physical, &m.Rating, &m.Popularity, &m.OrigTitle,
 		&m.Files, &m.Size, &m.Requested)
 	return m, err
 }
@@ -135,7 +140,7 @@ func (m movieRow) json() map[string]any {
 		"runtime": m.Runtime, "certification": m.Cert, "genres": nzStrings(m.Genres), "studio": m.Studio, "originalLanguage": m.Lang,
 		"collection": coll, "posterPath": m.Poster, "backdropPath": m.Backdrop, "monitored": m.Monitored, "rootFolderId": m.RootID,
 		"path": m.Path, "source": m.Source, "status": m.status(), "sizeOnDisk": m.Size, "hasFile": m.Files > 0, "quality": quality,
-		"addedAt": m.Added, "releaseDate": rel, "requested": map[string]any{"count": m.RequestCount, "by": by}}
+		"addedAt": m.Added, "releaseDate": rel, "digitalRelease": day(m.Digital), "physicalRelease": day(m.Physical), "rating": m.Rating, "popularity": m.Popularity, "originalTitle": m.OrigTitle, "requested": map[string]any{"count": m.RequestCount, "by": by}}
 	if m.FileList != nil {
 		o["files"] = m.FileList
 	}

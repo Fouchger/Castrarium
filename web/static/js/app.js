@@ -301,7 +301,7 @@
     if (path === "/series/import") { if (!can(4)) { location.hash = "#/series"; return true; } open("Library Import", "/series/import", function (p) { window.Library.importFolders(p, window.Library.IMPORT_TV); }); return true; }
     if ((m = path.match(/^\/series\/import\/(\d+|all)$/))) { if (!can(4)) { location.hash = "#/series"; return true; } open("Library Import", "/series/import", function (p) { window.Library.importScan(p, m[1] === "all" ? "all" : +m[1], window.Library.IMPORT_TV); }); return true; }
     if ((m = path.match(/^\/series\/(\d+)$/))) { open("Series", "/series", function (p) { window.Series.detail(p, +m[1]); }); return true; }
-    if (path === "/movies") { open("Movies", "/movies", function (p) { window.Library.movies(p); }); return true; }
+    if (path === "/movies") { open("Movies", "/movies", function (p) { window.Movies.list(p); }); return true; }
     if (path === "/movies/import") { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importFolders(p); }); return true; }
     if ((m = path.match(/^\/movies\/import\/(\d+|all)$/))) { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importScan(p, m[1] === "all" ? "all" : +m[1]); }); return true; }
     if ((m = path.match(/^\/movies\/(\d+)$/))) { open("Movie", "/movies", function (p) { window.Library.movie(p, +m[1]); }); return true; }

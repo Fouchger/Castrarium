@@ -61,8 +61,10 @@
   // on the other names of a series, loosely (EXISTING SERIES), and an entry that searches for a new one (ADD NEW SERIES),
   // which opens the same Search Results page as the box does everywhere else, where a series is requested and added.
   // Up and Down move, Enter opens the highlighted entry, Escape and the clear button close the list.
-  var lib = null, libAt = 0, dd = null, rows = [], at = 0;
-  function onSeriesPage() { return /^#\/series(\/\d+)?$/.test(location.hash); }
+  var lib = null, libAt = 0, libKind = null, dd = null, rows = [], at = 0;
+  // the page the list is for: the Series or the Movies page, or a single series or movie
+  function kind() { var m = location.hash.match(/^#\/(series|movies)(\/\d+)?$/); return m ? m[1] : null; }
+  function onSeriesPage() { return !!kind(); }
   function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
   function lev(a, b) {
     var p = [], i, j, c;
@@ -93,17 +95,30 @@
   }
   function matches(q) {
     var out = [];
-    (lib || []).forEach(function (s) {
+    (libKind === kind() ? lib || [] : []).forEach(function (s) {
       var best = fit(s.title, q), via = null;
-      (s.alternateTitles || []).forEach(function (a) { var f = fit(a, q) - 5; if (f > best) { best = f; via = a; } });
+      (s.alternateTitles || (s.originalTitle ? [s.originalTitle] : [])).forEach(function (a) { var f = fit(a, q) - 5; if (f > best) { best = f; via = a; } });
       if (best > 0) out.push({ s: s, score: best, via: via });
     });
     out.sort(function (a, b) { return b.score - a.score || a.s.title.localeCompare(b.s.title); });
     return out.slice(0, 6);
   }
+  function allMovies() {
+    var all = [];
+    function page(p) {
+      return CastrariumAPI.call('GET', '/library/movies?page=' + p + '&pageSize=200&sort=title').then(function (r) {
+        if (!r.ok) return null;
+        all = all.concat(r.data.results || []);
+        return p < ((r.data.pageInfo && r.data.pageInfo.pages) || 1) ? page(p + 1) : all;
+      });
+    }
+    return page(1);
+  }
   function loadLibrary() {
-    if (lib && Date.now() - libAt < 30000) return Promise.resolve();
-    return CastrariumAPI.call('GET', '/library/series').then(function (r) { if (r.ok) { lib = r.data.results || []; libAt = Date.now(); } });
+    var k = kind();
+    if (lib && libKind === k && Date.now() - libAt < 30000) return Promise.resolve();
+    if (k === 'movies') return allMovies().then(function (l) { if (l) { lib = l; libKind = k; libAt = Date.now(); } });
+    return CastrariumAPI.call('GET', '/library/series').then(function (r) { if (r.ok) { lib = r.data.results || []; libKind = k; libAt = Date.now(); } });
   }
   function closeDD() { if (dd) { dd.remove(); dd = null; } rows = []; }
   function choose(row) {
@@ -117,22 +132,22 @@
     var v = input.value.trim();
     if (!v || !onSeriesPage() || !open) { closeDD(); return; }
     var found = matches(v);
-    rows = found.map(function (m) { return { href: '#/series/' + m.s.id, m: m }; });
+    rows = found.map(function (m) { return { href: '#/' + kind() + '/' + m.s.id, m: m }; });
     rows.push({ href: null });
     if (at >= rows.length) at = 0;
     if (!dd) { dd = h('div', { class: 'hs-dd', role: 'listbox' }); wrap.appendChild(dd); }
     dd.textContent = '';
     var i = 0;
     if (found.length) {
-      dd.appendChild(h('div', { class: 'hs-h', text: 'Existing Series' }));
+      dd.appendChild(h('div', { class: 'hs-h', text: kind() === 'movies' ? 'Existing Movies' : 'Existing Series' }));
       found.forEach(function (m) {
         var idx = i++, s = m.s;
         var poster = s.posterPath ? h('img', { src: '/imageproxy/tmdb/t/p/w92' + s.posterPath, alt: '' }) : h('span', { class: 'np' });
-        dd.appendChild(h('a', { class: 'hs-row' + (idx === at ? ' on' : ''), href: '#/series/' + s.id, role: 'option', onmousedown: function (e) { e.preventDefault(); }, onclick: function (e) { e.preventDefault(); choose(rows[idx]); } },
-          poster, h('span', { class: 'hs-t' }, h('span', { class: 'n', text: s.title + (s.year ? ' (' + s.year + ')' : '') }), m.via ? h('span', { class: 'a', text: 'Also known as ' + m.via }) : null)));
+        dd.appendChild(h('a', { class: 'hs-row' + (idx === at ? ' on' : ''), href: '#/' + kind() + '/' + s.id, role: 'option', onmousedown: function (e) { e.preventDefault(); }, onclick: function (e) { e.preventDefault(); choose(rows[idx]); } },
+          poster, h('span', { class: 'hs-t' }, h('span', { class: 'n', text: s.title + (s.year ? ' (' + s.year + ')' : '') }), m.via ? h('span', { class: 'a', text: (kind() === 'movies' ? 'Original title: ' : 'Also known as ') + m.via }) : null)));
       });
     }
-    dd.appendChild(h('div', { class: 'hs-h', text: 'Add New Series' }));
+    dd.appendChild(h('div', { class: 'hs-h', text: kind() === 'movies' ? 'Add New Movie' : 'Add New Series' }));
     var ai = i;
     dd.appendChild(h('a', { class: 'hs-row' + (ai === at ? ' on' : ''), href: '#/search?query=' + encodeURIComponent(v), role: 'option', onmousedown: function (e) { e.preventDefault(); }, onclick: function (e) { e.preventDefault(); choose(rows[ai]); } },
       UI.icon('search'), h('span', { class: 'hs-t' }, h('span', { class: 'n', text: 'Search for ' + v }))));

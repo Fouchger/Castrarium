@@ -112,10 +112,10 @@ func setupLibrary(t *testing.T) *env {
 	tm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		movie := func(id int, title, date, imdb string) {
 			fmt.Fprintf(w, `{"id":%d,"title":%q,"overview":"About %s","release_date":%q,"runtime":100,"imdb_id":%q,"poster_path":"/p%d.jpg","backdrop_path":null,
-				"original_language":"en","genres":[{"name":"Action"}],"production_companies":[{"name":"Studio %d"}],
+				"original_language":"en","original_title":"Orig %s","vote_average":7.5,"vote_count":12,"popularity":42.5,"genres":[{"name":"Action"}],"production_companies":[{"name":"Studio %d"}],
 				"belongs_to_collection":{"id":9,"name":"The Collection"},
 				"release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":"R","type":3,"release_date":%q},{"certification":"","type":4,"release_date":"2000-05-05T00:00:00.000Z"}]}]}}`,
-				id, title, title, date, imdb, id, id, date+"T00:00:00.000Z")
+				id, title, title, date, imdb, id, title, id, date+"T00:00:00.000Z")
 		}
 		switch r.URL.Path {
 		case "/movie/603":
@@ -818,5 +818,30 @@ func TestMovieLibraryImportMonitorChoices(t *testing.T) {
 	var n int
 	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_movies WHERE tmdb_id=7`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("a refused choice must add nothing: %d %v", n, err)
+	}
+}
+
+// The list carries the facts the Movies page sorts and filters on: the other release dates, TMDB's rating and popularity
+// and the original title.
+func TestMovieListCarriesReleaseDatesAndRating(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	root := t.TempDir()
+	e.addRoot(t, root)
+	dir := filepath.Join(root, "The Matrix (1999)")
+	writeFile(t, filepath.Join(dir, "The.Matrix.1999.1080p.BluRay.mkv"), 1000)
+	code, _ := o.do("POST", "/api/v1/libraryimport/movies", []map[string]any{{"path": dir, "tmdbId": 603}})
+	want(t, "import", code, 200)
+	code, body := o.do("GET", "/api/v1/library/movies", nil)
+	want(t, "list", code, 200)
+	res, _ := body["results"].([]any)
+	if len(res) != 1 {
+		t.Fatalf("list: %v", body)
+	}
+	m := res[0].(map[string]any)
+	if m["digitalRelease"] != "2000-05-05" || m["rating"] != 7.5 || m["popularity"] != 42.5 || m["originalTitle"] != "Orig The Matrix" {
+		t.Fatalf("movie = %v", m)
 	}
 }

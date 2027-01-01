@@ -128,6 +128,9 @@ type movieMeta struct {
 	Overview      string
 	Runtime       int
 	Release       *time.Time
+	OrigTitle     string
+	Rating        *float64
+	Popularity    *float64
 	Digital       *time.Time
 	Physical      *time.Time
 	Certification string
@@ -147,6 +150,10 @@ type tmdbMovie struct {
 	Overview            string                  `json:"overview"`
 	Runtime             *int                    `json:"runtime"`
 	ReleaseDate         string                  `json:"release_date"`
+	OriginalTitle       string                  `json:"original_title"`
+	VoteAverage         float64                 `json:"vote_average"`
+	VoteCount           int                     `json:"vote_count"`
+	Popularity          float64                 `json:"popularity"`
 	OriginalLanguage    string                  `json:"original_language"`
 	PosterPath          *string                 `json:"poster_path"`
 	BackdropPath        *string                 `json:"backdrop_path"`
@@ -192,12 +199,17 @@ func metaFromTMDB(b []byte) (movieMeta, error) {
 	if t.ID <= 0 || t.Title == "" {
 		return movieMeta{}, errors.New("tmdb: not a movie")
 	}
-	m := movieMeta{TmdbID: t.ID, ImdbID: t.ImdbID, Title: t.Title, Overview: t.Overview, Language: t.OriginalLanguage, Release: parseDay(t.ReleaseDate), Genres: []string{}}
+	pop := t.Popularity
+	m := movieMeta{OrigTitle: t.OriginalTitle, Popularity: &pop, TmdbID: t.ID, ImdbID: t.ImdbID, Title: t.Title, Overview: t.Overview, Language: t.OriginalLanguage, Release: parseDay(t.ReleaseDate), Genres: []string{}}
 	if t.Runtime != nil {
 		m.Runtime = *t.Runtime
 	}
 	if m.Release != nil {
 		m.Year = m.Release.Year()
+	}
+	if t.VoteCount > 0 {
+		v := t.VoteAverage
+		m.Rating = &v
 	}
 	if t.PosterPath != nil {
 		m.Poster = *t.PosterPath
@@ -271,11 +283,11 @@ func isPathTaken(err error) bool {
 func (d *discoverAPI) insertMovie(ctx context.Context, m movieMeta, source string, rootID *int64, path *string, monitored bool) (id int64, created bool, err error) {
 	err = d.db.QueryRow(ctx, `INSERT INTO library_movies(tmdb_id, imdb_id, title, sort_title, year, overview, runtime, release_date, digital_release,
 		physical_release, certification, genres, studio, original_language, collection_tmdb_id, collection_name, poster_path, backdrop_path,
-		monitored, root_folder_id, path, source, metadata_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22, CASE WHEN $23 THEN now() END)
+		monitored, root_folder_id, path, source, metadata_at, rating, popularity, original_title)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22, CASE WHEN $23 THEN now() END, $24, $25, $26)
 		ON CONFLICT (tmdb_id) DO NOTHING RETURNING id`,
 		m.TmdbID, m.ImdbID, m.Title, sortTitle(m.Title), m.Year, m.Overview, m.Runtime, m.Release, m.Digital, m.Physical, m.Certification,
-		nzStrings(m.Genres), m.Studio, m.Language, m.CollID, m.CollName, m.Poster, m.Backdrop, monitored, rootID, path, source, m.Year > 0 || m.Overview != "" || m.Poster != "").Scan(&id)
+		nzStrings(m.Genres), m.Studio, m.Language, m.CollID, m.CollName, m.Poster, m.Backdrop, monitored, rootID, path, source, m.Year > 0 || m.Overview != "" || m.Poster != "", m.Rating, m.Popularity, m.OrigTitle).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -296,9 +308,9 @@ func nzStrings(s []string) []string {
 func (d *discoverAPI) updateMovieMeta(ctx context.Context, id int64, m movieMeta) error {
 	_, err := d.db.Exec(ctx, `UPDATE library_movies SET imdb_id=$2, title=$3, sort_title=$4, year=$5, overview=$6, runtime=$7, release_date=$8,
 		digital_release=$9, physical_release=$10, certification=$11, genres=$12, studio=$13, original_language=$14, collection_tmdb_id=$15,
-		collection_name=$16, poster_path=$17, backdrop_path=$18, metadata_at=now() WHERE id=$1`,
+		collection_name=$16, poster_path=$17, backdrop_path=$18, rating=$19, popularity=$20, original_title=$21, metadata_at=now() WHERE id=$1`,
 		id, m.ImdbID, m.Title, sortTitle(m.Title), m.Year, m.Overview, m.Runtime, m.Release, m.Digital, m.Physical, m.Certification,
-		nzStrings(m.Genres), m.Studio, m.Language, m.CollID, m.CollName, m.Poster, m.Backdrop)
+		nzStrings(m.Genres), m.Studio, m.Language, m.CollID, m.CollName, m.Poster, m.Backdrop, m.Rating, m.Popularity, m.OrigTitle)
 	return err
 }
 
