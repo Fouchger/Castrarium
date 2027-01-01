@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -772,6 +773,7 @@ func (r *Runner) readRow(row node, p *page, vars map[string]any) (indexers.Resul
 				result[name] = ""
 				continue
 			}
+			slog.Debug("a row was skipped: a required field could not be read", "definition", r.Def.ID, "field", f.Name, "error", err)
 			return indexers.Result{}, false // a row without a required field is not a release
 		}
 		result[name] = val

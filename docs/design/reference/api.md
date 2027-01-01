@@ -4,7 +4,11 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `d4d45cb` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+<<<<<<< HEAD
+| Verified against | `3490d6e` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+=======
+| Verified against | `9126cbc` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+>>>>>>> b3952d9 (Docs: Upgrade available notice and About part of System (#279))
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -295,3 +299,5 @@ See the [feature design](../features/indexers.md). Every route needs `MANAGE_SET
 | `GET /imageproxy/tmdb/t/p/{size}/{file}` | none | TMDB images from our own origin |
 | `GET /imageproxy/flags/{size}/{file}` | none | Country flags from flagcdn.com, cached 24 hours. `size` is `16x12`, `32x24` or `48x36`, `file` is two lower-case letters and `.png`; otherwise 400 |
 | `GET /api/v1/modules` | none | The registered feature modules |
+| `GET /api/v1/system/update` | `MANAGE_SETTINGS` | The upgrade notice (#271): `{enabled, setting, forcedOff, current, dev, failed}`, plus `latest`, `checkedAt` when a version is known, and `available: true` with `notesUrl` (the GitHub release page of that version) when it is newer than `current`. `enabled` is the stored setting and not `CASTRARIUM_UPDATE_CHECK=false`; a dev build (`current` not plain `X.Y.Z`) never asks GitHub. `?refresh=1` asks again, but never sooner than 5 minutes after the last request, whoever asked |
+| `PUT /api/v1/system/update` | `MANAGE_SETTINGS` | Body `{enabled: true or false}` (400 otherwise) saves the setting (settings group `updates`, default on) and answers like the GET. It cannot turn the check on when `CASTRARIUM_UPDATE_CHECK=false` |
