@@ -16,7 +16,7 @@ import (
 var templateFuncs = template.FuncMap{
 	"replace":    func(s, old, new string) string { return strings.ReplaceAll(s, old, new) },
 	"re_replace": func(s, pattern, repl string) string { return reReplace(s, pattern, repl) },
-	"join":       func(sep string, items []string) string { return strings.Join(items, sep) },
+	"join":       joinItems,
 	"lower":      strings.ToLower,
 	"upper":      strings.ToUpper,
 	"urlencode":  url.QueryEscape,
@@ -37,7 +37,8 @@ func apply(tpl string, vars map[string]any) (string, error) {
 	if !strings.Contains(tpl, "{{") {
 		return tpl, nil
 	}
-	t, err := template.New("").Funcs(templateFuncs).Option("missingkey=zero").Parse(tpl)
+	tpl2 := hyphenConfig.ReplaceAllString(tpl, `(index .Config "$1")`)
+	t, err := template.New("").Funcs(templateFuncs).Option("missingkey=zero").Parse(tpl2)
 	if err != nil {
 		return "", fmt.Errorf("template %q: %w", tpl, err)
 	}
@@ -62,3 +63,31 @@ func baseVars(config map[string]string, now time.Time) map[string]any {
 		"False":  "",
 	}
 }
+
+// joinItems joins a list with a separator. Definitions write it both ways round (`join .Categories ","` and
+// `join "," .Categories`), so the list and the separator are told apart by type; an empty list gives "".
+func joinItems(a, b any) string {
+	toList := func(v any) ([]string, bool) {
+		switch x := v.(type) {
+		case []string:
+			return x, true
+		case nil:
+			return nil, true
+		}
+		return nil, false
+	}
+	if sep, ok := a.(string); ok {
+		if items, ok := toList(b); ok {
+			return strings.Join(items, sep)
+		}
+	}
+	if items, ok := toList(a); ok {
+		if sep, ok := b.(string); ok {
+			return strings.Join(items, sep)
+		}
+	}
+	return ""
+}
+
+// hyphenConfig finds `.Config.some-name`, which the template language cannot read as a field.
+var hyphenConfig = regexp.MustCompile(`\.Config\.([A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)+)`)
