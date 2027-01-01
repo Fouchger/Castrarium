@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"sync"
 	"testing"
 
 	"castrarium/internal/cache"
@@ -14,9 +16,12 @@ import (
 // finds the title or person with that id, an empty query and a TMDB failure give an empty list, as Seerr does.
 func TestSearch(t *testing.T) {
 	var asked []string
+	var mu sync.Mutex
 	fail := false
 	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		asked = append(asked, r.URL.Path+"?"+r.URL.RawQuery)
+		mu.Unlock()
 		if fail {
 			http.Error(w, "down", http.StatusInternalServerError)
 			return
@@ -29,6 +34,12 @@ func TestSearch(t *testing.T) {
 				{"id":2,"media_type":"person","name":"Dune Person","profile_path":"/a.jpg","known_for":[]}]}`))
 		case "/movie/603":
 			w.Write([]byte(`{"id":603,"title":"The Matrix","release_date":"1999-03-30","genres":[{"id":28,"name":"Action"}]}`))
+		case "/find/tt0133093", "/find/121361":
+			w.Write([]byte(`{"movie_results":[{"id":603,"title":"The Matrix"}],"tv_results":[{"id":4,"name":"A Show"}],"person_results":[]}`))
+		case "/search/movie":
+			w.Write([]byte(`{"results":[{"id":9,"title":"Dune 2021"}]}`))
+		case "/search/tv":
+			w.Write([]byte(`{"results":[{"id":8,"name":"Dune Show"}]}`))
 		case "/person/603":
 			w.Write([]byte(`{"id":603,"name":"Somebody","profile_path":"/s.jpg"}`))
 		default:
@@ -67,6 +78,35 @@ func TestSearch(t *testing.T) {
 	}
 	if ids := rs[0].(map[string]any)["genreIds"].([]any); len(ids) != 1 || ids[0].(float64) != 28 {
 		t.Errorf("a details answer must give genre ids: %v", rs[0])
+	}
+
+	// imdb: and tvdb: go through TMDB's find endpoint and get their media type set; year: searches movies and series of that year
+	for q, kinds := range map[string][]string{"imdb:tt0133093": {"movie", "tv"}, "tvdb:121361": {"movie", "tv"}, "year:2021 dune": {"movie", "tv"}} {
+		code, out = call("/api/v1/search?query=" + url.QueryEscape(q))
+		rs, _ = out["results"].([]any)
+		if code != 200 || len(rs) != len(kinds) {
+			t.Fatalf("%s: %d %v", q, code, out)
+		}
+		for i, k := range kinds {
+			if rs[i].(map[string]any)["mediaType"] != k {
+				t.Errorf("%s result %d is %v, want %v", q, i, rs[i].(map[string]any)["mediaType"], k)
+			}
+		}
+	}
+	gotMovie, gotTv := false, false
+	for _, a := range asked {
+		if contains(a, "query=dune") && contains(a, "primary_release_year=2021") {
+			gotMovie = true
+		}
+		if contains(a, "query=dune") && contains(a, "first_air_date_year=2021") {
+			gotTv = true
+		}
+		if contains(a, "year%3A") {
+			t.Errorf("the year: text must not be sent on: %s", a)
+		}
+	}
+	if !gotMovie || !gotTv {
+		t.Errorf("the year search must ask for movies and series of that year: %v", asked)
 	}
 
 	// no query: nothing is asked; TMDB down: an empty list, not an error
