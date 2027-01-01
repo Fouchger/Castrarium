@@ -56,6 +56,7 @@
   }
 
   function placeholderCard(o) { return h('div', { class: 'tc ph' + (o && o.expand ? ' expand' : '') }, h('div', { class: 'tc-in' })); }
+  function requestPlaceholder() { return h('div', { class: 'rc rc-ph' }); }
 
   function personCard(it, o) {
     o = o || {};
@@ -124,7 +125,7 @@
     }
     var ph = []; for (var i = 0; i < 10; i++) ph.push(o.placeholder ? o.placeholder() : placeholderCard());
     fill(ph);
-    root.fill = fill; root.empty = function (m) { track.textContent = ''; track.appendChild(h('div', { class: 'dc-empty', style: 'width:100%', text: m || 'No results.' })); };
+    root.fill = fill; root.empty = function (m) { track.textContent = ''; var d = h('div', { class: 'dc-empty', style: 'width:100%' }); if (m && m.nodeType) d.appendChild(m); else d.textContent = m || 'No results.'; track.appendChild(d); };
     return root;
   }
 
@@ -169,6 +170,26 @@
     return s;
   }
 
+  // A request in the Recent Requests row, as Seerr's RequestCard: backdrop, poster, year and type, title, who asked,
+  // the seasons (series), and the status.
+  function requestCard(x, t) {
+    var isTv = x.type === 'tv', title = t.title || t.name || '', year = (t.releaseDate || t.firstAirDate || '').slice(0, 4);
+    var RL = window.RequestList || {};
+    var bg = t.backdropPath ? 'background-image:linear-gradient(90deg,rgba(17,24,39,.92) 0%,rgba(17,24,39,.6) 100%),url(' + img('w1280', t.backdropPath) + ')' : '';
+    var poster = t.posterPath ? h('img', { class: 'rc-poster', src: img('w300', t.posterPath), alt: '', loading: 'lazy' }) : h('div', { class: 'rc-poster rc-none' }, K.icon('inbox'));
+    var fields = [];
+    fields.push(h('div', { class: 'rc-f' }, h('span', { class: 'l', text: 'Requested by' }), RL.userLink ? RL.userLink(x.requestedBy) : h('span', { text: (x.requestedBy && x.requestedBy.displayName) || 'Unknown' })));
+    if (isTv && x.seasons && x.seasons.length) {
+      fields.push(h('div', { class: 'rc-f' }, h('span', { class: 'l', text: x.seasons.length === 1 ? 'Season' : 'Seasons' }),
+        h('span', { class: 'rc-seasons' }, x.seasons.map(function (s) { return h('span', { text: s.seasonNumber === 0 ? 'Specials' : String(s.seasonNumber) }); }))));
+    }
+    fields.push(h('div', { class: 'rc-f' }, h('span', { class: 'l', text: 'Status' }), RL.statusBadge ? RL.statusBadge(x) : h('span', {})));
+    return h('div', { class: 'rc', style: bg, 'data-testid': 'request-card' }, h('div', { class: 'rc-main' },
+      h('div', { class: 'rc-kind', text: (year ? year + ' · ' : '') + (isTv ? 'Series' : 'Movie') }),
+      h('a', { class: 'rc-title', href: '#/' + x.type + '/' + x.media.tmdbId, text: title }), fields),
+      h('a', { class: 'rc-pw', href: '#/' + x.type + '/' + x.media.tmdbId }, poster));
+  }
+
   // ---- Discover (home) ----
   function home(container) {
     var d = today();
@@ -181,22 +202,26 @@
       if (!r.results.length) return;
       recent.fill(r.results.map(function (it) { return cardFor(it); })); recent.hidden = false;
     }).catch(noop);
-    // "Recent Requests" and "Your Watchlist" stay hidden while they are empty, as in Seerr.
-    if (may(16) || may(16384)) {
-      var reqs = slider({ title: 'Recent Requests', href: '#/requests?filter=all' }); reqs.hidden = true; page.appendChild(reqs);
-      get('/request?take=20&skip=0&filter=all&sort=added&sortDirection=desc').then(function (r) {
-        var rows = (r.results || []).filter(function (x) { return x.media && x.media.tmdbId; });
-        if (!rows.length) return;
-        return Promise.all(rows.map(function (x) {
-          return get('/' + x.type + '/' + x.media.tmdbId).then(function (t) { return cardFor(Object.assign({}, t, { mediaType: x.type, mediaInfo: Object.assign({}, t.mediaInfo, { status: x.media.status }) })); }).catch(function () { return null; });
-        })).then(function (cards) { cards = cards.filter(Boolean); if (cards.length) { reqs.fill(cards); reqs.hidden = false; } });
-      }).catch(noop);
-    }
+    // "Recent Requests" and "Your Watchlist" follow Seerr's rules. Recent Requests is for everyone (the server shows a
+    // person their own requests unless they may see all) and stays hidden while empty. Your Watchlist stays hidden
+    // while empty unless the person syncs their watchlist, and then says what will appear there.
+    var reqs = slider({ title: 'Recent Requests', href: '#/requests?filter=all', placeholder: requestPlaceholder }); reqs.hidden = true; page.appendChild(reqs);
+    get('/request?take=10&skip=0&filter=all&sort=added&sortDirection=desc').then(function (r) {
+      var rows = (r.results || []).filter(function (x) { return x.media && x.media.tmdbId; });
+      if (!rows.length) return;
+      reqs.hidden = false;
+      return Promise.all(rows.map(function (x) {
+        return get('/' + x.type + '/' + x.media.tmdbId).then(function (t) { return requestCard(x, t); }).catch(function () { return null; });
+      })).then(function (cards) { cards = cards.filter(Boolean); if (cards.length) reqs.fill(cards); else reqs.hidden = true; });
+    }).catch(noop);
     if (may(134217728)) {
       var wl = slider({ title: 'Your Watchlist', href: '#/discover/watchlist' }); wl.hidden = true; page.appendChild(wl);
-      get('/discover/watchlist').then(function (r) {
-        if (!r.results.length) return;
-        wl.fill(r.results.map(function (it) { return cardFor(it); })); wl.hidden = false;
+      Promise.all([get('/discover/watchlist'), me ? get('/user/' + me.id + '/settings/main').catch(function () { return {}; }) : Promise.resolve({})]).then(function (rs) {
+        var r = rs[0], sync = rs[1] && (rs[1].watchlistSyncMovies || rs[1].watchlistSyncTv);
+        if (r.results.length) { wl.fill(r.results.map(function (it) { return cardFor(it); })); wl.hidden = false; return; }
+        if (!sync) return;
+        wl.empty(h('span', {}, 'Media added to your ', h('a', { href: 'https://support.plex.tv/articles/universal-watchlist/', target: '_blank', rel: 'noreferrer', text: 'Plex Watchlist' }), ' will appear here.'));
+        wl.hidden = false;
       }).catch(noop);
     }
     page.appendChild(mediaSlider('Trending', '#/discover/trending', '/discover/trending'));
@@ -390,7 +415,10 @@
     back.addEventListener('mousedown', function (e) { if (e.target === back) close(); });
     function onKey(e) { if (e.key === 'Escape') close(); }
     document.addEventListener('keydown', onKey);
-    function close() { document.removeEventListener('keydown', onKey); back.remove(); onClose(); }
+    // The panel belongs to the page that opened it: going to another page (Movies to Series) closes it, as in Seerr.
+    // Filter changes use replaceState, so they do not fire hashchange.
+    window.addEventListener('hashchange', close);
+    function close() { document.removeEventListener('keydown', onKey); window.removeEventListener('hashchange', close); back.remove(); onClose(); }
     document.body.appendChild(back);
 
     var lbl = function (t) { return h('div', { class: 'fs-lbl', text: t }); };
