@@ -24,10 +24,35 @@ import (
 // maxPage caps what is read from one response.
 const maxPage = 16 << 20
 
-// ErrChallenge means the site answered with a bot check (for example Cloudflare's "Just a moment") that was not passed.
-// Passing one is not the engine's job: build the client in Runner.HTTP with a transport that does it (internal/solver
-// wraps the client's transport). When that transport passes the check, the engine never sees the challenge.
+// ErrChallenge means the site answered with a bot check (for example Cloudflare's "Just a moment") that was not passed:
+// no Solver is set, or the page was still a check after one solve.
 var ErrChallenge = errors.New("the site asked for a browser check that was not passed")
+
+// Solver passes a browser check for one request (GET or POST; the answer carries the page). internal/solver's adapter is the
+// intended implementation. The runner detects the challenge (see isChallenge), calls Solve once, keeps the returned
+// cookies in the client's jar and switches to the returned user agent so later requests are not challenged again.
+type Solver interface {
+	Solve(ctx context.Context, req SolveRequest) (*SolveResult, error)
+}
+
+// SolveRequest is a request the runner could not complete.
+type SolveRequest struct {
+	Method, URL string
+	Form        url.Values
+	UserAgent   string
+	Cookies     []*http.Cookie
+}
+
+// SolveResult is the solved page.
+type SolveResult struct {
+	Status    int
+	URL       string
+	Body      []byte
+	UserAgent string
+	// Solver is optional: it passes browser checks (see Solver).
+	Solver  Solver
+	Cookies []*http.Cookie
+}
 
 // Runner logs in to one tracker and searches it.
 type Runner struct {
@@ -36,6 +61,8 @@ type Runner struct {
 	HTTP   *http.Client      // optional: the one client every request goes through; made with a cookie jar when nil
 	// UserAgent is sent with every request (a solver transport may replace it for hosts it has cleared).
 	UserAgent string
+	// Solver is optional: it passes browser checks (see Solver).
+	Solver Solver
 
 	mu       sync.Mutex
 	base     *url.URL
@@ -135,7 +162,33 @@ func (r *Runner) do(ctx context.Context, method, target string, form url.Values,
 	}
 	p := &page{status: resp.StatusCode, url: resp.Request.URL, header: resp.Header, body: b}
 	if isChallenge(p) {
-		return nil, ErrChallenge
+		if r.Solver == nil {
+			return nil, ErrChallenge
+		}
+		// one solve per request: the answer is used as it is, and a page that is still a check is an error
+		jar := r.client().Jar
+		var cookies []*http.Cookie
+		if jar != nil {
+			cookies = jar.Cookies(resp.Request.URL)
+		}
+		res, err := r.Solver.Solve(ctx, SolveRequest{Method: method, URL: target, Form: form, UserAgent: r.UserAgent, Cookies: cookies})
+		if err != nil {
+			return nil, fmt.Errorf("the browser check could not be passed: %w", err)
+		}
+		if res.UserAgent != "" {
+			r.UserAgent = res.UserAgent
+		}
+		if jar != nil {
+			jar.SetCookies(resp.Request.URL, res.Cookies)
+		}
+		u, _ := url.Parse(res.URL)
+		if u == nil {
+			u = resp.Request.URL
+		}
+		p = &page{status: res.Status, url: u, header: http.Header{}, body: res.Body}
+		if isChallenge(p) {
+			return nil, ErrChallenge
+		}
 	}
 	return p, nil
 }

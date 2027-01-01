@@ -22,7 +22,7 @@ The package is `internal/cardigann`. Each file says in its header comment what i
 | `definition.go` | `parser.go` | The block names and shape of a definition (site, settings, caps, login, ratio, search with rows and fields), the category list and the rule that a definition needs a title. Re-written on `yaml.v3`, with additions (several search paths, JSON, `categorymappings`, `download`, headers, request delay, `optional`/`default`) |
 | `extract.go` | `selector.go` | Reading a value: selector, text, attribute, remove, case, filters. Re-written; adds JSON nodes |
 | `filters.go` | `filters.go` | Filter names and meaning: `querystring`, `timeparse`/`dateparse`, `regexp`, `split`, `replace`, `trim`, `append`, `prepend`, and the time-ago reading. Re-written without the fuzzytime library; more filters added |
-| `runner.go` | `runner.go`, `catmap.go` | The order of login (form, post, get, cookie), the login test, error blocks, and the category resolution. Re-written on `net/http`; the session re-login and the single HTTP client seam (for the solver transport) are new |
+| `runner.go` | `runner.go`, `catmap.go` | The order of login (form, post, get, cookie), the login test, error blocks, and the category resolution. Re-written on `net/http`; the session re-login and the solver hook (one solve per request) are new |
 
 The upstream's `definitions/` folder (58 definitions, 2016 to 2020) is **not** copied. Nothing here comes from Jackett or
 from Prowlarr's definitions repository; see [../jackett/NOTICE.md](../jackett/NOTICE.md).

@@ -249,7 +249,17 @@ func TestJSONSearch(t *testing.T) {
 	}
 }
 
-func TestChallengeIsReported(t *testing.T) {
+type fakeSolver struct {
+	calls int
+	body  string
+}
+
+func (f *fakeSolver) Solve(_ context.Context, req SolveRequest) (*SolveResult, error) {
+	f.calls++
+	return &SolveResult{Status: 200, URL: req.URL, Body: []byte(f.body), UserAgent: "solver-ua"}, nil
+}
+
+func TestChallengeGoesToSolver(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api" {
 			w.Header().Set("Cf-Mitigated", "challenge")
@@ -262,8 +272,33 @@ func TestChallengeIsReported(t *testing.T) {
 	defer srv.Close()
 	r := New(def(t, jsonDef, srv.URL), nil)
 	if _, err := r.Search(context.Background(), indexers.Query{Text: "a"}); err != ErrChallenge {
-		t.Fatalf("want ErrChallenge, got %v", err)
+		t.Fatalf("without a solver want ErrChallenge, got %v", err)
 	}
+	s := &fakeSolver{body: `{"data":{"torrents":[{"name":"Solved","hash":"","size":1,"seeds":1,"cat":5,"added":1700000000}]}}`}
+	r = New(def(t, jsonDef, srv.URL), nil)
+	r.Solver = s
+	res, err := r.Search(context.Background(), indexers.Query{Text: "a"})
+	if err != nil || len(res) != 1 || res[0].Title != "Solved" || s.calls != 1 || r.UserAgent != "solver-ua" {
+		t.Fatalf("%v %v calls=%d", err, res, s.calls)
+	}
+	// a solve that still returns a check stops after one try
+	s2 := &fakeSolver{body: "<html><title>Just a moment...</title></html>"}
+	s2h := &fakeSolverStatus{fakeSolver: s2}
+	r = New(def(t, jsonDef, srv.URL), nil)
+	r.Solver = s2h
+	if _, err := r.Search(context.Background(), indexers.Query{Text: "a"}); err != ErrChallenge || s2.calls != 1 {
+		t.Fatalf("want ErrChallenge after one solve, got %v (calls %d)", err, s2.calls)
+	}
+}
+
+type fakeSolverStatus struct{ *fakeSolver }
+
+func (f *fakeSolverStatus) Solve(ctx context.Context, req SolveRequest) (*SolveResult, error) {
+	res, err := f.fakeSolver.Solve(ctx, req)
+	if res != nil {
+		res.Status = 403
+	}
+	return res, err
 }
 
 func TestParseRejects(t *testing.T) {
