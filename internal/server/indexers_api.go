@@ -29,13 +29,14 @@ type indexersAPI struct {
 	box       *secrets.Box
 	client    *indexers.Client
 	defs      *cardigann.Catalog
+	solver    cardigann.Solver
 	userAgent string
 	mu        sync.Mutex
 	runners   map[int64]runnerEntry
 	log       *slog.Logger
 }
 
-func newIndexersAPI(db *pgxpool.Pool, box *secrets.Box, client *indexers.Client, defs *cardigann.Catalog, log *slog.Logger) *indexersAPI {
+func newIndexersAPI(db *pgxpool.Pool, box *secrets.Box, client *indexers.Client, defs *cardigann.Catalog, sv cardigann.Solver, log *slog.Logger) *indexersAPI {
 	ua := "Castrarium/" + Version + " (+https://github.com/Fouchger/Castrarium)"
 	if client == nil {
 		client = indexers.New(ua, 30*time.Second)
@@ -43,7 +44,7 @@ func newIndexersAPI(db *pgxpool.Pool, box *secrets.Box, client *indexers.Client,
 	if defs == nil {
 		defs = cardigann.NewCatalog()
 	}
-	return &indexersAPI{store: store.NewIndexers(db), box: box, client: client, defs: defs, userAgent: ua, log: log}
+	return &indexersAPI{store: store.NewIndexers(db), box: box, client: client, defs: defs, solver: sv, userAgent: ua, log: log}
 }
 
 func (a *indexersAPI) routes(mux *http.ServeMux) {

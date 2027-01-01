@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -136,5 +137,68 @@ func TestDefinitionIndexer(t *testing.T) {
 	_, out = o.do("POST", fmt.Sprintf("/api/v1/indexers/%d/test", id), nil)
 	if out["ok"] != false || !strings.Contains(fmt.Sprint(out["error"]), "Wrong password") {
 		t.Fatalf("want the site's message: %v", out)
+	}
+}
+
+type stubSolver struct{ calls int }
+
+func (s *stubSolver) Solve(_ context.Context, req cardigann.SolveRequest) (*cardigann.SolveResult, error) {
+	s.calls++
+	return &cardigann.SolveResult{Status: 200, URL: req.URL, UserAgent: "solver-ua",
+		Body: []byte(`<html><table><tr class="r"><td class="n">Solved Film</td><td><a class="d" href="/dl/9">x</a></td><td class="s">5</td></tr></table></html>`)}, nil
+}
+
+func TestDefinitionIndexerBehindABrowserCheck(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/browse" {
+			w.Header().Set("Cf-Mitigated", "challenge")
+			w.WriteHeader(403)
+			_, _ = w.Write([]byte("<html><title>Just a moment...</title></html>"))
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	t.Cleanup(site.Close)
+	src := strings.ReplaceAll(`
+id: guarded
+name: Guarded
+type: public
+links: [SITE]
+caps: {categorymappings: [{id: "1", cat: Movies}]}
+search:
+  path: /browse
+  rows: {selector: tr.r}
+  fields:
+    title: {selector: td.n}
+    download: {selector: a.d, attribute: href}
+    seeders: {selector: td.s}
+    category: {text: "1"}
+`, "SITE", site.URL)
+	cat := cardigann.NewCatalog()
+	if err := cat.Add("guarded.yml", []byte(src)); err != nil {
+		t.Fatal(err)
+	}
+
+	// without a solver the page says what to set
+	e := setupWith(t, func(o *Options) { o.Definitions = cat })
+	o := e.admin(t)
+	code, ix := o.do("POST", "/api/v1/indexers", map[string]any{"name": "G", "protocol": "cardigann", "definitionId": "guarded"})
+	want(t, "add", code, 201)
+	_, out := o.do("POST", fmt.Sprintf("/api/v1/indexers/%d/test", int64(ix["id"].(float64))), nil)
+	if out["ok"] != false || !strings.Contains(fmt.Sprint(out["error"]), "CASTRARIUM_SOLVER_URL") {
+		t.Fatalf("want the hint: %v", out)
+	}
+
+	// with one, the search goes through it
+	sv := &stubSolver{}
+	e2 := setupWith(t, func(o *Options) { o.Definitions = cat; o.Solver = sv })
+	o2 := e2.admin(t)
+	code, _ = o2.do("POST", "/api/v1/indexers", map[string]any{"name": "G", "protocol": "cardigann", "definitionId": "guarded"})
+	want(t, "add 2", code, 201)
+	code, res := o2.do("GET", "/api/v1/indexers/search?q=film", nil)
+	want(t, "search", code, 200)
+	rows := res["results"].([]any)
+	if len(rows) != 1 || rows[0].(map[string]any)["title"] != "Solved Film" || sv.calls == 0 {
+		t.Fatalf("results %v calls %d", res, sv.calls)
 	}
 }

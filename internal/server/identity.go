@@ -41,6 +41,7 @@ type Options struct {
 	CoverDir    string                // where album covers are kept (a folder that survives restarts); empty means a temporary one
 	Indexers    *indexers.Client      // talks to the indexers; nil means the real one (tests can shorten its time limits)
 	Definitions *cardigann.Catalog    // indexer definitions; nil means none are installed
+	Solver      cardigann.Solver      // passes browser checks for definition-based indexers; nil (an empty interface) means none
 }
 
 type identity struct {
