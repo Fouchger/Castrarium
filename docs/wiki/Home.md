@@ -19,6 +19,7 @@ media server.
 12. [Production deployment](Production-Deployment.md)
 13. [Configuration](Configuration.md)
 14. [Indexers](Indexers.md)
+15. [Naming (Preview Rename)](Naming.md)
 
 ## Not built yet
 

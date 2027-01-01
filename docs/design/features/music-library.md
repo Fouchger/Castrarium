@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `4f57e1f` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
+| Verified against | `d9bf55b` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Series library](series-library.md) and [Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-music-library), [data model](../reference/data-model.md), [configuration](../reference/configuration.md#outbound-connections) |
 
@@ -15,7 +15,7 @@ rows in the database, and the audio files found in each artist folder are matche
 Import**. Metadata comes from **MusicBrainz**, covers from the **Cover Art Archive**. The pages follow Lidarr's layout.
 Nothing is downloaded, searched for, retagged or sent to Lidarr. Track files are renamed only when an administrator asks, after a preview (section 6a). The user's wording is in [Music](../../wiki/Music.md).
 
-Non-goals today: downloading, indexer search, quality and metadata profiles, retag, rename without a preview, editable names, Manage Tracks, history, Manual
+Non-goals today: downloading, indexer search, quality and metadata profiles, retag, rename without a preview, Manage Tracks, history, Manual
 Import, Unmapped Files, custom filters, an "Add artist" search, and any music request flow.
 
 ## 2. Where the data comes from
@@ -122,7 +122,7 @@ The one place, besides the optional delete in section 7, where the music library
 
 - **Preview.** `GET /library/artists/{id}/rename` (sign-in): `{items: [{fileId, album, from, to, status}]}`, paths relative to the artist folder. `status` is `rename`, `exists`, `conflict`, `missing` or `unknown`. `unknown` means the track's title is not known yet (the album's tracklist has not been read, see section 9), so the file is listed with no new name and left alone rather than renamed to a guess. Errors: 404 `Artist not found.`; 409 `This artist has no folder yet.`, `The artist folder is not there.` or `The artist folder is not inside a root folder.`
 - **Apply.** `POST /library/artists/{id}/rename` (`MANAGE_SETTINGS`), body `{fileIds}` (1 to 5000, else 400). The names are worked out again, so a file that changed since the preview is skipped. Reply `{renamed, results: [{fileId, status}]}` (`renamed`, `exists`, `conflict`, `missing`, `unknown`, `failed` or `unchanged`). A renamed file's `relative_path` is updated and emptied folders are removed, but never the artist folder.
-- **Names** (fixed for now; editable formats are [#168](https://github.com/Fouchger/Castrarium/issues/168)). `Album (Year)/Artist - Album - 01 - Title.ext`, and for an album that has files on more than one disc `Album (Year)/Disc 01/Artist - Album - 01 - Title.ext`. A file with no title, no album name or a track number of 0 gets no name at all and is listed as `unknown`. The year is the album's release year and is dropped with its brackets when unknown. Characters a name cannot hold are replaced as Sonarr and Lidarr do (`AC/DC` becomes `AC+DC`). Lidarr's `{Medium Format}` is the medium's format (`CD`, `Vinyl`); Castrarium does not store it, so it is always `Disc`, which the scan reads back as a disc folder.
+- **Names** come from the [Naming settings](naming-settings.md) (a `/` in the track format starts a folder); the defaults give `Album (Year)/Artist - Album - 01 - Title.ext`, and for an album that has files on more than one disc `Album (Year)/Disc 01/Artist - Album - 01 - Title.ext`. A file with no title, no album name or a track number of 0 gets no name at all and is listed as `unknown`. The year is the album's release year and is dropped with its brackets when unknown. Characters a name cannot hold are replaced as Sonarr and Lidarr do (`AC/DC` becomes `AC+DC`). Lidarr's `{Medium Format}` is the medium's format (`CD`, `Vinyl`); Castrarium does not store it, so it is always `Disc`, which the scan reads back as a disc folder.
 - **The artist folder is not renamed**, and files stay inside it (the same mover as series and movies: no overwrite, no `..`, links not followed).
 - **Scan reads the new names back.** `Artist - Album - 01 - Title` resolves to disc 1 (or the disc of its `Disc n` folder) and track 1, so a refresh after renaming keeps every file. Nothing is renamed by a scan or a refresh.
 
@@ -169,6 +169,6 @@ stub). The test stub rejects an `inc` sent as `%2B`, but the live service was no
 
 ## 13. Known gaps
 
-- Monitoring has no effect yet; there is no downloading, search or retag. Rename has fixed names and leaves the artist folder and any sidecar files (for example `.lrc` or cover images) alone.
+- Monitoring has no effect yet; there is no downloading, search or retag. Preview Rename leaves the artist folder and any sidecar files (for example `.lrc` or cover images) alone.
 - The `inc=genres+ratings` encoding (a literal `+`) has not been checked against the live service.
 - A release image reports `dev-<commit>` in its `User-Agent`, not its release number.
