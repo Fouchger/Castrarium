@@ -10,7 +10,7 @@ or its tag changes.
 | Image | Built from | Licence of Castrarium's part | Base |
 |---|---|---|---|
 | `ghcr.io/fouchger/castrarium` | `Dockerfile` | GPL-3.0 (`LICENSE`), with the Go packages in [go-modules.md](go-modules.md) | `gcr.io/distroless/static-debian12:nonroot` (distroless is Apache-2.0; the image also holds Debian's base files under their own licences, not listed here) |
-| `ghcr.io/fouchger/castrarium-solver` | `solver/Dockerfile` | GPL-3.0. Today a placeholder that only prints a line; it will hold Camoucat/Camouwolf/Camoucore code when ported (see their `NOTICE.md`) | `python:3.12-slim` (Python's licence and Debian's base files; not listed here) |
+| `ghcr.io/fouchger/castrarium-solver` | `solver/Dockerfile` | GPL-3.0 (Locksmith, `solver/app`), plus the packages and the Camoucat browser build it installs, listed with their licences in [locksmith/NOTICE.md](locksmith/NOTICE.md). Camoucat is MPL-2.0 and unmodified; the image is large (the browser is about 1.5 GB) | `python:3.12-slim-bookworm` (Python's licence and Debian's base files; not listed here) |
 
 ## Pulled by the user's Docker from the upstream registry, started by Castrarium's compose file
 

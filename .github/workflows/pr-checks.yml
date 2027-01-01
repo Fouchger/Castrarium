@@ -33,6 +33,12 @@ jobs:
         with: {go-version-file: go.mod}
       - if: steps.chg.outputs.code == 'true'
         run: go vet ./cmd/... ./internal/... ./web/... && go test ./cmd/... ./internal/... ./web/...
+      - if: steps.chg.outputs.code == 'true'
+        name: Solver unit tests (Locksmith; the real-browser tests need the image and are skipped here)
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- solver; then echo "solver unchanged"; exit 0; fi
+          docker run --rm -v "$PWD/solver:/s" -w /s python:3.12-slim-bookworm \
+            sh -c "pip install -q -r requirements.txt && python -m unittest discover -s app -t ."
 
   enforce-branch-policy:
     name: enforce-branch-policy
