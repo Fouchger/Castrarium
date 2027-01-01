@@ -225,7 +225,7 @@
   function dynamic(path) {
     var me = window.App.me, m;
     function can(bit) { return window.Users.hasAny(me, [bit]); }
-    function open(title, nav, fn) { renderNav(nav); document.title = title + ' · Castrarium'; fn(page); }
+    function open(title, nav, fn) { renderNav(nav); K.setTitle(title); fn(page); }
     function tab(rest) {
       rest = (rest || '').replace(/^\//, '');
       if (!rest || rest === 'main') return ['main'];
@@ -338,7 +338,7 @@
     if (dynamic(path)) return;
     var n = NAV.filter(function (x) { return x.path === path; })[0] || NAV[0];
     renderNav(n.path);
-    document.title = n.title + ' · Castrarium';
+    K.setTitle(n.title);
     if (n.path === '/system') return system(n);
     page.innerHTML = generic(n);
   }
