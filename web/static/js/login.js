@@ -67,7 +67,7 @@
     });
   });
 
-  A.state().then(function (s) {
+  A.state({ probe: true }).then(function (s) {
     if (!s.pub.initialized) { location.replace('/setup'); return; }
     if (s.me) { location.replace('/'); return; }
     if (s.pub.applicationTitle) document.title = 'Sign In - ' + s.pub.applicationTitle;
