@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft. Phases 1 to 3 (local, Jellyfin and Emby, and Plex sign-in, users, library selection and scan) are built and described here as built. Later phases are design only |
 | Owner | Fouchger |
-| Verified against | `3329cb6` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
+| Verified against | `d4d45cb` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
 
@@ -39,7 +39,7 @@ The target is feature parity with Seerr, not a subset. What Seerr contains (coun
 
 Method: Seerr's OpenAPI file is the contract for our API, and its existing test suites (`*.test.ts` next to the routes, entities and libraries) are ported as acceptance tests, so "100%" is measured, not assumed.
 
-Licences: Seerr is MIT, so porting it is straightforward and its copyright notice is kept. The other upstreams this project draws from include GPL-3.0 projects (Radarr, Sonarr, Lidarr, Prowlarr, autobrr, Bazarr, Byparr), so Castrarium as a whole is licensed GPL-3.0. **Jackett is different:** its licence is GPL version 2 with no version stated, and Castrarium relies on section 9 of that licence to use it under version 3 (a decision by Fouchger on 2027-01-01, with the accepted risk, in the licence ledger entry for Jackett); nothing from Jackett is ported yet. Apache-2.0 (cross-seed), MIT (qbit_manage, camoucore), BSD-3 (Camouwolf) and MPL-2.0 (Camoucat) are compatible with that.
+Licences: Seerr is MIT, so porting it is straightforward and its copyright notice is kept. The other upstreams this project draws from include GPL-3.0 projects (Radarr, Sonarr, Lidarr, Prowlarr, autobrr, Bazarr, Byparr), so Castrarium as a whole is licensed GPL-3.0. **Jackett is different:** its licence is GPL version 2 with no version stated, and Castrarium relies on section 9 of that licence to use it under version 3 (a decision by Fouchger on 2027-01-01, with the accepted risk, in the licence ledger entry for Jackett); **576 of Jackett's indexer definitions are ported** ([Indexers](indexers.md), section 10). Apache-2.0 (cross-seed), MIT (qbit_manage, camoucore), BSD-3 (Camouwolf) and MPL-2.0 (Camoucat) are compatible with that.
 
 Where Seerr and Castrarium overlap: Seerr sends approved requests to external Radarr and Sonarr servers. Castrarium also has its own movie and TV managers. The port keeps Seerr's "services" feature (connect to external Radarr and Sonarr servers) unchanged, and adds Castrarium's built-in managers as another target type, so a request can be routed to either.
 

@@ -31,5 +31,5 @@ Besides your media server and TMDB, the Castrarium server asks Rotten Tomatoes (
 for film and series scores, and `flagcdn.com` for country flag pictures, when someone opens a title page. These
 are optional: if your server cannot reach them, the scores and flags are left out. Your browser never contacts those hosts.
 
-If you use [Music](Music.md), the Castrarium server also asks MusicBrainz (`musicbrainz.org`) for artist and album details. For album covers the server asks the Cover Art Archive (`coverartarchive.org`, which forwards to archive.org) once per cover and keeps the picture. Your **browser** never contacts these hosts. Without them you just see grey tiles.
+If you use [Music](Music.md), the Castrarium server also asks MusicBrainz (`musicbrainz.org`) for artist and album details (set `CASTRARIUM_MUSICBRAINZ_URL` to use a mirror instead). For album covers the server asks the Cover Art Archive (`coverartarchive.org`, which forwards to archive.org) once per cover and keeps the picture. Your **browser** never contacts these hosts. Without them you just see grey tiles.
 The [configuration reference](../design/reference/configuration.md#outbound-connections) lists the hosts.
