@@ -133,6 +133,30 @@ func Execute(ctx context.Context, e Env, r Runner, fetch Fetch) *Status {
 		}
 	}
 
+	// Locksmith is part of the stack from v0.0.4 on: its image of the same version must exist too, and it is big.
+	newHasSolver := HasService(string(plan.Compose), Solver)
+	solverTarget := SolverRepo + ":" + plan.Target
+	if newHasSolver {
+		_, haveLocal := u.docker(ctx, "image", "inspect", solverTarget)
+		if e.NoPull {
+			if haveLocal != nil {
+				return u.end("refused", solverTarget+" is not on this host. Nothing was changed.")
+			}
+		} else if _, err := u.docker(ctx, "manifest", "inspect", solverTarget); err != nil && haveLocal != nil {
+			return u.end("refused", solverTarget+" is not published (yet). Nothing was changed.")
+		}
+		if haveLocal != nil {
+			u.step("", "Locksmith (the Cloudflare solver) is about 3.5 GB and will be pulled too.")
+			// Only a warning: this page sees the install folder's disk, not necessarily the one Docker keeps its images on.
+			// ./upgrade.sh, which runs on the host, checks Docker's own disk and refuses.
+			if e.Free != nil {
+				if free := e.Free(e.Workspace); free >= 0 && free < solverSize {
+					u.step("", fmt.Sprintf("Warning: only %d MiB are free next to the install folder. If Docker keeps its images on the same disk the pull will fail and the upgrade will go back; free some space, or run ./upgrade.sh, which checks Docker's disk.", free>>20))
+				}
+			}
+		}
+	}
+
 	// ---- back up the database and read the backup back ----
 	u.step("backup", "Backing up the database")
 	dumpName := fmt.Sprintf("castrarium-%s-v%s.dump", time.Now().Format("20060102-150405"), e.From)
@@ -194,6 +218,7 @@ func Execute(ctx context.Context, e Env, r Runner, fetch Fetch) *Status {
 	if err := os.Rename(newPath, cur); err != nil {
 		return u.end("refused", "The new compose file could not be put in place: "+err.Error()+". Nothing was changed.")
 	}
+	oldHasSolver := HasService(string(old), Solver)
 	envFile := u.ws(".env")
 	prevEnv, hadEnv := envLine(envFile, "CASTRARIUM_VERSION")
 	if hadEnv {
@@ -205,7 +230,11 @@ func Execute(ctx context.Context, e Env, r Runner, fetch Fetch) *Status {
 		if hadEnv {
 			_ = setEnv(envFile, "CASTRARIUM_VERSION", prevEnv)
 		}
-		_, _ = u.docker(ctx, append(u.composeArgs(cur), "up", "-d", "--no-deps", App)...)
+		back := []string{"up", "-d", "--no-deps", App}
+		if oldHasSolver {
+			back = append(back, Solver)
+		}
+		_, _ = u.docker(ctx, append(u.composeArgs(cur), back...)...)
 		if u.waitHealthy(ctx) {
 			u.step("", e.From+" is running again.")
 		} else {
@@ -214,11 +243,23 @@ func Execute(ctx context.Context, e Env, r Runner, fetch Fetch) *Status {
 		return u.end("rolledback", why+" Castrarium "+e.From+" was put back. The database backup is kept in "+u.st.Backup+"; if "+e.From+" will not run against the database, restore it with ./upgrade.sh --restore "+u.st.Backup+".")
 	}
 
-	// ---- pull and recreate only the app ----
+	// ---- pull and recreate the app (and Locksmith), nothing else ----
 	if !e.NoPull {
 		u.step("pull", "Pulling "+target)
-		if out, err := u.docker(ctx, append(u.composeArgs(cur), "pull", App)...); err != nil {
+		pull := []string{"pull", App}
+		if newHasSolver {
+			pull = append(pull, Solver)
+		}
+		if out, err := u.docker(ctx, append(u.composeArgs(cur), pull...)...); err != nil {
 			return rollback("Pulling the new image failed (" + firstLine(out) + ").")
+		}
+	}
+	if newHasSolver {
+		// First, so the browser warms up while the app migrates. The app does not wait for it and works without it,
+		// so a solver that will not start is reported, not rolled back.
+		u.step("solver", "Starting Locksmith on "+plan.Target)
+		if out, err := u.docker(ctx, append(u.composeArgs(cur), "up", "-d", "--no-deps", Solver)...); err != nil {
+			u.step("", "Locksmith did not start ("+firstLine(out)+"). Castrarium works without it; only sites behind a Cloudflare check are affected. See: docker compose logs solver")
 		}
 	}
 	u.step("restart", "Restarting Castrarium on "+plan.Target+" (this page reconnects)")
