@@ -51,6 +51,8 @@ Each ported file's header names the upstream file and the commit. All were fetch
 
 Verification, 2027-01-01 (#273): 12 of the public definitions passed a slow live search (one request at a time, a pause between sites, no retry after a 403, 429 or browser check) and lost `unverified`; their headers say so.
 
+Second check, 2027-01-01 (#287), after the engine fixes in #284: 11 more passed and lost `unverified` (0magnet, 52bt, anirena, ehentai, mactorrentsdownload, magnetcat, sukebeinyaasi, torrentsome, torrenttip, u3c3, vsthouse). 23 public definitions in total are now verified.
+
 ## What Castrarium takes from it
 
 Nothing copied yet. This entry exists so the licence is checked before any code is ported. Its Cardigann-format indexer definitions are the likely source for an indexer catalogue, which is why the question above matters.
