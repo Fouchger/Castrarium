@@ -47,6 +47,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	newLibrarySeries(da).routes(s.mux)
 	newLibraryMusic(da).routes(s.mux)
 	newNamingAPI(da).routes(s.mux)
+	newUpdateAPI(store.NewSettings(deps.DB), log, opts).routes(s.mux)
 	if deps.DB != nil {
 		rootFolderInUse = func(ctx context.Context, path string) (bool, error) {
 			if used, err := da.movieLibraryUsesRootPath(ctx, path); used || err != nil {

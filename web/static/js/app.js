@@ -99,6 +99,45 @@
     return '<span class="pill ' + (v === 'ok' ? 'ok' : 'bad') + '">' + esc(v) + '</span>';
   }
 
+  // "Upgrade available": the banner under the header (people who manage settings only) and the About part of System.
+  // Everything read from the server is put in as text; the version is never used to build a command or an address.
+  function updateBanner(info) {
+    var el = document.getElementById('update-banner');
+    el.textContent = '';
+    if (!info || !info.available) { el.hidden = true; return; }
+    try { if (localStorage.getItem('castrarium.updateDismissed') === info.latest) { el.hidden = true; return; } } catch (e) { /* private mode */ }
+    var K = window.K, h = K.h;
+    el.appendChild(h('span', {}, h('strong', { text: 'Castrarium ' + info.latest + ' is available' }), ' (you run ' + info.current + '). Run ', h('code', { text: './upgrade.sh' }),
+      ' in your Castrarium folder to upgrade. ', h('a', { href: info.notesUrl, target: '_blank', rel: 'noopener noreferrer', text: 'Release notes' })));
+    el.appendChild(h('button', { type: 'button', 'aria-label': 'Dismiss', title: 'Hide this until a newer version comes out', text: '×', onclick: function () {
+      try { localStorage.setItem('castrarium.updateDismissed', info.latest); } catch (e) { /* private mode */ }
+      el.hidden = true;
+    } }));
+    el.hidden = false;
+  }
+  function updateAbout(box, refresh) {
+    var K = window.K, h = K.h;
+    box.textContent = '';
+    window.CastrariumAPI.call('GET', '/system/update' + (refresh ? '?refresh=1' : '')).then(function (r) {
+      if (!r.ok) { return; }
+      var d = r.data, rows = [['Version', d.current + (d.dev ? ' (development build)' : '')]];
+      if (!d.enabled) rows.push(['Newest version', d.forcedOff ? 'Not checked (turned off with CASTRARIUM_UPDATE_CHECK)' : 'Not checked (turned off)']);
+      else if (d.dev) rows.push(['Newest version', 'Not checked (development build)']);
+      else if (d.latest) {
+        rows.push(['Newest version', d.latest + (d.available ? ' is available' : ' (you are up to date)')]);
+        rows.push(['Last checked', new Date(d.checkedAt).toLocaleString()]);
+      } else rows.push(['Newest version', d.failed ? 'Could not be read from GitHub just now' : 'Not checked yet']);
+      var cb = h('input', { type: 'checkbox', checked: !!d.setting, disabled: !!d.forcedOff, onchange: function () {
+        window.CastrariumAPI.call('PUT', '/system/update', { enabled: cb.checked }).then(function (x) { if (x.ok) { updateBanner(x.data); updateAbout(box, false); } });
+      } });
+      box.appendChild(h('h2', { style: 'margin-top:28px', text: 'About' }));
+      box.appendChild(h('table', { class: 'table about-table' }, h('tbody', {}, rows.map(function (x) { return h('tr', {}, h('td', { text: x[0] }), h('td', { text: x[1] })); }))));
+      box.appendChild(h('label', { class: 'about-opt' }, cb, ' Look for a newer version once a day (one request to github.com that sends only this version number)'));
+      if (d.enabled && !d.dev) box.appendChild(h('p', {}, h('button', { class: 'k-btn', type: 'button', text: 'Check now', onclick: function () { updateAbout(box, true); } })));
+      updateBanner(d);
+    });
+  }
+
   function system(n) {
     page.innerHTML = toolbar(n.tools) +
       '<div class="page-body"><h1 class="page-title">System</h1><p class="lead">' + esc(n.blurb) +
@@ -116,7 +155,8 @@
         : '<tr><td colspan="2" style="color:var(--helpTextColor)">No modules registered yet</td></tr>';
       document.getElementById('sys').innerHTML =
         '<h2>Health</h2><table class="table"><thead><tr><th>Service</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-        '<h2 style="margin-top:28px">Modules</h2><table class="table"><thead><tr><th>Module</th><th>Status</th></tr></thead><tbody>' + mods + '</tbody></table>';
+        '<h2 style="margin-top:28px">Modules</h2><table class="table"><thead><tr><th>Module</th><th>Status</th></tr></thead><tbody>' + mods + '</tbody></table><div id="about"></div>';
+      if (window.Users.hasAny(window.App.me, [4])) updateAbout(document.getElementById('about'), true);
     }).catch(function (e) {
       document.getElementById('sys').innerHTML = '<div class="alert danger">Could not reach the API: ' + esc(e.message) + '</div>';
     });
@@ -257,6 +297,7 @@
     userMenu();
     document.body.style.visibility = "";
     route();
+    if (window.Users.hasAny(s.me, [4])) window.CastrariumAPI.call('GET', '/system/update').then(function (r) { if (r.ok) updateBanner(r.data); });
   }).catch(function () {
     document.body.style.visibility = "";
     page.innerHTML = "<div class=\"alert danger\">Could not reach the server.</div>";
