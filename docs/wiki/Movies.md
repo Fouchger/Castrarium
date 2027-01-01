@@ -32,7 +32,8 @@ Discover page.
 ## For administrators (Manage Settings)
 
 - **Update All**: re-reads TMDB for every movie and looks at each movie's folder again. It runs in the background: the button shows how far it is ("Updating 12 of 40") and the list reloads when it finishes.
-- **Refresh & Scan**, **Edit** (monitored, root folder, folder path) and **Delete** on a movie.
+- **Refresh & Scan**, **Edit** (monitored, root folder, folder path), **Preview Rename** and **Delete** on a movie.
+- **Preview Rename** (on a movie page): shows the movie's folder and the files whose name would change, old and new, with the ones that can be renamed ticked. Nothing is renamed until you press **Rename**, and nothing is renamed by a scan or refresh. Names follow Radarr's defaults: the file is `Title (Year) Quality`, for example `Heat (1995) Bluray-1080p.mkv`, and the folder is `Title (Year)`. They are not editable yet. Renaming the folder is a tick box of its own, and the movie keeps working after it. A file or folder is never overwritten: if the new name is taken, or two files would get the same name, it is skipped and the row says why. **Only the video files are renamed**: subtitle files and other extras next to a video keep their old names, so rename those yourself or they may stop matching (this is planned).
 - **Delete** removes the movie from the library and keeps its requests. There is a box, **Delete the movie folder on
   disk**, unticked. **If you tick it, the movie's whole folder and everything in it is deleted from disk.** It is refused
   unless the folder is inside a Movies root folder and no other movie is in it.
@@ -57,7 +58,7 @@ Discover page.
 If you imported a movie that was only requested, Castrarium gives that existing entry the folder instead of adding a second
 one. A movie that already has a folder is refused, and the message says where it is.
 
-**Files are never moved, renamed or copied.** Import only records the movies in Castrarium. For the best matches, give each
+**Import never moves, renames or copies files.** It only records the movies in Castrarium. (Renaming is a separate action, Preview Rename, on the movie page.) For the best matches, give each
 movie its own folder, named `Title (Year)`, with the quality in the file name (for example `movie.2008.bluray.mkv`). Only
 folders directly inside the root are looked at, and files such as trailers, samples and extras are ignored.
 

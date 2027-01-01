@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `ca58715` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `81ebbd5` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -192,6 +192,8 @@ Errors are `{"error": "<message>"}`. Folder and mount routes need `MANAGE_SETTIN
 | `GET /api/v1/library/movies/lookup?tmdbId=` | sign-in | `{id, tmdbId}`. 400 `tmdbId is required.`; 404 |
 | `GET /api/v1/library/movies/refresh/status` | sign-in | `{running, total, done, errors, startedAt, finishedAt}` (in memory, lost on restart) |
 | `POST /api/v1/library/movies/refresh` | `MANAGE_SETTINGS` | Add pending request movies, then refresh and rescan every movie in the background (4 at a time, 6 hours at most). 202 |
+| `GET /api/v1/library/movies/{id}/rename` | sign-in | Preview Rename: `{items: [{fileId, from, to, status}], folder}`; `folder` is `null` or `{from, to, status}`. 404 `Movie not found.`; 409 when the movie has no folder or its folder is missing, outside a root folder, or is the root folder. See [Folders and Movies](../features/folders-and-movies.md#4-the-movies-library) |
+| `POST /api/v1/library/movies/{id}/rename` | `MANAGE_SETTINGS` | Body `{fileIds, renameFolder}` (400 when nothing is chosen or over 500 files). Renames the ticked files and, if asked, the folder, after working the names out again; never overwrites. `{renamed, folder, results: [{fileId, status}]}` |
 | `POST /api/v1/library/movies/{id}/refresh` | `MANAGE_SETTINGS` | Refresh one movie's metadata (not cached) and rescan it. 200 |
 | `PUT /api/v1/library/movies/{id}` | `MANAGE_SETTINGS` | Body `{monitored?, rootFolderId?, path?}`. 400 not a movie root, or path not inside it; 409 `Another movie already uses this path.`. An empty `path` clears it. Rescans after a change |
 | `DELETE /api/v1/library/movies/{id}?deleteFiles=` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the movie's folder is **deleted from disk** if it is strictly inside a movie root and no other movie is in it (409 `Another movie lives inside this folder.`) |
