@@ -172,13 +172,14 @@
 
   // A request in the Recent Requests row, as Seerr's RequestCard: backdrop, poster, year and type, title, who asked,
   // the seasons (series), and the status.
-  function requestCard(x, t) {
+  function requestCard(x, t, onChange) {
     var isTv = x.type === 'tv', title = t.title || t.name || '', year = (t.releaseDate || t.firstAirDate || '').slice(0, 4);
     var RL = window.RequestList || {};
     var bg = t.backdropPath ? 'background-image:linear-gradient(90deg,rgba(17,24,39,.92) 0%,rgba(17,24,39,.6) 100%),url(' + img('w1280', t.backdropPath) + ')' : '';
     var poster = t.posterPath ? h('img', { class: 'rc-poster', src: img('w300', t.posterPath), alt: '', loading: 'lazy' }) : h('div', { class: 'rc-poster rc-none' }, K.icon('inbox'));
     var fields = [];
-    fields.push(h('div', { class: 'rc-f' }, h('span', { class: 'l', text: 'Requested by' }), RL.userLink ? RL.userLink(x.requestedBy) : h('span', { text: (x.requestedBy && x.requestedBy.displayName) || 'Unknown' })));
+    var mayView = !!window.App.me && window.Users.hasAny(window.App.me, [16, 16384]);
+    if (mayView) fields.push(h('div', { class: 'rc-f' }, h('span', { class: 'l', text: 'Requested by' }), RL.userLink ? RL.userLink(x.requestedBy) : h('span', { text: (x.requestedBy && x.requestedBy.displayName) || 'Unknown' })));
     if (isTv && x.seasons && x.seasons.length) {
       fields.push(h('div', { class: 'rc-f' }, h('span', { class: 'l', text: x.seasons.length === 1 ? 'Season' : 'Seasons' }),
         h('span', { class: 'rc-seasons' }, x.seasons.map(function (s) { return h('span', { text: s.seasonNumber === 0 ? 'Specials' : String(s.seasonNumber) }); }))));
@@ -186,8 +187,34 @@
     fields.push(h('div', { class: 'rc-f' }, h('span', { class: 'l', text: 'Status' }), RL.statusBadge ? RL.statusBadge(x) : h('span', {})));
     return h('div', { class: 'rc', style: bg, 'data-testid': 'request-card' }, h('div', { class: 'rc-main' },
       h('div', { class: 'rc-kind', text: (year ? year + ' · ' : '') + (isTv ? 'Series' : 'Movie') }),
-      h('a', { class: 'rc-title', href: '#/' + x.type + '/' + x.media.tmdbId, text: title }), fields),
+      h('a', { class: 'rc-title', href: '#/' + x.type + '/' + x.media.tmdbId, text: title }), fields, RL.cardActions ? RL.cardActions(x, t, onChange) : null),
       h('a', { class: 'rc-pw', href: '#/' + x.type + '/' + x.media.tmdbId }, poster));
+  }
+
+  // A request that cannot be shown with its title: Seerr's "Movie Not Found" card, with Delete for managers.
+  function requestErrorCard(x, onChange) {
+    var RL = window.RequestList || {}, del = RL.deleteAction ? RL.deleteAction(x, onChange) : null;
+    var mayView = !!window.App.me && window.Users.hasAny(window.App.me, [16, 16384]);
+    return h('div', { class: 'rc', 'data-testid': 'request-card' }, h('div', { class: 'rc-main' },
+      h('div', { class: 'rc-title', style: 'white-space:normal', text: (x.type === 'tv' ? 'Series' : 'Movie') + ' Not Found' }),
+      mayView && RL.userLink ? h('div', { class: 'rc-f' }, RL.userLink(x.requestedBy)) : null,
+      h('div', { class: 'rc-f' }, h('span', { class: 'l', text: 'Status' }), RL.statusBadge ? RL.statusBadge(x) : h('span', {})),
+      del ? h('div', { class: 'rc-acts' }, del) : null));
+  }
+
+  // One card of the row: it repaints itself from the request after Approve, Decline, Retry or Edit, and leaves the row
+  // when the request is canceled or deleted.
+  function liveRequestCard(x) {
+    var el = null;
+    function build(req) {
+      return get('/' + req.type + '/' + req.media.tmdbId).then(function (t) { return requestCard(req, t, changed); })
+        .catch(function () { return requestErrorCard(req, changed); });
+    }
+    function changed(removed) {
+      if (removed) { if (el) el.remove(); return; }
+      get('/request/' + x.id).then(build).then(function (n) { if (el && el.parentNode) { el.replaceWith(n); el = n; } }).catch(noop);
+    }
+    return build(x).then(function (n) { el = n; return n; });
   }
 
   // ---- Discover (home) ----
@@ -211,7 +238,7 @@
       if (!rows.length) return;
       reqs.hidden = false;
       return Promise.all(rows.map(function (x) {
-        return get('/' + x.type + '/' + x.media.tmdbId).then(function (t) { return requestCard(x, t); }).catch(function () { return null; });
+        return liveRequestCard(x).catch(function () { return null; });
       })).then(function (cards) { cards = cards.filter(Boolean); if (cards.length) reqs.fill(cards); else reqs.hidden = true; });
     }).catch(noop);
     if (may(134217728)) {
