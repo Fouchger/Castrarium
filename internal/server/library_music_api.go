@@ -20,12 +20,17 @@ import (
 
 type libraryMusic struct {
 	d *discoverAPI
+	down mbDown // MusicBrainz failed a moment ago (see library_music_match.go)
 
 	mu      sync.Mutex
 	refresh refreshState
 }
 
-func newLibraryMusic(d *discoverAPI) *libraryMusic { return &libraryMusic{d: d} }
+func newLibraryMusic(d *discoverAPI) *libraryMusic {
+	lm := &libraryMusic{d: d}
+	lm.startMatcher()
+	return lm
+}
 
 // maxArtistIDs is how many artists one bulk request may name: the ids have to fit the 16 KB JSON body.
 const maxArtistIDs = 2000
@@ -59,6 +64,11 @@ func (lm *libraryMusic) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/libraryimport/music/folders/{rootFolderId}/lookup", write(lm.importFolderLookup))
 	mux.Handle("GET /api/v1/libraryimport/music/lookup", write(lm.importLookup))
 	mux.Handle("POST /api/v1/libraryimport/music", write(lm.importArtists))
+	mux.Handle("GET /api/v1/libraryimport/music/queue", write(lm.matchList))
+	mux.Handle("POST /api/v1/libraryimport/music/queue", write(lm.matchQueue))
+	mux.Handle("POST /api/v1/libraryimport/music/queue/{id}/retry", write(lm.matchRetry))
+	mux.Handle("DELETE /api/v1/libraryimport/music/queue/{id}", write(lm.matchRemove))
+	mux.Handle("POST /api/v1/library/artists/{id}/match/retry", write(lm.artistMatchRetry))
 }
 
 // ---- SQL ----
@@ -111,6 +121,8 @@ type artistRow struct {
 	Next, Prev                       *time.Time
 	Size                             int64
 	Quality                          string
+	MatchState, MatchNote            string
+	MatchNext                        *time.Time
 	AlbumList                        []map[string]any
 }
 
@@ -132,7 +144,7 @@ func (a artistRow) json() map[string]any {
 		"beginYear": a.Begin, "endYear": a.End, "coverMbid": a.Cover, "monitored": a.Monitored, "monitorNewAlbums": a.NewAlbums, "rootFolderId": a.RootID,
 		"path": a.Path, "tags": nzStrings(a.Tags), "source": a.Source, "addedAt": a.Added, "albumCount": a.Albums, "albumFileCount": a.AlbumFiles,
 		"trackCount": a.Tracks, "trackFileCount": a.Have, "totalTrackCount": a.Total, "sizeOnDisk": a.Size, "nextAlbum": day(a.Next), "lastAlbum": day(a.Prev),
-		"quality": quality, "requested": false}
+		"quality": quality, "requested": false, "matchState": nonEmpty(a.MatchState, "ready"), "matchNote": a.MatchNote, "matchNextAt": a.MatchNext}
 	if a.AlbumList != nil {
 		o["albums"] = a.AlbumList
 	}
@@ -222,6 +234,24 @@ func (lm *libraryMusic) decorate(ctx context.Context, rows []*artistRow, detail 
 	}
 	fr.Close()
 	if err := fr.Err(); err != nil {
+		return err
+	}
+	mr, err := lm.d.db.Query(ctx, `SELECT id, match_state, match_note, match_next_at FROM library_artists WHERE id = ANY($1) AND match_state <> 'ready'`, ids)
+	if err != nil {
+		return err
+	}
+	for mr.Next() {
+		var id int64
+		var st, note string
+		var next *time.Time
+		if err := mr.Scan(&id, &st, &note, &next); err != nil {
+			mr.Close()
+			return err
+		}
+		byID[id].MatchState, byID[id].MatchNote, byID[id].MatchNext = st, note, next
+	}
+	mr.Close()
+	if err := mr.Err(); err != nil {
 		return err
 	}
 	if !detail {

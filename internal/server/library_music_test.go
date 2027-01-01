@@ -285,6 +285,7 @@ func setupMusicLibrary(t *testing.T) (*env, *musicStub) {
 	t.Cleanup(func() { rdb.Close() })
 	s := New(modules.Deps{DB: e.pool, Redis: rdb, Blobs: &cache.MemBlobs{}}, nil,
 		fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, Options{Mailer: e.mailer, Secrets: secrets.NewRandom(), MusicBrainz: mb, CoverDir: e.coverDir})
+	e.music = s.music
 	e.srv.Close()
 	e.srv = httptest.NewServer(s.Handler())
 	t.Cleanup(e.srv.Close)
@@ -839,7 +840,7 @@ func TestMusicLibraryGaps(t *testing.T) {
 	}
 }
 
-func init() { musicCoversAsync = false } // the tests read a cover the moment an artist is added
+func init() { musicCoversAsync = false; musicMatcherAsync = false } // the tests read a cover the moment an artist is added
 
 // coverFiles lists what is stored under the cover folder, as paths relative to it.
 func coverFiles(t *testing.T, dir string) []string {
