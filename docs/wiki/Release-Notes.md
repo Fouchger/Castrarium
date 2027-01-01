@@ -1,8 +1,8 @@
 # Release notes
 
-## 0.0.4 (draft, not yet published)
+## 0.0.4 (published 1 January 2027)
 
-*Draft for Fouchger to edit. It lists what is in this release and, as plainly, what is not, or not proven.*
+*This lists what is in this release and, as plainly, what is not, or not proven. Changes made after 0.0.4 was cut are listed under [Since 0.0.4](#since-004-on-dev-not-released-yet).*
 
 ### Upgrading from 0.0.3
 
@@ -33,3 +33,16 @@ been tested between development builds.
 - **Tautulli** is stored but not used.
 - Calendar, Activity, Wanted, Downloaders, Subtitles and Automation in the sidebar are placeholders.
 - Castrarium never connects to Radarr, Sonarr or Seerr.
+
+## Since 0.0.4 (on dev, not released yet)
+
+These were merged after 0.0.4 was cut, so they are not in it. Each is described on its own page.
+
+- **Users:** the list names people as Seerr does, request limits (a global one on **Settings > Users** and one per person), the Password and Notifications tabs, Plex **Sync**, and Create Local User. See [Users and permissions](Users.md).
+- **Setup:** **Finish Setup** refuses until a media server and a library are saved, ports outside 1 to 65535 are refused, and the hostname is checked as you type. See [Create the first account](First-Account.md).
+- **Discover:** Recent Requests and Your Watchlist rows and the request card buttons (Approve, Decline, Retry, Edit, Cancel), a **Search Results** page for the header search, tab titles that name the page, and the Filters panel closing with its page. See [Discover](Discover.md).
+- **Settings:** General uses drop-down lists and **Discover Language**, and there is a new **Quality Profiles** page. See [Settings](Settings.md).
+- **Requests:** the season dialog, card status, the edit dialog and a Quality Profile picker. See [Requests](Requests.md).
+- **System > About** matches Seerr's, and the sidebar shows a version badge. See [Production deployment](Production-Deployment.md).
+- **Series:** search in the header (existing series and add new), Custom Filters and 23 reorderable table columns. See [Series](Series.md).
+- Quality profiles are names only for now: what a profile asks of a download comes with the downloader (0.0.5).

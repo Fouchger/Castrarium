@@ -20,8 +20,8 @@ Linux host.
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/install.sh)"
 ```
 
-The script reaches the `main` branch only when a release is approved and merged. Releases 0.0.1, 0.0.2 and 0.0.3 have been published, so `latest`
-(0.0.3), `0.0.3`, `0.0.2` and `0.0.1` images exist. To try the newest development build instead, run the installer with `CASTRARIUM_VERSION=dev`
+The script reaches the `main` branch only when a release is approved and merged. Releases 0.0.1, 0.0.2, 0.0.3 and 0.0.4 have been published, so `latest`
+(0.0.4), `0.0.4`, `0.0.3`, `0.0.2` and `0.0.1` images exist. To try the newest development build instead, run the installer with `CASTRARIUM_VERSION=dev`
 (and `CASTRARIUM_REPO_RAW` pointing at a branch that holds the files, see below). How a release is made is in the
 [developer notes](../design/architecture/release-process.md).
 
@@ -46,7 +46,7 @@ Put them before `bash`, for example `sudo CASTRARIUM_PORT=8080 bash -c "..."`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `CASTRARIUM_DIR` | `~/castrarium` | Where to install. Must be an absolute path |
-| `CASTRARIUM_VERSION` | the release the downloaded compose file names (for example `0.0.3`), or what this install already uses | The image version to run. `latest`, `0.0.3`, `0.0.2` and `0.0.1` exist now; `dev` is the newest development build |
+| `CASTRARIUM_VERSION` | the release the downloaded compose file names (for example `0.0.4`), or what this install already uses | The image version to run. `latest`, `0.0.4`, `0.0.3`, `0.0.2` and `0.0.1` exist now; `dev` is the newest development build |
 | `CASTRARIUM_PORT` | `6969`, or what this install already uses | The port Castrarium is published on |
 | `CASTRARIUM_REPO_RAW` | the `main` branch of the Castrarium repository | Where to download `docker-compose.yml` and `.env.example` from, to test against a branch |
 
@@ -54,7 +54,7 @@ Put them before `bash`, for example `sudo CASTRARIUM_PORT=8080 bash -c "..."`.
 
 **Locksmith starts with Castrarium.** It is part of the stack: `docker compose up -d` starts it, and it is upgraded with the rest. Castrarium does not wait for it, so if Locksmith is still starting, stopped or broken, the library, requests and Torznab indexers still work; only sites behind a Cloudflare check say that the solver is not available. If you are upgrading from 0.0.3, which has no Locksmith, the upgrade adds it and downloads about 3.5 GB.
 
-**You are told when a new version is out.** People who can manage settings see a banner under the header, "Castrarium 0.0.4 is available (you run 0.0.3)", with the command to run and a link to the release notes. **Dismiss** hides it until the next version comes out (on that browser only). **System > About** shows the version you run, the newest version and when it was last checked, and has **Check now** and a checkbox to stop looking. Castrarium looks once a day, with one request to github.com that sends only your version number and nothing about you. Turn it off with that checkbox, or for everyone with `CASTRARIUM_UPDATE_CHECK=false` in `.env`. Development builds never show it. The banner has an **Upgrade** button (see below) and names the script as the alternative. For a few minutes after a release is announced the banner can appear slightly before the script or button can offer that version; wait and try again. Tested with a faked release, **not against a real GitHub answer yet**.
+**You are told when a new version is out.** People who can manage settings see a banner under the header, "Castrarium 0.0.4 is available (you run 0.0.3)", with the command to run and a link to the release notes. **Dismiss** hides it until the next version comes out (on that browser only). **System > About** shows the version you run with a badge (**Up to Date**, **Out of Date** or **Version Check Disabled**), the number of titles and requests Castrarium knows, where its data lives, the time zone, the newest version and when it was last checked, and has **Check now**, a checkbox to stop looking and links for support. People who manage settings also see a badge at the bottom of the sidebar: grey, with the version, while you are up to date; yellow with an arrow and the words "Out of Date" when a newer release exists. It opens System. Castrarium looks once a day, with one request to github.com that sends only your version number and nothing about you. Turn it off with that checkbox, or for everyone with `CASTRARIUM_UPDATE_CHECK=false` in `.env`. Development builds never show it. The banner has an **Upgrade** button (see below) and names the script as the alternative. For a few minutes after a release is announced the banner can appear slightly before the script or button can offer that version; wait and try again. Tested with a faked release, **not against a real GitHub answer yet**.
 
 Use the upgrade script in the install folder:
 

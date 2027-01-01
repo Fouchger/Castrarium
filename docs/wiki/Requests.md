@@ -7,15 +7,16 @@ These are the buttons on titles in [Discover](Discover.md), and the **Requests**
 
 When you request a title, Castrarium records it. **Castrarium does not use Radarr or Sonarr: it does that work itself**, and it has no downloader yet, so
 nothing is downloaded. Approving a request changes its status, and an approved movie or series request is also added to your Movies or Series library as Requested. There are also no 4K
-requests and no request limits (quotas). A movie request is marked **Failed** if TMDB no longer has the title. **Retry** puts it back to Approved, and it fails again at once if TMDB still lacks it.
+requests. Request limits (quotas) are built: see [Request limits](Users.md#request-limits). A movie request is marked **Failed** if TMDB no longer has the title. **Retry** puts it back to Approved, and it fails again at once if TMDB still lacks it.
 
 ## Requesting a title
 
 You need the **Request** permission (or **Request Movies** or **Request Series** for just one kind).
 
 - **Movie:** click **Request** on the title page, or on the card when you hover over it, and confirm.
-- **Series:** tick the seasons you want (there is a select-all box), then confirm. Seasons that are already requested or
-  in your library are greyed out. Specials (season 0) cannot be requested.
+- **Series:** tick the seasons you want (there is a select-all box), then confirm. The table has the columns **Season**, **# of Episodes** and **Status**, and each season shows Not Requested, Pending, Requested, Partially Available or Available. Seasons that are already requested by anyone, or in your library, are ticked and locked. The button reads **Select Season(s)** (and is off) until you tick one, then **Request 1 Season** or **Request N Seasons**, and **Already Requested** (off) when every season is taken. Specials (season 0) cannot be requested.
+- **Request limit:** if you have a limit, the dialog shows how many requests you have left, and for a series what your chosen seasons would leave. **Request** stays off when they do not fit.
+- **Quality Profile:** people with **Request Advanced** or **Manage Requests** can pick a profile in the dialog (the default of that kind is chosen for you). Profiles are set up in [Settings](Settings.md#quality-profiles). Today a profile is only a name; what it asks of a download comes with the downloader.
 
 If you have an Auto-Approve permission, your request is approved straight away. Otherwise it waits as **Pending**. An approved movie request is also added to the [Movies](Movies.md) library as Requested, and a TV request to the [Series](Series.md) library the next time that page is opened or refreshed.
 
@@ -37,14 +38,15 @@ everyone's, and a pending count appears beside the sidebar link. People with tho
   Unavailable or Deleted. Declined requests show under All only. Deleted is always empty today.
 - **Sort** by most recent or last modified, either way round, and choose 5, 10, 25, 50 or 100 a page. Castrarium
   remembers your choices in your browser. The first time, you see Pending.
-- Each row shows the title, its status, who asked and when, and the seasons asked for.
+- Each row shows the title, its status, who asked and when, the seasons asked for, and "Profile <name>" when the request has one. A request whose title was deleted shows **Deleted** (or Pending, if it was pending). For people who manage requests the status badge opens that title's Manage panel.
+- The first visit shows **Pending**, as in Seerr, and Castrarium remembers the filter you pick. An approved request is not pending, so a first visit can say "No results." until you choose **Show All Requests**.
 
 Buttons on a row:
 
 | Button | Who | When |
 |---|---|---|
 | Approve, Decline | Manage Requests | Request is pending |
-| Edit Request | Manage Requests, or the person who asked (for a movie they also need Advanced Requests) | Request is pending. For a series you change the seasons; if all the chosen seasons are already taken, nothing changes and you are told so |
+| Edit Request | Manage Requests, or the person who asked (for a movie they also need Advanced Requests) | Request is pending. The dialog is titled **Pending Movie Request** or **Pending Request** (series). For a series you change the seasons; if all the chosen seasons are already taken, nothing changes and you are told so. People with Request Advanced or Manage Requests can also change the **Quality Profile** (Manage Requests: the button reads **Approve Request**). The movie dialog has a red **Cancel Request** button for the person who asked; the series dialog has none |
 | Retry | Manage Requests | Request has failed |
 | Delete Request | Manage Requests | Request is not pending. Needs a second click |
 | Cancel Request | The person who asked | Request is pending. Needs a second click |

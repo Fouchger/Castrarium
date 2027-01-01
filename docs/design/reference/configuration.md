@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `3f0657c` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `ef9d060` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -31,7 +31,7 @@ This page owns what each setting is and its default. `.env.example` lists the co
 
 Compose-level variables (read by `docker-compose.yml`, not by the application): `CASTRARIUM_APPDATA` (host folder for
 every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for the app, default `6969`) and
-`CASTRARIUM_VERSION` (image tag of the published compose file; the package on `main` names the release it was built for, for example `0.0.3`, while `release/docker-compose.yml` on `dev` says `latest` and the release workflow rewrites it. The release compose file also passes it into the container, where `internal/server/version.go` uses it as the app's version and `User-Agent` when the image itself was built as `dev-<commit>` and the value is a plain `X.Y.Z`; in the source tree's `docker-compose.yml` it is the build name passed as the image's `VERSION` build argument, default `dev`, and shows in the `User-Agent`). The Linux installer
+`CASTRARIUM_VERSION` (image tag of the published compose file; the package on `main` names the release it was built for, for example `0.0.4`, while `release/docker-compose.yml` on `dev` says `latest` and the release workflow rewrites it. The release compose file also passes it into the container, where `internal/server/version.go` uses it as the app's version and `User-Agent` when the image itself was built as `dev-<commit>` and the value is a plain `X.Y.Z`; in the source tree's `docker-compose.yml` it is the build name passed as the image's `VERSION` build argument, default `dev`, and shows in the `User-Agent`). The Linux installer
 (`release/install.sh`, see [Production deployment](../../wiki/Production-Deployment.md)) reads `CASTRARIUM_DIR`, `CASTRARIUM_VERSION`,
 `CASTRARIUM_PORT` and `CASTRARIUM_REPO_RAW` from its own environment and writes the settings above into `.env`.
 
@@ -109,7 +109,8 @@ Stored in the database (see [data model](data-model.md)) and edited in Settings 
 | `locale` | `en` | Language TMDB text is requested in. Used when a user has not chosen their own. 2 or 3 lower-case letters, optionally `-` and a region (`en`, `pt-BR`) |
 | `discoverRegion` | `US` | Region for release dates, certifications and Discover. Two capital letters |
 | `streamingRegion` | `US` | Region for "where to watch" and the streaming-services filter. Two capital letters |
-| `originalLanguage` | none | Default original-language filter for Discover lists. 2 or 3 lower-case letters, or empty or `all` for none |
+| `originalLanguage` | none | Default original-language filter for Discover lists (**Discover Language** on the settings page). 2 or 3 lower-case letters, or empty or `all` for none |
+| `defaultQuotas` | `movie` and `tv`, each `{limit: 0, days: 7}` | The global request limit (Settings > Users): `limit` 0 to 100 (0 = Unlimited) per `days`. A user's own override replaces both. Movies count requests, series count seasons |
 
 ## Planned (designed, not built on `dev`)
 
@@ -118,4 +119,4 @@ Stored in the database (see [data model](data-model.md)) and edited in Settings 
 | `CASTRARIUM_SESSION_TTL` | Make the session lifetime configurable (default `720h`) |
 | `CASTRARIUM_COOKIE_SECURE` | Force the cookie's `Secure` flag (default `auto`) |
 | `CASTRARIUM_API_KEY` | Optional fixed API key. Today the key is generated in Settings and only its hash is stored |
-| `defaultQuotas`, SMTP settings, `network.trustProxy`, `network.csrfProtection` | Arrive with the request and notification modules. CSRF protection is always on today |
+| SMTP settings, `network.trustProxy`, `network.csrfProtection` | Arrive with the request and notification modules. CSRF protection is always on today |

@@ -28,6 +28,12 @@ For a series whose type is **daily**, a file named by date (`Show.2024.03.15.mkv
 Choose **Posters**, **Table** or **Overview**. Sort by title, network, next or previous airing, date added, seasons,
 episodes, size, rating and more. Filter by All, Monitored Only, Unmonitored Only, Continuing Only, Upcoming Only, Ended Only or Missing
 Episodes. A series that has not started airing shows as **Upcoming**. **Options** and **Table Options** choose what each poster or column shows. The page remembers your choices.
+
+**Table columns.** The table has 23 columns (the newest: Status, Series Type, Runtime, Certification, Episode Count, Latest Season, First Aired and Last Aired). In **Table Options** you choose which to show and move every column up or down; the table keeps that order.
+
+**Custom Filters.** The **Filter** menu lists the filters you saved and has a **Custom Filters** entry. It opens a dialog where you add, edit and delete filters. A filter has a label and one or more conditions, and a series must meet all of them. The fields are Monitored, Status, Series Type, Title, Network, Original Language, Certification, Path, Genres, Tags, Year, Rating, Runtime, Seasons, Episode Files, Missing Episodes, Size on Disk and Added (days ago), each with the operators that fit it. **Your filters are kept in this browser** with the sort and view, not on the server, so another browser starts without them.
+
+**Search.** On this page the search box at the top works as Sonarr's does. **Existing Series** lists up to six series from your library, best match first, matched loosely on the title and on the other names of a series ("Also known as ..." shows when it matched by one); it forgives small slips, so "braking bd" finds Breaking Bad, and numbers count, so "1923" finds 1923. **Add New Series** ("Search for <text>") opens [Search Results](Discover.md), where a series is requested and added. Up and Down move, **Enter** opens the highlighted entry (a library match first, else Add New), and Escape or the clear button closes the list. Other names come from TMDB when a series is added or refreshed, so **a series that is already in your library has none until you refresh it** (Update All, or Refresh & Scan); its own title matches at once. Everywhere else the box is unchanged, and the Movies page does not have this yet.
 The bar under each poster shows files found against episodes aired.
 
 ## A series page
