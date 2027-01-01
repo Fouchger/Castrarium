@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Implemented as a separate service (first slice of [#91](https://github.com/Fouchger/Castrarium/issues/91)). **Nothing in Castrarium calls it yet.** |
+| Status | Implemented as a separate service (first slice of [#91](https://github.com/Fouchger/Castrarium/issues/91)). **The Go adapter exists (#213) but no indexer uses it yet.** |
 | Owner | Fouchger |
-| Verified against | `e4b8540` (`dev`), `solver/app/{main,solve,fastpath,browser,detect,certpin,errors}.py`, `solver/Dockerfile`, `docker-compose.yml`, `THIRD_PARTY_LICENSES/locksmith/NOTICE.md` |
+| Verified against | `09f6c88` (`dev`), `solver/app/{main,solve,fastpath,browser,detect,certpin,errors}.py`, `solver/Dockerfile`, `docker-compose.yml`, `THIRD_PARTY_LICENSES/locksmith/NOTICE.md` |
 | Issues | [#210](https://github.com/Fouchger/Castrarium/issues/210) (this slice), [#91](https://github.com/Fouchger/Castrarium/issues/91) (stays open); later: [#211](https://github.com/Fouchger/Castrarium/issues/211), [#212](https://github.com/Fouchger/Castrarium/issues/212), [#213](https://github.com/Fouchger/Castrarium/issues/213) |
 | Related | [Indexers](indexers.md) (the engine's `Solver` hook, section 10), [architecture overview](../architecture/overview.md), [configuration](../reference/configuration.md), [release process](../architecture/release-process.md), [Production Deployment](../../wiki/Production-Deployment.md) |
 
@@ -16,8 +16,7 @@ Castrarium code (GPL-3.0) in `solver/`, written in Python, and replaces an earli
 **FlareSolverr `/v1` protocol**, so the Go client can call it and so could any FlareSolverr user.
 
 **It is not connected.** The indexer engine has a `Solver` hook ([Indexers](indexers.md), section 10) and Locksmith
-answers that protocol, but the Go adapter between them is [#213](https://github.com/Fouchger/Castrarium/issues/213),
-not built. Until it is, `CASTRARIUM_SOLVER_URL` is read and unused, and a site behind such a check fails with a message.
+answers that protocol. The Go adapter between them (`internal/solver`, [#213](https://github.com/Fouchger/Castrarium/issues/213)) is built (section 3a), but **nothing sets it on an indexer's runner yet**: that one-line wiring in `internal/server/indexers_defs.go` is Developer 3's and not done. Until it is, `CASTRARIUM_SOLVER_URL` is read and no indexer uses it, and a site behind such a check fails with a message.
 
 ## 2. Running it
 
@@ -33,6 +32,18 @@ change `solver/` run the solver's unit tests in `pr-checks.yml` (the tests that 
 - `GET /health` gives `{"status": "ok"}` (the image's health check uses it).
 - `POST /v1`: `{cmd, url, maxTimeout, proxy?, certificates?, headers?}`. **Only `cmd: "request.get"`** is supported; any other command gives `status: "error"` ("Unsupported command ...; only request.get."), and POST requests are [#211](https://github.com/Fouchger/Castrarium/issues/211). `maxTimeout` is in milliseconds (default 60000, at least 1000). `proxy` is Playwright's `{server, username, password}` (a clearance is tied to the IP it was earned from, so the solve must leave from the same address Castrarium will use). `certificates` are SHA-1 fingerprints to accept even if they do not otherwise validate (see certificate pinning below). `headers` are extra request headers.
 - The answer is always HTTP 200 with `status` `ok` or `error`, a `message`, `startTimestamp` and `endTimestamp`. On `ok`, `solution` has `url`, `status`, `response` (the page HTML), `cookies`, `userAgent` and **`tier`**, the tier that worked (an addition to FlareSolverr's shape). A failure that is not a challenge (a site that cannot be reached, a browser that cannot start) gives a short message that names the host.
+
+## 3a. The Go adapter (`internal/solver`, #213)
+
+`solver.Client` implements the engine's `cardigann.Solver` over Locksmith's `/v1`. Built and tested, **not yet used by any indexer**.
+
+- **Calls.** `Solve` sends `request.get` for a GET, or `request.post` with the form as `postData` for a POST (a form on a GET is folded into the address), plus the request's cookies. **Locksmith answers `request.post` only after #211**, so until then a POST behind a challenge fails with "Unsupported command" (as `ErrUnavailable`); GET works.
+- **Answer.** Mapped to the engine's result: status, final address, page, the solver's user agent (the engine then uses it for later requests) and cookies as `http.Cookie` with domain, path, expiry (Unix seconds; `-1` is a session cookie), HttpOnly and Secure.
+- **Errors.** `ErrUnavailable` (tested with `errors.Is` through the engine's wrapping) covers: the sidecar not reachable, a bad or non-200 answer, a timeout, or the solver's own error with its message kept (for example "still behind a challenge after every tier"). The sidecar's address is never repeated in the message. A caller cancelling returns `context.Canceled`, not a solver fault.
+- **Timeouts.** A 60 second solve budget is sent as `maxTimeout`, and the HTTP call waits 15 seconds longer.
+- **Per-indexer options on the client:** `Proxy` (a clearance is tied to the address that earned it), `Certificates` (pinned fingerprints) and `Headers`.
+- **`Configured(url)`** returns a **nil interface** when `CASTRARIUM_SOLVER_URL` is empty, so `Runner.Solver = solver.Configured(...)` is safe; with none set the engine returns `ErrChallenge`.
+- **Tests** (`client_test.go`, against a fake Locksmith): GET and POST mapping, cookie conversion, the form folded into a GET, the per-indexer options, four failure replies and an unreachable sidecar, cancel, `Configured`; and an end-to-end test of the real `cardigann.Runner` against a site that answers a challenge (it switches to the solver's user agent and returns results; a failing Locksmith surfaces as `ErrUnavailable`; no solver gives `ErrChallenge`). Not run against the real Locksmith image.
 
 ## 4. The two tiers
 
@@ -62,4 +73,4 @@ Locksmith is Castrarium code. `certpin.py`, `errors.py` and their tests come **u
 
 ## 8. Open questions
 
-- The Go adapter that lets the engine use Locksmith (#213), POST and the browser pool (#211), and the human-solve session (#212).
+- Wiring the adapter into each definition-based indexer (Developer 3), POST and the browser pool (#211), and the human-solve session (#212).
