@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -150,7 +149,10 @@ func (c *Client) Get(ctx context.Context, path string, q url.Values) ([]byte, er
 			if errors.As(err, &ue) {
 				err = ue.Err
 			}
-			return nil, fmt.Errorf("musicbrainz request: %w", err)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, transportError(err)
 		}
 		code := resp.StatusCode
 		if code == http.StatusOK {
@@ -172,7 +174,7 @@ func (c *Client) Get(ctx context.Context, path string, q url.Values) ([]byte, er
 			}
 			continue
 		default:
-			return nil, fmt.Errorf("musicbrainz: unexpected status %d", code)
+			return nil, statusError(code)
 		}
 		break
 	}

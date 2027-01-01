@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"castrarium/internal/modules"
@@ -34,7 +36,13 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	if opts.MusicBrainz != nil {
 		da.mb = opts.MusicBrainz
 	} else {
-		da.mb = musicbrainz.New("", Version)
+		// CASTRARIUM_MUSICBRAINZ_URL points the app at a MusicBrainz mirror or a caching proxy (e.g. http://host:5000/ws/2).
+		base := strings.TrimRight(strings.TrimSpace(os.Getenv("CASTRARIUM_MUSICBRAINZ_URL")), "/")
+		if base != "" && !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
+			log.Warn("CASTRARIUM_MUSICBRAINZ_URL ignored: it must start with http:// or https://")
+			base = ""
+		}
+		da.mb = musicbrainz.New(base, Version)
 	}
 	if opts.CoverDir != "" {
 		// Once at start-up: drop covers of the older layout (keyed by MusicBrainz id) and of albums that are gone.
