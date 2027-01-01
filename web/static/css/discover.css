@@ -521,3 +521,7 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .rn-from { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--inkMuted); overflow-wrap: anywhere; } .rn-to { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
 .mp-attr { text-align: center; font-size: 11px; color: var(--inkMuted); padding: 4px 16px; }
 .mp-attr a { color: inherit; }
+.ix-bar { display: flex; gap: 8px; margin: 12px 0; } .ix-h2 { margin: 28px 0 8px; font-size: 18px; font-weight: 600; color: var(--ink); }
+.ix-search { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; max-width: 760px; } .ix-search .ix-q { flex: 1; min-width: 200px; }
+.ix-err { max-width: 28ch; white-space: normal; } .ix-title { max-width: 60ch; word-break: break-word; } .ix-title a { color: var(--accentDeep); text-decoration: none; }
+.ix-free { margin-left: 8px; } .ix-inline { display: flex; align-items: center; gap: 6px; margin-top: 6px; } .k-badge.danger { background: var(--dangerBackgroundColor); color: #fff; }

@@ -20,8 +20,7 @@
       tools: ['Refresh'] },
     { path: '/wanted', title: 'Wanted', blurb: 'Missing items and items below their quality cutoff.',
       tools: ['Search all missing'] },
-    { path: '/indexers', title: 'Indexers', blurb: 'Torrent and usenet indexers, including Jackett/Cardigann definitions.',
-      tools: ['Test all', '|', 'Add indexer'] },
+    { path: '/indexers', title: 'Indexers', perm: 4, blurb: 'Torrent and usenet indexers (Torznab and Newznab).' },
     { path: '/downloaders', title: 'Downloaders', blurb: 'Download clients such as qBittorrent.',
       tools: ['Add downloader'] },
     { path: '/subtitles', title: 'Subtitles', blurb: 'Subtitle providers, languages and missing subtitles.' },
@@ -149,6 +148,10 @@
     if (path === "/movies/import") { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importFolders(p); }); return true; }
     if ((m = path.match(/^\/movies\/import\/(\d+|all)$/))) { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importScan(p, m[1] === "all" ? "all" : +m[1]); }); return true; }
     if ((m = path.match(/^\/movies\/(\d+)$/))) { open("Movie", "/movies", function (p) { window.Library.movie(p, +m[1]); }); return true; }
+    if (path === "/indexers") {
+      if (!can(4)) { location.hash = "#/discover"; return true; }
+      open("Indexers", "/indexers", function (p) { window.Indexers.page(p); }); return true;
+    }
     if (path === "/settings/folders" || path === "/settings/folders/external") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
       open("Folders", "/settings/folders", function (p) { window.Folders.page(p); }); return true;
