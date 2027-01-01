@@ -392,6 +392,7 @@ type seriesEdit struct {
 	EpisodeOrder      *string   `json:"episodeOrder"`
 	RootFolderID      *int64    `json:"rootFolderId"`
 	Path              *string   `json:"path"`
+	MoveFiles         bool      `json:"moveFiles"` // move the folder to the new root folder or path
 	Tags              *[]string `json:"tags"`
 }
 
@@ -464,7 +465,7 @@ func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit,
 		if wantRoot == nil {
 			return "That is not a series root folder.", http.StatusBadRequest, nil
 		}
-		if in.Path == nil {
+		if in.Path == nil && !in.MoveFiles {
 			// Changing only the root must not leave the series' folder outside it.
 			var cur *string
 			if err := ls.d.db.QueryRow(ctx, `SELECT path FROM library_series WHERE id=$1`, id).Scan(&cur); err == nil && outsideRoot(cur, *wantRoot) {
@@ -486,6 +487,31 @@ func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit,
 			wantRoot = &root
 			c := filepath.Clean(p)
 			newPath = &c
+		}
+	}
+	// Move Files: the folder goes to the new root folder or path first; nothing else changes if it cannot
+	movedFrom, movedTo := "", ""
+	if in.MoveFiles && (wantRoot != nil || setPath) {
+		var cur *string
+		if err := ls.d.db.QueryRow(ctx, `SELECT path FROM library_series WHERE id=$1`, id).Scan(&cur); err != nil {
+			return "", 0, err
+		}
+		if dest := moveTarget(cur, wantRoot, newPath); dest != "" {
+			var taken bool
+			if err := ls.d.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM library_series WHERE path=$1 AND id<>$2)`, dest, id).Scan(&taken); err != nil {
+				return "", 0, err
+			}
+			if taken {
+				return "Another series already uses this path.", http.StatusConflict, nil
+			}
+			if msg, code := moveFolder(roots, *cur, dest); msg != "" {
+				return msg, code, nil
+			}
+			movedFrom, movedTo = *cur, dest
+			setPath, newPath = true, &dest
+			if root, ok := containingRoot(roots, dest); ok {
+				wantRoot = &root
+			}
 		}
 	}
 	var tags []string
@@ -529,6 +555,9 @@ func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit,
 		}
 		_, err := ls.d.db.Exec(ctx, `UPDATE library_series SET root_folder_id = COALESCE($2, root_folder_id), path = CASE WHEN $3 THEN $4 ELSE path END WHERE id=$1`,
 			id, rid, setPath, newPath)
+		if movedFrom != "" && err != nil {
+			undoMove(roots, movedFrom, movedTo)
+		}
 		if isPathTaken(err) {
 			return "Another series already uses this path.", http.StatusConflict, nil
 		}
@@ -637,7 +666,7 @@ func (ls *librarySeries) editor(w http.ResponseWriter, r *http.Request) {
 		ls.d.dbFail(w, err, "update the series")
 		return
 	}
-	if outside > 0 {
+	if outside > 0 && !in.MoveFiles {
 		writeErr(w, http.StatusBadRequest, strconv.Itoa(outside)+" of the series have a folder outside that root folder. Nothing was changed.")
 		return
 	}

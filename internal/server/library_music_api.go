@@ -509,6 +509,7 @@ type artistEdit struct {
 	MonitorNewAlbums *string   `json:"monitorNewAlbums"`
 	RootFolderID     *int64    `json:"rootFolderId"`
 	Path             *string   `json:"path"`
+	MoveFiles        bool      `json:"moveFiles"` // move the folder to the new root folder or path
 	Tags             *[]string `json:"tags"`
 }
 
@@ -545,7 +546,7 @@ func (lm *libraryMusic) applyEdit(ctx context.Context, id int64, in artistEdit, 
 				wantRoot = &roots[i]
 			}
 		}
-		if in.Path == nil {
+		if in.Path == nil && !in.MoveFiles {
 			// Changing only the root must not leave the artist's folder outside it.
 			var cur *string
 			if err := lm.d.db.QueryRow(ctx, `SELECT path FROM library_artists WHERE id=$1`, id).Scan(&cur); err == nil && outsideRoot(cur, *wantRoot) {
@@ -567,6 +568,31 @@ func (lm *libraryMusic) applyEdit(ctx context.Context, id int64, in artistEdit, 
 			wantRoot = &root
 			c := filepath.Clean(p)
 			newPath = &c
+		}
+	}
+	// Move Files: the folder goes to the new root folder or path first; nothing else changes if it cannot
+	movedFrom, movedTo := "", ""
+	if in.MoveFiles && (wantRoot != nil || setPath) {
+		var cur *string
+		if err := lm.d.db.QueryRow(ctx, `SELECT path FROM library_artists WHERE id=$1`, id).Scan(&cur); err != nil {
+			return "", 0, err
+		}
+		if dest := moveTarget(cur, wantRoot, newPath); dest != "" {
+			var taken bool
+			if err := lm.d.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM library_artists WHERE path=$1 AND id<>$2)`, dest, id).Scan(&taken); err != nil {
+				return "", 0, err
+			}
+			if taken {
+				return "Another artist already uses this path.", http.StatusConflict, nil
+			}
+			if msg, code := moveFolder(roots, *cur, dest); msg != "" {
+				return msg, code, nil
+			}
+			movedFrom, movedTo = *cur, dest
+			setPath, newPath = true, &dest
+			if root, ok := containingRoot(roots, dest); ok {
+				wantRoot = &root
+			}
 		}
 	}
 	var tags []string
@@ -591,6 +617,9 @@ func (lm *libraryMusic) applyEdit(ctx context.Context, id int64, in artistEdit, 
 		}
 		_, err := lm.d.db.Exec(ctx, `UPDATE library_artists SET root_folder_id = COALESCE($2, root_folder_id), path = CASE WHEN $3 THEN $4 ELSE path END WHERE id=$1`,
 			id, rid, setPath, newPath)
+		if movedFrom != "" && err != nil {
+			undoMove(roots, movedFrom, movedTo)
+		}
 		if isPathTaken(err) {
 			return "Another artist already uses this path.", http.StatusConflict, nil
 		}
@@ -690,7 +719,7 @@ func (lm *libraryMusic) editor(w http.ResponseWriter, r *http.Request) {
 					outside++
 				}
 			}
-			if outside > 0 {
+			if outside > 0 && !in.MoveFiles {
 				writeErr(w, http.StatusBadRequest, strconv.Itoa(outside)+" of the artists have a folder outside that root folder. Nothing was changed.")
 				return
 			}

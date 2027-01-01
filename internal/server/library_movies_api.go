@@ -362,6 +362,7 @@ type movieEdit struct {
 	Monitored    *bool   `json:"monitored"`
 	RootFolderID *int64  `json:"rootFolderId"`
 	Path         *string `json:"path"`
+	MoveFiles    bool    `json:"moveFiles"` // move the folder to the new root folder or path
 }
 
 func (lm *libraryMovies) update(w http.ResponseWriter, r *http.Request) {
@@ -409,6 +410,35 @@ func (lm *libraryMovies) update(w http.ResponseWriter, r *http.Request) {
 			newPath = &c
 		}
 	}
+	// Move Files: the folder goes to the new root folder or path first; nothing else changes if it cannot
+	movedFrom, movedTo := "", ""
+	if in.MoveFiles && (wantRoot != nil || setPath) {
+		var cur *string
+		if err := lm.d.db.QueryRow(ctx, `SELECT path FROM library_movies WHERE id=$1`, id).Scan(&cur); err != nil {
+			lm.d.dbFail(w, err, "update the movie")
+			return
+		}
+		if dest := moveTarget(cur, wantRoot, newPath); dest != "" {
+			var taken bool
+			if err := lm.d.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM library_movies WHERE path=$1 AND id<>$2)`, dest, id).Scan(&taken); err != nil {
+				lm.d.dbFail(w, err, "update the movie")
+				return
+			}
+			if taken {
+				writeErr(w, http.StatusConflict, "Another movie already uses this path.")
+				return
+			}
+			if msg, code := moveFolder(roots, *cur, dest); msg != "" {
+				writeErr(w, code, msg)
+				return
+			}
+			movedFrom, movedTo = *cur, dest
+			setPath, newPath = true, &dest
+			if root, ok := containingRoot(roots, dest); ok {
+				wantRoot = &root
+			}
+		}
+	}
 	if in.Monitored != nil {
 		if _, err := lm.d.db.Exec(ctx, `UPDATE library_movies SET monitored=$2 WHERE id=$1`, id, *in.Monitored); err != nil {
 			lm.d.dbFail(w, err, "update the movie")
@@ -422,6 +452,9 @@ func (lm *libraryMovies) update(w http.ResponseWriter, r *http.Request) {
 		}
 		_, err := lm.d.db.Exec(ctx, `UPDATE library_movies SET root_folder_id = COALESCE($2, root_folder_id),
 			path = CASE WHEN $3 THEN $4 ELSE path END WHERE id=$1`, id, rid, setPath, newPath)
+		if movedFrom != "" && err != nil {
+			undoMove(roots, movedFrom, movedTo)
+		}
 		if isPathTaken(err) {
 			writeErr(w, http.StatusConflict, "Another movie already uses this path.")
 			return
