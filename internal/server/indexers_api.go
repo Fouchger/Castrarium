@@ -29,6 +29,7 @@ type indexersAPI struct {
 	box       *secrets.Box
 	client    *indexers.Client
 	defs      *cardigann.Catalog
+	flights   map[int64]*flight
 	solver    cardigann.Solver
 	userAgent string
 	mu        sync.Mutex
@@ -365,6 +366,9 @@ func (a *indexersAPI) endpoint(x store.Indexer) (indexers.Endpoint, error) {
 
 // record writes the health of one request. A request the client gave up on is not the indexer's fault.
 func (a *indexersAPI) record(ctx context.Context, id int64, err error, parent context.Context) {
+	if err != nil && err.Error() == errSolving.Error() {
+		return // a browser check still being passed says nothing about the indexer's health
+	}
 	if parent.Err() != nil {
 		return
 	}
@@ -399,7 +403,7 @@ func (a *indexersAPI) test(w http.ResponseWriter, r *http.Request) {
 	var e indexers.Endpoint
 	var caps indexers.Caps
 	if x.Protocol == indexers.Cardigann {
-		tctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		tctx, cancel := context.WithTimeout(r.Context(), testBudget)
 		defer cancel()
 		caps, err = a.testDefinition(tctx, x)
 	} else if e, err = a.endpoint(x); err == nil {
@@ -545,7 +549,7 @@ func (a *indexersAPI) search(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(i int, x store.Indexer) {
 			defer wg.Done()
-			ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(r.Context(), searchBudget)
 			defer cancel()
 			s, err := a.source(ctx, x)
 			if err != nil {
@@ -568,7 +572,7 @@ func (a *indexersAPI) search(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(sources) > 0 {
 		var got []indexers.Outcome
-		results, got = a.client.SearchAll(r.Context(), sources, q, 30*time.Second)
+		results, got = a.client.SearchAll(r.Context(), sources, q, searchBudget)
 		searched = got
 		for _, o := range got {
 			if o.Skipped {
@@ -593,3 +597,10 @@ func (a *indexersAPI) search(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": results, "indexers": all})
 }
+
+// searchBudget and testBudget are how long a search and a Test wait for an indexer. A browser check that is still being
+// passed after that carries on in the background (see runDetached).
+var (
+	searchBudget = 30 * time.Second
+	testBudget   = 60 * time.Second
+)

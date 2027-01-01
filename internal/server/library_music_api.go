@@ -19,7 +19,7 @@ import (
 // nothing here downloads, searches indexers or talks to a Lidarr.
 
 type libraryMusic struct {
-	d *discoverAPI
+	d    *discoverAPI
 	down mbDown // MusicBrainz failed a moment ago (see library_music_match.go)
 
 	mu      sync.Mutex

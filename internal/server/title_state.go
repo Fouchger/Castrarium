@@ -192,8 +192,8 @@ type titleState struct {
 	libSeasons   []int32 // tv: seasons the media server holds (specials left out)
 	totalSeasons []int32 // tv: seasons TMDB lists (specials left out), nil when not known yet
 
-	reqs     []reqRow
-	issues   []issueRow
+	reqs   []reqRow
+	issues []issueRow
 }
 
 // status is Seerr's MediaStatus for the title, or 0 when nothing is known about it.
