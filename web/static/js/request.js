@@ -20,21 +20,36 @@
   function requestModal(t, mt, done) {
     var name = t.title || t.name, body = h('div', {}), chosen = {};
     var seasonBoxes = [];
+    var okRefresh = function () {};
     if (mt === 'tv') {
-      var taken = {}; ((t.mediaInfo && t.mediaInfo.seasons) || []).forEach(function (s) { if (s.status > 1) taken[s.seasonNumber] = 1; });
+      // As Seerr's TvRequestModal: what each season already is (requested by someone, in the library) decides its status
+      // badge and whether it can be picked; a request that is declined or done does not count as "requested".
+      var mi0 = t.mediaInfo || {}, reqOf = {}, inLib = {};
+      (mi0.requests || []).filter(function (r) { return r.status !== 3 && r.status !== 5; }).forEach(function (r) { (r.seasons || []).forEach(function (s) { if (!reqOf[s.seasonNumber]) reqOf[s.seasonNumber] = r.status; }); });
+      // status 2 is a waiting request: it is shown from the requests above, not as the library's
+      (mi0.seasons || []).forEach(function (s) { if (s.status >= 3 && s.status !== 7) inLib[s.seasonNumber] = s.status; });
       var list = (t.seasons || []).filter(function (s) { return s.seasonNumber !== 0 && s.episodeCount !== 0; });
+      var taken = {}; list.forEach(function (s) { if (inLib[s.seasonNumber] || reqOf[s.seasonNumber]) taken[s.seasonNumber] = 1; });
       var all = h('input', { type: 'checkbox' });
-      var head = h('label', { class: 'rq-row head' }, all, h('span', { text: 'Season' }), h('span', { class: 'rq-ep', text: 'Episodes' }));
-      body.appendChild(h('p', { class: 'dc-sub', text: 'Select the seasons to request.' }));
+      var head = h('label', { class: 'rq-row head' }, all, h('span', { text: 'Season' }), h('span', { class: 'rq-ep', text: '# of Episodes' }), h('span', { class: 'rq-st-h', text: 'Status' }));
       body.appendChild(head);
+      function badge(n) {
+        var lib = inLib[n], rq = reqOf[n];
+        if (!rq && !lib) return h('span', { class: 'mp-count', text: 'Not Requested' });
+        if (!lib && rq === 1) return h('span', { class: 'mp-badge warn', text: 'Pending' });
+        if ((!lib && rq === 2) || lib === 3) return h('span', { class: 'mp-badge info', text: 'Requested' });
+        if (lib === 4) return h('span', { class: 'mp-badge ok', text: 'Partially Available' });
+        if (lib === 5) return h('span', { class: 'mp-badge ok', text: 'Available' });
+        return null;
+      }
       list.forEach(function (s) {
-        var cb = h('input', { type: 'checkbox', disabled: !!taken[s.seasonNumber] });
-        cb.addEventListener('change', function () { chosen[s.seasonNumber] = cb.checked; all.checked = seasonBoxes.every(function (x) { return x.cb.disabled || x.cb.checked; }); });
-        seasonBoxes.push({ n: s.seasonNumber, cb: cb });
-        body.appendChild(h('label', { class: 'rq-row' }, cb, h('span', { text: 'Season ' + s.seasonNumber }), h('span', { class: 'rq-ep', text: String(s.episodeCount) }),
-          taken[s.seasonNumber] ? h('span', { class: 'mp-count', text: 'Requested' }) : null));
+        var cb = h('input', { type: 'checkbox', checked: !!taken[s.seasonNumber], disabled: !!taken[s.seasonNumber] });
+        cb.addEventListener('change', function () { chosen[s.seasonNumber] = cb.checked; all.checked = seasonBoxes.every(function (x) { return x.cb.checked; }); okRefresh(); });
+        seasonBoxes.push({ n: s.seasonNumber, cb: cb, open: !taken[s.seasonNumber] });
+        body.appendChild(h('label', { class: 'rq-row' }, cb, h('span', { text: 'Season ' + s.seasonNumber }), h('span', { class: 'rq-ep', text: String(s.episodeCount) }), h('span', { class: 'rq-st-c' }, badge(s.seasonNumber))));
       });
-      all.addEventListener('change', function () { seasonBoxes.forEach(function (x) { if (!x.cb.disabled) { x.cb.checked = all.checked; chosen[x.n] = all.checked; } }); });
+      all.checked = seasonBoxes.length > 0 && seasonBoxes.every(function (x) { return x.cb.checked; });
+      all.addEventListener('change', function () { seasonBoxes.forEach(function (x) { if (x.open) { x.cb.checked = all.checked; chosen[x.n] = all.checked; } }); okRefresh(); });
     } else {
       body.appendChild(h('p', { text: 'Request ' + name + '?' }));
     }
@@ -47,7 +62,7 @@
       var q = mt === 'tv' ? qr.data.tv : qr.data.movie; if (!q.limit) return;
       var open = false;
       paintQuota = function () {
-        var picked = mt === 'tv' ? seasonBoxes.filter(function (x) { return x.cb.checked && !x.cb.disabled; }).length : 0;
+        var picked = mt === 'tv' ? seasonBoxes.filter(function (x) { return x.open && x.cb.checked; }).length : 0;
         var left = Math.max(0, (q.remaining || 0) - picked), bad = q.restricted || (mt === 'tv' && picked > (q.remaining || 0));
         over = bad && (mt === 'tv' ? picked > (q.remaining || 0) : q.restricted);
         var kind = mt === 'tv' ? 'season' : 'movie', word = kind + (left === 1 ? '' : 's');
@@ -61,23 +76,33 @@
         }
         box.addEventListener('click', function (e) { if (e.target.tagName === 'A') return; open = !open; paintQuota(); });
         quotaBox.textContent = ''; quotaBox.appendChild(box);
-        if (mm0) mm0.disable(over);
+        okRefresh();
       };
       paintQuota();
     });
     seasonBoxes.forEach(function (x) { x.cb.addEventListener('change', function () { paintQuota(); }); });
     var mm0 = null;
-    var m = K.modal({ title: 'Request ' + (mt === 'tv' ? 'Series' : 'Movie'), subTitle: name, body: body, okText: 'Request', onOk: function (mm) {
-      var seasons = mt === 'tv' ? seasonBoxes.filter(function (x) { return x.cb.checked && !x.cb.disabled; }).map(function (x) { return x.n; }) : undefined;
-      if (mt === 'tv' && !seasons.length) { toast('error', 'Select at least one season.'); return; }
-      mm.busy(true, { busy: 'Requesting…', idle: 'Request' });
+    // Seerr's button: Select Season(s) while none is ticked, Request N Season(s) after, Already Requested when nothing is open
+    function picked() { return seasonBoxes.filter(function (x) { return x.open && x.cb.checked; }).length; }
+    function okLabel() {
+      if (mt !== 'tv') return 'Request';
+      if (!seasonBoxes.some(function (x) { return x.open; })) return 'Already Requested';
+      var n = picked();
+      return n === 0 ? 'Select Season(s)' : 'Request ' + n + (n === 1 ? ' Season' : ' Seasons');
+    }
+    var m = K.modal({ title: 'Request ' + (mt === 'tv' ? 'Series' : 'Movie'), subTitle: name, body: body, okText: okLabel(), okDisabled: mt === 'tv', onOk: function (mm) {
+      var seasons = mt === 'tv' ? seasonBoxes.filter(function (x) { return x.open && x.cb.checked; }).map(function (x) { return x.n; }) : undefined;
+      if (mt === 'tv' && !seasons.length) return;
+      mm.busy(true, { busy: 'Requesting…', idle: okLabel() });
       var payload = { mediaType: mt, mediaId: t.id }; if (seasons) payload.seasons = seasons;
       A.call('POST', '/request', payload).then(function (r) {
         if (r.ok) { toast('success', name + ' requested.'); mm.close(); done(); }
-        else { mm.busy(false, { busy: 'Requesting…', idle: 'Request' }); toast('error', msg(r, 'The request could not be created.')); }
+        else { mm.busy(false, { busy: 'Requesting…', idle: okLabel() }); toast('error', msg(r, 'The request could not be created.')); }
       });
     } });
     mm0 = m;
+    okRefresh = function () { m.okBtn.textContent = okLabel(); m.disable(over || (mt === 'tv' && (picked() === 0 || !seasonBoxes.some(function (x) { return x.open; })))); };
+    okRefresh();
     var allBox = body.querySelector('.rq-row.head input');
     if (allBox) allBox.addEventListener('change', function () { paintQuota(); });
     return m;
@@ -111,11 +136,14 @@
   }
 
   // ---- manage slide-over ----
+  // A link with ?manage=1 (the request cards' badges) opens the panel, as in Seerr; closing it drops the mark again.
+  function wantsManage() { return /[?&]manage=1(&|$)/.test(location.hash); }
+  function unmark() { if (wantsManage()) history.replaceState(null, '', location.hash.replace(/([?&])manage=1&?/, '$1').replace(/[?&]$/, '')); }
   var REQ_STATUS = { 1: 'Pending', 2: 'Approved', 3: 'Declined', 4: 'Failed', 5: 'Completed' };
   function slideOver(t, mt, done) {
     var name = t.title || t.name, mi = t.mediaInfo || {};
     var box = h('div', { class: 'so-body' }), panel = h('aside', { class: 'so', role: 'dialog', 'aria-label': 'Manage ' + name }), overlay = h('div', { class: 'so-overlay' }, panel);
-    function close() { document.removeEventListener('keydown', key); overlay.remove(); }
+    function close() { document.removeEventListener('keydown', key); overlay.remove(); unmark(); }
     function key(e) { if (e.key === 'Escape') close(); }
     overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) close(); });
     document.addEventListener('keydown', key);
@@ -229,6 +257,7 @@
 
     // manage
     if (can([P.MANAGE_REQUESTS]) || canAny([P.MANAGE_ISSUES]) || can([P.MANAGE_BLOCKLIST])) out.push(btn('icon', 'cog', '', function () { slideOver(t, mt, refresh); }, 'Manage ' + (isTv ? 'Series' : 'Movie')));
+    if (wantsManage() && (can([P.MANAGE_REQUESTS]) || canAny([P.MANAGE_ISSUES]) || can([P.MANAGE_BLOCKLIST]))) setTimeout(function () { if (wantsManage()) slideOver(t, mt, refresh); }, 0);
     return out;
   }
 
