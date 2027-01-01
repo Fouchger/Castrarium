@@ -561,6 +561,7 @@
     listView(box, { endpoint: endpoint, query: function () { return ''; }, onMeta: function (d, err) {
       if (!d) { head.firstChild.textContent = '404'; notFound(box, missing); return; }
       var m = pick(d);
+      K.setTitle(fmt(m || {}, d)); // the tab names the page, as Seerr does ("Marvel Studios Movies - <Application Title>")
       if (m && m.logoPath) {
         var logo = h('div', { class: 'cc-logo' }, h('img', { src: img('w780', m.logoPath), alt: m.name }));
         head.replaceWith(logo);
@@ -575,6 +576,7 @@
     listView(box, { endpoint: '/discover/' + (kind === 'tv' ? 'tv' : 'movies'), query: function () { return qs({ keywords: q.keywords || '' }); }, onMeta: function (d) {
       var names = (d && d.keywords || []).map(function (k) { return k.name.charAt(0).toUpperCase() + k.name.slice(1); }).join(', ');
       head.firstChild.textContent = names + (kind === 'tv' ? ' Series' : ' Movies');
+      K.setTitle(head.firstChild.textContent);
     } });
   }
 
