@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft. Phases 1 to 3 (local, Jellyfin and Emby, and Plex sign-in, users, library selection and scan) are built and described here as built. Later phases are design only |
 | Owner | Fouchger |
-| Verified against | `7a462aa` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
+| Verified against | `a7102fe` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
 
@@ -379,7 +379,7 @@ Order of build inside the later phases is flexible, but phase 5 cannot start bef
 
 Tracked as issues on the project board; this page does not keep its own status.
 
-- Settings, General and Settings, Media server are not built ([#112](https://github.com/Fouchger/Castrarium/issues/112)). The Jellyfin/Emby form lacks External URL, Forgot Password URL and API key fields, and the Plex settings lack the Tautulli section.
+- **Settings, General and Media Server are built as slice 1 of [#112](https://github.com/Fouchger/Castrarium/issues/112)** (#323 to #325, merged in #369; the user's wording is in [Settings](../../wiki/Settings.md)): both pages are administrator-only in the menu, while the API keeps its own checks. **Slice 2, changing the media server type ([#322](https://github.com/Fouchger/Castrarium/issues/322)), is not built and waits for Fouchger's decision.** Tautulli is stored but nothing uses it. The Plex page was checked only with made-up answers, not a live Plex. The remaining Seerr settings pages are tracked as #350 to #363.
 - No mail is sent: only the `Mailer` interface and a no-op exist ([#111](https://github.com/Fouchger/Castrarium/issues/111)). Forgot Password stays hidden until a mailer exists, and "Automatically Generate Password" waits for it.
 - Notifications are stored but never delivered ([#123](https://github.com/Fouchger/Castrarium/issues/123)); request quotas are not built ([#121](https://github.com/Fouchger/Castrarium/issues/121)).
 - The Manage Settings permission has no checkbox in the permission tree ([#77](https://github.com/Fouchger/Castrarium/issues/77)); the profile's watchlist pages, Link Account and header search are placeholders ([#75](https://github.com/Fouchger/Castrarium/issues/75)).
