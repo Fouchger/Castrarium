@@ -262,6 +262,19 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `GET /api/v1/libraryimport/music/lookup?term=` | `MANAGE_SETTINGS` | Search box: an artist name, `mbid:<id>` or a bare id; 1 to 200 characters (400 `Enter an artist name or mbid:<id>.`). Each candidate has a `cover` address |
 | `POST /api/v1/libraryimport/music` | `MANAGE_SETTINGS` | `[{path, mbid, monitor?, monitorNewAlbums?}]`, 1 to 10. Always 200 with a `status` per item: 201 (with `id`), 400, 404, 409 (folder or artist already in the library, with the path), 502, 500. `noChange` is refused. An artist already in the library without a folder is given the folder |
 
+## Indexers
+
+See the [feature design](../features/indexers.md). Every route needs `MANAGE_SETTINGS`. Errors are `{"error": "<message>"}`. The API key is never returned (`hasApiKey` says whether one is stored) and neither is a result's download address.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/indexers` | `MANAGE_SETTINGS` | The list: `[{id, name, protocol, baseUrl, hasApiKey, enabled, priority, status, failures, lastError?, lastOk?, disabledUntil?, caps?}]`. `status` is `off`, `paused`, `failing`, `untested` or `ok`; `caps` is `{title, modes, categories}` once known |
+| `POST /api/v1/indexers` | `MANAGE_SETTINGS` | Body `{name, protocol, baseUrl, apiKey?, enabled?, priority?}` (name 1 to 64 characters, `protocol` `torznab` or `newznab`, an http(s) address, priority 1 to 50, default 25). 201 with the indexer. 400 with the first wrong field; 409 `An indexer with that name exists already.`; 503 when the key cannot be stored (no secret key) |
+| `PUT /api/v1/indexers/{id}` | `MANAGE_SETTINGS` | Same body. `apiKey` omitted keeps the stored key, `""` removes it; `enabled` and `priority` omitted keep theirs. Changing the address, key or protocol forgets the remembered caps and health. 404 `No such indexer.`; 400, 409, 503 as for POST |
+| `DELETE /api/v1/indexers/{id}` | `MANAGE_SETTINGS` | 204. 404 `No such indexer.` |
+| `POST /api/v1/indexers/{id}/test` | `MANAGE_SETTINGS` | Asks the indexer for its caps, always (even when paused), records the health and saves the caps. 200 `{ok: true, indexer}` or 200 `{ok: false, error}`; 404 `No such indexer.` |
+| `GET /api/v1/indexers/search` | `MANAGE_SETTINGS` | Query: `q`, `type` (`search`, `movie`, `tv`, `music`, `book`), `tmdbId`, `imdbId`, `tvdbId`, `season`, `ep`, `year`, `artist`, `album`, `cat` (comma-separated numbers), `limit` (at most 200), `indexer` (one indexer only, tried even when paused). Asks every enabled, not paused indexer at once. 200 `{results: [{title, guid, indexerId, indexer, protocol, size, publishDate, categories, seeders, peers, grabs, infoHash?, magnetUrl?, infoUrl?, freeleech}], indexers: [{id, name, count, millis, error?, skipped?}]}`, at most 500 results. 400 for a bad `type`, `cat`, `indexer` or a search text over 200 characters |
+
 ## Other
 
 | Method and path | Needs | Purpose |
