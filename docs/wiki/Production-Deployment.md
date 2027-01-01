@@ -50,6 +50,8 @@ Put them before `bash`, for example `sudo CASTRARIUM_PORT=8080 bash -c "..."`.
 
 ### Upgrading
 
+**You are told when a new version is out.** People who can manage settings see a banner under the header, "Castrarium 0.0.4 is available (you run 0.0.3)", with the command to run and a link to the release notes. **Dismiss** hides it until the next version comes out (on that browser only). **System > About** shows the version you run, the newest version and when it was last checked, and has **Check now** and a checkbox to stop looking. Castrarium looks once a day, with one request to github.com that sends only your version number and nothing about you. Turn it off with that checkbox, or for everyone with `CASTRARIUM_UPDATE_CHECK=false` in `.env`. Development builds never show it. The banner only tells you: to upgrade, run the script below. For a few minutes after a release is announced the banner can appear slightly before the script offers that version; wait and run it again. Tested with a faked release, **not against a real GitHub answer yet**.
+
 Use the upgrade script in the install folder:
 
 ```bash

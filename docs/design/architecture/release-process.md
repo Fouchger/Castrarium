@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `e71c246` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `9126cbc` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -90,6 +90,17 @@ after a release. Releases `v0.0.1`, `v0.0.2` and `v0.0.3` have been published.
 Environment settings: `CASTRARIUM_REPO_RAW` (where the compose file is fetched), `CASTRARIUM_LATEST_URL` (where the newest release is read), `CASTRARIUM_NO_PULL=1` (skip the pull, for images loaded with `docker load`) and `CASTRARIUM_WAIT`.
 
 **Tested by the developer, in an isolated Docker daemon** with the package's real compose file, images tagged 0.0.1 to 0.0.4 and a fake `main`: `--check` (exit 10); an upgrade (backup made, only the app recreated, data and custom `.env` lines kept); an upgrade that updates an existing `CASTRARIUM_VERSION` line; an upgrade to an image that never becomes healthy (rolled back, data intact, backup kept, exit 1); `--restore`, a non-backup file refused; a missing image and an unreachable release lookup stopping before any change. **Not tested:** a real pull from `ghcr.io` (no published release was available to pull), and `install.sh` end to end (only the new download block, checked with shellcheck). The script reaches an install through the release package, so it is in the first release built after #260.
+
+## 4b. The "Upgrade available" notice (#271)
+
+Only a notice; the upgrade itself is `./upgrade.sh` (section 4a). The Upgrade button is a separate change (#276) and is **not built yet**.
+
+- **What it reads.** The `version=X.Y.Z` line of the `RELEASE` file on `main` (`https://raw.githubusercontent.com/Fouchger/Castrarium/main/RELEASE`), first at start of use, then when someone opens System or at most once a day. One GET with `User-Agent: Castrarium/<version>` and no personal data; the body is cut at 4 KB. At most one request every **5 minutes** whoever asks; the answer is cached in memory (a restart asks again).
+- **What it accepts.** Only a plain `X.Y.Z` (each part at most six digits). The text is shown as text and never used to build a command, an address to fetch or an image tag; the release notes link is built from the same checked version. `0.0.10` counts as newer than `0.0.9`. A dev build (a version that is not `X.Y.Z`) is never compared and never asks.
+- **Who sees it.** Only people who may manage settings (`GET` and `PUT /system/update`, see the [API](../reference/api.md)). They get a banner under the header: "Castrarium X is available (you run Y)", the words `./upgrade.sh`, a link to the release notes, and a dismiss that is remembered **in that browser** (`localStorage`) for that version only, so the next release shows it again. System also has an **About** part: version, newest version, last checked, a checkbox to stop looking (settings group `updates`, on by default) and **Check now**.
+- **When nothing is shown and nothing breaks.** A dev build, the setting off, `CASTRARIUM_UPDATE_CHECK=false` (the setting cannot override it), GitHub unreachable or a bad answer (logged as a warning; About says the check failed). `CASTRARIUM_UPDATE_URL` (not in the manual; for tests and a faked newer version) points the check at another `RELEASE` file.
+- **Timing to know about.** `RELEASE` on `main` changes when the release pull request merges, and the images and the GitHub release appear a few minutes later (the 10-minute schedule), while `upgrade.sh` reads the GitHub latest release. In that window the banner can name a version that `upgrade.sh` does not offer yet. That follows from the two sources; the developer did not mention it.
+- **Tested** with unit tests (version parsing and comparison, permission: a member gets 403 and GitHub is not asked, cache, setting on and off, dev build, environment off, GitHub down) and in a browser on a throwaway stack at version 0.0.1 with a faked `RELEASE` naming 0.0.9. **Not tested:** a real answer from GitHub.
 
 ## 5. Reference containers for development
 
