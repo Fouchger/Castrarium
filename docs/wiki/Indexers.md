@@ -8,7 +8,7 @@ permission); other people do not see it.
 
 Only **Torznab** (torrents) and **Newznab** (usenet) addresses. Most people already have these: **Prowlarr** and
 **Jackett** show a Torznab address and an API key for every indexer they manage, and usenet indexers give a Newznab address and key of their own.
-A tracker that has no Torznab or Newznab address cannot be added yet, because Castrarium does not read indexer definition files.
+A tracker that has no Torznab or Newznab address cannot be added yet, because Castrarium cannot use indexer definition files yet. The part that reads them is built, but it is not connected to this page, and no definitions are included.
 
 ## Add an indexer
 
