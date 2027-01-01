@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `ef9d060` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `0a846bf` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -118,6 +118,8 @@ Castrarium writes to the disk here, and only here (besides the optional delete i
 - **Safety** (`internal/organize`). A move stays inside the series folder: paths must be relative with no `..`; only regular files are moved, links are not followed, the folder of the new name must resolve inside the series folder, and an existing file is never overwritten.
 - **After a rename**, a refresh keeps the quality, codecs, languages and release group the old name said when the new name lacks them (the scan upsert no longer erases a tag).
 
+**Quality profile (#426).** A library series has a quality profile of its own ([discover-and-requests](discover-and-requests.md) section 5): a new series takes the default of its kind, or the profile its request asked for, and series that existed when migration 0024 ran got the default. The series header shows it, Edit Series has a selector (None clears it), and Series Library Import has one in the defaults bar and on each row (**Apply to Selected**). On the Series page, *Show Quality*, the Quality sort and the table column are now **Quality Profile** and use the profile name; the best file quality chip stays in the series header. `qualityProfileId` is on the series editor API and both imports; the bulk *Edit Selected* dialog has no profile field yet (#430). A profile is a name only until the downloader (#281).
+
 ## 6. Deleting
 
 `DELETE /library/series/{id}` removes the row and its seasons, episodes and file rows, and keeps requests and files. With
@@ -175,7 +177,7 @@ refresh routes.
 
 ## 12. Known gaps
 
-- **Not done from #420:** "Quality" to "Quality Profile" in the menu, sort and table (the quality profile work is #415 and #426), Show Search (needs indexers and a downloader, v0.0.5), Status Chip and Show Banners (unclear what Sonarr's Status Chip shows; TMDB has no series banners), RSS Sync and the "Upcoming Only" filter (Fouchger's decisions), the 19th sort option (Castrarium has 18; the issue does not name it), and columns that need the downloader.
+- **Not done from #420:** Show Search (needs indexers and a downloader, v0.0.5), Status Chip and Show Banners (unclear what Sonarr's Status Chip shows; TMDB has no series banners), RSS Sync and the "Upcoming Only" filter (Fouchger's decisions), the 19th sort option (Castrarium has 18; the issue does not name it), and columns that need the downloader.
 - Monitoring has no effect yet, and there is no downloading or search. Preview Rename does not rename the series folder yet, and only subtitle files (not other sidecar files such as `.nfo`) are renamed with the video (#333).
 - Changing the root folder (bulk or single) does not move files or the path **unless Move Files is ticked** ([Move Files](folders-and-movies.md#4a-move-files-101)). Without it, changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
 - Update Monitoring on several series sends one request per series (Music now has a single bulk route).

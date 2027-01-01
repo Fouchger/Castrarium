@@ -24,8 +24,15 @@ A movie with a file also shows as **Available** on Discover and its title page, 
 
 ## The list
 
-Show posters or a table. Sort by title, date added, year, release date or size. Filter by All, Monitored Only,
-Unmonitored Only, Missing, Downloaded or Requested, or type in the box. The page remembers your choices. Click a movie
+The Movies page is built like [Series](Series.md). Choose **Posters**, **Table** or **Overview** under **View**.
+
+- **Posters** have a bar under the picture (green downloaded, red missing, blue requested, grey unmonitored), a Monitored line, refresh and edit buttons when you hover, and an A to Z bar to jump along the list. **Options** sets the poster size, the detailed progress bar, and whether to show the title, Monitored, the cinema, digital and physical release dates, the TMDb rating and the Quality Profile.
+- **Table** shows Studio, Quality Profile and Status by default, and 19 columns in all. In **Table Options** you choose which to show and move each one up or down.
+- **Sort** has 16 choices: Monitored/Status, Title, Studio, Added, Year, In Cinemas, Digital Release, Physical Release, Release Date, TMDb Rating, Popularity, Path, Size on Disk, Certification, Original Title and Original Language, and Quality Profile. Click the same choice again to reverse it.
+- **Filter:** All, Monitored Only, Unmonitored Only, Missing (any movie without a file), **Wanted** (monitored and without a file), Downloaded, Requested, and **Custom Filters**, the same saved filters as on the Series page (see [Series](Series.md)); they are kept in your browser.
+- **Search** in the header lists **Existing Movies** (matched loosely on the title and the original title) and **Add New Movie**, which opens [Search Results](Discover.md). For a movie added before this version, the rating, popularity and original title appear only after the movie is refreshed (Update All, or Refresh & Scan), so the TMDb rating and Popularity columns and sorts are empty until then.
+
+The page remembers your choices in your browser. Click a movie
 for its details: files (path, video, audio, size, languages, quality, release group), who requested it, and a link to its
 Discover page.
 
@@ -34,13 +41,15 @@ Discover page.
 - **Update All**: re-reads TMDB for every movie and looks at each movie's folder again. It runs in the background: the button shows how far it is ("Updating 12 of 40") and the list reloads when it finishes.
 - **Refresh & Scan**, **Edit** (monitored, root folder, folder path, **Move Files**, see [Series](Series.md#moving-a-folder-move-files)), **Preview Rename** and **Delete** on a movie.
 - **Preview Rename** (on a movie page): shows the movie's folder and the files whose name would change, old and new, with the ones that can be renamed ticked. Nothing is renamed until you press **Rename**, and nothing is renamed by a scan or refresh. Names follow Radarr's defaults: the file is `Title (Year) Quality`, for example `Heat (1995) Bluray-1080p.mkv`, and the folder is `Title (Year)`. You can change them in [Naming](Naming.md). Renaming the folder is a tick box of its own, and the movie keeps working after it. A file or folder is never overwritten: if the new name is taken, or two files would get the same name, it is skipped and the row says why. **Subtitle files go with the video.** A subtitle file next to a video (for example `Heat.en.srt` or `Heat.de.forced.srt`) is renamed with it and keeps its language part, so `Heat (1995) Bluray-1080p.en.srt` still matches. The preview lists them under the video. Other files, such as notes or `.nfo` files, are left alone. If a subtitle file cannot be renamed the video still is, and the result says which one kept its old name.
+- **Select Movies** (on the Movies page): tick movies, then **Monitor**, **Unmonitor** or **Delete** them. The changes are made one movie after another.
+- **Quality Profile:** each movie has one, shown in its header and changed in **Edit**. A new movie gets the default profile (or the one its request asked for). **Library Import** has a Quality Profile selector in its defaults bar and on each row, and **Apply to Selected** copies the default onto the ticked rows. Profiles are set up in [Settings](Settings.md#quality-profiles); **today a profile is only a name**. The bulk editor does not have it yet.
 - **Delete** removes the movie from the library and keeps its requests. There is a box, **Delete the movie folder on
   disk**, unticked. **If you tick it, the movie's whole folder and everything in it is deleted from disk.** It is refused
   unless the folder is inside a Movies root folder and no other movie is in it.
 
 ## Library Import
 
-**Library Import** (button on the Movies page) adds movies you already have. It needs the Manage Settings permission.
+**Library Import** (in the sidebar) adds movies you already have. It needs the Manage Settings permission.
 
 1. Choose a Movies root folder, or press **Import All Folders** (if no folder is set yet, the page says so and links to **Settings > Folders**, where you add one; the TV and Music import pages do the same) to look at all of them together. Each folder
    shows its free space and how many folders are waiting. Folders are added and removed under **Settings > Folders**, not
