@@ -131,5 +131,7 @@ table.table { width: 100%; border-collapse: collapse; }
 #update-banner[hidden] { display: none; }
 #update-banner code { font-family: ui-monospace, monospace; }
 #update-banner a { color: inherit; font-weight: 600; }
-#update-banner button { margin-left: auto; background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; }
+#update-banner button { margin-left: 0; background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; }
 .about-table td:first-child { width: 220px; color: var(--helpTextColor); }
+.up-steps { margin: 8px 0 0; padding-left: 18px; font-size: 13px; font-family: ui-monospace, monospace; max-height: 260px; overflow: auto; }
+#update-banner .k-btn { margin-left: auto; }

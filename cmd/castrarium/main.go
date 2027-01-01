@@ -35,6 +35,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "user" {
 		os.Exit(runUser(os.Args[2:], os.Stdin, os.Stdout))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "upgrade-helper" {
+		os.Exit(runUpgradeHelper())
+	}
 	boot := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	if err := run(boot); err != nil {
 		boot.Error("fatal", "err", err)

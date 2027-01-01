@@ -5,7 +5,7 @@
 | Status | Implemented |
 | Owner | Fouchger |
 <<<<<<< HEAD
-| Verified against | `3490d6e` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `0db656f` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 =======
 | Verified against | `9126cbc` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 >>>>>>> b3952d9 (Docs: Upgrade available notice and About part of System (#279))
@@ -266,6 +266,11 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, `kind` (`artist`, `library` or `empty`; for the last two `candidates` is empty and `message` says why), `tagged` (`{mbid, name, albums, tagged, read}` or null, from the file tags), up to five `candidates` (each with a `cover` address, see the cover-proxy route, and `fromTags` when only the file tags name it) and `selected` (the tag artist when one is among the candidates, else exact name only), and `problem` (`{kind, status?, message}`) when MusicBrainz failed. 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. There is no `language` parameter |
 | `GET /api/v1/libraryimport/music/lookup?term=` | `MANAGE_SETTINGS` | Search box: an artist name, `mbid:<id>` or a bare id; 1 to 200 characters (400 `Enter an artist name or mbid:<id>.`). Each candidate has a `cover` address |
 | `POST /api/v1/libraryimport/music` | `MANAGE_SETTINGS` | `[{path, mbid, monitor?, monitorNewAlbums?}]`, 1 to 10. Always 200 with a `status` per item: 201 (with `id`), 400, 404, 409 (folder or artist already in the library, with the path), 502, 500. `noChange` is refused. An artist already in the library without a folder is given the folder |
+| `GET /api/v1/libraryimport/music/queue` | `MANAGE_SETTINGS` | The folders waiting to be matched `{results: [...], mbBusy}` (each with its state `matching`, `busy`, `nomatch`, `blocked` or `timeout`, the reason, the attempts and the next try); `mbBusy` is true during the 60-second pause after a MusicBrainz failure |
+| `POST /api/v1/libraryimport/music/queue` | `MANAGE_SETTINGS` | Match later: `[{path, monitor?, monitorNewAlbums?}]`, 1 to 500. Answers `{queued, skipped: [{path, reason}]}` |
+| `POST /api/v1/libraryimport/music/queue/{id}/retry` | `MANAGE_SETTINGS` | Try this folder again now |
+| `DELETE /api/v1/libraryimport/music/queue/{id}` | `MANAGE_SETTINGS` | Remove it from the queue |
+| `POST /api/v1/library/artists/{id}/match/retry` | `MANAGE_SETTINGS` | Read the details of an artist made from tags again now (404 when it is not waiting) |
 
 ## Naming settings
 

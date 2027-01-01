@@ -316,6 +316,80 @@ func (c *Controller) RecreateApp(ctx context.Context) error {
 	return nil
 }
 
+// Docker is the runner of the docker CLI this controller uses; Dir is the project folder as this container sees it.
+func (c *Controller) Docker() Runner { return c.run }
+func (c *Controller) Dir() string     { return c.cfg.ProjectDir }
+
+// HostDirectory and Project say where the stack lives, for the upgrade helper.
+func (c *Controller) HostDirectory() string { return c.cfg.HostDir }
+func (c *Controller) ProjectOf(ctx context.Context) string { return c.projectName(ctx) }
+
+// Configured says whether the app can start a helper at all: it needs the host folder and the socket proxy.
+func (c *Controller) Configured() error {
+	if c.cfg.HostDir == "" {
+		return errors.New("CASTRARIUM_HOST_DIR is not set")
+	}
+	if !strings.HasPrefix(c.cfg.DockerHost, "tcp://") {
+		return errors.New("DOCKER_HOST does not point at the socket proxy (tcp://socket-proxy:2375)")
+	}
+	return nil
+}
+
+// StartHelper starts a detached, read-only container called name from the image the app runs, with the compose
+// folder mounted as /workspace, on the socket network (to reach the proxy) and on the app's other networks (to
+// reach the internet), and runs "castrarium <args...>" in it. It returns once the container has started; the
+// container is removed when it ends. env is passed to it as it is (values go to the Docker API only).
+func (c *Controller) StartHelper(ctx context.Context, name string, env map[string]string, args ...string) error {
+	if err := c.Configured(); err != nil {
+		return err
+	}
+	image, err := c.appImage(ctx)
+	if err != nil {
+		return err
+	}
+	project := c.projectName(ctx)
+	sock := c.socketNetwork(ctx, project)
+	out, err := c.run.Run(ctx, "docker", "inspect", "--format", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", Service)
+	if err != nil {
+		return fmt.Errorf("reading the networks of the app: %w", err)
+	}
+	var others []string
+	for _, n := range strings.Fields(string(out)) {
+		if n != sock {
+			others = append(others, n)
+		}
+	}
+	create := []string{"create", "--name", name, "--rm", "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
+		"--network", sock, "-e", "HOME=/tmp", "-e", "DOCKER_HOST=" + c.cfg.DockerHost, "-e", "CASTRARIUM_HOST_DIR=" + c.cfg.HostDir,
+		"-e", "COMPOSE_PROJECT_NAME=" + project, "-v", c.cfg.HostDir + ":/workspace", "-w", "/workspace"}
+	keys := make([]string, 0, len(env))
+	for k := range env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		create = append(create, "-e", k+"="+env[k])
+	}
+	create = append(create, image)
+	create = append(create, args...)
+	if out, err := c.run.Run(ctx, "docker", create...); err != nil {
+		return fmt.Errorf("creating the helper container: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	fail := func(what string, out []byte, err error) error {
+		_, _ = c.run.Run(context.Background(), "docker", "rm", "-f", name)
+		return fmt.Errorf("%s: %w: %s", what, err, strings.TrimSpace(string(out)))
+	}
+	for _, n := range others {
+		if out, err := c.run.Run(ctx, "docker", "network", "connect", n, name); err != nil {
+			return fail("connecting the helper to "+n, out, err)
+		}
+	}
+	if out, err := c.run.Run(ctx, "docker", "start", name); err != nil {
+		return fail("starting the helper container", out, err)
+	}
+	return nil
+}
+
 // composeUpArgs is what the sibling runs. Its /workspace is the host project directory, so relative names work.
 func (c *Controller) composeUpArgs(project string) []string {
 	a := []string{"compose", "-f", "docker-compose.yml"}
