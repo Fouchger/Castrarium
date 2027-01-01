@@ -174,7 +174,7 @@ refresh routes.
 
 ## 12. Known gaps
 
-- Monitoring has no effect yet, and there is no downloading or search. Preview Rename does not rename the series folder yet, and sidecar files are not renamed with the video.
+- Monitoring has no effect yet, and there is no downloading or search. Preview Rename does not rename the series folder yet, and only subtitle files (not other sidecar files such as `.nfo`) are renamed with the video (#333).
 - Changing the root folder (bulk or single) does not move files or the path **unless Move Files is ticked** ([Move Files](folders-and-movies.md#4a-move-files-101)). Without it, changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
 - Update Monitoring on several series sends one request per series (Music now has a single bulk route).
 - The Series page loads the whole library at once (the route supports `limit` and `offset`, the page does not use them).
