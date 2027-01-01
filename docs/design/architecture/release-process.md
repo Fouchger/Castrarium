@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `e4e12ff` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `e71c246` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -55,7 +55,7 @@ sequenceDiagram
 
 ## 3. What is in the package
 
-`docker-compose.yml`, `.env.example` (its version comment and line pinned to the release), `README.md` and `install.sh` from `release/`, `LICENSE`, `scripts/setup-shared-drive.sh`
+`docker-compose.yml`, `.env.example` (its version comment and line pinned to the release), `README.md`, `install.sh` and `upgrade.sh` from `release/` (`upgrade.sh` is marked executable), `LICENSE`, `scripts/setup-shared-drive.sh`
 and `RELEASE`. `release/docker-compose.yml` has to be kept in step with the root `docker-compose.yml` by hand (the root one
 builds from source). The installer and what it does on a host are in
 [Production deployment](../../wiki/Production-Deployment.md).
@@ -76,12 +76,29 @@ after a release. Releases `v0.0.1`, `v0.0.2` and `v0.0.3` have been published.
 - **The licence reports must be current.** The `propose` step runs `.github/scripts/check-licence-reports.sh` on the `dev` checkout before it builds the package (#178). It regenerates `THIRD_PARTY_LICENSES/go-modules.md` with `scripts/licence-report.sh` (Docker, go-licenses) and fails when the result differs from the committed file. The checksums of `go.mod` and `go.sum` in that file ignore carriage returns (#187), so a Windows checkout and Linux CI give the same value; before that fix the first attempt at `v0.0.3` failed here only because the committed checksums had been made from CRLF files. `container-images.md` is written by hand, so it cannot be regenerated: the script checks that every `image:` in `docker-compose.yml` and `release/docker-compose.yml` is named in it. It commits nothing. On a failure the run names the file and the fix: regenerate (or add the image and its licence), merge a pull request into `dev`, wait for `dev-merge`, and run `propose` again. The check runs before the image and tag checks, so even a version that is already released fails here first if the reports are stale.
 - Running `publish` by hand again for a version that is already released re-tags the images again and does nothing else; the GitHub release is created once. The scheduled run does nothing at all for a released version.
 
+## 4a. Upgrading an install (`release/upgrade.sh`, #241)
+
+`upgrade.sh` is in the package and `install.sh` downloads it into the install folder (if that download fails the installer only warns; Castrarium does not need the script to run). It is run as `sudo ./upgrade.sh` from the install folder. Options: `--check` (says which version runs and which is newest, and **exits 10 when an upgrade is available**), `--version X.Y.Z` (go to or back to a version), `--restore FILE` (put a backup made by the script back) and `--yes` (no confirmation). In order, stopping at the first thing that is wrong:
+
+1. **Versions.** The running version is the tag of the `castrarium` container's image; the newest is GitHub's **latest release**, which exists only once the images are published (`RELEASE` on `main` can be ahead of it). The target image must exist before anything changes.
+2. **Backup.** `pg_dump -Fc` into `backups/`, after checking free space, then checked by reading it back. A failed or empty backup stops the upgrade. **Backups are never deleted.**
+3. **Compose file.** The release's `docker-compose.yml` is downloaded, pinned to the checked version and validated; the old one is kept as `docker-compose.yml.previous`. `.env` is not rewritten except that **an existing `CASTRARIUM_VERSION` line is updated**; `docker-compose.override.yml` is untouched.
+4. **Pull and start.** `docker compose pull` (the solver image only with its profile), then `up -d`, which recreates only the containers that changed. Postgres and Redis keep running.
+5. **Health.** It waits up to 3 minutes (`CASTRARIUM_WAIT`) for the app to report healthy; migrations run when the app starts, so a failing migration shows up here.
+6. **Rollback.** If the app is not healthy, or the pull or start failed, the previous compose file and version line are put back, the previous version is started, and the script prints the last log lines, the backup path and the restore command, and exits 1. **The database is left alone on a rollback** (migrations only add, each in its own transaction); if the old version will not run against the upgraded database, `./upgrade.sh --restore FILE` stops the app, runs `pg_restore --clean --if-exists` and starts it again. A restore replaces the database: anything saved since the backup is lost, so it asks first.
+
+Environment settings: `CASTRARIUM_REPO_RAW` (where the compose file is fetched), `CASTRARIUM_LATEST_URL` (where the newest release is read), `CASTRARIUM_NO_PULL=1` (skip the pull, for images loaded with `docker load`) and `CASTRARIUM_WAIT`.
+
+**Tested by the developer, in an isolated Docker daemon** with the package's real compose file, images tagged 0.0.1 to 0.0.4 and a fake `main`: `--check` (exit 10); an upgrade (backup made, only the app recreated, data and custom `.env` lines kept); an upgrade that updates an existing `CASTRARIUM_VERSION` line; an upgrade to an image that never becomes healthy (rolled back, data intact, backup kept, exit 1); `--restore`, a non-backup file refused; a missing image and an unreachable release lookup stopping before any change. **Not tested:** a real pull from `ghcr.io` (no published release was available to pull), and `install.sh` end to end (only the new download block, checked with shellcheck). The script reaches an install through the release package, so it is in the first release built after #260.
+
 ## 5. Reference containers for development
 
 `docker-compose.test.yml` (project `castrarium-test`, on the existing `castrarium` network) starts throw-away Jellyfin
 (6981), Emby (6982), Seerr (6983), Radarr (6984) and Sonarr (6985), bound to `127.0.0.1`, as references to compare
 Castrarium's pages against. Radarr and Sonarr rename and move files:
 give them sandbox media, never the real library. It is not part of the product or the release package.
+
+`scripts/rebuild-test-app.sh [FOLDER]` (#260, for developers, not in the package) rebuilds **only the Castrarium app** of the shared test stack from a checkout or worktree, with `CASTRARIUM_HOST_DIR=FOLDER docker compose -p castrarium up -d --build --no-deps castrarium`, so Postgres, Redis and all data keep running. It prints the folder the running app was built from and the folder it is built from now, and says when they differ; refuses a folder without `docker-compose.yml` and a `Dockerfile`; keeps `CASTRARIUM_APPDATA`, the port and similar settings from the running container; has `--dry-run`; and never runs `down` or removes anything. It exists because the shared stack was once rebuilt from the wrong folder. Tested by the developer on a separate Docker daemon and on Windows with `--dry-run`.
 
 ## 6. Pull request checks and merging
 

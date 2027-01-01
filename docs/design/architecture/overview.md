@@ -59,7 +59,7 @@ flowchart LR
 
 *Caption: ports and addresses are configuration, see `.env.example`. The hosts the server contacts, and what for, are listed in [configuration](../reference/configuration.md#outbound-connections).*
 
-How it reaches a server: a release publishes the images to `ghcr.io` and a `release/` package (`docker-compose.yml`, `.env.example`, `install.sh`, `scripts/setup-shared-drive.sh`) that is put on `main` by a release pull request the administrator merges, after which the release is published automatically. `release/install.sh` is the one-line Linux installer; what it does is in [Production deployment](../../wiki/Production-Deployment.md). `release/docker-compose.yml` must stay in step with the root `docker-compose.yml`, which builds from source instead. The steps of a release are in [Release process](release-process.md).
+How it reaches a server: a release publishes the images to `ghcr.io` and a `release/` package (`docker-compose.yml`, `.env.example`, `install.sh`, `upgrade.sh`, `scripts/setup-shared-drive.sh`) that is put on `main` by a release pull request the administrator merges, after which the release is published automatically. `release/install.sh` is the one-line Linux installer; what it does is in [Production deployment](../../wiki/Production-Deployment.md). `release/docker-compose.yml` must stay in step with the root `docker-compose.yml`, which builds from source instead. The steps of a release are in [Release process](release-process.md).
 
 | Container | Holds | Notes |
 |---|---|---|
