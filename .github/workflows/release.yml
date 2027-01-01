@@ -1,5 +1,5 @@
 # Never on push. Always run by hand from the Actions tab (the workflow lives on dev, the default branch), in two steps:
-#  1. step=propose, version=X.Y.Z: pushes a release/vX.Y.Z branch holding the publish package (cut from main, plus
+#  1. step=propose, version=X.Y.Z: first checks that THIRD_PARTY_LICENSES are current (it fails the run when they are not), then pushes a release/vX.Y.Z branch holding the publish package (cut from main, plus
 #     what release/ and scripts/ carry) and prints a link to open the pull request to main. The administrator opens
 #     and merges that pull request.
 #  2. step=publish, same version, after that pull request is merged: the images already built on dev are re-tagged
@@ -29,6 +29,9 @@ jobs:
         with: {ref: dev, path: src}
       - uses: actions/checkout@v7
         with: {ref: main, path: pkg}
+      - name: Licence reports must be current
+        working-directory: src
+        run: bash .github/scripts/check-licence-reports.sh
       - name: Build the package from release/ and push the branch
         env: {VERSION: "${{ inputs.version }}"}
         run: |
