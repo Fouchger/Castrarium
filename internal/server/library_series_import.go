@@ -311,6 +311,8 @@ type seriesImportItem struct {
 	SeasonFolder *bool  `json:"seasonFolder"` // true when absent
 	SeriesType   string `json:"seriesType"`   // standard when absent
 	Language     string `json:"language"`     // en when absent
+	// QualityProfileID is the profile to set; the kind's default when absent.
+	QualityProfileID int64 `json:"qualityProfileId"`
 }
 
 func (ls *librarySeries) importSeries(w http.ResponseWriter, r *http.Request) {
@@ -367,6 +369,11 @@ func (ls *librarySeries) importOne(ctx context.Context, roots []rootRow, it seri
 	if !reLangCode.MatchString(lang) {
 		return http.StatusBadRequest, "That is not a language code.", 0
 	}
+	if msg, err := ls.d.checkProfile(ctx, "tv", it.QualityProfileID); err != nil {
+		return http.StatusInternalServerError, "Unable to import the series.", 0
+	} else if msg != "" {
+		return http.StatusBadRequest, msg, 0
+	}
 	_, root, err := safeDirIn(roots, it.Path)
 	switch {
 	case errors.Is(err, errOutsideRoot):
@@ -381,6 +388,9 @@ func (ls *librarySeries) importOne(ctx context.Context, roots []rootRow, it seri
 	finish := func(id int64, m seriesMeta) (int, string, int64) {
 		if _, err := d.db.Exec(ctx, `UPDATE library_series SET season_folder=$2, series_type=$3, language=$4 WHERE id=$1`, id, seasonFolder, stype, lang); err != nil {
 			return http.StatusInternalServerError, "Unable to import the series.", 0
+		}
+		if it.QualityProfileID > 0 {
+			_, _ = d.db.Exec(ctx, `UPDATE library_series SET profile_id=$2 WHERE id=$1`, id, it.QualityProfileID)
 		}
 		if m.HaveSeasons {
 			if err := d.storeEpisodes(ctx, id, m); err != nil {

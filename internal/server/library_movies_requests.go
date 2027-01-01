@@ -58,8 +58,10 @@ func (d *discoverAPI) ensureRequestedMovies(ctx context.Context) {
 			d.log.Warn("library: could not read a requested movie from TMDB", "tmdbId", id, "err", err)
 			m = movieMeta{TmdbID: id, Title: fmt.Sprintf("Movie %d", id), Genres: []string{}}
 		}
-		if _, _, err := d.insertMovie(ctx, m, "request", rootID, nil, true); err != nil {
+		if mid, created, err := d.insertMovie(ctx, m, "request", rootID, nil, true); err != nil {
 			d.log.Warn("library: could not add a requested movie", "tmdbId", id, "err", err)
+		} else if created {
+			d.copyRequestProfile(ctx, "library_movies", "movie", id, mid)
 		}
 	}
 	// Placeholders from an earlier TMDB failure.

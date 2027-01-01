@@ -40,6 +40,20 @@
     return sel;
   }
 
+  // The quality profiles of a kind ('tv' or 'movie'); an empty list when there are none or they cannot be read.
+  function profileList(kind) {
+    return A.call('GET', '/qualityprofile?mediaType=' + kind).then(function (r) { return r.ok && Array.isArray(r.data) ? r.data : []; });
+  }
+  // A drop-down of the profiles; with noneText the first choice is "no profile" (value 0).
+  function profileSelect(list, current, on, noneText) {
+    var sel = h('select', { class: 'lb-sel' });
+    if (noneText) sel.appendChild(h('option', { value: '0', text: noneText }));
+    list.forEach(function (p) { sel.appendChild(h('option', { value: String(p.id), text: p.name + (p.isDefault ? ' (Default)' : '') })); });
+    sel.value = String(current || 0); if (sel.value !== String(current || 0)) sel.value = noneText ? '0' : String((list[0] || {}).id || 0);
+    sel.addEventListener('change', function () { on(+sel.value); });
+    return sel;
+  }
+
   function can() { var me = window.App && window.App.me; return !!me && window.Users.hasAny(me, [4]); }
   function poster(p, size) { return p ? '/imageproxy/tmdb/t/p/' + (size || 'w300') + p : '/img/poster-empty.svg'; }
   function toast(kind, text) { if (window.UI && UI.toast) UI.toast(text, kind); }
@@ -170,6 +184,7 @@
               fact('Path', m.path || 'Not set'),
               fact('Status', s.text, s.cls),
               fact('Size', m.sizeOnDisk ? size(m.sizeOnDisk) : '—'),
+              m.qualityProfileName ? fact('Quality Profile', m.qualityProfileName) : null,
               m.collection && m.collection.name ? fact('Collection', m.collection.name) : null,
               m.originalLanguage ? fact('Original Language', m.originalLanguage.toUpperCase()) : null,
               m.studio ? fact('Studio', m.studio) : null,
@@ -206,6 +221,13 @@
     var root = h('select', {}, h('option', { value: '', text: '—' }));
     var path = h('input', { type: 'text', value: m.path || '' });
     var move = h('input', { type: 'checkbox' });
+    var profile = h('select', { class: 'lb-sel' }), profileRow = K.row('Quality Profile', profile, { tip: 'The quality profile of this movie (Settings > Quality Profiles)' });
+    profileRow.hidden = true;
+    profileList('movie').then(function (list) {
+      if (!list.length) return;
+      profile.parentNode.replaceChild(profileSelect(list, m.qualityProfileId, function () {}, 'None'), profile);
+      profile = profileRow.querySelector('select'); profileRow.hidden = false;
+    });
     A.call('GET', '/rootfolder?mediaType=movie').then(function (r) {
       (r.ok ? r.data : []).forEach(function (f) {
         var o = h('option', { value: String(f.id), text: f.path + (f.label ? ' (' + f.label + ')' : '') });
@@ -216,10 +238,11 @@
     var mo = K.modal({
       title: 'Edit ' + m.title, okText: 'Save',
       body: h('div', { class: 'lb-form' },
-        K.row('Monitored', monitored), K.row('Root Folder', root), K.row('Path', path), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' })),
+        K.row('Monitored', monitored), profileRow, K.row('Root Folder', root), K.row('Path', path), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' })),
       onOk: function () {
         mo.busy(true);
         var body = { monitored: monitored.checked, rootFolderId: root.value ? +root.value : null, path: path.value.trim() || null };
+        if (!profileRow.hidden && +profile.value !== (m.qualityProfileId || 0)) body.qualityProfileId = +profile.value;
         // Move Files with only the root changed: the folder keeps its name in the new root, so the old path is not sent
         if (move.checked && root.value && +root.value !== m.rootFolderId) {
           body.moveFiles = true;
@@ -373,6 +396,8 @@
     wrap.appendChild(sub); wrap.appendChild(listEl);
 
     var items = [], lang = store('importLang') || 'en', defMonitor = cfg.music ? 'all' : (cfg.tv ? 'all' : 'movieOnly'), defType = 'standard', defFolder = true, compact = store('importCompact') === '1';
+    // Quality profiles (series and movies): the default is chosen at first; every row starts with it
+    var profiles = [], defProfile = 0, profKind = cfg.tv ? 'tv' : 'movie';
     var searching = false, stopFlag = false, importing = false;
     if (compact) listEl.classList.add('compact');
     var dismiss = null;
@@ -391,15 +416,23 @@
     var typeSel = selectOf(SERIES_TYPES, defType, function (v) { defType = v; });
     var folderSel = selectOf([['1', 'Yes'], ['0', 'No']], '1', function (v) { defFolder = v === '1'; });
     var langSel = langSelect(lang, setLang);
+    var profSel = h('select', { class: 'lb-sel' }), profLabel = fieldLabel('Quality Profile', profSel);
+    profLabel.hidden = true;
+    if (!cfg.music) profileList(profKind).then(function (list) {
+      if (!list.length) return;
+      profiles = list; var d = list.filter(function (p) { return p.isDefault; })[0] || list[0]; defProfile = d.id;
+      profSel.parentNode.replaceChild(profileSelect(list, defProfile, function (v) { defProfile = v; }), profSel);
+      profSel = profLabel.querySelector('select'); profLabel.hidden = false; items.forEach(paintRow);
+    });
     var applyBtn = h('button', { class: 'k-btn', type: 'button', text: 'Apply to Selected', onclick: function () {
-      items.forEach(function (it) { if (it.picked && it.selected) { it.monitored = defMonitor; if (cfg.tv) { it.seriesType = defType; it.seasonFolder = defFolder; it.language = lang; } paintRow(it); } }); } });
+      items.forEach(function (it) { if (it.picked && it.selected) { it.monitored = defMonitor; if (profiles.length) it.profile = defProfile; if (cfg.tv) { it.seriesType = defType; it.seasonFolder = defFolder; it.language = lang; } paintRow(it); } }); } });
     var metaBtn = h('button', { class: 'k-btn', type: 'button', text: 'Metadata Settings', onclick: metadataSettings });
     var importBtn = h('button', { class: 'k-btn', type: 'button', onclick: doImport });
     var laterBtn = h('button', { class: 'k-btn', type: 'button', title: 'Queue the folders that are not matched yet. Castrarium finds their artists in the background, slowly, and retries when MusicBrainz is busy.', onclick: function () { queueLater(laterItems()); } });
     var searchBtn = h('button', { class: 'k-btn primary', type: 'button', onclick: function () { if (searching) stopFlag = true; else searchAll(); } });
     var barEl = h('div', { class: 'lb-imp-bar' },
       h('div', { class: 'lb-imp-defaults' }, h('span', { class: 'lb-b-h', text: 'Defaults' }),
-        h('label', {}, h('span', { text: 'Monitor' }), monSel), cfg.music ? null : h('label', {}, h('span', { text: 'Metadata Language' }), langSel), applyBtn),
+        h('label', {}, h('span', { text: 'Monitor' }), monSel), profLabel, cfg.music ? null : h('label', {}, h('span', { text: 'Metadata Language' }), langSel), applyBtn),
       h('div', { class: 'lb-imp-bottom' },
         h('label', { class: 'lb-b-chk' }, selAll, selTxt), readyTxt, pendTxt,
         h('label', { class: 'lb-b-chk' }, compactCb, h('span', { text: 'Compact rows' })),
@@ -483,6 +516,7 @@
         if (it.scanned) facts.push(it.quality, (it.size ? size(it.size) : '0 B') + ' · ' + it.fileCount + (it.fileCount === 1 ? ' file' : ' files') + (cfg.tv && it.seasonCount ? ' · ' + it.seasonCount + (it.seasonCount === 1 ? ' season' : ' seasons') : '') + (cfg.music && it.albumCount ? ' · ' + it.albumCount + (it.albumCount === 1 ? ' album' : ' albums') : ''));
         main.appendChild(h('div', { class: 'p' }, h('span', { text: it.name }), facts.filter(Boolean).length ? h('span', { class: 'lb-imp-facts', text: ' · ' + facts.filter(Boolean).join(' · ') }) : null));
         var opts = h('div', { class: 'lb-imp-opts' }, fieldLabel('Monitor', monSelect(it.monitored, function (v) { it.monitored = v; })));
+        if (profiles.length) opts.appendChild(fieldLabel('Quality Profile', profileSelect(profiles, it.profile || defProfile, function (v) { it.profile = v; })));
         if (cfg.tv) {
           opts.appendChild(fieldLabel('Series Type', selectOf(SERIES_TYPES, it.seriesType, function (v) { it.seriesType = v; })));
           opts.appendChild(fieldLabel('Episode Order', selectOf([['aired', 'Aired Order']], 'aired', function () {})));
@@ -656,8 +690,8 @@
         var part = sel.slice(i, i + cfg.chunk); i += cfg.chunk;
         A.call('POST', cfg.post, part.map(function (it) {
           return cfg.music ? { path: it.path, mbid: it.selected.mbid, monitor: it.monitored }
-            : cfg.tv ? { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, seriesType: it.seriesType, seasonFolder: it.seasonFolder, language: it.language || lang }
-            : { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored };
+            : cfg.tv ? { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, seriesType: it.seriesType, seasonFolder: it.seasonFolder, language: it.language || lang, qualityProfileId: profiles.length ? (it.profile || defProfile) : undefined }
+            : { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, qualityProfileId: profiles.length ? (it.profile || defProfile) : undefined };
         })).then(function (r) {
           if (!r.ok) { part.forEach(function (it) { it.error = msg(r, 'Import failed.'); it.picked = false; failed++; }); chunk(); return; }
           var res = Array.isArray(r.data) ? r.data : (r.data.results || []);
@@ -703,6 +737,6 @@
   window.Library = {
     movie: movie, editModal: editModal, importFolders: importFolders, importScan: importScan, IMPORT_TV: IMPORT_TV, IMPORT_MUSIC: IMPORT_MUSIC,
     // pieces the Series pages use
-    kit: { updateAll: updateAll, tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
+    kit: { updateAll: updateAll, tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, profileList: profileList, profileSelect: profileSelect, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
   };
 })();

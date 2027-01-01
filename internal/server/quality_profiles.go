@@ -208,3 +208,39 @@ func (d *discoverAPI) profileFor(ctx context.Context, kind string, asked int64) 
 
 // canChooseProfile is Seerr's rule for the advanced request fields.
 func canChooseProfile(perms int64) bool { return auth.HasAny(perms, auth.ManageRequests, auth.RequestAdvanced) }
+
+// checkProfile is the message for a profile id that a library edit or import names and that does not exist
+// for the kind ("tv" or "movie"); "" when it is fine or none is named.
+func (d *discoverAPI) checkProfile(ctx context.Context, kind string, id int64) (string, error) {
+	if id <= 0 {
+		return "", nil
+	}
+	_, found, err := d.profileFor(ctx, kind, id)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "That quality profile does not exist.", nil
+	}
+	return "", nil
+}
+
+// copyRequestProfile gives a library item that was just added from requests the profile its request asked for.
+func (d *discoverAPI) copyRequestProfile(ctx context.Context, table, kind string, tmdbID, itemID int64) {
+	_, _ = d.db.Exec(ctx, `UPDATE `+table+` SET profile_id = COALESCE((SELECT profile_id FROM media_requests WHERE media_type=$1 AND tmdb_id=$2
+		AND status IN (2,5) AND profile_id IS NOT NULL ORDER BY id DESC LIMIT 1), profile_id) WHERE id=$3`, kind, tmdbID, itemID)
+}
+
+func nilIfZero(n int64) any {
+	if n == 0 {
+		return nil
+	}
+	return n
+}
+
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}

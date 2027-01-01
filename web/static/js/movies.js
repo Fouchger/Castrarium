@@ -1,7 +1,7 @@
 // The Movies list, built like the Series list (series.js): Posters, Table and Overview views; Options, Sort, Filter (with Custom
 // Filters) and Select Movies; an A-Z jump bar. Layout and menus follow Radarr, in Castrarium's theme. Library only: nothing
-// here downloads or searches indexers. The quality profile parts (column, option, sort) belong to the profile work and are
-// not here. A movie's own page is in library.js.
+// here downloads or searches indexers. The quality profile column, option and sort use the profile of each movie (Settings > Quality Profiles).
+// A movie's own page is in library.js.
 (function () {
   'use strict';
   var h = K.h, A = CastrariumAPI, L = window.Library.kit, CF = window.CustomFilters;
@@ -12,13 +12,13 @@
   var POSTER_SIZES = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
   var SORTS = [['status', 'Monitored/Status'], ['title', 'Title'], ['studio', 'Studio'], ['added', 'Added'], ['year', 'Year'], ['cinema', 'In Cinemas'],
     ['digital', 'Digital Release'], ['physical', 'Physical Release'], ['release', 'Release Date'], ['rating', 'TMDb Rating'], ['popularity', 'Popularity'],
-    ['path', 'Path'], ['size', 'Size on Disk'], ['cert', 'Certification'], ['original', 'Original Title'], ['language', 'Original Language']];
+    ['profile', 'Quality Profile'], ['path', 'Path'], ['size', 'Size on Disk'], ['cert', 'Certification'], ['original', 'Original Title'], ['language', 'Original Language']];
   // Radarr's filters. Wanted is a monitored movie without a file, Missing any movie without one. "Cutoff Unmet" needs the
   // quality profiles of the movies and comes with them.
   var FILTERS = [['all', 'All'], ['monitored', 'Monitored Only'], ['unmonitored', 'Unmonitored Only'], ['missing', 'Missing'], ['wanted', 'Wanted'],
     ['downloaded', 'Downloaded'], ['requested', 'Requested']];
   var COLUMNS = [
-    ['studio', 'Studio', true], ['quality', 'Quality', true], ['status', 'Status', true],
+    ['studio', 'Studio', true], ['profile', 'Quality Profile', true], ['quality', 'Quality', true], ['status', 'Status', true],
     ['year', 'Year', false], ['runtime', 'Runtime', false], ['cert', 'Certification', false], ['language', 'Original Language', false], ['original', 'Original Title', false],
     ['added', 'Added', false], ['cinema', 'In Cinemas', false], ['digital', 'Digital Release', false], ['physical', 'Physical Release', false],
     ['rating', 'TMDb Rating', false], ['popularity', 'Popularity', false], ['genres', 'Genres', false], ['collection', 'Collection', false],
@@ -73,7 +73,7 @@
       filter: FILTERS.some(function (v) { return v[0] === s.filter; }) || (/^c:/.test(s.filter || '') && custom.some(function (f) { return 'c:' + f.id === s.filter; })) ? s.filter : 'all',
       cols: cols, order: order, custom: custom,
       opts: { size: POSTER_SIZES.some(function (v) { return v[0] === o.size; }) ? o.size : 'large', progress: o.progress !== false, title: !!o.title, monitored: o.monitored !== false,
-        cinema: !!o.cinema, digital: !!o.digital, physical: !!o.physical, rating: !!o.rating }
+        cinema: !!o.cinema, digital: !!o.digital, physical: !!o.physical, rating: !!o.rating, profile: o.profile !== false }
     };
   }
   function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } }
@@ -91,6 +91,7 @@
       case 'language': return (m.originalLanguage || '').toLowerCase() || null;
       case 'runtime': return m.runtime; case 'genres': return (m.genres || []).join(',').toLowerCase() || null;
       case 'collection': return m.collection ? m.collection.name.toLowerCase() : null; case 'monitored': return m.monitored ? 1 : 0;
+      case 'profile': return (m.qualityProfileName || '').toLowerCase() || null;
       case 'quality': return (m.quality || '').toLowerCase() || null; case 'popularityCol': return m.popularity;
     }
     return null;
@@ -176,6 +177,7 @@
       pop.appendChild(check('Detailed Progress Bar', 'Show text on progress bar', 'progress'));
       pop.appendChild(check('Show Title', 'Show movie title under poster', 'title'));
       pop.appendChild(check('Show Monitored', 'Show monitored status under poster', 'monitored'));
+      pop.appendChild(check('Show Quality Profile', 'Show quality profile under poster', 'profile'));
       pop.appendChild(check('Show Cinema Release', 'Show the date it is in cinemas under poster', 'cinema'));
       pop.appendChild(check('Show Digital Release', 'Show the digital release date under poster', 'digital'));
       pop.appendChild(check('Show Physical Release', 'Show the physical release date under poster', 'physical'));
@@ -243,6 +245,7 @@
     function card(m) {
       var o = st.opts, line = [];
       if (o.monitored) line.push(m.monitored ? 'Monitored' : 'Unmonitored');
+      if (o.profile && m.qualityProfileName) line.push(m.qualityProfileName);
       var dates = [];
       if (o.cinema && m.releaseDate) dates.push('In Cinemas: ' + dateText(m.releaseDate));
       if (o.digital && m.digitalRelease) dates.push('Digital: ' + dateText(m.digitalRelease));
@@ -274,6 +277,7 @@
     function cell(key, m) {
       switch (key) {
         case 'studio': return m.studio || '';
+        case 'profile': return m.qualityProfileName || '';
         case 'quality': return m.quality || '';
         case 'status': return h('span', { class: 'lb-pill ' + statusOf(m).cls, text: statusName(m) });
         case 'year': return m.year || '';
