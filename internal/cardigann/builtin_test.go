@@ -2,11 +2,14 @@ package cardigann
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"castrarium/internal/indexers"
 )
@@ -151,5 +154,81 @@ func TestUnverifiedFlag(t *testing.T) {
 	d, err := Parse([]byte("id: x\nname: X\ntype: public\nunverified: true\nlinks: [https://x.test]\nsearch: {path: /, rows: {selector: tr}, fields: {title: {selector: td}, download: {selector: a, attribute: href}}}\n"))
 	if err != nil || !d.Unverified {
 		t.Fatalf("%v %+v", err, d)
+	}
+}
+
+// TestLiveReport walks the public definitions still marked unverified, one site at a time and slowly, and writes what it
+// found to the file named by CASTRARIUM_LIVE_REPORT (one line per definition: id, verdict, result count, search text,
+// detail). A site that answers 403, 429 or a browser check is recorded and left alone, never retried.
+// CASTRARIUM_LIVE_ONLY limits it to a comma-separated list of ids.
+func TestLiveReport(t *testing.T) {
+	path := os.Getenv("CASTRARIUM_LIVE_REPORT")
+	if path == "" {
+		t.Skip("set CASTRARIUM_LIVE_REPORT=<file> to check the unverified public definitions against the real sites")
+	}
+	only := map[string]bool{}
+	for _, id := range strings.Split(os.Getenv("CASTRARIUM_LIVE_ONLY"), ",") {
+		if id != "" {
+			only[id] = true
+		}
+	}
+	out, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	for _, d := range Builtin().List() {
+		if d.Type != "public" || !d.Unverified || (len(only) > 0 && !only[d.ID]) {
+			continue
+		}
+		verdict, n, term, detail := "fail", 0, "", ""
+		for _, q := range []string{"ubuntu", "one piece", "2024"} {
+			term = q
+			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+			res, err := New(d, nil).Search(ctx, indexers.Query{Text: q})
+			cancel()
+			if err != nil {
+				detail = err.Error()
+				if errors.Is(err, ErrChallenge) {
+					verdict = "challenge"
+				} else if strings.Contains(detail, "status 403") || strings.Contains(detail, "status 429") {
+					verdict = "blocked"
+				}
+				break // an error is recorded once, never retried
+			}
+			n = len(res)
+			if n > 0 {
+				x := res[0]
+				if x.Title == "" || (x.DownloadURL == "" && x.MagnetURL == "" && x.InfoHash == "") {
+					verdict, detail = "incomplete", fmt.Sprintf("%+v", x)
+				} else {
+					verdict = "ok"
+				}
+				break
+			}
+			verdict, detail = "empty", "no results"
+			time.Sleep(3 * time.Second)
+		}
+		fmt.Fprintf(out, "%s\t%s\t%d\t%s\t%s\n", d.ID, verdict, n, term, strings.ReplaceAll(detail, "\n", " "))
+		time.Sleep(3 * time.Second)
+	}
+}
+
+func TestTemplateHyphenConfigAndJoin(t *testing.T) {
+	vars := map[string]any{"Config": map[string]any{"filter-id": "2", "on": true}, "Categories": []string{"1", "2"}}
+	for tpl, want := range map[string]string{
+		"{{ .Config.filter-id }}":                         "2",
+		"{{ if .Config.filter-id }}y{{ else }}n{{ end }}": "y",
+		"{{ .Config.missing-key }}":                       "",
+		`{{ join .Categories "," }}`:                      "1,2",
+		`{{ join "," .Categories }}`:                      "1,2",
+	} {
+		got, err := apply(tpl, vars)
+		if err != nil || got != want {
+			t.Errorf("%s: got %q %v want %q", tpl, got, err, want)
+		}
+	}
+	if got, err := apply(`{{ join .Categories "," }}`, map[string]any{}); err != nil || got != "" {
+		t.Errorf("empty: %q %v", got, err)
 	}
 }
