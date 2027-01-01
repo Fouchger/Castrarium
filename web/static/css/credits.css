@@ -1,0 +1,6 @@
+/* The footer written by js/credits.js. Small and quiet: the TMDB logo must be less prominent than Castrarium's own. */
+.credits { padding: 16px 24px 20px; text-align: center; font-size: 11px; line-height: 1.5; opacity: .75; }
+.credits p { margin: 2px 0; }
+.credits a { color: inherit; text-decoration: underline; }
+.credits img { height: 11px; width: auto; vertical-align: -1px; margin-right: 6px; }
+.auth-screen > .credits { position: relative; z-index: 40; margin-top: auto; color: #d1d5db; }
