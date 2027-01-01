@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from app import browser, fastpath
 from app.certpin import matches_pin
+from app.detect import is_challenge
 
 FAST_PATH_TIMEOUT_S = 5.0
 MIN_BROWSER_TIMEOUT_S = 5.0
@@ -19,7 +20,11 @@ MEMORY_TTL_S = 3600.0
 
 
 class SolveFailed(Exception):
-    """Every tier ran and the page is still a challenge."""
+    """Every tier ran and the page is still a challenge. ``tiers`` names the tiers that were tried."""
+
+    def __init__(self, message: str, tiers: list[str] | None = None):
+        super().__init__(message)
+        self.tiers = tiers or []
 
 
 @dataclass
@@ -86,6 +91,10 @@ class _HostLock:
 async def solve(p: Params) -> dict:
     """Run the tiers and return the first clean result, tagged with ``tier``.
 
+    A result whose page is still a challenge (a title such as "Just a moment...", or a 403/429/503 with the
+    challenge markers) is never returned as a success, whatever cookies came with it: the tier counts as tried and
+    the next one runs. The guard is here, and not only in each tier, so that no tier can skip it.
+
     Raises SolveFailed when none clears the challenge. Other errors (a site that cannot be reached, a
     browser that cannot start) propagate from the last tier so the caller sees the real reason.
     """
@@ -94,15 +103,19 @@ async def solve(p: Params) -> dict:
         start = time.monotonic()
         insecure = await matches_pin(p.url, p.certificates)
         last_error: Exception | None = None
+        tried: list[str] = []
         for name, run in _order(host):
             left = p.timeout_s - (time.monotonic() - start)
             if left <= 0:
                 break
+            tried.append(name)
             try:
                 result = await run(p, left, insecure)
             except Exception as exc:  # noqa: BLE001 - remember it, try the next tier
                 last_error = exc
                 continue
+            if result is not None and is_challenge(result.get("status", 0), None, result.get("html", "")):
+                result = None
             if result is not None:
                 result["tier"] = name
                 _remembered[host] = (name, time.monotonic())
@@ -110,4 +123,4 @@ async def solve(p: Params) -> dict:
         _remembered.pop(host, None)
     if last_error is not None:
         raise last_error
-    raise SolveFailed(f"{p.url} is still behind a challenge after every tier.")
+    raise SolveFailed(f"{p.url} is still behind a challenge after every tier tried ({', '.join(tried) or 'none, out of time'}).", tried)

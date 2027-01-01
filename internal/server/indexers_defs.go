@@ -14,6 +14,7 @@ import (
 
 	"castrarium/internal/cardigann"
 	"castrarium/internal/indexers"
+	"castrarium/internal/solver"
 	"castrarium/internal/store"
 )
 
@@ -261,6 +262,19 @@ func definitionCaps(def *cardigann.Definition) indexers.Caps {
 // errChallengeHint is what the page says when a site asks for a browser check and no solver is configured.
 var errChallengeHint = errors.New("the site asks for a browser check (Cloudflare). Set CASTRARIUM_SOLVER_URL to a Locksmith solver to pass it")
 
+// challengeErr is what a page shows for a site that stayed behind its browser check. With no solver that is a setting
+// to make; with one, Locksmith ran and the site still blocked it, which the page must say (not "solver unavailable").
+func (a *indexersAPI) challengeErr(err error) error {
+	if a.solver == nil {
+		return errChallengeHint
+	}
+	var b *solver.BlockedError
+	if errors.As(err, &b) {
+		return errors.New(b.Error())
+	}
+	return errors.New("blocked by a challenge: the page Locksmith returned is still the site's browser check")
+}
+
 func (a *indexersAPI) testDefinition(ctx context.Context, x store.Indexer) (indexers.Caps, error) {
 	r, err := a.runnerFor(x)
 	if err != nil {
@@ -269,7 +283,7 @@ func (a *indexersAPI) testDefinition(ctx context.Context, x store.Indexer) (inde
 	if err := r.Test(ctx); err != nil {
 		a.forget(x.ID) // start the next attempt with a fresh session
 		if errors.Is(err, cardigann.ErrChallenge) {
-			err = errChallengeHint
+			err = a.challengeErr(err)
 		}
 		return indexers.Caps{}, err
 	}
@@ -287,7 +301,7 @@ func (a *indexersAPI) definitionSource(x store.Indexer) (indexers.Source, error)
 			res, err := r.Search(ctx, q)
 			if err != nil {
 				if errors.Is(err, cardigann.ErrChallenge) {
-					return nil, errChallengeHint
+					return nil, a.challengeErr(err)
 				}
 				a.forget(x.ID)
 			}
