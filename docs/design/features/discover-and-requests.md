@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Discover, title pages, requests and the Requests page, issues, watchlist and blocklist; see section 3 for what is not built) |
 | Owner | Fouchger |
-| Verified against | `a721ac3` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
+| Verified against | `7fddde6` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
 
@@ -21,13 +21,13 @@ in the [user manual](../../wiki/Discover.md) and [Requests, issues and watchlist
 Goals: Seerr's browsing, title and request pages, with its status numbers, so stored data and API clients stay
 compatible; no browser ever talks to TMDB (the server fetches, caches and reshapes).
 
-Non-goals today: sending requests to Radarr or Sonarr, 4K requests, quotas, notifications. See section 3.
+Non-goals today: 4K requests, quotas, notifications. **Requests are never sent to Radarr or Sonarr** ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)). See section 3.
 
 ## 3. Where Castrarium differs from Seerr, and what is not built
 
 | Area | Seerr | Castrarium today |
 |---|---|---|
-| Fulfilling a request | Sends it to Radarr or Sonarr | **Nothing is sent anywhere.** A request is a row; approving it only changes its status. There is no Remove from Radarr or Sonarr and no profile or folder choice. `serviceErrors` is always empty |
+| Fulfilling a request | Sends it to Radarr or Sonarr | **Not ported, by decision** ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)): Castrarium never connects to Radarr or Sonarr. A request is a row; approving it only changes its status (and adds the title to the library as Requested). No download happens yet. There is no Remove from Radarr or Sonarr and no profile or folder choice. `serviceErrors` is always empty |
 | Failed requests | Set when the download service fails | An approved **movie** request is set to status 4 (failed) when TMDB answers 404 for the title (checked whenever approved movie requests are picked up into the Movies library: on approval, on the library list and at startup). A TMDB outage leaves it alone. TV requests are never marked failed. Nothing is sent to a download service |
 | 4K | Separate requests and servers | `is4k: true` is refused (400). The `is_4k` column exists and is always false |
 | Quotas | Per user | None |
@@ -267,4 +267,4 @@ stubs, never against live TMDB, Rotten Tomatoes, IMDb, Plex or Jellyfin.
 
 ## 13. Open questions
 
-- When requests are sent to Radarr and Sonarr, will "Processing" (3) end when the file arrives, and who sets "Failed" (4)?
+- Requests are never sent to Radarr or Sonarr (ADR 0004). When Castrarium's own downloader exists, will "Processing" (3) end when the file arrives, and who sets "Failed" (4)?

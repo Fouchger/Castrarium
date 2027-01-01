@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `0bfc9de` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `7fddde6` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -23,7 +23,7 @@ Goals: a library that works without Radarr and without a media server's own scan
 of by editing compose files.
 
 Non-goals today: downloading, searching indexers,
-any Radarr or Sonarr call, moving files between folders, renaming without a preview, watching folders for new files, scheduled scans.
+moving files between folders, renaming without a preview, watching folders for new files, scheduled scans.
 
 ## 3. Folders
 
@@ -194,7 +194,7 @@ TMDB.
 
 ## 12. Known gaps
 
-- Scheduled or automatic scans, and any download or Radarr step, are not built. The Series and Music libraries are described in [their own pages](series-library.md) ([music](music-library.md)).
+- Scheduled or automatic scans, and any download step, are not built. Castrarium does not use Radarr or Sonarr at all ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)). The Series and Music libraries are described in [their own pages](series-library.md) ([music](music-library.md)).
 - **Update All** shows progress: it starts the refresh, then reads `.../refresh/status` every 2 seconds and shows "Updating 12 of 40". The button is disabled while the job runs, resumes watching when the page is opened while a refresh is already running, and when it ends the list reloads and a toast reports the result (with the number that failed). Progress is held in memory, so a restart loses it. The same button (`kit.updateAll` in `library.js`) is used by Movies, Series and Music.
 - `GET /libraryimport/folders` returns a free space of `-1` when unknown. The Folders page shows an unknown or zero size as a dash; the Library Import list was not checked.
 - "Accessible" on the Folders page only means Docker mounted the path and the app can read it. A folder that opens but holds no entries (`empty: true` in the API) shows "Accessible, but empty" in the warning colour with a tooltip, because a host path Docker cannot see (for example a mapped network drive in Docker Desktop on Windows) is mounted as an empty folder. It is only a hint: a new folder that really is empty gets the same warning, and a path Docker cannot see is not detected if the folder has contents.
