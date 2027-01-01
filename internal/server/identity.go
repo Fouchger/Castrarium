@@ -42,6 +42,9 @@ type Options struct {
 	Indexers    *indexers.Client      // talks to the indexers; nil means the real one (tests can shorten its time limits)
 	Definitions *cardigann.Catalog    // indexer definitions; nil means none are installed
 	Solver      cardigann.Solver      // passes browser checks for definition-based indexers; nil (an empty interface) means none
+	UpdateURL      string // RELEASE file the update notice reads; empty means main's on GitHub (tests and a faked newer version point it elsewhere)
+	UpdateCheckOff bool   // CASTRARIUM_UPDATE_CHECK=false: never ask GitHub for a newer version
+	CurrentVersion string // the version the notice compares with; empty means Version
 }
 
 type identity struct {

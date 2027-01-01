@@ -125,3 +125,11 @@ table.table { width: 100%; border-collapse: collapse; }
 .logo-stacked { display: none; float: right; margin-top: -56px; }
 [data-theme=dark] .logo-stacked { display: block; }
 .user-name { color: var(--primaryButtonColor, #fff); font-size: 14px; margin-right: 8px; align-self: center; }
+
+/* "Upgrade available" notice (shown to people who manage settings) */
+#update-banner { padding: 8px 16px; border-bottom: 1px solid var(--alertInfoBorderColor); background: var(--alertInfoBackgroundColor); color: var(--alertInfoColor); font-size: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#update-banner[hidden] { display: none; }
+#update-banner code { font-family: ui-monospace, monospace; }
+#update-banner a { color: inherit; font-weight: 600; }
+#update-banner button { margin-left: auto; background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; }
+.about-table td:first-child { width: 220px; color: var(--helpTextColor); }

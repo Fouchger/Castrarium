@@ -81,6 +81,18 @@ func (s *Settings) Main(ctx context.Context) (Main, error) {
 
 func (s *Settings) SaveMain(ctx context.Context, m Main) error { return s.set(ctx, "main", m) }
 
+// Updates is the "updates" settings group: whether the app looks for a newer release (default on).
+type Updates struct {
+	Check bool `json:"check"`
+}
+
+func (s *Settings) Updates(ctx context.Context) (Updates, error) {
+	u := Updates{Check: true}
+	return u, s.get(ctx, "updates", &u)
+}
+
+func (s *Settings) SaveUpdates(ctx context.Context, u Updates) error { return s.set(ctx, "updates", u) }
+
 func (s *Settings) Initialized(ctx context.Context) (bool, error) {
 	var v bool
 	return v, s.get(ctx, "public.initialized", &v)
