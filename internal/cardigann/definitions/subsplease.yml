@@ -1,0 +1,39 @@
+# SubsPlease, the anime release group's own site. Written for Castrarium from the site's own search answer
+# (/api/?f=search); checked live on 2027-01-01. One result per resolution; the title is read from the magnet's name.
+id: subsplease
+name: SubsPlease
+description: Public anime releases (subtitled, 480p/720p/1080p) from the SubsPlease group
+language: en-US
+type: public
+links:
+  - https://subsplease.org/
+caps:
+  categorymappings:
+    - {id: anime, cat: TV/Anime, desc: Anime}
+  modes:
+    search: [q]
+search:
+  path: /api/
+  response:
+    type: json
+  inputs:
+    f: search
+    tz: UTC
+    s: "{{ .Keywords }}"
+  rows:
+    selector: "*.downloads"
+  fields:
+    magnet:
+      selector: magnet
+    title:
+      selector: magnet
+      filters:
+        - name: querystring
+          args: dn
+    category:
+      text: anime
+    size:
+      selector: magnet
+      filters:
+        - name: querystring
+          args: xl
