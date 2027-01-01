@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `d9bf55b` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
+| Verified against | `d1b30d7` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Series library](series-library.md) and [Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-music-library), [data model](../reference/data-model.md), [configuration](../reference/configuration.md#outbound-connections) |
 
@@ -72,7 +72,7 @@ other artist uses it. Only the database changes. **No audio tags are read**; eve
 - A rescan upserts the files found, links each to its track when one has the same disc and number, and **deletes the file
   rows no longer present**; a missing folder removes them all. Refreshing an artist also **deletes an album that
   MusicBrainz no longer lists as a standard album, but only if it has no files**; an answer with no standard albums at all
-  removes nothing (the albums already known are kept) and is not an error: an artist with only live records or compilations simply has no albums. Scans run on import, on `PUT` with a root or path change, on Refresh & Scan and on Update All.
+  removes nothing (the albums already known are kept) and is not an error: an artist with only live records or compilations simply has no albums. Scans run on import, on `PUT` with a root or path change (with or without [Move Files](folders-and-movies.md#4a-move-files-101)), on Refresh & Scan and on Update All.
   Nothing runs on a timer.
 
 ## 5. Monitoring and counts

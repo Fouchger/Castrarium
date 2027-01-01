@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `d9bf55b` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `d1b30d7` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -107,6 +107,18 @@ lives in it. This is the only place the library deletes files.
 - **Names** come from the [Naming settings](naming-settings.md); the defaults give: file `{Movie Title} ({Release Year}) {Quality Full}`, for example `Heat (1995) Bluray-1080p.mkv`; folder `{Movie Title} ({Release Year})`. A movie with no year drops the empty `()`, and an unknown quality is left out. Characters a name cannot hold are replaced as Radarr does. Files stay inside the movie folder; the new name is a plain file name, so a file found in a sub-folder moves up into the movie folder.
 - **Safety.** Files use the same mover as series. The folder is renamed with `organize.MoveDir`: never over an existing folder, never outside the root folder, never into itself, and the parent of the new name must resolve inside the root. The movie folder must not be the root folder itself.
 - **After a rename**, a refresh keeps the quality, codecs, languages and release group the old name said when the new name lacks them. Nothing is renamed by a scan or a refresh.
+
+## 4a. Move Files (#101)
+
+The edit dialogs of a **series**, a **movie** and an **artist**, and the bulk editors of series and artists (movies have none), have a **Move Files** checkbox next to Root Folder and Path (Sonarr asks "would you like to move the files?"). It is **opt-in**. Unchecked, nothing changes from before: only the saved location changes, and a root that does not contain the item's folder is still refused. The code is `internal/server/library_move.go`.
+
+- **What it does.** With `moveFiles: true` in `PUT /library/series|movies|artists/{id}` (and the two editor routes, with `rootFolderId`), the folder moves to the new root folder **keeping its folder name**, or to the new `path`; then the saved path (and root) is updated and the item is rescanned. Files keep their relative paths, so nothing else in the database changes. If the new path is the same as the old one, nothing moves. With Move Files a root that does not contain the current folder is allowed, because the folder is going there.
+- **The dialogs.** Moving is sent only when something changed: the movie dialog sends `moveFiles` when the root changed (and leaves the path out if it was not edited, so the folder keeps its name) or the path changed. The series and artist dialogs send it when a root or path is given; the bulk dialogs when a root folder is chosen (a bulk edit never changes paths, so each folder keeps its name).
+- **One file system only.** The folder is renamed, **not copied and deleted**. A move to another drive or file system answers 409 "The new root folder is on another drive or file system. Castrarium moves folders only within one file system: move the folder yourself, then save the new path without Move Files." Copy-and-delete (Sonarr's disk transfer) is not built, so that Castrarium never deletes a library copy.
+- **Refusals, all leaving the folder where it was.** The folder to move must be inside a root folder (real path; 409, and 409 "The folder to move is not there. Save the new path without Move Files." if it is missing); the target must be inside a root folder of the same kind (400 "The new path must be inside a root folder."); never into itself (400); never onto something that exists (409 "Something is already at the new path."); never through a link or a file (409); another item already using the path (409 "Another series|movie|artist already uses this path.", checked before anything moves). Folders missing on the way to the new path are made, one by one, each checked to be a plain folder. If the database update fails after the move, the folder is put back.
+- **Bulk edits are not all-or-nothing.** The bulk editors check the request first, but each folder is then moved in turn: a refusal part-way stops the request with its message, and folders already moved **stay moved** (their paths are saved).
+- **Tests:** `TestSeriesMoveFiles` (a new root refused without Move Files, permission, a path outside a root, move by root keeps the name, move by path makes the folders on the way, a taken place is refused and the folder stays, the bulk editor), `TestMovieMoveFiles`, `TestArtistMoveFiles`. The dialogs were only syntax-checked, not clicked in a browser, and no test moves between two file systems.
+- **Licence.** The header names Sonarr's `Tv/MoveSeriesService.cs`; the ledger has a row for it.
 
 ## 5. Library Import
 

@@ -32,7 +32,7 @@ Discover page.
 ## For administrators (Manage Settings)
 
 - **Update All**: re-reads TMDB for every movie and looks at each movie's folder again. It runs in the background: the button shows how far it is ("Updating 12 of 40") and the list reloads when it finishes.
-- **Refresh & Scan**, **Edit** (monitored, root folder, folder path), **Preview Rename** and **Delete** on a movie.
+- **Refresh & Scan**, **Edit** (monitored, root folder, folder path, **Move Files**, see [Series](Series.md#moving-a-folder-move-files)), **Preview Rename** and **Delete** on a movie.
 - **Preview Rename** (on a movie page): shows the movie's folder and the files whose name would change, old and new, with the ones that can be renamed ticked. Nothing is renamed until you press **Rename**, and nothing is renamed by a scan or refresh. Names follow Radarr's defaults: the file is `Title (Year) Quality`, for example `Heat (1995) Bluray-1080p.mkv`, and the folder is `Title (Year)`. You can change them in [Naming](Naming.md). Renaming the folder is a tick box of its own, and the movie keeps working after it. A file or folder is never overwritten: if the new name is taken, or two files would get the same name, it is skipped and the row says why. **Only the video files are renamed**: subtitle files and other extras next to a video keep their old names, so rename those yourself or they may stop matching (this is planned).
 - **Delete** removes the movie from the library and keeps its requests. There is a box, **Delete the movie folder on
   disk**, unticked. **If you tick it, the movie's whole folder and everything in it is deleted from disk.** It is refused
