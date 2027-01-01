@@ -582,14 +582,16 @@ func (a *authAPI) plexUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *authAPI) importPlex(w http.ResponseWriter, r *http.Request) {
+	// As in Seerr: an empty list imports nobody and still refreshes the Plex users who already exist (the Sync button
+	// of the dialog), and the answer says how many users were created and how many were refreshed.
 	var body struct {
 		IDs []int64 `json:"plexIds"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	if len(body.IDs) == 0 || len(body.IDs) > 500 {
-		writeErr(w, http.StatusBadRequest, "choose between 1 and 500 users")
+	if len(body.IDs) > 500 {
+		writeErr(w, http.StatusBadRequest, "choose at most 500 users")
 		return
 	}
 	list, ok := a.sharedWithServer(w, r)
@@ -606,17 +608,27 @@ func (a *authAPI) importPlex(w http.ResponseWriter, r *http.Request) {
 	for _, id := range body.IDs {
 		want[id] = true
 	}
-	out := []userView{}
+	out, refreshed := []userView{}, 0
 	for _, su := range list {
-		if !want[su.ID] || su.Email == "" {
-			continue
-		}
-		if _, err := a.users.ByPlexID(ctx, su.ID); err == nil {
+		if su.Email == "" {
 			continue
 		}
 		thumb := ""
 		if u, err := url.Parse(su.Thumb); err == nil && u.Scheme == "https" && u.Host != "" {
 			thumb = su.Thumb
+		}
+		if have, err := a.users.ByPlexOrEmail(ctx, su.ID, su.Email); err == nil {
+			// Someone who is already here: their avatar, email and Plex username are brought up to date, and a local
+			// account with the same email becomes a Plex account.
+			if err := a.users.RefreshPlex(ctx, have.ID, su.ID, su.Email, su.Username, thumb); err != nil {
+				a.log.Warn("refreshing a Plex user failed", "plexId", su.ID, "err", err)
+				continue
+			}
+			refreshed++
+			continue
+		}
+		if !want[su.ID] {
+			continue
 		}
 		u, err := a.users.Create(ctx, store.User{
 			Email: su.Email, UserType: plexUserType(), Permissions: m.DefaultPermissions, Avatar: thumb,
@@ -628,5 +640,5 @@ func (a *authAPI) importPlex(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, view(u))
 	}
-	writeJSON(w, http.StatusCreated, out)
+	writeJSON(w, http.StatusCreated, map[string]any{"createdUsers": out, "refreshedUsers": refreshed})
 }

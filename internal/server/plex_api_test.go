@@ -309,16 +309,36 @@ func TestPlexImportUsers(t *testing.T) {
 	req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/user/import-from-plex", strings.NewReader(string(b)))
 	req.Header.Set("X-CSRF-Token", owner.csrf)
 	resp, _ := owner.http.Do(req)
-	var imported []map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&imported)
+	var answer struct {
+		CreatedUsers   []map[string]any `json:"createdUsers"`
+		RefreshedUsers int              `json:"refreshedUsers"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&answer)
 	resp.Body.Close()
-	if resp.StatusCode != 201 || len(imported) != 1 || imported[0]["email"] != "friend@example.com" {
-		t.Fatalf("import = %d %v (users without access must be skipped)", resp.StatusCode, imported)
+	imported := answer.CreatedUsers
+	if resp.StatusCode != 201 || len(imported) != 1 || imported[0]["email"] != "friend@example.com" || answer.RefreshedUsers != 0 {
+		t.Fatalf("import = %d %v (users without access must be skipped)", resp.StatusCode, answer)
 	}
 	code, _ = s.signIn(e.client(), tokFriend)
 	want(t, "imported user signs in", code, 200)
 	if n, _ := e.users.Count(context.Background()); n != 2 {
 		t.Fatalf("%d users, want 2", n)
+	}
+
+	// Sync, as in Seerr: an empty list imports nobody and refreshes the Plex users that exist; the answer says how many
+	// were created and how many were refreshed.
+	bs, _ := json.Marshal(map[string]any{"plexIds": []int{}})
+	req2, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/user/import-from-plex", strings.NewReader(string(bs)))
+	req2.Header.Set("X-CSRF-Token", owner.csrf)
+	resp2, _ := owner.http.Do(req2)
+	var synced struct {
+		CreatedUsers   []map[string]any `json:"createdUsers"`
+		RefreshedUsers int              `json:"refreshedUsers"`
+	}
+	_ = json.NewDecoder(resp2.Body).Decode(&synced)
+	resp2.Body.Close()
+	if resp2.StatusCode != 201 || len(synced.CreatedUsers) != 0 || synced.RefreshedUsers != 1 {
+		t.Fatalf("sync = %d %+v, want nobody created and the imported friend refreshed", resp2.StatusCode, synced)
 	}
 }
 

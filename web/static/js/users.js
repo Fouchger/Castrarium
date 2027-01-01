@@ -137,10 +137,10 @@
     function createModal() {
       var gen = false;
       var canGen = false; // needs the mailer and an application URL, neither of which exist yet
-      var username = h('input', { class: 'k-input', id: 'cu-username', type: 'text', autocomplete: 'off' });
-      var email = h('input', { class: 'k-input', id: 'cu-email', type: 'text', inputmode: 'email', autocomplete: 'off' });
-      var genBox = h('input', { class: 'k-check', type: 'checkbox', id: 'cu-gen', disabled: !canGen });
-      var pw = K.secret({ id: 'cu-password', autocomplete: 'new-password' });
+      var username = h('input', { class: 'k-input', id: 'cu-username', name: 'username', type: 'text', autocomplete: 'off' });
+      var email = h('input', { class: 'k-input', id: 'cu-email', name: 'email', type: 'text', inputmode: 'email', autocomplete: 'off' });
+      var genBox = h('input', { class: 'k-check', type: 'checkbox', id: 'cu-gen', name: 'genpassword', disabled: !canGen });
+      var pw = K.secret({ id: 'cu-password', name: 'password', autocomplete: 'new-password' });
       var rUser = K.row('Username', username, { required: true, for: 'cu-username' });
       var rMail = K.row('Email Address', email, { required: true, for: 'cu-email' });
       var rGen = K.row('Automatically Generate Password', genBox, { for: 'cu-gen', tip: 'Email a server-generated password to the user' });
@@ -215,10 +215,10 @@
       var m = K.modal({ title: 'Import Plex Users', okText: 'Import', okDisabled: true, body: K.spinner(), noBackdropClose: true });
       A.call('GET', '/settings/plex/users').then(function (r) {
         if (!r.ok) { m.setBody(K.alert('error', 'Something went wrong while importing Plex users.')); return; }
-        var users = r.data || [], syncOnly = false;
-        if (!users.length) {
-          m.setBody(K.alert("info", h("b", { text: "There are no Plex users to import." })));
-          m.okBtn.hidden = true;
+        var users = r.data || [], syncOnly = !users.length; // with nobody to import the button is Sync, which only refreshes the existing Plex users
+        if (syncOnly) {
+          m.setBody(K.alert('info', [h('b', { text: 'There are no Plex users to import.' }), h('div', { text: 'You can still click Sync to refresh existing Plex users, such as updated email or username details.' })]));
+          m.okBtn.textContent = 'Sync'; m.disable(false);
         } else {
           var p = pickModal({ users: users, showEmail: true });
           m.setBody([pub.newMediaServerLogin ? K.alert('info', ['The ', h('b', { text: 'Enable New Plex Sign-In' }), ' setting is currently enabled. Plex users with library access do not need to be imported in order to sign in.']) : null, p.table]);
@@ -229,12 +229,16 @@
           m.busy(true, { busy: syncOnly ? 'Syncing…' : 'Importing…', idle: syncOnly ? 'Sync' : 'Import' });
           A.call('POST', '/user/import-from-plex', { plexIds: ids }).then(function (res) {
             if (!res.ok) { m.busy(false, { busy: '', idle: syncOnly ? 'Sync' : 'Import' }); toast('Something went wrong while importing Plex users.', 'error'); return; }
-            var created = Array.isArray(res.data) ? res.data.length : 0, refreshed = 0;
-            if (!syncOnly && created > 0) {
-              toast(created + ' Plex user(s) imported successfully!', 'success');
-              toast('Imported users do not have a ' + pub.applicationTitle + ' password set. If you disable Plex sign-in, they will need to set a password from their profile or via a password reset link.', 'info', false);
-            } else if (refreshed > 0) toast(syncOnly ? 'Plex users synced successfully. Existing users were refreshed.' : 'Plex users synced successfully. Existing users were refreshed.', 'success');
-            else toast('Plex import completed. No users were created or refreshed.', 'info');
+            // The answer is {createdUsers, refreshedUsers}, as in Seerr.
+            var created = res.data && Array.isArray(res.data.createdUsers) ? res.data.createdUsers.length : 0, refreshed = res.data && res.data.refreshedUsers | 0;
+            var synced = function () { toast('Plex users synced successfully. Existing users were refreshed.', 'success'); },
+              nothing = function () { toast('Plex import completed. No users were created or refreshed.', 'info'); };
+            if (syncOnly) { if (refreshed > 0) synced(); else nothing(); }
+            else if (created > 0) {
+              toast(created + ' Plex ' + (created === 1 ? 'user' : 'users') + ' imported successfully!', 'success');
+              toast('Imported users do not have a ' + pub.applicationTitle + ' password set. If you disable Plex sign-in, they will need to set a password from their profile or via a password reset link.', 'warning', false);
+            } else if (refreshed > 0) synced();
+            else nothing();
             done(m);
           });
         };
