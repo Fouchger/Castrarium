@@ -446,5 +446,72 @@
     });
   }
 
-  window.Settings = { general: general, users: users, mediaServer: mediaServer };
+
+  // ---------------------------------------------------------------- Email
+  // Seerr's Settings > Notifications > Email: the mail server and the sender. The password is only written, never shown.
+  function email(container) {
+    var wrap = pageShell(container, 'Email', 'The mail server Castrarium sends its e-mails through: password resets and new accounts.');
+    wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
+    A.call('GET', '/settings/notifications/email').then(function (r) {
+      wrap.removeChild(wrap.lastChild);
+      if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the e-mail settings.')); return; }
+      var c = r.data, box = section(wrap, 'Email');
+      var on = h('input', { type: 'checkbox', checked: !!c.enabled });
+      var fromName = field('text', c.fromName, { placeholder: 'Castrarium' });
+      var from = field('text', c.fromAddress, { placeholder: 'castrarium@example.com' });
+      var host = field('text', c.host, { placeholder: 'smtp.example.com' });
+      var port = field('text', c.port || 587, { class: 'k-input st-port' });
+      var enc = h('select', { class: 'k-select' }, [['starttls', 'Use STARTTLS (usually port 587)'], ['tls', 'Use TLS from the start (usually port 465)'], ['none', 'No encryption (port 25; no sign-in allowed)']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+      enc.value = c.encryption || 'starttls';
+      var self = h('input', { type: 'checkbox', checked: !!c.allowSelfSigned });
+      var user = field('text', c.user, { autocomplete: 'off' });
+      var pass = K.secret({ name: 'smtp-password' });
+      pass.input.placeholder = c.passwordSet ? 'Leave empty to keep the current password' : '';
+      var rows = { from: K.row('Sender Address', from, { required: true }), host: K.row('SMTP Host', host, { required: true }), port: K.row('SMTP Port', port, { required: true }) };
+      box.appendChild(K.row('Enable Notifications', h('div', {}, on, h('div', { class: 'dc-sub', text: 'Switch on to send e-mails. Until then the Forgot Password page stays hidden.' }))));
+      box.appendChild(K.row('Sender Name', fromName)); box.appendChild(rows.from); box.appendChild(rows.host); box.appendChild(rows.port);
+      box.appendChild(K.row('Encryption Method', enc));
+      box.appendChild(K.row('Allow Self-Signed Certificates', h('div', {}, self, h('div', { class: 'dc-sub', text: 'Only for a mail server with its own certificate.' }))));
+      box.appendChild(K.row('SMTP Username', user)); box.appendChild(K.row('SMTP Password', pass.el));
+      var err = errBox(box), acts = actions(box);
+      function save(done) {
+        var bad = false;
+        function chk(row, m) { row.setError(m); if (m) bad = true; }
+        chk(rows.from, on.checked && !from.value.trim() ? 'You must provide a valid sender address' : (from.value.trim() && !/^[^\s@]+@[^\s@]+$/.test(from.value.trim()) ? 'You must provide a valid sender address' : ''));
+        chk(rows.host, on.checked && !host.value.trim() ? 'You must provide a valid hostname or IP address' : '');
+        chk(rows.port, portOK(port.value.trim()) ? '' : 'You must provide a valid port number');
+        if (bad) return;
+        err('');
+        A.call('POST', '/settings/notifications/email', { enabled: on.checked, fromName: fromName.value.trim(), fromAddress: from.value.trim(), host: host.value.trim(), port: +port.value,
+          encryption: enc.value, allowSelfSigned: self.checked, user: user.value.trim(), password: pass.input.value }).then(function (r2) {
+          if (!r2.ok) {
+            var e = code(r2);
+            err(e === 'INVALID_EMAIL' ? 'The sender address is not valid.' : e === 'INVALID_HOST' ? 'The host is not valid.' : e === 'MISSING_FIELDS' ? 'A host and a sender address are needed to switch e-mail on.' : 'Could not save the e-mail settings.');
+            return;
+          }
+          c.passwordSet = !!r2.data.passwordSet; pass.input.value = '';
+          pass.input.placeholder = c.passwordSet ? 'Leave empty to keep the current password' : '';
+          done();
+        });
+      }
+      var saveBtn = btn('Save Changes', 'primary', function () {
+        saveBtn.disabled = true;
+        save(function () { saveBtn.disabled = false; toast('success', 'Email notification settings saved successfully!'); });
+        setTimeout(function () { saveBtn.disabled = false; }, 4000);
+      });
+      var test = btn('Send Test Notification', '', function () {
+        test.disabled = true;
+        save(function () {
+          A.call('POST', '/settings/notifications/email/test').then(function (r3) {
+            test.disabled = false;
+            if (r3.ok) toast('success', 'Test notification sent to your address.');
+            else err((r3.data && r3.data.error) || 'The test e-mail could not be sent.');
+          });
+        });
+        setTimeout(function () { test.disabled = false; }, 35000);
+      });
+      acts.appendChild(test); acts.appendChild(saveBtn);
+    });
+  }
+  window.Settings = { general: general, users: users, mediaServer: mediaServer, email: email };
 })();
