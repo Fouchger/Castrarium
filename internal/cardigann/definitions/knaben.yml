@@ -1,0 +1,99 @@
+# Knaben Database, a search engine over many public torrent sites. Written for Castrarium from the site's own search
+# pages and category list; checked live on 2027-01-01.
+id: knaben
+name: Knaben
+description: Public torrent search engine that collects the listings of many torrent sites
+language: en-US
+type: public
+links:
+  - https://knaben.org/
+caps:
+  categorymappings:
+    - {id: "1000000", cat: Audio, desc: Audio}
+    - {id: "1001000", cat: Audio/MP3, desc: Audio - MP3}
+    - {id: "1002000", cat: Audio/Lossless, desc: Audio - Lossless}
+    - {id: "1003000", cat: Audio/Audiobook, desc: Audio - Audiobook}
+    - {id: "1004000", cat: Audio/Video, desc: Audio - Video}
+    - {id: "1006000", cat: Audio/Other, desc: Audio - Other}
+    - {id: "2000000", cat: TV, desc: TV}
+    - {id: "2001000", cat: TV/HD, desc: TV - HD}
+    - {id: "2002000", cat: TV/SD, desc: TV - SD}
+    - {id: "2003000", cat: TV/UHD, desc: TV - UHD}
+    - {id: "2004000", cat: TV/Documentary, desc: TV - Documentary}
+    - {id: "2005000", cat: TV/Foreign, desc: TV - Foreign}
+    - {id: "2006000", cat: TV/Sport, desc: TV - Sport}
+    - {id: "2007000", cat: TV/Anime, desc: TV - Cartoon}
+    - {id: "2008000", cat: TV/Other, desc: TV - Other}
+    - {id: "3000000", cat: Movies, desc: Movies}
+    - {id: "3001000", cat: Movies/HD, desc: Movies - HD}
+    - {id: "3002000", cat: Movies/SD, desc: Movies - SD}
+    - {id: "3003000", cat: Movies/UHD, desc: Movies - UHD}
+    - {id: "3004000", cat: Movies/DVD, desc: Movies - DVD}
+    - {id: "3005000", cat: Movies/Foreign, desc: Movies - Foreign}
+    - {id: "3006000", cat: Movies/Foreign, desc: Movies - Bollywood}
+    - {id: "3007000", cat: Movies/3D, desc: Movies - 3D}
+    - {id: "3008000", cat: Movies/Other, desc: Movies - Other}
+    - {id: "4000000", cat: PC, desc: PC}
+    - {id: "4001000", cat: PC/Games, desc: PC - Games}
+    - {id: "4002000", cat: PC/0day, desc: PC - Software}
+    - {id: "4003000", cat: PC/Mac, desc: PC - Mac}
+    - {id: "4004000", cat: PC, desc: PC - Unix}
+    - {id: "5000000", cat: XXX, desc: XXX}
+    - {id: "6000000", cat: TV/Anime, desc: Anime}
+    - {id: "6001000", cat: TV/Anime, desc: Anime - Subbed}
+    - {id: "6002000", cat: TV/Anime, desc: Anime - Dubbed}
+    - {id: "6003000", cat: TV/Anime, desc: Anime - Dual audio}
+    - {id: "6004000", cat: TV/Anime, desc: Anime - Raw}
+    - {id: "6005000", cat: Audio/Video, desc: Anime - Music Video}
+    - {id: "6006000", cat: Books, desc: Anime - Literature}
+    - {id: "6007000", cat: Audio, desc: Anime - Music}
+    - {id: "7000000", cat: Console, desc: Console}
+    - {id: "8000000", cat: PC/Mobile-Other, desc: Mobile}
+    - {id: "8001000", cat: PC/Mobile-Android, desc: Mobile - Android}
+    - {id: "8002000", cat: PC/Mobile-iOS, desc: Mobile - iOS}
+    - {id: "9000000", cat: Books, desc: Books}
+    - {id: "9001000", cat: Books/EBook, desc: Books - EBooks}
+    - {id: "9002000", cat: Books/Comics, desc: Books - Comics}
+    - {id: "9003000", cat: Books/Mags, desc: Books - Magazines}
+    - {id: "9004000", cat: Books/Technical, desc: Books - Technical}
+    - {id: "9005000", cat: Books/Other, desc: Books - Other}
+    - {id: "10000000", cat: Other, desc: Other}
+    - {id: "10001000", cat: Other/Misc, desc: Other - Misc}
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+search:
+  path: "/search/{{ .Keywords | urlencode }}/{{ if .Categories }}{{ index .Categories 0 }}{{ else }}0{{ end }}/1/seeders"
+  rows:
+    selector: tr[data-id]
+  fields:
+    title:
+      selector: td:nth-child(2) > a
+      attribute: title
+    details:
+      selector: td:last-child a
+      attribute: href
+    magnet:
+      selector: td:nth-child(2) > a
+      attribute: href
+    infohash:
+      attribute: data-id
+    category:
+      selector: td:nth-child(1) a:last-of-type
+      attribute: href
+      filters:
+        - name: regexp
+          args: "/browse/(\\d+)"
+    size:
+      selector: td:nth-child(3)
+      attribute: title
+    date:
+      selector: td:nth-child(4)
+      attribute: title
+      filters:
+        - name: dateparse
+          args: "2006-01-02 15:04:05"
+    seeders:
+      selector: td:nth-child(5)
+    leechers:
+      selector: td:nth-child(6)
