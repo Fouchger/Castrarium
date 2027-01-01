@@ -114,7 +114,8 @@
         if (!r.ok) { showErr('Unable to add this folder: ' + msg(r, 'unknown error')); return; }
         name.value = ''; hostPath.value = ''; preview.textContent = '';
         toast('success', msg(r, 'Folder saved. The app is restarting to apply it.'));
-        pending[n] = true; refresh(); watch();
+        if (r.data && r.data.applied === false) { toast('error', msg(r, 'Saved, but the app did not restart.')); refresh(); return; }
+        pending[n] = { kind: 'add', boot: r.data && r.data.bootId }; refresh(); watch();
       });
     }
 
@@ -127,7 +128,10 @@
       var req = row.mount ? A.call('DELETE', '/settings/externalmounts/' + row.mount.id) : A.call('DELETE', '/rootfolder/' + row.root.id);
       req.then(function (r) {
         if (!r.ok) { toast('error', 'Unable to remove this folder: ' + msg(r, 'unknown error')); return; }
-        if (row.mount) { toast('success', msg(r, 'Folder removed. The app is restarting.')); pending[row.mount.name] = 'removed'; refresh(); watch(); } else refresh();
+        if (row.mount) {
+          if (r.data && r.data.applied === false) { toast('error', msg(r, 'Removed, but the app did not restart.')); refresh(); return; }
+          toast('success', msg(r, 'Folder removed. The app is restarting.')); pending[row.mount.name] = { kind: 'remove', boot: r.data && r.data.bootId }; refresh(); watch();
+        } else refresh();
       });
     }
 
@@ -160,13 +164,13 @@
         var tb = h('tbody');
         rows.forEach(function (row) {
           var p = row.name && pending[row.name];
-          var status = p === true ? 'Applying…' : !row.accessible ? 'Not Accessible' : row.empty ? 'Accessible, but empty' : 'Accessible';
+          var status = p && p.kind === 'add' ? 'Applying…' : !row.accessible ? 'Not Accessible' : row.empty ? 'Accessible, but empty' : 'Accessible';
           tb.appendChild(h('tr', {},
             h('td', { class: 'lb-path', text: row.path }),
             h('td', { class: 'lb-path' }, row.host ? row.host : h('em', { class: 'dc-sub', text: 'Built-in' })),
             h('td', {}, typeSelect(row.type, function (v) { retag(row, v); })),
             h('td', { text: row.accessible ? size(row.free) : '—' }),
-            h('td', {}, h('span', { class: 'fd-status ' + (p === true || (row.accessible && row.empty) ? 'warn' : row.accessible ? 'ok' : 'bad'), text: status, title: row.accessible && row.empty ? 'Nothing is in this folder. If it should hold files, Docker may not be able to see the host path (a mapped network drive is not visible to Docker Desktop).' : '' })),
+            h('td', {}, h('span', { class: 'fd-status ' + (p && p.kind === 'add' || (row.accessible && row.empty) ? 'warn' : row.accessible ? 'ok' : 'bad'), text: status, title: row.accessible && row.empty ? 'Nothing is in this folder. If it should hold files, Docker may not be able to see the host path (a mapped network drive is not visible to Docker Desktop).' : '' })),
             h('td', { class: 'fd-acts' }, K.confirmButton({ icon: 'trash', text: 'Delete', onConfirm: function () { remove(row); } }))));
         });
         t.appendChild(tb); tableBox.appendChild(h('div', { class: 'lb-table-wrap' }, t));
@@ -186,14 +190,17 @@
       }
       function tick() {
         if (Date.now() - started > 90000) { done(false); return; }
-        A.call('GET', '/settings/externalmounts').then(function (r) {
-          if (!r.ok) { setTimeout(tick, 2000); return; }
-          var list = r.data || [], waiting = Object.keys(pending).filter(function (n) {
+        // The answer only counts once the app has restarted (a new bootId): until then the old process answers, and a folder
+        // whose mount point was left behind by an earlier mapping already looks Accessible there.
+        A.call('GET', '/settings/externalmounts/status').then(function (r) {
+          if (!r.ok || !r.data) { setTimeout(tick, 2000); return; }
+          var list = r.data.mounts || [], waiting = Object.keys(pending).filter(function (n) {
+            if (!r.data.bootId || r.data.bootId === pending[n].boot) return true;
             var m = list.filter(function (x) { return x.name === n; })[0];
-            return pending[n] === 'removed' ? !!m : !m || m.accessible === false;
+            return pending[n].kind === 'remove' ? !!m : !m || m.accessible === false;
           });
           if (waiting.length) { setTimeout(tick, 2000); return; }
-          var names = Object.keys(pending).filter(function (n) { return pending[n] !== 'removed'; });
+          var names = Object.keys(pending).filter(function (n) { return pending[n].kind === 'add'; });
           if (names.length) toast('success', names.join(', ') + (names.length === 1 ? ' is live.' : ' are live.'));
           done(true);
         }).catch(function () { setTimeout(tick, 2000); });

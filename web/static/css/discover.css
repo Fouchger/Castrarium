@@ -519,3 +519,5 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 /* Preview Rename */
 .rn-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--hairline); } .rn-row input { margin-top: 3px; } .rn-row.bad { opacity: .7; }
 .rn-from { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--inkMuted); overflow-wrap: anywhere; } .rn-to { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.mp-attr { text-align: center; font-size: 11px; color: var(--inkMuted); padding: 4px 16px; }
+.mp-attr a { color: inherit; }

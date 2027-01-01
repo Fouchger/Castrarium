@@ -2,14 +2,18 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
 	"io"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"castrarium/internal/auth"
 	"castrarium/internal/dockerctl"
@@ -31,13 +35,25 @@ type foldersAPI struct {
 	ctl    *dockerctl.Controller
 	log    *slog.Logger
 	mu     sync.Mutex // one folder change at a time: each rewrites the override file from the table
+	// bootID names this process. It changes on every start, so a page that saw the old value knows the app has restarted
+	// (a folder whose mount point already exists looks Accessible in the old process too, so that alone proves nothing).
+	bootID string
 }
 
 func newFoldersAPI(db *pgxpool.Pool, ctl *dockerctl.Controller, log *slog.Logger) *foldersAPI {
 	if ctl == nil {
 		ctl = dockerctl.New(dockerctl.FromEnv(), nil)
 	}
-	return &foldersAPI{roots: store.NewRootFolders(db), mounts: store.NewExternalMounts(db), ctl: ctl, log: log}
+	return &foldersAPI{roots: store.NewRootFolders(db), mounts: store.NewExternalMounts(db), ctl: ctl, log: log, bootID: newBootID()}
+}
+
+// newBootID returns a random name for this process.
+func newBootID() string {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
+	}
+	return hex.EncodeToString(b)
 }
 
 func (f *foldersAPI) routes(mux *http.ServeMux) {
@@ -336,7 +352,7 @@ func (f *foldersAPI) mountStatus(w http.ResponseWriter, r *http.Request) {
 		f.dbFail(w, err, "retrieve the external folders")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"available": av.Available, "reason": av.Reason, "hostDir": f.ctl.HostDir(), "mounts": ms})
+	writeJSON(w, http.StatusOK, map[string]any{"available": av.Available, "reason": av.Reason, "hostDir": f.ctl.HostDir(), "mounts": ms, "bootId": f.bootID})
 }
 
 // requireDocker answers 503 with the reason when External Folders cannot work here, before anything is saved.
@@ -389,6 +405,7 @@ type mountResult struct {
 	RootFolderID  *int64 `json:"rootFolderId"`
 	Applied       bool   `json:"applied"`
 	Message       string `json:"message"`
+	BootID        string `json:"bootId"` // the process that answered; the page waits for it to change
 }
 
 func (f *foldersAPI) addMount(w http.ResponseWriter, r *http.Request) {
@@ -461,7 +478,7 @@ func (f *foldersAPI) addMount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.audit(r, "external folder added", "name", m.Name, "hostPath", m.HostPath, "mediaType", m.MediaType, "applied", applied)
-	writeJSON(w, http.StatusCreated, mountResult{ExternalMount: m, ContainerPath: cp, RootFolderID: &rf.ID, Applied: applied, Message: msg})
+	writeJSON(w, http.StatusCreated, mountResult{ExternalMount: m, ContainerPath: cp, RootFolderID: &rf.ID, Applied: applied, Message: msg, BootID: f.bootID})
 }
 
 type mountPatch struct {
@@ -558,7 +575,7 @@ func (f *foldersAPI) updateMount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	f.audit(r, "external folder updated", "name", m.Name, "hostPath", m.HostPath, "mediaType", m.MediaType, "applied", applied)
-	writeJSON(w, http.StatusOK, mountResult{ExternalMount: m, ContainerPath: cp, RootFolderID: &rf.ID, Applied: applied, Message: msg})
+	writeJSON(w, http.StatusOK, mountResult{ExternalMount: m, ContainerPath: cp, RootFolderID: &rf.ID, Applied: applied, Message: msg, BootID: f.bootID})
 }
 
 func (f *foldersAPI) deleteMount(w http.ResponseWriter, r *http.Request) {
@@ -602,5 +619,5 @@ func (f *foldersAPI) deleteMount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.audit(r, "external folder removed", "name", m.Name, "hostPath", m.HostPath, "applied", applied)
-	writeJSON(w, http.StatusOK, map[string]any{"applied": applied, "message": msg})
+	writeJSON(w, http.StatusOK, map[string]any{"applied": applied, "message": msg, "bootId": f.bootID})
 }
