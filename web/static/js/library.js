@@ -509,6 +509,7 @@
       items.forEach(function (it) { if (it.picked && it.selected) { it.monitored = defMonitor; if (cfg.tv) { it.seriesType = defType; it.seasonFolder = defFolder; it.language = lang; } paintRow(it); } }); } });
     var metaBtn = h('button', { class: 'k-btn', type: 'button', text: 'Metadata Settings', onclick: metadataSettings });
     var importBtn = h('button', { class: 'k-btn', type: 'button', onclick: doImport });
+    var laterBtn = h('button', { class: 'k-btn', type: 'button', title: 'Queue the folders that are not matched yet. Castrarium finds their artists in the background, slowly, and retries when MusicBrainz is busy.', onclick: function () { queueLater(laterItems()); } });
     var searchBtn = h('button', { class: 'k-btn primary', type: 'button', onclick: function () { if (searching) stopFlag = true; else searchAll(); } });
     var barEl = h('div', { class: 'lb-imp-bar' },
       h('div', { class: 'lb-imp-defaults' }, h('span', { class: 'lb-b-h', text: 'Defaults' }),
@@ -516,7 +517,7 @@
       h('div', { class: 'lb-imp-bottom' },
         h('label', { class: 'lb-b-chk' }, selAll, selTxt), readyTxt, pendTxt,
         h('label', { class: 'lb-b-chk' }, compactCb, h('span', { text: 'Compact rows' })),
-        h('span', { class: 'lb-b-fill' }), metaBtn, importBtn, searchBtn));
+        h('span', { class: 'lb-b-fill' }), metaBtn, cfg.music ? laterBtn : null, importBtn, searchBtn));
     wrap.appendChild(barEl);
     if (cfg.tv && !cfg.music) {
       var defs = barEl.querySelector('.lb-imp-defaults');
@@ -539,6 +540,7 @@
       searchBtn.textContent = searching ? 'Stop' : 'Search ' + c.pending + (c.pending === 1 ? ' Folder' : ' Folders');
       searchBtn.disabled = importing || (!searching && !c.pending);
       metaBtn.disabled = searching || importing; applyBtn.disabled = !c.selected;
+      if (cfg.music) { var n = laterItems().length; laterBtn.textContent = 'Match ' + n + (n === 1 ? ' folder later' : ' folders later'); laterBtn.disabled = !n || importing || searching; }
     }
     function metadataSettings() {
       var s = langSelect(lang, function () {});
@@ -571,7 +573,11 @@
         })() : null);
       row.appendChild(h('div', { class: 'lb-imp-poster' + (pic ? '' : ' ph') }, pic || '?'));
       var main = h('div', { class: 'lb-imp-main' }), side = h('div', { class: 'lb-imp-side' });
-      if (it.state === 'skip') {
+      if (it.state === 'queued') {
+        main.appendChild(h('div', { class: 't' }, h('b', { text: it.name })));
+        main.appendChild(h('div', { class: 'p', text: it.path }));
+        side.appendChild(h('span', { class: 'lb-label warn', text: waitLabel(it.queue) }));
+      } else if (it.state === 'skip') {
         main.appendChild(h('div', { class: 't' }, h('b', { text: it.name })));
         main.appendChild(h('div', { class: 'p', text: it.path }));
         side.appendChild(h('span', { class: 'lb-label warn', text: 'Not an artist' }));
@@ -608,6 +614,7 @@
       if (it.error && it.state !== 'nomatch') main.appendChild(h('div', { class: 'lb-rowerr', text: it.error }));
       if (it.duplicateOf && !it.selected && it.state !== 'skip') main.appendChild(h('div', { class: 'lb-rowerr', text: 'Probably the same artist as the folder "' + it.duplicateOf + '". It is not ticked; look it up to check.' }));
       if (it.problem && it.state !== 'loading') main.appendChild(h('button', { class: 'k-btn', type: 'button', text: 'Try again', disabled: importing, onclick: function () { findOne(it); } }));
+      if (cfg.music && it.problem && !it.selected && it.state !== 'loading') main.appendChild(h('button', { class: 'k-btn', type: 'button', text: 'Match later', title: 'Queue this folder; Castrarium finds the artist in the background, slowly, and retries when MusicBrainz is busy.', disabled: importing, onclick: function () { queueLater([it]); } }));
       row.appendChild(main); row.appendChild(side);
       if (it.el && it.el.parentNode) it.el.parentNode.replaceChild(row, it.el); else listEl.appendChild(row);
       it.el = row;
@@ -682,6 +689,70 @@
       pump();
     }
 
+    // ---- match later (music): queued folders and artists waiting for MusicBrainz ----
+    function clock(t) { if (!t) return ''; var d = new Date(t); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+    function waitLabel(q) {
+      if (!q) return 'Waiting';
+      var at = clock(q.nextTryAt);
+      return { matching: 'Matching…', busy: 'MusicBrainz is busy' + (at ? ', retrying at ' + at : ''), blocked: 'Blocked by MusicBrainz' + (at ? ', retrying at ' + at : ''),
+        timeout: 'No answer from MusicBrainz' + (at ? ', retrying at ' + at : ''), nomatch: 'No match', notfound: 'Unknown to MusicBrainz' }[q.state] || q.state;
+    }
+    function laterItems() {
+      return items.filter(function (it) { return it.state === 'pending' || (it.state === 'nomatch' && it.problem && !it.selected); });
+    }
+    function queueLater(list) {
+      if (!list.length) return;
+      var body = list.map(function (it) { return { path: it.path, monitor: it.monitored }; });
+      A.call('POST', '/libraryimport/music/queue', body).then(function (r) {
+        if (!r.ok) { toast('error', msg(r, 'Could not queue the folders.')); return; }
+        var skipped = {}; (r.data.skipped || []).forEach(function (s) { skipped[s.path] = s.reason; });
+        list.forEach(function (it) { if (!skipped[it.path]) { it.state = 'queued'; it.picked = false; it.error = ''; it.queue = { state: 'matching' }; } else { it.error = skipped[it.path]; } paintRow(it); });
+        toast('success', r.data.queued + (r.data.queued === 1 ? ' folder' : ' folders') + ' will be matched in the background.');
+        bar(); pollQueue();
+      });
+    }
+    var waitEl = h('div', { class: 'lb-wait' });
+    wrap.insertBefore(waitEl, barEl);
+    var pollTimer = null;
+    function paintWait(rows, busy) {
+      waitEl.textContent = '';
+      if (!rows.length) return;
+      waitEl.appendChild(h('h2', { class: 'lb-h2', text: 'Waiting for MusicBrainz' }));
+      waitEl.appendChild(h('p', { class: 'dc-sub', text: busy ? 'MusicBrainz is failing right now; Castrarium is leaving it alone for a minute.' : 'Castrarium asks MusicBrainz slowly, one request a second, and tries again when it is busy.' }));
+      rows.forEach(function (m) {
+        var retry = h('button', { class: 'k-btn', type: 'button', text: 'Retry', onclick: function () {
+          A.call('POST', m.kind === 'folder' ? '/libraryimport/music/queue/' + m.id + '/retry' : '/library/artists/' + m.id + '/match/retry').then(function () { pollQueue(); }); } });
+        var del = m.kind === 'folder' ? h('button', { class: 'k-btn', type: 'button', text: 'Remove', onclick: function () {
+          A.call('DELETE', '/libraryimport/music/queue/' + m.id).then(function () { items.forEach(function (it) { if (it.path === m.path && it.state === 'queued') { it.state = 'pending'; it.queue = null; paintRow(it); } }); bar(); pollQueue(); }); } }) : null;
+        waitEl.appendChild(h('div', { class: 'lb-imp-row attn' },
+          h('div', { class: 'lb-imp-main' }, h('div', { class: 't' }, h('b', { text: m.name }), h('span', { class: 'y', text: m.kind === 'artist' ? ' (imported from its tags, details to come)' : '' })),
+            h('div', { class: 'p', text: m.path }), m.reason ? h('div', { class: 'lb-rowerr', text: m.reason }) : null),
+          h('div', { class: 'lb-imp-side' }, h('span', { class: 'lb-label warn', text: waitLabel(m) }), m.state === 'matching' ? null : retry, del)));
+      });
+    }
+    function pollQueue() {
+      if (!cfg.music) return;
+      if (!wrap.isConnected) { if (pollTimer) clearInterval(pollTimer); pollTimer = null; return; }
+      A.call('GET', '/libraryimport/music/queue').then(function (r) {
+        if (!r.ok) return;
+        var rows = r.data.results || [], byPath = {};
+        rows.forEach(function (m) { byPath[m.path] = m; });
+        var changed = false;
+        items = items.filter(function (it) {
+          if (it.state !== 'queued') return true;
+          var m = byPath[it.path];
+          if (!m) { changed = true; if (it.el && it.el.parentNode) it.el.parentNode.removeChild(it.el); return false; } // imported by the worker
+          if (!it.queue || it.queue.state !== m.state || it.queue.nextTryAt !== m.nextTryAt) { it.queue = m; paintRow(it); }
+          return true;
+        });
+        paintWait(rows, r.data.mbBusy); bar();
+        if (changed) empty();
+        var active = rows.some(function (m) { return m.state !== 'nomatch' && m.state !== 'notfound'; });
+        if (active && !pollTimer) pollTimer = setInterval(pollQueue, 5000);
+        if (!active && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      });
+    }
+
     // ---- importing ----
     function doImport() {
       var sel = items.filter(function (it) { return it.picked && it.selected; });
@@ -692,7 +763,7 @@
         importing = false;
         if (okN) toast('success', 'Imported ' + okN + (okN === 1 ? ' ' + cfg.lower + '.' : ' ' + cfg.lowerMany + '.'));
         if (failed) toast('error', failed + (failed === 1 ? ' folder was not imported; the reason is shown under it.' : ' folders were not imported; the reasons are shown under them.'));
-        items.forEach(paintRow); bar(); empty();
+        items.forEach(paintRow); bar(); empty(); pollQueue();
       }
       function chunk() {
         if (i >= sel.length) { finish(); return; }
@@ -734,12 +805,12 @@
       items = [];
       rs.forEach(function (r) {
         (r.data.results || []).forEach(function (x) {
-          items.push({ rootId: r.rootId, duplicateOf: x.duplicateOf || '', name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.music || cfg.tv ? 'all' : 'movieOnly', seriesType: 'standard', seasonFolder: true });
+          items.push({ rootId: r.rootId, duplicateOf: x.duplicateOf || '', queue: x.queue || null, name: x.folderName, path: x.path, parsed: x.parsed, state: x.queue ? 'queued' : 'pending', candidates: [], selected: null, picked: false, monitored: cfg.music || cfg.tv ? 'all' : 'movieOnly', seriesType: 'standard', seasonFolder: true });
         });
       });
       sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Files are only read, never changed.' : '';
       rs.forEach(function (r) { if (cfg.music && r.data.looseFiles) { sub.textContent += (sub.textContent ? ' ' : '') + r.data.looseFiles + (r.data.looseFiles === 1 ? ' audio file sits' : ' audio files sit') + ' loose in the library folder itself; they belong to no artist and are left out.'; } });
-      items.forEach(paintRow); bar(); empty();
+      items.forEach(paintRow); bar(); empty(); pollQueue();
     });
   }
 

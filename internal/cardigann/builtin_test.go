@@ -239,3 +239,38 @@ func TestTemplateHyphenConfigAndJoin(t *testing.T) {
 		t.Errorf("empty: %q %v", got, err)
 	}
 }
+
+func TestTemplateNestedAndRegexEscapes(t *testing.T) {
+	vars := map[string]any{"Config": map[string]any{}, "Categories": []string{"1", "2"}, "Keywords": "a  b"}
+	for tpl, want := range map[string]string{
+		`{{ if eq "x{{ join .Categories "," }}" "x1,2" }}yes{{ else }}no{{ end }}`: "yes",
+		`{{ re_replace .Keywords "\s+" "-" }}`:                                     "a-b",
+		`{{ re_replace "p07 q" "\b0(\d{1})\b" "$1" }}`:                             "p07 q",
+		`{{ re_replace "a 07 b" "\b0(\d)\b" "<$1>" }}`:                             "a <7> b",
+		`{{ "say \"hi\"" }}`:                                                       `say "hi"`,
+	} {
+		got, err := apply(tpl, vars)
+		if err != nil || got != want {
+			t.Errorf("%s: got %q %v want %q", tpl, got, err, want)
+		}
+	}
+}
+
+func TestGoLayoutFromDotNet(t *testing.T) {
+	for in, want := range map[string]string{
+		"yyyy-MM-dd HH:mm:ss zzz":       "2006-01-02 15:04:05 -07:00",
+		"ddd, dd MMM yyyy HH:mm:ss zzz": "Mon, 02 Jan 2006 15:04:05 -07:00",
+		"MM/dd/yyyy h:mm tt":            "01/02/2006 3:04 PM",
+		"dd 'of' MMMM yyyy":             "02 of January 2006",
+		"2006-01-02 15:04":              "2006-01-02 15:04",
+		"Jan 2, 2006":                   "Jan 2, 2006",
+	} {
+		if got := goLayout(in); got != want {
+			t.Errorf("%q: got %q want %q", in, got, want)
+		}
+	}
+	got, err := filterDate([]string{"yyyy-MM-dd HH:mm:ss zzz"}, "2020-06-20 10:11:12 +02:00", time.Now())
+	if err != nil || !strings.Contains(got, "20 Jun 2020") {
+		t.Errorf("%q %v", got, err)
+	}
+}

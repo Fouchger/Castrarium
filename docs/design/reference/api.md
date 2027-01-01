@@ -4,7 +4,11 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `e4b8540` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+<<<<<<< HEAD
+| Verified against | `3490d6e` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+=======
+| Verified against | `9126cbc` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+>>>>>>> b3952d9 (Docs: Upgrade available notice and About part of System (#279))
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -258,8 +262,8 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `GET /api/v1/library/covers/artists/{id}/{size}` | sign-in | An artist's cover: the cover of its latest album, as above. 404 `Cover not found.` when the artist has no such album |
 | `GET /api/v1/library/cover-proxy/{hash}` | sign-in | The cover of an artist that is not in the library yet (Library Import candidates carry this address as `cover`). `hash` must be one the server issued in the last 24 hours (404 `Cover not found.` otherwise). Looks the cover up when asked, streams the 250 size image and stores nothing; 404 `No cover.` when the artist has none |
 | `GET /api/v1/libraryimport/music/folders` | sign-in | Music root folders `{id, path, label, mediaType, accessible, freeSpace, unmappedFolders}` |
-| `GET /api/v1/libraryimport/music/folders/{id}/artists` | `MANAGE_SETTINGS` | Every unmapped folder `{total, results: [{folderName, path, parsed: {title, mbid}}]}`; no scan, no MusicBrainz call |
-| `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, up to five `candidates` (each with a `cover` address, see the cover-proxy route) and `selected` (exact name only). 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. There is no `language` parameter |
+| `GET /api/v1/libraryimport/music/folders/{id}/artists` | `MANAGE_SETTINGS` | Every unmapped folder `{total, results: [{folderName, path, parsed: {title, mbid}, duplicateOf?}], looseFiles}` (`looseFiles` counts audio sitting directly in the root; `duplicateOf` names an earlier folder that gives the same artist names); no scan, no MusicBrainz call |
+| `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, `kind` (`artist`, `library` or `empty`; for the last two `candidates` is empty and `message` says why), `tagged` (`{mbid, name, albums, tagged, read}` or null, from the file tags), up to five `candidates` (each with a `cover` address, see the cover-proxy route, and `fromTags` when only the file tags name it) and `selected` (the tag artist when one is among the candidates, else exact name only), and `problem` (`{kind, status?, message}`) when MusicBrainz failed. 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. There is no `language` parameter |
 | `GET /api/v1/libraryimport/music/lookup?term=` | `MANAGE_SETTINGS` | Search box: an artist name, `mbid:<id>` or a bare id; 1 to 200 characters (400 `Enter an artist name or mbid:<id>.`). Each candidate has a `cover` address |
 | `POST /api/v1/libraryimport/music` | `MANAGE_SETTINGS` | `[{path, mbid, monitor?, monitorNewAlbums?}]`, 1 to 10. Always 200 with a `status` per item: 201 (with `id`), 400, 404, 409 (folder or artist already in the library, with the path), 502, 500. `noChange` is refused. An artist already in the library without a folder is given the folder |
 
@@ -295,3 +299,5 @@ See the [feature design](../features/indexers.md). Every route needs `MANAGE_SET
 | `GET /imageproxy/tmdb/t/p/{size}/{file}` | none | TMDB images from our own origin |
 | `GET /imageproxy/flags/{size}/{file}` | none | Country flags from flagcdn.com, cached 24 hours. `size` is `16x12`, `32x24` or `48x36`, `file` is two lower-case letters and `.png`; otherwise 400 |
 | `GET /api/v1/modules` | none | The registered feature modules |
+| `GET /api/v1/system/update` | `MANAGE_SETTINGS` | The upgrade notice (#271): `{enabled, setting, forcedOff, current, dev, failed}`, plus `latest`, `checkedAt` when a version is known, and `available: true` with `notesUrl` (the GitHub release page of that version) when it is newer than `current`. `enabled` is the stored setting and not `CASTRARIUM_UPDATE_CHECK=false`; a dev build (`current` not plain `X.Y.Z`) never asks GitHub. `?refresh=1` asks again, but never sooner than 5 minutes after the last request, whoever asked |
+| `PUT /api/v1/system/update` | `MANAGE_SETTINGS` | Body `{enabled: true or false}` (400 otherwise) saves the setting (settings group `updates`, default on) and answers like the GET. It cannot turn the check on when `CASTRARIUM_UPDATE_CHECK=false` |

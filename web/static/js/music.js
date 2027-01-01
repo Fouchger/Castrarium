@@ -544,6 +544,15 @@
           expanded = {}; if (!allOpen) types.forEach(function (t) { expanded[t] = true; }); show(a);
         }));
         container.appendChild(bar);
+        if (a.matchState && a.matchState !== 'ready') {
+          var waitTxt = { matching: 'Reading this artist\'s details from MusicBrainz in the background', busy: 'MusicBrainz is busy', blocked: 'MusicBrainz is blocking this server', timeout: 'MusicBrainz did not answer', notfound: 'MusicBrainz does not know this artist' }[a.matchState] || a.matchState;
+          var at = a.matchNextAt ? new Date(a.matchNextAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          container.appendChild(h('div', { class: 'lb-wait' },
+            K.alert('info', waitTxt + (at && a.matchState !== 'notfound' ? ', retrying at ' + at : '') + '. The albums and details appear when it answers. ' + (a.matchNote || '')),
+            can() ? h('button', { class: 'k-btn', type: 'button', text: 'Retry now', onclick: function () {
+              A.call('POST', '/library/artists/' + id + '/match/retry').then(function (x) { toast(x.ok ? 'success' : 'error', x.ok ? 'Will try again shortly.' : msg(x, 'Could not retry.')); });
+            } }) : null));
+        }
 
         var i = near.map(function (x) { return x.id; }).indexOf(a.id);
         var prev = i > 0 ? near[i - 1] : null, next = i >= 0 && i < near.length - 1 ? near[i + 1] : null;

@@ -75,7 +75,7 @@ func runFilter(f Filter, v string, vars map[string]any) (string, error) {
 		m := re.FindStringSubmatch(v)
 		switch {
 		case m == nil:
-			return "", errors.New("no match for the pattern")
+			return "", nil // no match gives empty text, as definitions expect
 		case len(m) > 1:
 			return m[1], nil
 		}
@@ -190,7 +190,7 @@ func filterDate(layouts []string, v string, now time.Time) (string, error) {
 		layouts = dateLayouts
 	}
 	for _, l := range layouts {
-		if t, err := time.Parse(l, v); err == nil {
+		if t, err := time.Parse(goLayout(l), v); err == nil {
 			if t.Year() == 0 { // a layout without a year
 				t = t.AddDate(now.Year(), 0, 0)
 			}
@@ -285,4 +285,46 @@ func filterFuzzy(v string, now time.Time) (string, error) {
 		}
 	}
 	return filterDate(nil, s, now)
+}
+
+// goLayout turns a .NET date format ("yyyy-MM-dd HH:mm:ss zzz", as many definition files write it) into a Go layout.
+// A layout that is already a Go one (it has no doubled y, M, d, H, m or s) is returned as it is.
+func goLayout(l string) string {
+	if !(strings.Contains(l, "yy") || strings.Contains(l, "MM") || strings.Contains(l, "dd") || strings.Contains(l, "HH") ||
+		strings.Contains(l, "mm") || strings.Contains(l, "ss") || strings.Contains(l, "tt") || strings.Contains(l, "zzz")) {
+		return l
+	}
+	tokens := []struct{ from, to string }{
+		{"yyyy", "2006"}, {"yy", "06"}, {"MMMM", "January"}, {"MMM", "Jan"}, {"MM", "01"}, {"M", "1"},
+		{"dddd", "Monday"}, {"ddd", "Mon"}, {"dd", "02"}, {"d", "2"}, {"HH", "15"}, {"H", "15"},
+		{"hh", "03"}, {"h", "3"}, {"mm", "04"}, {"m", "4"}, {"ss", "05"}, {"s", "5"}, {"tt", "PM"}, {"t", "P"},
+		{"zzz", "-07:00"}, {"zz", "-07"}, {"z", "-7"}, {"fff", "000"}, {"ff", "00"}, {"f", "0"},
+	}
+	var b strings.Builder
+	for i := 0; i < len(l); {
+		if l[i] == '\'' { // a quoted literal
+			j := strings.IndexByte(l[i+1:], '\'')
+			if j < 0 {
+				b.WriteString(l[i+1:])
+				break
+			}
+			b.WriteString(l[i+1 : i+1+j])
+			i += j + 2
+			continue
+		}
+		matched := false
+		for _, tk := range tokens {
+			if strings.HasPrefix(l[i:], tk.from) {
+				b.WriteString(tk.to)
+				i += len(tk.from)
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			b.WriteByte(l[i])
+			i++
+		}
+	}
+	return b.String()
 }
