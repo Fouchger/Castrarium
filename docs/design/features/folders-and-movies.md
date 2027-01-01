@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `7fddde6` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `5b52367` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -99,6 +99,8 @@ media-server scan (`media_items`); either one is enough. An approved request who
 With `deleteFiles=true` and a path set, it **deletes the movie's whole folder from disk** (`RemoveAll`), but only if the
 folder resolves, symlinks included, to somewhere strictly inside a registered movie root and no other library movie
 lives in it. This is the only place the library deletes files.
+
+**Subtitle files go with the video (#182, #333).** A file in the video's folder whose name starts with the video's name plus a dot and ends in a subtitle extension (`.aqt .ass .idx .jss .psb .rt .smi .srt .ssa .sub .sup .txt .utf .utf8 .utf-8 .vtt`, the list Radarr and Sonarr use) is renamed with it, and what sits between is kept: `Movie.en.srt` becomes `New Name.en.srt`, `Movie.de.forced.srt` becomes `New Name.de.forced.srt`. A file that also starts with a longer video's name (`Movie.Extended.mkv` beside `Movie.mkv`) goes with the longer video. Other files (`notes.txt`, `.nfo`) stay. The preview lists them per video as `extras: [{from, to, status}]` (`rename`, or `exists` when a file is already at the new name, which stays put); the answer adds `extrasRenamed` and `extrasNotRenamed` (the names that kept their old name). The video is still renamed when a subtitle file cannot be; nothing is overwritten and links or folders that lead outside the library are not followed. The code is `internal/organize/extras.go`, from Radarr's `Extras/Subtitles` files (ledger rows added to the Radarr and Sonarr notices). Tested by `TestFindExtras`, `TestMoveExtrasReportsWhatWasNotDone`, `TestMovieRenameFiles` and `TestSeriesRenameExtras`, and checked in a browser for a movie and a series on a throwaway stack.
 
 **Preview Rename (#165).** The other place the library writes to the disk, on an explicit action after a preview, with Radarr's default names (`internal/organize`, `library_movies_rename.go`; it follows Radarr's `RenameMovieFileService` and `MovieFileMovingService`, see the ledger). It works like the series one ([Series library, section 5a](series-library.md#5a-renaming-files-preview-rename)) and adds the movie folder.
 
