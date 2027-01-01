@@ -1,24 +1,45 @@
-# Never on push. Always run by hand from the Actions tab (the workflow lives on dev, the default branch), in two steps:
-#  1. step=propose, version=X.Y.Z: first checks that THIRD_PARTY_LICENSES are current (it fails the run when they are not), then pushes a release/vX.Y.Z branch holding the publish package (cut from main, plus
-#     what release/ and scripts/ carry) and prints a link to open the pull request to main. The administrator opens
-#     and merges that pull request.
-#  2. step=publish, same version, after that pull request is merged: the images already built on dev are re-tagged
-#     with the version and latest, and a GitHub release is created.
-# Step 2 is a second manual run because main holds only the published package, no workflow files, so a workflow
-# cannot be triggered by the merge into main.
+# Releasing is a run of this workflow by hand and one human decision (the workflow lives on dev, the default branch):
+#  1. step=propose, version=X.Y.Z (run by hand from the Actions tab): first checks that THIRD_PARTY_LICENSES are current
+#     (it fails the run when they are not), then pushes a release/vX.Y.Z branch holding the publish package (cut from
+#     main, plus what release/ and scripts/ carry) and opens the pull request into main, assigned to the repository owner,
+#     with the commits since the last release in its description.
+#  2. The administrator merges that pull request. This is the approval: nothing is published before it.
+#  3. Publishing needs no run by hand. Every 10 minutes the schedule below reads main's RELEASE file; when the version
+#     named there has no GitHub release yet, the images already built on dev are re-tagged with the version and latest and
+#     the GitHub release is created. It does nothing when the release exists, and fails loudly (a red run) when the
+#     images for the release's source commit are missing or main's latest commit is not the merged release pull request.
+#     step=publish stays as the manual fallback with the same checks.
+#
+# Why the publish is a schedule and not a reaction to the merge: main holds only the published package and no
+# workflow files, and a pull_request or push event runs the workflow files of the branch it happens on, so the merge into
+# main cannot start a workflow. Only events that use the default branch's workflows can (schedule, workflow_dispatch,
+# workflow_run, repository_dispatch).
+#
+# 60-day caveat: GitHub disables scheduled workflows of a public repository after 60 days without repository activity
+# (it emails a warning first). Any commit or merge counts, so it only happens to an idle repository, and then
+# the manual step=publish still works once the workflow is enabled again (Actions tab > release > Enable workflow).
+#
+# Opening the pull request from a workflow needs the repository setting "Allow GitHub Actions to create and approve pull
+# requests". While it is off the propose run still pushes the branch, warns, and prints the link to open it by hand.
 name: release
 on:
+  schedule:
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
-      step: {description: "propose, then (after the release PR is merged) publish", type: choice, options: [propose, publish], default: propose}
-      version: {description: "Version, for example 0.1.0", required: true}
+      step: {description: "propose, or publish (the manual fallback: publishing normally happens by itself after the release PR is merged)", type: choice, options: [propose, publish], default: propose}
+      version: {description: "Version, for example 0.1.0 (not needed on the schedule)", required: false}
 permissions:
   contents: write
   packages: write
 jobs:
   propose:
-    if: inputs.step == 'propose'
+    if: github.event_name == 'workflow_dispatch' && inputs.step == 'propose'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: write   # only to open the release pull request
     steps:
       - name: Check the version
         env: {VERSION: "${{ inputs.version }}"}
@@ -26,7 +47,7 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 0.1.0"; exit 1; }
       - uses: actions/checkout@v7
-        with: {ref: dev, path: src}
+        with: {ref: dev, path: src, fetch-depth: 0}
       - uses: actions/checkout@v7
         with: {ref: main, path: pkg}
       - name: Licence reports must be current
@@ -45,28 +66,84 @@ jobs:
           mkdir -p pkg/scripts && cp src/scripts/setup-shared-drive.sh pkg/scripts/
           chmod +x pkg/install.sh pkg/scripts/setup-shared-drive.sh
           sed -i "s/CASTRARIUM_VERSION:-latest/CASTRARIUM_VERSION:-$VERSION/g" pkg/docker-compose.yml
+          # .env.example must say what the compose file now defaults to; fail rather than ship a wrong comment.
+          sed -i -e "s/^# Image tag to run (default: latest)\./# Image tag to run (default: $VERSION, the release this package was built for)./" -e "s/^# CASTRARIUM_VERSION=latest/# CASTRARIUM_VERSION=$VERSION/" pkg/.env.example
+          grep -q "^# CASTRARIUM_VERSION=$VERSION\$" pkg/.env.example || { echo "release/.env.example no longer has the CASTRARIUM_VERSION lines this step pins"; exit 1; }
           printf 'version=%s\nsource=%s\n' "$VERSION" "$sha" > pkg/RELEASE
           cd pkg
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
           git checkout -b "release/v$VERSION"; git add -A; git commit -qm "Release v$VERSION"
           git push origin "release/v$VERSION"
-          echo "Open the PR: https://github.com/${{ github.repository }}/compare/main...release/v$VERSION?expand=1" >> "$GITHUB_STEP_SUMMARY"
-          echo "After it is merged, run this workflow again with step=publish and version=$VERSION." >> "$GITHUB_STEP_SUMMARY"
-  publish:
-    if: inputs.step == 'publish'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with: {ref: main}
-      - uses: docker/login-action@v4
-        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
-      - name: Re-tag the images (no rebuild) and create the release
+      - name: Open the release pull request
         env:
           VERSION: "${{ inputs.version }}"
           GH_TOKEN: "${{ github.token }}"
+          REPO: "${{ github.repository }}"
+          OWNER: "${{ github.repository_owner }}"
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 0.1.0"; exit 1; }
+          sha=$(git -C src rev-parse HEAD)
+          prev=$(git -C pkg show main:RELEASE 2>/dev/null | sed -n 's/^source=//p' || true)
+          {
+            echo "Release v$VERSION, cut from dev commit \`$sha\`. The images for that commit were built when it merged to dev; publishing re-tags them with \`$VERSION\` and \`latest\`."
+            echo
+            echo "**Merging this pull request is the approval.** The release is published automatically a few minutes after the merge (the \`release\` workflow checks main's \`RELEASE\` file every 10 minutes)."
+            echo
+            if [[ "$prev" =~ ^[0-9a-f]{40}$ ]] && git -C src merge-base --is-ancestor "$prev" "$sha"; then
+              echo "Changes since the last release (\`${prev:0:7}..${sha:0:7}\`):"
+              echo
+              git -C src log --no-merges --pretty='- %s' "$prev..$sha" | head -100
+            else
+              echo "No earlier release to compare with; the full history is on dev."
+            fi
+          } > body.md
+          link="https://github.com/$REPO/compare/main...release/v$VERSION?expand=1"
+          if url=$(gh pr create --repo "$REPO" --base main --head "release/v$VERSION" --title "Release v$VERSION" --assignee "$OWNER" --body-file body.md); then
+            echo "Release pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::The branch release/v$VERSION is pushed but the pull request could not be opened (the repository setting 'Allow GitHub Actions to create and approve pull requests' is probably off). Open it by hand: $link"
+            echo "Open the pull request by hand: $link" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "After it is merged, the release is published automatically within about 10 minutes (fallback: run this workflow with step=publish and version=$VERSION)." >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    # The schedule and the manual fallback share this job, so both run the same checks.
+    if: github.event_name == 'schedule' || inputs.step == 'publish'
+    runs-on: ubuntu-latest
+    concurrency: {group: release-publish, cancel-in-progress: false}
+    steps:
+      - name: Which version is to be published?
+        id: which
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          REPO: "${{ github.repository }}"
+          REQUESTED: "${{ inputs.version }}"
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+            # Read main's RELEASE file: a version there without a GitHub release is a merged release waiting to be published.
+            release=$(gh api "repos/$REPO/contents/RELEASE?ref=main" --jq .content | base64 -d 2>/dev/null || true)
+            version=$(sed -n 's/^version=//p' <<<"$release")
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "main holds no release yet; nothing to do."; echo "version=" >> "$GITHUB_OUTPUT"; exit 0; fi
+            if gh release view "v$version" --repo "$REPO" >/dev/null 2>&1; then echo "v$version is already published; nothing to do."; echo "version=" >> "$GITHUB_OUTPUT"; exit 0; fi
+            echo "v$version is on main and has no release yet: publishing it."
+          else
+            version="$REQUESTED"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 0.1.0"; exit 1; }
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - if: steps.which.outputs.version != ''
+        uses: actions/checkout@v7
+        with: {ref: main}
+      - if: steps.which.outputs.version != ''
+        uses: docker/login-action@v4
+        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
+      - name: Re-tag the images (no rebuild) and create the release
+        if: steps.which.outputs.version != ''
+        env:
+          VERSION: "${{ steps.which.outputs.version }}"
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          set -euo pipefail
           # main must hold exactly this release: its RELEASE file names the version and the dev commit the images were built from.
           version=$(sed -n 's/^version=//p' RELEASE); source=$(sed -n 's/^source=//p' RELEASE)
           [[ "$version" == "$VERSION" ]] || { echo "main holds release '$version', not '$VERSION'. Merge the release/v$VERSION pull request first."; exit 1; }
@@ -80,3 +157,4 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then echo "Release v$VERSION already exists; images re-tagged again, nothing else to do."; else
             gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "v$VERSION" --generate-notes
           fi
+          echo "Published v$VERSION." >> "$GITHUB_STEP_SUMMARY"
