@@ -14,6 +14,8 @@
   var SORTS = [['status', 'Monitored/Status'], ['title', 'Title'], ['network', 'Network'], ['country', 'Original Country'], ['language', 'Original Language'],
     ['quality', 'Quality Profile'], ['next', 'Next Airing'], ['prev', 'Previous Airing'], ['added', 'Added'], ['seasons', 'Seasons'], ['episodes', 'Episodes'],
     ['count', 'Episode Count'], ['latest', 'Latest Season'], ['path', 'Path'], ['size', 'Size on Disk'], ['avg', 'Average Size per Episode'], ['tags', 'Tags'], ['rating', 'Rating']];
+  // Status Chip: which statuses show a small chip on the poster (Sonarr also has Deleted, for series removed at the source; there is no such state here).
+  var STATUS_CHIPS = [['continuing', 'Continuing'], ['upcoming', 'Upcoming'], ['ended', 'Ended']];
   function statusName(s) { return s.status === 'ended' ? 'Ended' : s.status === 'upcoming' ? 'Upcoming' : 'Continuing'; }
   function statusTip(s) {
     return s.status === 'ended' ? 'Ended: No additional episodes or seasons are expected'
@@ -62,7 +64,8 @@
       custom: Array.isArray(s.custom) ? s.custom.filter(function (f) { return f && f.id && f.label; }) : [],
       filter: FILTERS.some(function (v) { return v[0] === s.filter; }) || (/^c:/.test(s.filter || '') && (s.custom || []).some(function (f) { return 'c:' + f.id === s.filter; })) ? s.filter : 'all', cols: cols,
       opts: { size: POSTER_SIZES.some(function (v) { return v[0] === o.size; }) ? o.size : 'large', progress: o.progress !== false, title: !!o.title,
-        monitored: o.monitored !== false, quality: o.quality !== false, tags: !!o.tags }
+        monitored: o.monitored !== false, quality: o.quality !== false, tags: !!o.tags,
+        chips: Array.isArray(o.chips) ? o.chips.filter(function (c) { return STATUS_CHIPS.some(function (x) { return x[0] === c; }); }) : [] }
     };
   }
   function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } }
@@ -431,6 +434,13 @@
       pop.appendChild(check('Show Monitored', 'Show monitored status under poster', 'monitored'));
       pop.appendChild(check('Show Quality Profile', 'Show quality profile under poster', 'quality'));
       pop.appendChild(check('Show Tags', 'Show tags under poster', 'tags'));
+      pop.appendChild(h('div', { class: 'sr-opt sr-opt-multi' }, h('span', {}, h('b', { text: 'Status Chip' }), h('i', { text: 'Which series statuses show a chip on the poster' })),
+        h('span', { class: 'sr-chipsel' }, STATUS_CHIPS.map(function (c) {
+          var cb = h('input', { type: 'checkbox', onchange: function () {
+            var i = st.opts.chips.indexOf(c[0]); if (cb.checked && i < 0) st.opts.chips.push(c[0]); if (!cb.checked && i >= 0) st.opts.chips.splice(i, 1); save(st); paint(); } });
+          cb.checked = st.opts.chips.indexOf(c[0]) >= 0;
+          return h('label', {}, cb, h('span', { text: c[1] }));
+        }))));
     }
     function tableOptions(pop) {
       // every column can be shown or hidden and moved up or down; the table keeps this order
@@ -494,6 +504,7 @@
       return h('div', { class: 'sr-card' + (picked[s.id] ? ' picked' : ''), 'data-title': sortKey(s.title) },
         h('a', { class: 'sr-poster', href: '#/series/' + s.id, onclick: function (e) { onPick(s, e); } },
           h('img', { src: poster(s.posterPath), alt: s.title + ' poster', loading: 'lazy' }),
+          st.opts.chips.indexOf(s.status) >= 0 ? h('span', { class: 'sr-stchip ' + s.status, text: statusName(s) }) : null,
           selecting ? h('span', { class: 'sr-pick' + (picked[s.id] ? ' on' : '') }, picked[s.id] ? K.icon('check') : null) : null,
           selecting ? null : actions(s, 'sr-hover')),
         progress(s, o.progress),
