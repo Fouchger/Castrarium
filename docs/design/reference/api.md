@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `4f57e1f` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `d9bf55b` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -261,6 +261,16 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, up to five `candidates` (each with a `cover` address, see the cover-proxy route) and `selected` (exact name only). 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. There is no `language` parameter |
 | `GET /api/v1/libraryimport/music/lookup?term=` | `MANAGE_SETTINGS` | Search box: an artist name, `mbid:<id>` or a bare id; 1 to 200 characters (400 `Enter an artist name or mbid:<id>.`). Each candidate has a `cover` address |
 | `POST /api/v1/libraryimport/music` | `MANAGE_SETTINGS` | `[{path, mbid, monitor?, monitorNewAlbums?}]`, 1 to 10. Always 200 with a `status` per item: 201 (with `id`), 400, 404, 409 (folder or artist already in the library, with the path), 502, 500. `noChange` is refused. An artist already in the library without a folder is given the folder |
+
+## Naming settings
+
+See the [feature design](../features/naming-settings.md). `{media}` is `series`, `movie` or `music`; anything else is 404 `Unknown media type.`
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/settings/naming` | sign-in | `{settings, defaults, colonReplacements, multiEpisodeStyles}`: the saved settings and the defaults of each app (keys `series`, `movie`, `music`) and the allowed values of the two selects. With nothing saved, `settings` equals `defaults` |
+| `PUT /api/v1/settings/naming/{media}` | `MANAGE_SETTINGS` | Body: the settings of that app (`rename`, `replaceIllegalCharacters`, `colonReplacement`, and the formats; a field left out keeps its default). Validated; 400 with the first problem (unknown token, unclosed brace, a slash or `..`, a missing token the scan needs, a bad colon or style). 200 with the saved settings |
+| `POST /api/v1/settings/naming/{media}/example` | `MANAGE_SETTINGS` | Same body, nothing saved. 200 `{examples: [{label, name}]}`, or 200 `{error}` when the settings do not validate |
 
 ## Indexers
 
