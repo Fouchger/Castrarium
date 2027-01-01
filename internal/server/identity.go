@@ -45,6 +45,7 @@ type Options struct {
 	UpdateURL      string                // RELEASE file the update notice reads; empty means main's on GitHub (tests and a faked newer version point it elsewhere)
 	UpdateCheckOff bool                  // CASTRARIUM_UPDATE_CHECK=false: never ask GitHub for a newer version
 	CurrentVersion string                // the version the notice compares with; empty means Version
+	ConfigDir      string                // the data directory shown under System > About (the /config volume)
 }
 
 type identity struct {

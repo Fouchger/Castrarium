@@ -64,6 +64,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	}
 	ua := newUpdateAPI(store.NewSettings(deps.DB), log, opts)
 	ua.routes(s.mux)
+	newAboutAPI(deps.DB, opts, ua.current).routes(s.mux)
 	newUpgradeAPI(deps.DB, ua, ctl, log, opts).routes(s.mux)
 	if deps.DB != nil {
 		rootFolderInUse = func(ctx context.Context, path string) (bool, error) {

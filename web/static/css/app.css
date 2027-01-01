@@ -145,3 +145,16 @@ table.table { width: 100%; border-collapse: collapse; }
 .hs-clear:hover { color: var(--textColor); }
 .hs .header-search::-webkit-search-cancel-button { display: none; }
 .hs-clear[hidden] { display: none; }
+
+/* Version badge at the end of the sidebar. Follows Seerr (MIT) VersionStatus; re-implemented, see THIRD_PARTY_LICENSES/seerr/NOTICE.md */
+.sidebar:has(.ver-badge) { display: flex; flex-direction: column; }
+.ver-badge { display: flex; align-items: center; margin: auto 8px 4px; padding: 8px; border-radius: 8px; font-size: 12px; box-shadow: 0 0 0 1px #374151; background: #111827; color: #d1d5db; text-decoration: none; transition: background-color .3s; }
+.ver-badge:hover { background: #1f2937; color: #d1d5db; }
+.ver-badge.update { background: #eab308; color: #fff; }
+.ver-badge.update:hover { background: #facc15; color: #fff; }
+.ver-i { width: 24px; height: 24px; flex: none; }
+.ver-t { display: flex; flex-direction: column; min-width: 0; flex: 1; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ver-t .b { font-weight: 700; }
+.ver-t code { background: transparent; padding: 0; color: inherit; }
+.ver-badge .ver-i:last-child:not(:first-child) { padding-right: 0; }
+.about-ver { display: inline-flex; align-items: center; gap: 8px; }
