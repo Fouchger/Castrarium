@@ -570,3 +570,8 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .rc-btn svg { width: 1rem; height: 1rem; } .rc-btn:disabled { opacity: .5; cursor: default; }
 .rc-btn.primary { background: var(--accentDeep); } .rc-btn.ok { background: #16a34a; } .rc-btn.bad { background: #b91c1c; }
 @media (max-width: 639px) { .rc-btn span { display: none; } }
+/* Custom Filters dialog */
+.cf-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--hairlineStrong, #374151); } .cf-name { flex: 1; font-weight: 600; }
+.cf-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; } .cf-row .lb-sel { flex: 1; min-width: 0; }
+.cf-l { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 13px; } .cf-none { opacity: .7; }
+.sr-mv { display: inline-flex; align-items: center; gap: 4px; } .sr-mv .lb-ic:disabled { opacity: .3; }
