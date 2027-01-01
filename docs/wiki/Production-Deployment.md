@@ -6,6 +6,8 @@ How to run Castrarium on a server you keep. For a quick try-out on your own comp
 
 - A Linux host: Debian or Ubuntu on bare metal, a virtual machine, or a Proxmox container (LXC).
 - Root access (the installer is run with `sudo`).
+- **At least 4 GB of RAM, 2 CPU cores and 10 GB of free disk.** Castrarium comes with **Locksmith**, a helper that passes Cloudflare browser checks for indexers. It runs a real browser (about 2 GB of memory) and its image is about 3.5 GB, so the images are 5 to 6 GB in all. The installer tells you the size and stops before downloading if the disk where Docker keeps its images is too small (`CASTRARIUM_SKIP_DISK_CHECK=1` in the environment skips that check).
+- **Docker Compose 2.20 or newer** (the installer checks and says what to do).
 - A host that can reach `ghcr.io` (the images) and, for the installer, `raw.githubusercontent.com` and `get.docker.com`.
 
 The installer does **not** support Windows or macOS. On those, use [Installation](Installation.md) and run Docker
@@ -50,7 +52,9 @@ Put them before `bash`, for example `sudo CASTRARIUM_PORT=8080 bash -c "..."`.
 
 ### Upgrading
 
-**You are told when a new version is out.** People who can manage settings see a banner under the header, "Castrarium 0.0.4 is available (you run 0.0.3)", with the command to run and a link to the release notes. **Dismiss** hides it until the next version comes out (on that browser only). **System > About** shows the version you run, the newest version and when it was last checked, and has **Check now** and a checkbox to stop looking. Castrarium looks once a day, with one request to github.com that sends only your version number and nothing about you. Turn it off with that checkbox, or for everyone with `CASTRARIUM_UPDATE_CHECK=false` in `.env`. Development builds never show it. The banner only tells you: to upgrade, run the script below. For a few minutes after a release is announced the banner can appear slightly before the script offers that version; wait and run it again. Tested with a faked release, **not against a real GitHub answer yet**.
+**Locksmith starts with Castrarium.** It is part of the stack: `docker compose up -d` starts it, and it is upgraded with the rest. Castrarium does not wait for it, so if Locksmith is still starting, stopped or broken, the library, requests and Torznab indexers still work; only sites behind a Cloudflare check say that the solver is not available. If you are upgrading from 0.0.3, which has no Locksmith, the upgrade adds it and downloads about 3.5 GB.
+
+**You are told when a new version is out.** People who can manage settings see a banner under the header, "Castrarium 0.0.4 is available (you run 0.0.3)", with the command to run and a link to the release notes. **Dismiss** hides it until the next version comes out (on that browser only). **System > About** shows the version you run, the newest version and when it was last checked, and has **Check now** and a checkbox to stop looking. Castrarium looks once a day, with one request to github.com that sends only your version number and nothing about you. Turn it off with that checkbox, or for everyone with `CASTRARIUM_UPDATE_CHECK=false` in `.env`. Development builds never show it. The banner has an **Upgrade** button (see below) and names the script as the alternative. For a few minutes after a release is announced the banner can appear slightly before the script or button can offer that version; wait and try again. Tested with a faked release, **not against a real GitHub answer yet**.
 
 Use the upgrade script in the install folder:
 
@@ -80,6 +84,8 @@ If the new version will not start and the script rolled back, your data is left 
 
 **Good to know.** The script is installed next to `docker-compose.yml` by the installer, and it is included in releases built after it was added, so an older install may not have it yet: run the installer once to get it. The folders you mapped in Settings > Folders (`docker-compose.override.yml`) are not touched. It has been tested on a throw-away Docker setup with fake releases, but **not against a real published release yet**.
 
+**The Upgrade button.** Next to the notice there is an **Upgrade** button (people who can manage settings). It shows what will happen, and then does the same steps as the script: it backs up the database into `backups/`, pulls the new version (Locksmith too), restarts Castrarium only and waits for it to be healthy. If it does not come up, it goes back to your old version on its own. The page reconnects by itself and shows the steps and the result; the steps are also saved in `backups/upgrade-status.json`. The button refuses, and tells you why and what to do, when: your version is not older than the newest, the new version needs a different Postgres major version, there is too little disk space for the backup, another upgrade is running, or your install is not set up for it (then use `./upgrade.sh`). It cannot be made to install a version you choose: it reads the newest release itself. The script stays available as the fallback, and is the one to use to pick a version or to restore a backup. Tried on a throw-away Docker setup with fake releases (an upgrade, a rolled-back failure and the refusals), **not against a real published release yet**.
+
 Running the installer again also still works as an upgrade: it keeps your `.env` and only recreates what changed. By hand, `docker compose pull` only refreshes the version your compose file names (or the one set as `CASTRARIUM_VERSION` in `.env`):
 
 ```bash
@@ -107,7 +113,7 @@ Settings the installer writes to `.env`: `CASTRARIUM_HOST_DIR` (the install fold
 | 6969 (or `CASTRARIUM_PORT`) | Castrarium | Anywhere that can reach the host |
 | 6971 | PostgreSQL | The host itself only (`127.0.0.1`) |
 | 6972 | Redis | The host itself only (`127.0.0.1`) |
-| 6970 | The Cloudflare helper (Locksmith), only if you start it with `docker compose --profile solver up -d`. Castrarium does not use it yet | Only the host itself (it is published on `127.0.0.1`, because it has no login) |
+| 6970 | The Cloudflare helper (Locksmith), which starts with the rest of Castrarium. Castrarium talks to it on its own private network; this published port is only for you | Only the host itself (it is published on `127.0.0.1`, because it has no login) |
 
 Castrarium itself speaks plain HTTP. There is no built-in HTTPS or reverse proxy yet (it is on the to-do list), so put it
 behind one you control if it will be reachable from outside, and set `CASTRARIUM_TRUST_PROXY=true` only then (see

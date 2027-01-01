@@ -545,3 +545,4 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .st-badges { margin-bottom: 8px; }
 .st-key { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
 .st-key code { padding: 6px 10px; border-radius: 6px; background: var(--hairline); word-break: break-all; }
+.lb-pill svg { width: 12px; height: 12px; vertical-align: -2px; color: inherit; }

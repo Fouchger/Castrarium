@@ -27,7 +27,7 @@ Open work is tracked as issues on the project board (project 16), grouped into t
 - [ ] **Test Plex sign-in against the real plex.tv and a real Plex server** (phase 3 was built against stubs): PIN popup, owner creation, server list and connection tests (including `*.plex.direct` HTTPS), libraries, shared-user access, import.
 
 ## Seerr UI/UX port: what is not the same yet
-- [ ] Setup step 4 "Configure Services": Seerr connects Radarr/Sonarr servers here; Castrarium has them built in, so the step only shows a note and Finish Setup.
+- [ ] Setup step 4 "Configure Services" is removed: Castrarium never connects to Radarr, Sonarr or Seerr (ADR 0004, 2027-01-01). The code change (#327) is merged, so the step is gone.
 - [ ] Jellyfin/Emby settings form (setup step 3): External URL, Forgot Password URL and API key fields are missing (backend does not store them).
 - [ ] Plex settings: Tautulli section (not shown in setup, but in the settings page).
 - [ ] Scheduled library scans (Seerr: full scan every 24 hours, recently-added scan more often). Only the manual scan exists.

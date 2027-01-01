@@ -152,7 +152,8 @@ async def run(
             cookies = await context.cookies(url)
             user_agent = await page.evaluate("() => navigator.userAgent")
 
-    cleared = any(c.get("name") == CLEARANCE_COOKIE for c in cookies)
-    if not cleared and (is_challenge(status, None, html) or interstitial_title(html)):
+    # A page that is still a challenge is never a success, even when cf_clearance is in the jar: the cookie can be
+    # set for a challenge that was then refused (403 + "Just a moment...").
+    if is_challenge(status, None, html) or interstitial_title(html):
         return None
     return {"html": html, "user_agent": user_agent, "cookies": cookies, "status": status, "url": final_url}

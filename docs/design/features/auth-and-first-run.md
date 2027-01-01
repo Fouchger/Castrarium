@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft. Phases 1 to 3 (local, Jellyfin and Emby, and Plex sign-in, users, library selection and scan) are built and described here as built. Later phases are design only |
 | Owner | Fouchger |
-| Verified against | `d4d45cb` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
+| Verified against | `7a462aa` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
 
@@ -31,8 +31,8 @@ The target is feature parity with Seerr, not a subset. What Seerr contains (coun
 |---|---|
 | HTTP API | 169 documented paths in `seerr-api.yml` (OpenAPI, with request validation). Largest groups: settings 62, user 20, discover 15, auth 10, then tv, movie, media, request, issue, service (5 each), search, blocklist, overrideRule, watchproviders, and smaller ones (person, collection, genres, regions, languages, status, and others). |
 | Data | 14 entities: User, UserSettings, UserPushSubscription, Session, Media, Season, MediaRequest, SeasonRequest, Issue, IssueComment, Blocklist, Watchlist, OverrideRule, DiscoverSlider. |
-| Background jobs | At least 13 scheduled jobs: Plex recently-added and full scan, Plex token refresh, Plex watchlist sync, Jellyfin recently-added and full scan, Radarr and Sonarr scan, media availability sync, download sync and its reset, image cache cleanup, blocklisted-tags processing. Schedules are user-editable. |
-| External services | TMDB and TVDB (metadata), Radarr and Sonarr, Plex (plex.tv and the server), Jellyfin and Emby, Tautulli, Rotten Tomatoes and an IMDb proxy (ratings), an anime list, GitHub (version check), Pushover. |
+| Background jobs | At least 13 scheduled jobs: Plex recently-added and full scan, Plex token refresh, Plex watchlist sync, Jellyfin recently-added and full scan, Radarr and Sonarr scan (**not ported**, ADR 0004), media availability sync, download sync and its reset (**not ported**), image cache cleanup, blocklisted-tags processing. Schedules are user-editable. |
+| External services | TMDB and TVDB (metadata), Radarr and Sonarr (**not ported: Castrarium never connects to them**, [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)), Plex (plex.tv and the server), Jellyfin and Emby, Tautulli, Rotten Tomatoes and an IMDb proxy (ratings), an anime list, GitHub (version check), Pushover. |
 | Notifications | 10 agents: Discord, email, Gotify, ntfy, Pushbullet, Pushover, Slack, Telegram, webhook, web push. |
 | Other server features | Image proxy and cache, avatar proxy, request quotas, 4K handling, override rules, discover sliders, blocklist and blocklisted tags, watchlist auto-request, issue tracking with comments, availability tracking, optional CSRF protection, SQLite or PostgreSQL. |
 | UI | Discover, search, movie, tv, person, collection, requests, issues, blocklist, users, profile, login, setup, reset password, and settings pages (main, users, Plex, Jellyfin, services, metadata, notifications, jobs, logs, network, about). 42 locales. |
@@ -41,7 +41,7 @@ Method: Seerr's OpenAPI file is the contract for our API, and its existing test 
 
 Licences: Seerr is MIT, so porting it is straightforward and its copyright notice is kept. The other upstreams this project draws from include GPL-3.0 projects (Radarr, Sonarr, Lidarr, Prowlarr, autobrr, Bazarr, Byparr), so Castrarium as a whole is licensed GPL-3.0. **Jackett is different:** its licence is GPL version 2 with no version stated, and Castrarium relies on section 9 of that licence to use it under version 3 (a decision by Fouchger on 2027-01-01, with the accepted risk, in the licence ledger entry for Jackett); **576 of Jackett's indexer definitions are ported** ([Indexers](indexers.md), section 10). Apache-2.0 (cross-seed), MIT (qbit_manage, camoucore), BSD-3 (Camouwolf) and MPL-2.0 (Camoucat) are compatible with that.
 
-Where Seerr and Castrarium overlap: Seerr sends approved requests to external Radarr and Sonarr servers. Castrarium also has its own movie and TV managers. The port keeps Seerr's "services" feature (connect to external Radarr and Sonarr servers) unchanged, and adds Castrarium's built-in managers as another target type, so a request can be routed to either.
+**What is not ported: the services feature.** Seerr sends approved requests to external Radarr and Sonarr servers. **Castrarium never connects to Radarr, Sonarr or Seerr** (decision of 2027-01-01, [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)): it has its own movie, series and music libraries and does that work itself. So the `service` API group, `settings/radarr`, `settings/sonarr`, the Radarr and Sonarr scan and download-sync jobs and the wizard's step 4 are outside the parity target; the counts above are Seerr's, not a list of what is built.
 
 ## 2. How Seerr does it (reference)
 
@@ -93,7 +93,7 @@ Castrarium choices (implementation details that do not change the process):
 1. Sessions in Redis with a native TTL. Durable data in PostgreSQL.
 2. Local passwords use argon2id instead of bcrypt.
 3. Gaps found in Seerr are closed (section 9).
-4. Seerr's wizard step 4 configures Radarr and Sonarr. Castrarium has those capabilities built in, so this step becomes optional pages for indexers and download clients, all skippable.
+4. Seerr's wizard step 4 configures Radarr and Sonarr. **Castrarium has no such step**: it never connects to them (ADR 0004), so the wizard ends after step 3. The code change was made in #327 (merged in #328): the wizard has three steps and finishes after step 3.
 5. The Plex sign-in PIN is created and checked on the server, not in the browser, so the browser never holds a Plex token. A PIN is tied to an opaque handle, works once, and expires after 15 minutes.
 6. Device ids use `BOT_castrarium` for the owner and `base64("BOT_castrarium_" + username)` for other users, instead of `BOT_seerr`. A user who already has a stored device id keeps it.
 7. Owner creation does not require an empty user table. It is allowed while the system is not initialised and no media server is set, which also lets the same account finish a half-finished first run (section 4.1).
@@ -127,7 +127,7 @@ flowchart TD
 ### 4.1 First run
 
 1. `/settings/public` returns `initialized: false`. Every route except `/setup` redirects to `/setup`.
-2. The wizard has four steps: choose the media server (Plex, Jellyfin or Emby), sign in, libraries, finish. The choice is held in the browser until sign-in succeeds.
+2. The wizard has three steps: choose the media server (Plex, Jellyfin or Emby), sign in, libraries; **Finish Setup** sits under the libraries (step 4 was removed in #328). The choice is held in the browser until sign-in succeeds.
 3. Sign in with that server:
    - Jellyfin or Emby: host, port, URL base, SSL, username, password and an optional email. The account must be a server administrator. Castrarium creates an API key on the server and stores the server's details. If no email is given, the owner's email is the server username.
    - Plex: Castrarium creates a PIN, the browser opens the plex.tv page for it in a popup and polls Castrarium until the PIN is approved. The browser never holds a Plex token. The first Plex account on an uninitialised system becomes the owner.
@@ -309,7 +309,8 @@ Rule: the application UI that is already built stays as it is. That is the Sonar
 
 Screens that follow Seerr (reference: `src/components/Setup`, `src/components/Login`, `src/pages/resetpassword`):
 
-- First-run wizard (`/setup`): a step indicator with four steps (choose server, sign in, libraries, finish), a language picker, a centred card on a faded backdrop, and a Finish button that calls initialize. The libraries step lists the libraries, lets the owner enable them, and has a scan with progress, Start and Cancel. Seerr's fourth step (Radarr and Sonarr) is replaced by the optional indexer and download-client pages described in section 3, which are not built.
+- First-run wizard (`/setup`): a step indicator with three steps (choose server, sign in, libraries), a language picker, a centred card on a faded backdrop, and a **Finish Setup** button under the libraries that calls initialize (disabled until a library is enabled). The libraries step lists the libraries, lets the owner enable them, and has a scan with progress, Start and Cancel. Seerr's fourth step (Radarr and Sonarr) does not exist here: Castrarium never connects to them (ADR 0004), and #328 removed the step.
+- **Setup page details (#328).** Each library switch has the library name as its accessible name; Space and Enter toggle it and the keyboard focus goes back to the same switch after the list is rebuilt. The "i" beside URL Base and Email Address is a `<button>` that shows or hides its hint (`aria-expanded`, `aria-controls`, `aria-describedby`; Escape closes it). Each step has one `h1` (step 3 has a visually hidden one, "Configure Media Server") and the section titles are `h2`. The SSL switch moves the port between the two defaults (8096 and 443) only when the field is empty or still holds the default it is leaving. **No first-visit 401:** the setup and sign-in pages skip `GET /auth/me` when this browser has never signed in here, tracked by a flag in `localStorage` (set whenever a response carries the session token, cleared on logout or on a 401), because a browser always logs a 401 in its console and the session cookie is HttpOnly so the page cannot see it. **Effect to know about:** a browser that holds a valid session cookie but lost its `localStorage` sees the sign-in form instead of being sent on; signing in once restores the flag. Every other page still asks as before. The notification text that implied a connection now says "fail to be processed". The developer's checks: the Tester's `scripts/test/setup/ui-step1-2.js` 35 of 35 on a fresh instance, and by hand through a fake Jellyfin with two libraries (switches announced as checkboxes, Space toggles, first load makes no `/auth/me` request, the wizard finishes end to end). Plex step 3 was checked through Jellyfin, not with a real Plex server.
 - Login (`/login`): the same card layout, the heading "Sign in to continue", the media-server button or form on top and "Or sign in with" the local form below, the language picker, the Jellyfin/Emby email prompt (`AddEmailModal`) and the Quick Connect modal.
 - Reset password: the request form reached from the login card, and the new-password page at `/resetpassword/{token}`.
 
@@ -349,7 +350,6 @@ The order of the whole port. Each phase ends with its Seerr tests passing and it
 | 3 Plex | PIN flow, account lookup, access check, owned-server selection, libraries, user import | auth/plex, settings/plex, import-from-plex |
 | 4 Metadata and discovery | TMDB and TVDB clients (a minimal TMDB trending client, the backdrops endpoint and the image proxy already exist, see section 10), search, discover and sliders, movie, tv, person, collection, genres, regions, languages, watch providers, ratings, image proxy and cache | search, discover, movie, tv, person, collection, DiscoverSlider |
 | 5 Media and requests | Media and season tracking, library scanners and availability sync, the request lifecycle (create, approve, decline, edit, retry), quotas, 4K, advanced options, override rules, blocklist, watchlist and its auto-request | Media, Season, MediaRequest, SeasonRequest, Blocklist, Watchlist, OverrideRule, media, request, blocklist, watchlist |
-| 6 Services | External Radarr and Sonarr connectors, service defaults, scans, download sync, and the built-in Castrarium managers as additional request targets | service, settings/radarr, settings/sonarr, download tracker |
 | 7 Issues and notifications | Issues with comments, the 10 notification agents, per-user notification preferences, web push | Issue, IssueComment, UserPushSubscription, notification agents |
 | 8 Completion | Remaining settings pages (metadata, jobs, logs, about, cache), Tautulli, version check, the other 33 locales, API documentation and full OpenAPI conformance | everything left |
 
@@ -357,7 +357,7 @@ First run needs at least one of phases 2 and 3, because the owner can only be cr
 
 Phases 1 to 3 are built. Left out on purpose: background jobs (none are started; the library scan runs only when started by hand and has no schedule), avatars for Jellyfin and Emby users, linking a media-server account to a local user, and delivery of notifications.
 
-Order of build inside the later phases is flexible, but phase 5 cannot start before phase 4, and phase 6 cannot start before phase 5.
+Order of build inside the later phases is flexible, but phase 5 cannot start before phase 4, (there is no phase 6: the services feature was dropped, [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md); the later phases keep their numbers so references stay valid).
 
 ## 13. Tests
 
@@ -368,12 +368,12 @@ Order of build inside the later phases is flexible, but phase 5 cannot start bef
 ## 14. Open questions
 
 1. Which servers in the first release? Answered by the build: Plex, Jellyfin and Emby are all built (Emby uses the Jellyfin client).
-2. The wizard's step 4 in Seerr configures Radarr and Sonarr. Confirm it becomes optional indexer and download-client pages here.
+2. *Answered 2027-01-01:* the wizard's step 4 is removed, not replaced ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md), code in #327).
 3. Password minimum length: Seerr uses 8. Keep 8?
 4. Should the API key be settable from the environment for automation, or generated only?
 5. Is SMTP expected at first run, or can reset stay command-line only until the owner configures it?
 6. The UI for later phases. For this module the decision is made: the existing Sonarr-style shell stays, and only the first-run wizard and login follow Seerr. For later modules (discover, requests, issues and so on) decide per module whether they follow the existing shell or Seerr's screens. Separately, the current plain HTML/CSS/JS has no build step; if the UI grows large, a small framework built inside the Docker image (nothing needed on the host) can be considered before phase 4.
-7. Confirm routing requests to either external Radarr/Sonarr or the built-in managers (section 1.1) is the intended meaning of "port Seerr 100%" for the services feature.
+7. *Answered 2027-01-01:* no. The services feature is not ported and requests are never routed to external Radarr or Sonarr ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)).
 
 ## 15. Known gaps
 

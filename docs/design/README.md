@@ -17,12 +17,13 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [The Series library](features/series-library.md) | Feature | Implemented (no downloading) |
 | [The Music library](features/music-library.md) | Feature | Implemented (no downloading) |
 | [Naming settings (Preview Rename)](features/naming-settings.md) | Feature | Implemented |
-| [Locksmith (Cloudflare solver sidecar)](features/locksmith.md) | Feature | Implemented as a service; nothing calls it yet |
-| [Indexers (Torznab and Newznab)](features/indexers.md) | Feature | Implemented, slice 1 of #90 (no downloading) |
+| [Locksmith (Cloudflare solver sidecar)](features/locksmith.md) | Feature | Implemented (part of the stack; human-solve session built) |
+| [Indexers (Torznab and Newznab)](features/indexers.md) | Feature | Implemented (Torznab, Newznab and site definitions; no downloading) |
 | [Reference: permissions](reference/permissions.md) | Reference | Implemented |
 | [Reference: configuration](reference/configuration.md) | Reference | Implemented |
 | [Reference: data model](reference/data-model.md) | Reference | Implemented |
 | [Reference: HTTP API](reference/api.md) | Reference | Implemented |
+| [Reference: upstream map (which upstream page each Castrarium page comes from)](reference/upstream-map.md) | Reference | Implemented |
 | [Upstream analysis: Seerr users area](upstream/seerr-users-area.md) | Upstream | Accepted |
 | [Upstream analysis: Seerr Discover](upstream/seerr-discover-spec.md) | Upstream | Accepted |
 | [Upstream analysis: Seerr title pages](upstream/seerr-title-spec.md) | Upstream | Accepted |
@@ -30,8 +31,9 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [ADR 0001: the media server holds the identities](adr/0001-media-server-holds-identities.md) | Decision | Accepted |
 | [ADR 0002: one source for documentation, generated wiki](adr/0002-single-source-documentation.md) | Decision | Accepted |
 | [ADR 0003: the app reaches Docker through a socket proxy to map External Folders](adr/0003-docker-access-for-external-folders.md) | Decision | Accepted |
+| [ADR 0004: Castrarium never connects to Radarr, Sonarr or Seerr](adr/0004-never-connect-to-radarr-sonarr-seerr.md) | Decision | Accepted |
 
-Still to do (tracked on the project board): requests are not yet sent to Radarr or Sonarr, only approved movie requests can fail (TMDB no longer has the title), there is no Issues list page, and there is no downloading in any library.
+Still to do (tracked on the project board): only approved movie requests can fail (TMDB no longer has the title), there is no Issues list page, and there is no downloading in any library.
 
 ## Status values
 

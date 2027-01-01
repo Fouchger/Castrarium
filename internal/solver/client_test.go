@@ -238,3 +238,25 @@ func TestEngineSearchThroughLocksmith(t *testing.T) {
 		t.Fatalf("no solver: want ErrChallenge, got %v", err)
 	}
 }
+
+// #295: every tier ran and the site still shows its browser check. That is "blocked by a challenge", which is an
+// ErrUnavailable (no page came back) and a cardigann.ErrChallenge (it is a bot check), never "the solver is not available".
+func TestChallengeCodeIsBlockedNotUnavailableText(t *testing.T) {
+	srv := fakeLocksmith(t, nil, `{"status":"error","code":"challenge","message":"https://site.test/ is still behind a challenge after every tier tried (impersonate, camoucat)."}`)
+	defer srv.Close()
+	_, err := New(srv.URL).Solve(context.Background(), cardigann.SolveRequest{Method: "GET", URL: "https://site.test/"})
+	var b *BlockedError
+	if !errors.As(err, &b) || !errors.Is(err, cardigann.ErrChallenge) || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("want a BlockedError that is both: %v", err)
+	}
+	if strings.Contains(err.Error(), "not available") || !strings.Contains(err.Error(), "blocked by a challenge") || !strings.Contains(err.Error(), "impersonate, camoucat") {
+		t.Fatalf("message: %v", err)
+	}
+	// an error without the code (an older Locksmith, a timeout) stays a plain ErrUnavailable
+	srv2 := fakeLocksmith(t, nil, `{"status":"error","message":"timed out"}`)
+	defer srv2.Close()
+	_, err = New(srv2.URL).Solve(context.Background(), cardigann.SolveRequest{Method: "GET", URL: "https://site.test/"})
+	if errors.Is(err, cardigann.ErrChallenge) || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("plain error: %v", err)
+	}
+}

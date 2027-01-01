@@ -4,6 +4,11 @@
 (function () {
   'use strict';
   var KEY = 'castrarium.csrf';
+  // Whether this browser has signed in here (the session cookie itself is HttpOnly, so the page cannot see it). The sign-in
+  // pages use it to skip the "who am I" call on a first visit: that call answers 401, which the console shows as an error.
+  var SEEN = 'castrarium.signedin';
+  function seen() { try { return localStorage.getItem(SEEN) === '1'; } catch (e) { return true; } }
+  function mark(on) { try { if (on) localStorage.setItem(SEEN, '1'); else localStorage.removeItem(SEEN); } catch (e) { /* private mode */ } }
 
   function api(method, path, body) {
     var headers = { Accept: 'application/json' };
@@ -16,23 +21,27 @@
     }
     return fetch('/api/v1' + path, opt).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
-        if (data && data.csrfToken) sessionStorage.setItem(KEY, data.csrfToken);
+        if (data && data.csrfToken) { sessionStorage.setItem(KEY, data.csrfToken); mark(true); }
         return { ok: r.ok, status: r.status, data: data, retryAfter: r.headers.get('Retry-After') };
       });
     });
   }
 
-  // Resolves with {pub, me} where me is null when nobody is signed in.
-  function state() {
+  // Resolves with {pub, me} where me is null when nobody is signed in. With {probe: true} (the setup and sign-in pages)
+  // nobody is assumed to be signed in, without asking, when this browser never signed in here: a first visit then logs
+  // no 401 in the console. A signed-in browser always asks.
+  function state(opt) {
     return api('GET', '/settings/public').then(function (p) {
       if (!p.ok) throw new Error('settings unavailable');
+      if (opt && opt.probe && !seen()) return { pub: p.data, me: null };
       return api('GET', '/auth/me').then(function (m) {
+        if (m.status === 401) mark(false);
         return { pub: p.data, me: m.ok ? m.data : null };
       });
     });
   }
 
-  function clearSession() { sessionStorage.removeItem(KEY); }
+  function clearSession() { sessionStorage.removeItem(KEY); mark(false); }
 
   // Plex sign-in. The popup must be opened in the click handler itself, or browsers block it, so
   // call this directly from the click. Returns {promise, cancel}; the promise resolves with the
