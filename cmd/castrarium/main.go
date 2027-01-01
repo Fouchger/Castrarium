@@ -23,6 +23,7 @@ import (
 	"castrarium/internal/modules"
 	"castrarium/internal/secrets"
 	"castrarium/internal/server"
+	"castrarium/internal/solver"
 	"castrarium/internal/tmdb"
 	"castrarium/web"
 )
@@ -131,7 +132,7 @@ func run(boot *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy, Secrets: box, Definitions: defs, CoverDir: filepath.Join(cfg.ConfigDir, "covers")}).Handler(),
+		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy, Secrets: box, Definitions: defs, Solver: solver.Configured(cfg.SolverURL), CoverDir: filepath.Join(cfg.ConfigDir, "covers")}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
