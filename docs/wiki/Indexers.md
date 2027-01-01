@@ -12,7 +12,7 @@ permission); other people do not see it.
 
 A tracker that has no Torznab or Newznab address can be added with a **site definition**: a small text file (`.yml`) that tells Castrarium how to sign in to the site and read its search results.
 
-- **No definitions are included yet.** Castrarium ships none (a catalogue is planned). You have to have one: put the file in the **`definitions` folder inside Castrarium's config folder** and **restart Castrarium**. The dialog says so when the list is empty, and it tells you if a file could not be read.
+- **Three sites are built in:** **The Pirate Bay**, **Nyaa** and the **Internet Archive**. They are public sites, so they ask for no account, and they appear in the definition list without any setup. (The Internet Archive does not publish seeder counts, so its seeders show as 0.) More are planned, but for any other site you need a definition file: put it in the **`definitions` folder inside Castrarium's config folder** and **restart Castrarium**. A file there with the same id as a built-in one replaces it. The dialog tells you if a file could not be read.
 - Choose **Site definition** as the type, pick the definition, and fill in what it asks for (a username and password, a cookie, or nothing). The **Site address** can stay empty: Castrarium then uses the first address in the definition that answers.
 - **Your password or cookie is stored encrypted and is never shown again.** When you edit the indexer the box stays empty; leave it empty to keep the saved one. Storing it needs Castrarium's secret key to be set.
 - **Test** signs in and runs a search, and shows the site's own message if the login fails. Castrarium stays signed in between searches.
