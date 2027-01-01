@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `81ebbd5` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `4f57e1f` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -246,6 +246,8 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `GET /api/v1/library/artists/{id}` | sign-in | One artist with `albums`. 404 `Artist not found.` |
 | `PUT /api/v1/library/artists/{id}` | `MANAGE_SETTINGS` | `{monitored?, monitorNewAlbums?, rootFolderId?, path?, tags?}`. 400 for a bad value, a root that is not a music root, or a path not inside a music root; 400 `The artist's folder is not inside that root folder. Give a path inside it too.` when only the root changes and the current folder would be outside it; 409 `Another artist already uses this path.`. `monitored: false` unmonitors every album. Rescans after a root or path change |
 | `DELETE /api/v1/library/artists/{id}?deleteFiles=true` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the artist folder is **deleted from disk** if strictly inside a music root and no other artist is in it and it is not inside another artist's folder (409 `Another artist lives inside this folder.`). 400 if outside a music root, and then nothing is deleted |
+| `GET /api/v1/library/artists/{id}/rename` | sign-in | Preview Rename: `{items: [{fileId, album, from, to, status}]}` (`status` `rename`, `exists`, `conflict`, `missing`, `unknown`). 404 `Artist not found.`; 409 when the artist has no folder or its folder is missing or outside a root folder. See [Music library](../features/music-library.md#6a-renaming-files-preview-rename) |
+| `POST /api/v1/library/artists/{id}/rename` | `MANAGE_SETTINGS` | Body `{fileIds}`, 1 to 5000 (400 otherwise). Renames the ticked files after working the names out again; never overwrites. `{renamed, results: [{fileId, status}]}` |
 | `POST /api/v1/library/artists/{id}/refresh` | `MANAGE_SETTINGS` | Re-read MusicBrainz (uncached) and rescan. 500 if the scan fails; 502 if MusicBrainz fails (the scan has still run). An album MusicBrainz no longer lists is removed only if it has no files, and an answer with no albums removes none |
 | `PUT /api/v1/library/artists/{id}/monitoring` | `MANAGE_SETTINGS` | `{monitor}`: `all`, `future`, `missing`, `existing`, `latest`, `first`, `none`, `noChange`. 400 `That is not a monitoring option.` |
 | `PUT /api/v1/library/artists/{id}/albums/monitor` | `MANAGE_SETTINGS` | `{albumIds, monitored}`. 400 `Choose at least one album.`; other artists' ids are ignored. Monitoring also monitors the artist |

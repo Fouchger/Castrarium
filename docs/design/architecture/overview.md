@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `e4e12ff` (`dev`) |
+| Verified against | `4f57e1f` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -86,7 +86,7 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `internal/tmdb` | TMDB client, with the allow-list of paths the server may fetch |
 | `internal/dockerctl` | Runs the Docker CLI through the socket proxy to recreate the app with a new `docker-compose.override.yml` (External Folders) |
 | `internal/musicbrainz` | Client for the MusicBrainz and Cover Art Archive reads (rate limit, cache, retries) |
-| `internal/organize` | Episode and movie file and folder names (Sonarr's and Radarr's defaults) and the safe movers used by Preview Rename |
+| `internal/organize` | Episode, movie and track file and folder names (Sonarr's, Radarr's and Lidarr's defaults) and the safe movers used by Preview Rename |
 | `internal/solver` | Client for the solver sidecar (not used yet) |
 | `internal/modules` | The contract every feature module implements |
 | `internal/config` | Environment-driven configuration |
