@@ -190,3 +190,25 @@ A passive JS recorder is injected in the pane tab: clicks, keys, changed fields 
 
 ## Open items
 - (add findings here as they appear)
+
+## Jellyfin wizard (2027-01-02; Castrarium 0.0.4 on the LXC vs Seerr 3.5.2 reset to first run; Jellyfin 12.4.0 test server, no media)
+Setup: the test Jellyfin had to be configured first (Startup API: language, admin user, remote access, complete), plus a passwordless user `wizblank`. The wizard sign-in form is identical in both apps: Jellyfin URL, Port, Use SSL, URL Base, Email Address, Username, Password, Sign In, Go back.
+| Check | Seerr | Castrarium |
+|---|---|---|
+| Unreachable server (wrong address, LXC could not reach a PC-only address) | not run | `POST /auth/jellyfin` 502 after 5.1 s, message "Unable to connect to Jellyfin server." |
+| Sign in with a NON-admin user, empty password | accepted (first Jellyfin sign-in becomes the owner) | refused: 403, "You must use an admin account to sign in." (DIFFERENCE to decide) |
+| Sign in with an admin user, empty password | accepted, `POST /auth/jellyfin` 200 0.5 s | accepted, 200 0.1 s, then `GET /settings/jellyfin`, `/sync`, `POST /library/sync` |
+| Step 3 content | Libraries + Manual Library Scan + Settings (API key, External URL, Forgot Password URL) + Continue | Jellyfin Libraries + Manual Library Scan + Jellyfin Settings (Hostname, Port, Use SSL, URL Base) + Finish Setup. No API key / External URL / Forgot Password URL (tracked by #112) |
+| Server with no libraries, Start Scan | "0 of 0", "Libraries Remaining: 0", Cancel Scan | finished at once, shows "Not running" again |
+| Continue / Finish with no library enabled | Continue disabled | not checked (Finish Setup not pressed) |
+Candidate checks: J-01 unreachable address message; J-02 non-admin refused vs accepted (decide parity); J-03 step 3 fields; J-04 empty-library scan.
+Not done: Emby wizard (no reachable Emby yet), real libraries, Finish Setup.
+Resume (J-05): after a page reload in the middle of the wizard, both apps come back at step 3 for the server type already chosen (Jellyfin); the type cannot be switched without a reset. Same in Seerr and Castrarium (parity).
+Emby server http://<host>:8096 (Emby 4.10.3.0) was configured through its Startup API (user `emby`, no password, admin). Emby wizard waits for a reset of both apps.
+
+## Emby wizard (Castrarium 0.0.4 on the LXC vs Seerr 3.5.2, both reset; Emby 4.10.3.0 test server, passwordless admin `emby`, no media)
+- Step 2: same form as Jellyfin in both apps ("Enter your Emby details": Emby URL, Port, Use SSL, URL Base, Email Address, Username, Password).
+- Admin with empty password: accepted by both; both land on step 3.
+- Step 3 Castrarium: Emby Libraries, Manual Library Scan, Emby Settings (Hostname, Port, Use SSL, URL Base), Save Changes, Finish Setup. Seerr: Libraries, scan, Settings (API key, External URL, Forgot Password URL), Continue disabled until a library is enabled; Seerr's Emby step 3 text still says "Jellyfin API key" (Seerr wording slip, not ours).
+- Empty server, Start Scan: both finish at once (no libraries). Finish Setup / Continue not pressed.
+- Not tested: non-admin Emby user, wrong address/password messages, real libraries. Candidate checks: E-01..E-03 same as J-01..J-03.
