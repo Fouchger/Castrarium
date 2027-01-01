@@ -563,3 +563,4 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 @media (max-width: 639px) { .rc { width: 18rem; } .rc-pw { width: 5rem; } .rc-f .l { display: none; } }
 .rc-ph { height: 11.5rem; background: #374151; animation: rcp 1.5s ease-in-out infinite; } @keyframes rcp { 50% { opacity: .5; } }
 .rc .rl-user, .rc .rl-user span { color: #fff; font-weight: 600; text-decoration: none; }
+.rq-row .rq-st-h, .rq-row .rq-st-c { min-width: 120px; text-align: right; } .rq-row.head .rq-st-h { font-weight: 700; }
