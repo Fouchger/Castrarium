@@ -158,3 +158,12 @@ table.table { width: 100%; border-collapse: collapse; }
 .ver-t code { background: transparent; padding: 0; color: inherit; }
 .ver-badge .ver-i:last-child:not(:first-child) { padding-right: 0; }
 .about-ver { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Series page search list (Sonarr's EXISTING SERIES / ADD NEW SERIES) */
+.hs-dd { position: absolute; top: calc(100% + 6px); left: 0; right: 0; min-width: 300px; z-index: 60; background: var(--paperCard, #1f2937); color: var(--ink, #fff); border: 1px solid var(--hairlineStrong, #374151); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.35); padding: 4px 0; max-height: 70vh; overflow-y: auto; }
+.hs-h { padding: 8px 12px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .6; }
+.hs-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px; color: inherit; text-decoration: none; cursor: pointer; }
+.hs-row.on, .hs-row:hover { background: var(--menuItemHoverBackgroundColor, rgba(127,127,127,.2)); }
+.hs-row img, .hs-row .np { width: 28px; height: 42px; object-fit: cover; border-radius: 3px; background: #374151; flex: none; }
+.hs-row > svg { width: 20px; height: 20px; flex: none; }
+.hs-t { display: flex; flex-direction: column; min-width: 0; } .hs-t .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .hs-t .a { font-size: 12px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

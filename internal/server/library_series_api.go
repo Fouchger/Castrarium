@@ -62,7 +62,7 @@ const requestedSeriesSQL = `(s.source = 'request' OR EXISTS (SELECT 1 FROM media
 // hasFileSQL is true for an episode row e that a file of its series holds.
 const hasFileSQL = `EXISTS(SELECT 1 FROM library_episode_files f WHERE f.series_id=e.series_id AND f.season_number=e.season_number AND e.episode_number = ANY(f.episode_numbers))`
 
-const seriesSelect = `SELECT s.id, s.tmdb_id, s.tvdb_id, s.imdb_id, s.title, s.year, s.overview, s.runtime, s.status, s.network, s.certification, s.genres,
+const seriesSelect = `SELECT s.id, s.tmdb_id, s.tvdb_id, s.imdb_id, s.title, s.year, s.overview, s.runtime, s.status, s.network, s.certification, s.genres, s.alt_titles,
 	s.original_language, s.original_country, s.rating::float8, s.first_aired, s.last_aired, s.poster_path, s.backdrop_path, s.monitored,
 	s.monitor_new_seasons, s.season_folder, s.series_type, s.language, s.episode_order, s.tags, s.root_folder_id, s.path, s.source, s.added_at,
 	COALESCE(st.total,0), COALESCE(st.files,0), COALESCE(st.eps,0), COALESCE(st.seasons,0), COALESCE(st.latest,0), st.next, st.prev,
@@ -83,6 +83,7 @@ type seriesRow struct {
 	Overview, Status  string
 	Network, Cert     string
 	Genres            []string
+	AltTitles         []string
 	Lang, Country     string
 	Rating            float64
 	First, Last       *time.Time
@@ -110,7 +111,7 @@ type seriesRow struct {
 
 func scanSeriesRow(r pgRows) (seriesRow, error) {
 	var s seriesRow
-	err := r.Scan(&s.ID, &s.TMDB, &s.TVDB, &s.Imdb, &s.Title, &s.Year, &s.Overview, &s.Runtime, &s.Status, &s.Network, &s.Cert, &s.Genres,
+	err := r.Scan(&s.ID, &s.TMDB, &s.TVDB, &s.Imdb, &s.Title, &s.Year, &s.Overview, &s.Runtime, &s.Status, &s.Network, &s.Cert, &s.Genres, &s.AltTitles,
 		&s.Lang, &s.Country, &s.Rating, &s.First, &s.Last, &s.Poster, &s.Backdrop, &s.Monitored, &s.NewSeasons, &s.SeasonFolder, &s.Type,
 		&s.Language, &s.Order, &s.Tags, &s.RootID, &s.Path, &s.Source, &s.Added, &s.Total, &s.Files, &s.Eps, &s.Seasons, &s.Latest,
 		&s.Next, &s.Prev, &s.Size, &s.Requested)
@@ -130,7 +131,7 @@ func (s seriesRow) json() map[string]any {
 		quality = s.Quality
 	}
 	o := map[string]any{"id": s.ID, "tmdbId": s.TMDB, "tvdbId": s.TVDB, "imdbId": s.Imdb, "title": s.Title, "year": s.Year, "overview": s.Overview,
-		"runtime": s.Runtime, "status": s.Status, "network": s.Network, "certification": s.Cert, "genres": nzStrings(s.Genres),
+		"runtime": s.Runtime, "status": s.Status, "network": s.Network, "certification": s.Cert, "genres": nzStrings(s.Genres), "alternateTitles": nzStrings(s.AltTitles),
 		"originalLanguage": s.Lang, "originalCountry": s.Country, "rating": s.Rating, "firstAired": day(s.First), "lastAired": day(s.Last),
 		"posterPath": s.Poster, "backdropPath": s.Backdrop, "monitored": s.Monitored, "monitorNewSeasons": s.NewSeasons,
 		"seasonFolder": s.SeasonFolder, "seriesType": s.Type, "language": s.Language, "episodeOrder": s.Order, "tags": nzStrings(s.Tags),
