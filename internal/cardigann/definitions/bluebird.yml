@@ -1,0 +1,209 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett): src/Jackett.Common/Definitions/bluebird.yml at commit 615c744175e0b17acdf06f94ddd75e4e03b63fe4, fetched 2027-01-01.
+# Licence relied on: GPL-2.0 with no version stated, section 9 chosen as version 3 (decision by Fouchger, 2027-01-01; see THIRD_PARTY_LICENSES/jackett/NOTICE.md).
+# Castrarium change: `unverified: true` added. Not yet checked against the site or a sample.
+---
+id: bluebirdhd
+name: BlueBird
+description: "BlueBird is a RUSSIAN Private Torrent Tracker for HD MOVIES"
+language: ru-RU
+type: private
+unverified: true
+encoding: windows-1251
+certificates:
+  - 9a8e78a5ca90ab1fa74240caafe2bf04a9eb3c72 # expired 30th April 2023
+links:
+  - https://bluebird-hd.org/
+
+caps:
+  categorymappings:
+    - {id: 1, cat: Movies, desc: "Фильмы"}
+    - {id: 2, cat: TV/Anime, desc: "Мультфильмы"}
+    - {id: 3, cat: TV/Documentary, desc: "Документалистика"}
+    - {id: 4, cat: Audio, desc: "Шоу/Музыка"}
+    - {id: 5, cat: TV/Sport, desc: "Спорт"}
+    - {id: 6, cat: TV, desc: "Сериалы TV"}
+    - {id: 7, cat: XXX, desc: "Эротика"}
+    - {id: 8, cat: Other, desc: "Дэмо/Misc"}
+
+  modes:
+    search: [q]
+    tv-search: [q, season, ep, imdbid]
+    movie-search: [q, imdbid]
+    music-search: [q]
+
+settings:
+  - name: info_theme
+    type: info
+    label: About Bluebird Оформление (Design)
+    default: Only the <b>Премьера Тема (Premiere Тheme)</b> is supported. Using any of the <i>TBDev themes</i> will not return correct results.
+  - name: cookie
+    type: text
+    label: Cookie
+  - name: info_cookie
+    type: info_cookie
+  - name: freeleech
+    type: checkbox
+    label: Search freeleech only
+    default: false
+  - name: sort
+    type: select
+    label: Sort requested from site
+    default: 4
+    options:
+      4: created
+      7: seeders
+      5: size
+      1: title
+  - name: type
+    type: select
+    label: Order requested from site
+    default: desc
+    options:
+      desc: desc
+      asc: asc
+  - name: info_tpp
+    type: info
+    label: Results Per Page
+    default: For best results, change the <b>Torrents per page:</b> setting to <b>100</b> on your account profile.
+
+login:
+  # using cookie method because login page has embedded Google reCAPTCHA
+  method: cookie
+  inputs:
+    cookie: "{{ .Config.cookie }}"
+  test:
+    path: /
+    selector: a[href="logout.php"]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    $raw: "{{ range .Categories }}c{{.}}=1&{{end}}"
+    # search in title
+    search: "{{ if .Query.IMDBID }}{{ else }}{{ .Keywords }}{{ end }}"
+    # search in description
+    dsearch: "{{ if .Query.IMDBID }}{{ .Query.IMDBID }}{{ else }}{{ end }}"
+    # 0 active, 1 incldead, 2 onlydead, 3 gold, 5 diamond, 4 no seeders, 6 need handout
+    incldead: "{{ if .Config.freeleech }}3{{ else }}1{{ end }}"
+    genre: "{{ .Query.Genre }}"
+    # or, and
+    stype: and
+    sort: "{{ .Config.sort }}"
+    type: "{{ .Config.type }}"
+
+  rows:
+    selector: div[role="row"]:has(a[href^="download.php?id="])
+
+  fields:
+    categorydesc:
+      selector: button.ct
+      attribute: aria-label
+      filters:
+        - name: replace
+          args: ["Категория: ", ""]
+    title:
+      selector: a.ttl
+    details:
+      selector: a.ttl
+      attribute: href
+    download:
+      selector: a[href^="download.php?id="]
+      attribute: href
+    poster:
+      selector: span.pimg img
+      attribute: src
+    imdbid:
+      selector: a[href*="imdb.com/title/tt"]
+      attribute: href
+    date_today:
+      # Сегодня09:09
+      # Вчера22:47
+      selector: div.dt:contains("Сегодня"), div.dt:contains("Вчера")
+      optional: true
+      filters:
+        - name: replace
+          args: ["Сегодня", "Today "]
+        - name: replace
+          args: ["Вчера", "Yesterday "]
+        - name: append
+          args: " +03:00" # MSK
+        - name: fuzzytime
+    date_thisyear:
+      # 5 декабря23:30
+      selector: div.dt:not(:contains("Сегодня")):not(:contains("Вчера")):not(:contains("."))
+      optional: true
+      filters:
+        - name: replace
+          args: ["января", "January "]
+        - name: replace
+          args: ["февраля", "February "]
+        - name: replace
+          args: ["марта", "March "]
+        - name: replace
+          args: ["апреля", "April "]
+        - name: replace
+          args: ["мая", "May "]
+        - name: replace
+          args: ["июня", "June "]
+        - name: replace
+          args: ["июля", "July "]
+        - name: replace
+          args: ["августа", "August "]
+        - name: replace
+          args: ["сентября", "September "]
+        - name: replace
+          args: ["октября", "October "]
+        - name: replace
+          args: ["ноября", "November "]
+        - name: replace
+          args: ["декабря", "December "]
+        - name: append
+          args: " +03:00" # MSK
+        - name: dateparse
+          args: "d MMMM HH:mm zzz"
+    date_year:
+      # 25.08.201007:43
+      selector: div.dt:contains(".")
+      optional: true
+      filters:
+        - name: append
+          args: " +03:00" # MSK
+        - name: dateparse
+          args: "dd.MM.yyyyHH:mm zzz"
+    date:
+      text: "{{ if or .Result.date_today .Result.date_thisyear .Result.date_year }}{{ or .Result.date_today .Result.date_thisyear .Result.date_year }}{{ else }}now{{ end }}"
+    size:
+      selector: div.sz > span
+      filters:
+        - name: replace
+          args: ["ТБ", "TB"]
+        - name: replace
+          args: ["ГБ", "GB"]
+        - name: replace
+          args: ["МБ", "MB"]
+        - name: replace
+          args: ["КБ", "KB"]
+    files:
+      selector: div.sz > span.sub
+    grabs:
+      selector: a[href$="snatched"]
+      optional: true
+      default: 0
+    seeders:
+      selector: div.up
+      optional: true
+      default: 0
+    leechers:
+      selector: div.dn
+      optional: true
+      default: 0
+    downloadvolumefactor:
+      case:
+        circle[fill="url(#fo-gold-m)"]: 0
+        circle[fill="url(#fo-diamond-m)"]: 0.5
+        circle[fill="url(#fo-bronze-m)"]: 0.75
+        "*": 1
+    uploadvolumefactor:
+      text: 1
+# engine n/a

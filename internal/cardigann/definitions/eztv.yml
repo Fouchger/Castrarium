@@ -1,0 +1,49 @@
+# EZTV, the TV episode release site, through the JSON service its own website offers (/api/get-torrents). The service
+# lists by IMDb id only; a search without one returns the latest releases. Written for Castrarium from the service's own
+# answers; checked live on 2027-01-01.
+id: eztv
+name: EZTV
+description: Public TV episode torrents; searches by IMDb id (a search without one lists the latest releases)
+language: en-US
+type: public
+links:
+  - https://eztvx.to/
+caps:
+  categorymappings:
+    - {id: "tv", cat: TV, desc: TV}
+  modes:
+    search: [q]
+    tv-search: [q, season, ep, imdbid]
+search:
+  path: /api/get-torrents
+  response:
+    type: json
+  inputs:
+    limit: "100"
+    page: "1"
+    imdb_id: "{{ .Query.IMDBIDShort }}"
+  rows:
+    selector: torrents
+  fields:
+    id:
+      selector: id
+    title:
+      selector: filename
+    details:
+      text: "https://eztvx.to/ep/{{ .Result.id }}/"
+    infohash:
+      selector: hash
+    magnet:
+      selector: magnet_url
+    category:
+      text: tv
+    size:
+      selector: size_bytes
+    seeders:
+      selector: seeds
+    leechers:
+      selector: peers
+    date:
+      selector: date_released_unix
+      filters:
+        - name: dateparse
