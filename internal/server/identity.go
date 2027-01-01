@@ -11,6 +11,7 @@ import (
 
 	"castrarium/internal/auth"
 	"castrarium/internal/dockerctl"
+	"castrarium/internal/indexers"
 	"castrarium/internal/musicbrainz"
 	"castrarium/internal/secrets"
 	"castrarium/internal/store"
@@ -37,6 +38,7 @@ type Options struct {
 	Docker      *dockerctl.Controller // maps external folders; nil means the real docker CLI (tests inject a fake)
 	MusicBrainz *musicbrainz.Client   // music metadata; nil means the real service (tests point it at a stub)
 	CoverDir    string                // where album covers are kept (a folder that survives restarts); empty means a temporary one
+	Indexers    *indexers.Client      // talks to the indexers; nil means the real one (tests can shorten its time limits)
 }
 
 type identity struct {
