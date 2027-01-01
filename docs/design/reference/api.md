@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `3f0657c` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `03daabd` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -222,6 +222,7 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `POST /api/v1/library/series/{id}/refresh` | `MANAGE_SETTINGS` | Re-read TMDB (uncached) and rescan. 200. 500 if the scan fails; 502 if TMDB fails |
 | `GET /api/v1/library/series/{id}/rename` | sign-in | Preview Rename: `{items: [{fileId, seasonNumber, episodeNumbers, from, to, status}]}` for the files whose name would change (`status` `rename`, `exists`, `conflict`, `missing`). 404 `Series not found.`; 409 when the series has no folder or its folder is missing or outside a root folder. See the [feature design](../features/series-library.md#5a-renaming-files-preview-rename) |
 | `POST /api/v1/library/series/{id}/rename` | `MANAGE_SETTINGS` | Body `{fileIds}`, 1 to 5000 (400 otherwise). Renames the ticked files after working the names out again; never overwrites. `{renamed, results: [{fileId, status}]}` |
+| `POST /api/v1/library/series/{id}/files/delete` | `MANAGE_SETTINGS` | Manage Episodes' Delete (#255): body `{fileIds}`, 1 to 5000 (400 otherwise). Removes those episode files from disk (regular files inside the series folder only, never through a link) and from the library; the episodes stay and show Missing. `{results: [{fileId, status}], deleted}`. 404 unknown series, 409 no folder or the folder is gone or outside a root |
 | `PUT /api/v1/library/series/{id}/monitoring` | `MANAGE_SETTINGS` | Body `{monitor}`: `all`, `future`, `missing`, `existing`, `recent`, `pilot`, `firstSeason`, `lastSeason`, `monitorSpecials`, `unmonitorSpecials`, `none`, `noChange`. 400 `That is not a monitoring option.` |
 | `PUT /api/v1/library/series/{id}/episodes/monitor` | `MANAGE_SETTINGS` | Body `{episodeIds, monitored}`, at least one (400 `Choose at least one episode.`). Season flags follow their episodes |
 | `PUT /api/v1/library/series/{id}/seasons/{season}/monitor` | `MANAGE_SETTINGS` | Body `{monitored}`. Season 0 (Specials) up to 999 are accepted; anything else is 404. A season the series does not have gives 404 `Season not found.` Monitoring a season also monitors the series |
