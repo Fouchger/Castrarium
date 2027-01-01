@@ -1,4 +1,4 @@
-"""Tier 1: a GET that copies a real browser's TLS and HTTP/2 fingerprint (curl_cffi, MIT), no browser.
+"""Tier 1: a request that copies a real browser's TLS and HTTP/2 fingerprint (curl_cffi, MIT), no browser.
 
 Go's net/http and most HTTP libraries have a handshake that looks nothing like a browser's, which is a
 detection signal of its own. Copying Chrome's is enough for sites that only check fingerprints or
@@ -17,6 +17,7 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
+FORM = "application/x-www-form-urlencoded"
 
 
 def proxy_url(proxy: dict | None) -> str | None:
@@ -37,20 +38,25 @@ async def try_fast_path(
     proxy: dict | None = None,
     insecure: bool = False,
     headers: dict[str, str] | None = None,
+    method: str = "GET",
+    post_data: str = "",
 ) -> dict | None:
     """Return a result dict for a clean response, or None when the page is (still) a challenge or the
     request failed. ``insecure`` skips certificate checks and is only set after a pinned certificate
-    matched (see certpin)."""
+    matched (see certpin). A POST sends ``post_data`` (already form-encoded) as a form."""
+    post = method == "POST"
     try:
         async with AsyncSession() as session:
-            resp = await session.get(
+            kwargs = {"data": post_data, "headers": {"Content-Type": FORM, **(headers or {})}} if post else {
+                "headers": headers or None}
+            resp = await (session.post if post else session.get)(
                 url,
                 impersonate=PROFILE,
                 timeout=timeout_s,
                 allow_redirects=True,
                 proxy=proxy_url(proxy),
                 verify=not insecure,
-                headers=headers or None,
+                **kwargs,
             )
     except Exception:  # noqa: BLE001 - any failure here just means "try the next tier"
         return None
