@@ -4,7 +4,7 @@
 - **Licence:** GPL-2.0, **no version stated**; Castrarium relies on section 9 of the GPL version 2 and chooses version 3 (decision below)
 - **Copyright:** Held by the project's contributors (the licence file carries only the standard FSF text)
 - **Verified:** 2026-12-31, by reading the `LICENSE` file of a local clone at `8246eb78bfb5` (commit date 2026-12-30); searched the whole clone for any statement of a version on 2027-01-01 and found none (see below)
-- **Status in Castrarium:** May be ported under the rules below, Jackett's own files only. Nothing copied yet at the date of this entry (2027-01-01)
+- **Status in Castrarium:** Definitions ported from 2027-01-01 (table below), Jackett's own files only; all marked `unverified: true`
 
 ## Compatibility with Castrarium's GPL-3.0
 
@@ -40,6 +40,14 @@ Searched the whole local clone at `8246eb78bfb5` (commit date 2026-12-30). **No 
 "GPL-2.0-or-later", and ask that the answer be written into the README or the file headers. That question has not been
 sent; the wording is prepared by the developer and is for Fouchger to send if wanted. Until then, do not port Jackett
 code or definitions. Indexer definitions for a catalogue can come from a project whose licence is already settled.
+
+## Ports (dated)
+
+Each ported file's header names the upstream file and the commit. All were fetched on 2027-01-01 from the public repository at commit `615c744175e0b17acdf06f94ddd75e4e03b63fe4` (commit date 2027-01-01) and are unchanged except for a header and the line `unverified: true`. Read only; nothing from Jackett was run.
+
+| Date | Files | Upstream path | Notes |
+|---|---|---|---|
+| 2027-01-01 | 576 definition files, `internal/cardigann/definitions/*.yml` (0-9 and A-Z by first letter) | `src/Jackett.Common/Definitions/` | Not ported: `tormac` (a YAML escape this parser rejects), and the nine ids that already have a definition written fresh for Castrarium (`bangumi-moe`, `dmhy`, `filemood`, `internetarchive`, `limetorrents`, `linuxtracker`, `rutor`, `thepiratebay`, `torrentkitty`); those stay as they are. |
 
 ## What Castrarium takes from it
 
