@@ -267,6 +267,13 @@ func (s *Users) SetUsername(ctx context.Context, id int64, username string) erro
 	return err
 }
 
+// SetQuotas stores a user's own request limits; nil means "use the global limit".
+func (s *Users) SetQuotas(ctx context.Context, id int64, movieLimit, movieDays, tvLimit, tvDays *int) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET movie_quota_limit=$2, movie_quota_days=$3, tv_quota_limit=$4, tv_quota_days=$5, updated_at=now() WHERE id=$1`,
+		id, movieLimit, movieDays, tvLimit, tvDays)
+	return err
+}
+
 func (s *Users) SetPasswordHash(ctx context.Context, id int64, hash string) error {
 	_, err := s.db.Exec(ctx, `UPDATE users SET password_hash=NULLIF($2,''), updated_at=now() WHERE id=$1`, id, hash)
 	return err
