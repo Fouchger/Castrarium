@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `d1b30d7` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `03daabd` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -15,7 +15,7 @@ database, with seasons and episodes read from TMDB and the video files found in 
 from an approved or completed request, or by Library Import. The pages follow Sonarr's layout. Nothing is downloaded,
 searched for or sent to Sonarr. Files are renamed only when an administrator asks, after a preview (section 5a). The user's wording is in [Series](../../wiki/Series.md).
 
-Non-goals today: downloading, indexer search, quality profiles, renaming without a preview, Manage Episodes, history, custom filters, an
+Non-goals today: downloading, indexer search, quality profiles, renaming without a preview, history, custom filters, an
 "Add series" search.
 
 ## 2. How a series gets in
@@ -128,6 +128,10 @@ for each series and reports the failures.
 Every delete also records the series in `library_series_dismissed`. A series that came from a request is then not picked
 up again until a request for it with status approved or completed is **updated after** the delete.
 
+### Manage Episodes: deleting episode files (#255, #318)
+
+`POST /library/series/{id}/files/delete` (`MANAGE_SETTINGS`) with `{fileIds}`, 1 to **5000** (400 otherwise): removes the ticked episode files **from disk and from the library**. Only **regular files inside the series folder**, reached without following a link, are removed (a link is not followed and its target stays); anything else answers per file `unknown` or a reason, and nothing outside this series' folder is touched. The episode itself stays (monitored or not) and shows **Missing**; a later scan does not bring the file back because it is gone. 404 when the series is unknown, 409 when it has no folder, the folder is gone or is not inside a root folder; a viewer gets 403. The answer is `{results: [{fileId, status}], deleted}`.
+
 ## 7. Availability elsewhere
 
 A library series **does not** change Discover, title pages or request statuses: `title_state.go` and `requests_manage.go`
@@ -142,10 +146,12 @@ be deleted or have its kind changed.
   With Manage Settings: Update All, Select Series (bulk Edit, Set Tags, Update Monitoring, Delete), and per-item Refresh
   and Edit.
 - `#/series/{id}`: header, seasons (newest first, the latest expanded, Specials last) with episode tables, a monitor
-  toggle per season and per episode, and with Manage Settings Refresh & Scan, Preview Rename, Episode Monitoring, Edit and Delete. A Links
+  toggle per season and per episode, and with Manage Settings Refresh & Scan, Preview Rename, **Manage Episodes**, **Series Monitoring**, Edit and Delete. **Manage Episodes** (also on each season that has files) opens a dialog listing the series' episode files with a season filter, tick boxes, Quality and Size and a red **Delete** that is enabled only when something is ticked; each season header also has **Preview Rename**, which opens scoped to that season. The episode table has a **Table Options** gear (Path, Relative Path, Runtime, Quality, Size, Video Codec, Audio Codec, Languages, Release Group; kept in the browser) and a per-row **Episode details** button; an Unaired episode shows a clock icon and a Missing one a warning icon. The header shows chips for the **series type**, **tags**, the **next airing** and the **free space** of the root folder beside the path. A Links
   menu opens TheTVDB, IMDb, TMDB, Trakt and MDBList in a new tab.
 - `#/series/import`, `#/series/import/{rootId}` or `all`: Library Import (Manage Settings), the same layout as the movie import.
 - `#/music` is the [Music library](music-library.md).
+
+**Tested:** `TestSeriesDeleteFiles` (permissions, unknown id, a link is not followed and its target stays, unticked files stay, rows removed) and `TestRemove` (path escapes, links, folders, already gone). The page was checked in a browser on a throwaway stack (an 11-file series and a 23-season, 466-episode one that renders 542 rows in about 130 ms); **an actual Delete was not tried in the browser** (the test library was mounted read-only), only in the Go tests.
 
 ## 9. Data and API
 
