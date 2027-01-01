@@ -77,7 +77,11 @@ func setupUpgrade(t *testing.T, current string, docker bool) (*env, *upFake, str
 	if !docker {
 		cfg.DockerHost = ""
 	}
-	e := setupWith(t, func(o *Options) { o.Docker = dockerctl.New(cfg, f); o.UpdateURL = rel.URL + "/RELEASE"; o.CurrentVersion = current })
+	e := setupWith(t, func(o *Options) {
+		o.Docker = dockerctl.New(cfg, f)
+		o.UpdateURL = rel.URL + "/RELEASE"
+		o.CurrentVersion = current
+	})
 	e.owner("owner@example.com", "owner-password")
 	return e, f, project
 }

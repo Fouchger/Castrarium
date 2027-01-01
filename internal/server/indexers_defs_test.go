@@ -1,6 +1,8 @@
 package server
 
 import (
+	"sync/atomic"
+	"time"
 	"context"
 	"fmt"
 	"net/http"
@@ -241,5 +243,91 @@ func TestChallengeThatStaysIsReportedAsBlocked(t *testing.T) {
 		if name == "blocked error" && !strings.Contains(msg, "impersonate, camoucat") {
 			t.Fatalf("the tiers tried are lost: %s", msg)
 		}
+	}
+}
+
+// slowSolver takes its time: it answers once gate is closed.
+type slowSolver struct {
+	gate  chan struct{}
+	calls atomic.Int32
+}
+
+func (s *slowSolver) Solve(ctx context.Context, req cardigann.SolveRequest) (*cardigann.SolveResult, error) {
+	s.calls.Add(1)
+	select {
+	case <-s.gate:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return &cardigann.SolveResult{Status: 200, URL: req.URL, UserAgent: "solver-ua",
+		Body: []byte(`<html><table><tr class="r"><td class="n">Slow Film</td><td><a class="d" href="/dl/9">x</a></td><td class="s">5</td></tr></table></html>`)}, nil
+}
+
+func TestSlowSolveKeepsRunningAndIsNotAFailure(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cf-Mitigated", "challenge")
+		w.WriteHeader(403)
+		_, _ = w.Write([]byte("<html><title>Just a moment...</title></html>"))
+	}))
+	t.Cleanup(site.Close)
+	src := strings.ReplaceAll(`
+id: slowsite
+name: Slow
+type: public
+links: [SITE]
+caps: {categorymappings: [{id: "1", cat: Movies}]}
+search:
+  path: /browse
+  rows: {selector: tr.r}
+  fields:
+    title: {selector: td.n}
+    download: {selector: a.d, attribute: href}
+    seeders: {selector: td.s}
+    category: {text: "1"}
+`, "SITE", site.URL)
+	cat := cardigann.NewCatalog()
+	if err := cat.Add("slowsite.yml", []byte(src)); err != nil {
+		t.Fatal(err)
+	}
+	old := searchBudget
+	searchBudget = 300 * time.Millisecond
+	t.Cleanup(func() { searchBudget = old })
+
+	sv := &slowSolver{gate: make(chan struct{})}
+	e := setupWith(t, func(o *Options) { o.Definitions = cat; o.Solver = sv })
+	o := e.admin(t)
+	code, _ := o.do("POST", "/api/v1/indexers", map[string]any{"name": "S", "protocol": "cardigann", "definitionId": "slowsite"})
+	want(t, "add", code, 201)
+
+	// the budget ends while the solve runs: the answer says so, and the indexer is not marked failing
+	code, res := o.do("GET", "/api/v1/indexers/search?q=film", nil)
+	want(t, "search 1", code, 200)
+	outs := res["indexers"].([]any)
+	if len(outs) != 1 || !strings.Contains(fmt.Sprint(outs[0].(map[string]any)["error"]), "Solving this site") {
+		t.Fatalf("want the solving note: %v", res)
+	}
+	// a second search while it still runs answers at once and does not start another solve
+	start := time.Now()
+	_, res = o.do("GET", "/api/v1/indexers/search?q=film", nil)
+	if time.Since(start) > 200*time.Millisecond || sv.calls.Load() != 1 {
+		t.Fatalf("second search took %v, solver calls %d: %v", time.Since(start), sv.calls.Load(), res)
+	}
+	_, list := o.do("GET", "/api/v1/indexers", nil)
+	if s := fmt.Sprint(list); strings.Contains(s, "failing") || strings.Contains(s, "paused") {
+		t.Fatalf("a solve in progress must not count as a failure: %v", list)
+	}
+
+	// the solve finishes; the next search gets the results
+	close(sv.gate)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		_, res = o.do("GET", "/api/v1/indexers/search?q=film", nil)
+		if rows, _ := res["results"].([]any); len(rows) == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never got results: %v", res)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }

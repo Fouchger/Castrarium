@@ -32,19 +32,19 @@ func (noMailer) SendPasswordReset(context.Context, string, string) error { retur
 
 // Options carries the runtime choices that are not services.
 type Options struct {
-	TrustProxy  bool                  // believe X-Forwarded-For (set only behind a proxy you control)
-	Mailer      Mailer                // nil means no e-mail
-	Secrets     *secrets.Box          // encrypts stored tokens; the media-server features need it
-	PlexTVURL   string                // plex.tv address; empty means the real one (tests point it at a stub)
-	Docker      *dockerctl.Controller // maps external folders; nil means the real docker CLI (tests inject a fake)
-	MusicBrainz *musicbrainz.Client   // music metadata; nil means the real service (tests point it at a stub)
-	CoverDir    string                // where album covers are kept (a folder that survives restarts); empty means a temporary one
-	Indexers    *indexers.Client      // talks to the indexers; nil means the real one (tests can shorten its time limits)
-	Definitions *cardigann.Catalog    // indexer definitions; nil means none are installed
-	Solver      cardigann.Solver      // passes browser checks for definition-based indexers; nil (an empty interface) means none
-	UpdateURL      string // RELEASE file the update notice reads; empty means main's on GitHub (tests and a faked newer version point it elsewhere)
-	UpdateCheckOff bool   // CASTRARIUM_UPDATE_CHECK=false: never ask GitHub for a newer version
-	CurrentVersion string // the version the notice compares with; empty means Version
+	TrustProxy     bool                  // believe X-Forwarded-For (set only behind a proxy you control)
+	Mailer         Mailer                // nil means no e-mail
+	Secrets        *secrets.Box          // encrypts stored tokens; the media-server features need it
+	PlexTVURL      string                // plex.tv address; empty means the real one (tests point it at a stub)
+	Docker         *dockerctl.Controller // maps external folders; nil means the real docker CLI (tests inject a fake)
+	MusicBrainz    *musicbrainz.Client   // music metadata; nil means the real service (tests point it at a stub)
+	CoverDir       string                // where album covers are kept (a folder that survives restarts); empty means a temporary one
+	Indexers       *indexers.Client      // talks to the indexers; nil means the real one (tests can shorten its time limits)
+	Definitions    *cardigann.Catalog    // indexer definitions; nil means none are installed
+	Solver         cardigann.Solver      // passes browser checks for definition-based indexers; nil (an empty interface) means none
+	UpdateURL      string                // RELEASE file the update notice reads; empty means main's on GitHub (tests and a faked newer version point it elsewhere)
+	UpdateCheckOff bool                  // CASTRARIUM_UPDATE_CHECK=false: never ask GitHub for a newer version
+	CurrentVersion string                // the version the notice compares with; empty means Version
 }
 
 type identity struct {

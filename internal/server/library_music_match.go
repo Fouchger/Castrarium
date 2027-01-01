@@ -135,10 +135,10 @@ func (lm *libraryMusic) matchArtist(ctx context.Context) bool {
 func (lm *libraryMusic) matchFolder(ctx context.Context) bool {
 	d := lm.d
 	var q struct {
-		ID, Root          int64
-		Path, Name, Mon   string
-		NewAlbums         string
-		Attempts          int
+		ID, Root        int64
+		Path, Name, Mon string
+		NewAlbums       string
+		Attempts        int
 	}
 	err := d.db.QueryRow(ctx, `SELECT id, root_folder_id, path, name, monitor, monitor_new_albums, attempts FROM library_match_queue
 		WHERE state IN ('matching','busy','blocked','timeout') AND next_try_at <= now() ORDER BY next_try_at, id LIMIT 1`).

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"castrarium/internal/cardigann"
@@ -35,7 +36,7 @@ type definitionView struct {
 	Name        string        `json:"name"`
 	Description string        `json:"description,omitempty"`
 	Language    string        `json:"language,omitempty"`
-	Type        string        `json:"type,omitempty"` // public, semi-private or private
+	Type        string        `json:"type,omitempty"`       // public, semi-private or private
 	Unverified  bool          `json:"unverified,omitempty"` // not checked against the live site or a sample
 	Links       []string      `json:"links"`
 	Settings    []settingView `json:"settings"`
@@ -182,21 +183,21 @@ func (a *indexersAPI) view(x store.Indexer, now time.Time) indexerView {
 
 // runnerFor returns the running session for an indexer: logged-in state is kept between searches, and rebuilt when the
 // definition, the address or the settings change.
-func (a *indexersAPI) runnerFor(x store.Indexer) (*cardigann.Runner, error) {
+func (a *indexersAPI) runnerFor(x store.Indexer) (*cardigann.Runner, *trackedSolver, error) {
 	def, ok := a.defs.Get(x.DefinitionID)
 	if !ok {
-		return nil, errors.New("the definition " + x.DefinitionID + " is not installed")
+		return nil, nil, errors.New("the definition " + x.DefinitionID + " is not installed")
 	}
 	sum := sha256.Sum256([]byte(x.DefinitionID + "|" + x.BaseURL + "|" + x.SettingsEnc))
 	sig := hex.EncodeToString(sum[:8])
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if e, ok := a.runners[x.ID]; ok && e.sig == sig {
-		return e.runner, nil
+		return e.runner, e.ts, nil
 	}
 	vals, err := a.openSettings(x)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if x.BaseURL != "" {
 		vals["url"] = x.BaseURL
@@ -213,15 +214,20 @@ func (a *indexersAPI) runnerFor(x store.Indexer) (*cardigann.Runner, error) {
 			a.log.Warn("indexers: the saved browser session could not be used", "indexer", x.ID, "err", err)
 		}
 	}
-	r.Solver = a.solver
+	var ts *trackedSolver
+	if a.solver != nil {
+		ts = &trackedSolver{inner: a.solver}
+		r.Solver = ts
+	}
 	if a.runners == nil {
 		a.runners = map[int64]runnerEntry{}
 	}
-	a.runners[x.ID] = runnerEntry{sig: sig, runner: r}
-	return r, nil
+	a.runners[x.ID] = runnerEntry{sig: sig, runner: r, ts: ts}
+	return r, ts, nil
 }
 
 type runnerEntry struct {
+	ts     *trackedSolver
 	sig    string
 	runner *cardigann.Runner
 }
@@ -276,11 +282,14 @@ func (a *indexersAPI) challengeErr(err error) error {
 }
 
 func (a *indexersAPI) testDefinition(ctx context.Context, x store.Indexer) (indexers.Caps, error) {
-	r, err := a.runnerFor(x)
+	r, ts, err := a.runnerFor(x)
 	if err != nil {
 		return indexers.Caps{}, err
 	}
-	if err := r.Test(ctx); err != nil {
+	if _, err := a.runDetached(ctx, x.ID, ts, func(c context.Context) ([]indexers.Result, error) { return nil, r.Test(c) }); err != nil {
+		if errors.Is(err, errSolving) {
+			return indexers.Caps{}, err
+		}
 		a.forget(x.ID) // start the next attempt with a fresh session
 		if errors.Is(err, cardigann.ErrChallenge) {
 			err = a.challengeErr(err)
@@ -292,14 +301,17 @@ func (a *indexersAPI) testDefinition(ctx context.Context, x store.Indexer) (inde
 
 // definitionSource prepares a definition-based indexer for a search.
 func (a *indexersAPI) definitionSource(x store.Indexer) (indexers.Source, error) {
-	r, err := a.runnerFor(x)
+	r, ts, err := a.runnerFor(x)
 	if err != nil {
 		return indexers.Source{}, err
 	}
 	return indexers.Source{ID: x.ID, Name: x.Name, Priority: x.Priority, Caps: definitionCaps(r.Def),
 		Search: func(ctx context.Context, q indexers.Query) ([]indexers.Result, error) {
-			res, err := r.Search(ctx, q)
+			res, err := a.runDetached(ctx, x.ID, ts, func(c context.Context) ([]indexers.Result, error) { return r.Search(c, q) })
 			if err != nil {
+				if errors.Is(err, errSolving) {
+					return nil, err
+				}
 				if errors.Is(err, cardigann.ErrChallenge) {
 					return nil, a.challengeErr(err)
 				}
@@ -310,3 +322,82 @@ func (a *indexersAPI) definitionSource(x store.Indexer) (indexers.Source, error)
 }
 
 var _ sync.Locker = (*sync.Mutex)(nil)
+
+// ---- browser checks that take longer than a search ----
+
+// errSolving is what a search or a test says while a site's browser check is being passed in the background. It is
+// not a failure of the indexer: it is not counted against it, and the next search reuses the cookies the solve earned.
+var errSolving = errors.New("Solving this site's browser check. Try again in a minute.")
+
+// solveBudget is how long a background request may run: a solve can take up to about 90 s.
+const solveBudget = 150 * time.Second
+
+// trackedSolver notes whether the runner is inside a solve, so a slow answer can be told from a slow site.
+type trackedSolver struct {
+	inner   cardigann.Solver
+	solving atomic.Int32
+}
+
+func (t *trackedSolver) Solve(ctx context.Context, req cardigann.SolveRequest) (*cardigann.SolveResult, error) {
+	t.solving.Add(1)
+	defer t.solving.Add(-1)
+	return t.inner.Solve(ctx, req)
+}
+
+// flight is one request of an indexer that is still running.
+type flight struct {
+	done chan struct{}
+	res  []indexers.Result
+	err  error
+}
+
+// runDetached runs do for an indexer and waits for it only as long as ctx lasts. If ctx ends while the runner is inside a
+// solve, the request keeps running on its own (up to solveBudget) so the cookies it earns are there for the next try,
+// and the caller gets errSolving at once. While such a request runs, later ones answer errSolving without waiting, so
+// a search across all indexers stays as fast as its other members. If ctx ends for any other reason the request is
+// cancelled as before.
+func (a *indexersAPI) runDetached(ctx context.Context, id int64, ts *trackedSolver, do func(context.Context) ([]indexers.Result, error)) ([]indexers.Result, error) {
+	solving := func() bool { return ts != nil && ts.solving.Load() > 0 }
+	a.mu.Lock()
+	if a.flights == nil {
+		a.flights = map[int64]*flight{}
+	}
+	if f, ok := a.flights[id]; ok {
+		a.mu.Unlock()
+		if solving() {
+			return nil, errSolving
+		}
+		select { // an ordinary request of this indexer is still running: wait for it, within our time
+		case <-f.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		a.mu.Lock()
+	}
+	f := &flight{done: make(chan struct{})}
+	a.flights[id] = f
+	a.mu.Unlock()
+
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), solveBudget)
+	go func() {
+		defer cancel()
+		f.res, f.err = do(rctx)
+		a.mu.Lock()
+		if a.flights[id] == f {
+			delete(a.flights, id)
+		}
+		a.mu.Unlock()
+		close(f.done)
+	}()
+	select {
+	case <-f.done:
+		return f.res, f.err
+	case <-ctx.Done():
+		if solving() {
+			return nil, errSolving
+		}
+		cancel()
+		<-f.done
+		return nil, ctx.Err()
+	}
+}

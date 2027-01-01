@@ -3,11 +3,11 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/jackc/pgx/v5"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
-	"github.com/jackc/pgx/v5"
 	"time"
 
 	"castrarium/internal/musicbrainz"
