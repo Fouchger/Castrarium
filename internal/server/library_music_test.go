@@ -47,6 +47,8 @@ func TestParseTrackNumber(t *testing.T) {
 		{"214 Foo.m4a", -1, 2, 14, true},
 		{"03 Foo.mp3", 2, 2, 3, true},
 		{"105 Foo.mp3", 2, 2, 105, true}, // inside a "CD 2" folder a three digit number is a track
+		{"Band One - First Record - 01 - Intro.flac", -1, 1, 1, true},
+		{"Band One - First Record - 07 - Song.flac", 2, 2, 7, true},
 		{"Intro.flac", -1, 0, 0, false},
 		{"cover.jpg", -1, 0, 0, false},
 	}
@@ -1159,5 +1161,91 @@ func TestMusicCoverProxy(t *testing.T) {
 		if code, _, _ := get(o, "/api/v1/library/cover-proxy/"+bad); code != 404 {
 			t.Errorf("%q: %d", bad, code)
 		}
+	}
+}
+
+// Rename track files: preview shows Lidarr's names, apply renames the ticked files inside the artist folder (a disc
+// folder for an album of several discs), a track whose title is not known yet is left alone, and a refresh finds
+// the renamed files again.
+func TestMusicRenameFiles(t *testing.T) {
+	musicBackfillAsync = false
+	defer func() { musicBackfillAsync = true }()
+	e, _ := setupMusicLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+	root := t.TempDir()
+	e.addMusicRoot(t, root)
+	band := filepath.Join(root, "Band One")
+	writeFile(t, filepath.Join(band, "First Record [2000-06-12]", "CD1", "01 - Intro.flac"), 10)
+	writeFile(t, filepath.Join(band, "First Record [2000-06-12]", "CD2", "01 Open.flac"), 10)
+	writeFile(t, filepath.Join(band, "Second Record (2005)", "01 Alpha.flac"), 10)
+	writeFile(t, filepath.Join(band, "Second Record (2005)", "02 Beta.flac"), 10)
+	code, out := o.do("POST", "/api/v1/libraryimport/music", []map[string]any{{"path": band, "mbid": mbBand1}})
+	want(t, "import", code, 200)
+	id := int64(out["results"].([]any)[0].(map[string]any)["id"].(float64))
+	base := fmt.Sprintf("/api/v1/library/artists/%d/rename", id)
+	ctx := context.Background()
+	// the tracklists: the stub gives some; make sure the three tracks we rename have titles and the fourth has none
+	mustExec := func(q string, a ...any) {
+		if _, err := e.pool.Exec(ctx, q, a...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec(`INSERT INTO library_tracks(album_id, artist_id, disc, number, title)
+		SELECT f.album_id, f.artist_id, f.disc, f.number, CASE f.relative_path
+		  WHEN 'First Record [2000-06-12]/CD1/01 - Intro.flac' THEN 'Intro'
+		  WHEN 'First Record [2000-06-12]/CD2/01 Open.flac' THEN 'Open: Again'
+		  WHEN 'Second Record (2005)/01 Alpha.flac' THEN 'Alpha' END
+		FROM library_track_files f WHERE f.artist_id=$1 AND f.relative_path <> 'Second Record (2005)/02 Beta.flac'
+		ON CONFLICT (album_id, disc, number) DO UPDATE SET title=EXCLUDED.title`, id)
+	mustExec(`UPDATE library_track_files f SET track_id=t.id FROM library_tracks t WHERE t.album_id=f.album_id AND t.disc=f.disc AND t.number=f.number AND f.artist_id=$1`, id)
+	mustExec(`UPDATE library_tracks SET title='' WHERE album_id IN (SELECT album_id FROM library_track_files WHERE relative_path LIKE '%02 Beta%' AND artist_id=$1) AND number=2`, id)
+
+	code, _ = viewer.do("POST", base, map[string]any{"fileIds": []int64{1}})
+	want(t, "apply needs ManageSettings", code, 403)
+	code, d := o.do("GET", base, nil)
+	want(t, "preview", code, 200)
+	byFrom := map[string]map[string]any{}
+	var ids []int64
+	for _, it := range d["items"].([]any) {
+		m := it.(map[string]any)
+		byFrom[m["from"].(string)] = m
+		if m["status"] == "rename" {
+			ids = append(ids, int64(m["fileId"].(float64)))
+		}
+	}
+	for from, to := range map[string]string{
+		"First Record [2000-06-12]/CD1/01 - Intro.flac": "First Record (2000)/Disc 01/Band One - First Record - 01 - Intro.flac",
+		"First Record [2000-06-12]/CD2/01 Open.flac":    "First Record (2000)/Disc 02/Band One - First Record - 01 - Open - Again.flac",
+		"Second Record (2005)/01 Alpha.flac":            "Second Record (2005)/Band One - Second Record - 01 - Alpha.flac",
+	} {
+		if byFrom[from] == nil || byFrom[from]["to"] != to || byFrom[from]["status"] != "rename" {
+			t.Fatalf("%s: %v (want %s)", from, byFrom[from], to)
+		}
+	}
+	if u := byFrom["Second Record (2005)/02 Beta.flac"]; u == nil || u["status"] != "unknown" {
+		t.Fatalf("a track without a title: %v", u)
+	}
+	code, res := o.do("POST", base, map[string]any{"fileIds": append(ids, int64(byFrom["Second Record (2005)/02 Beta.flac"]["fileId"].(float64)))})
+	want(t, "apply", code, 200)
+	if res["renamed"].(float64) != 3 {
+		t.Fatalf("apply: %v", res)
+	}
+	for _, p := range []string{"First Record (2000)/Disc 01/Band One - First Record - 01 - Intro.flac", "First Record (2000)/Disc 02/Band One - First Record - 01 - Open - Again.flac", "Second Record (2005)/Band One - Second Record - 01 - Alpha.flac", "Second Record (2005)/02 Beta.flac"} {
+		if _, err := os.Stat(filepath.Join(band, filepath.FromSlash(p))); err != nil {
+			t.Fatalf("missing after rename: %s", p)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(band, "First Record [2000-06-12]")); !os.IsNotExist(err) {
+		t.Fatal("the emptied album folder should be gone")
+	}
+	// a refresh finds the renamed files again, on the same discs and numbers
+	code, _ = o.do("POST", fmt.Sprintf("/api/v1/library/artists/%d/refresh", id), nil)
+	want(t, "refresh", code, 200)
+	var n int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM library_track_files WHERE artist_id=$1 AND relative_path LIKE '%Band One - %' AND ((disc=1 AND number=1) OR (disc=2 AND number=1))`, id).Scan(&n); err != nil || n != 3 {
+		t.Fatalf("after refresh: %d files with their disc and number (%v)", n, err)
 	}
 }

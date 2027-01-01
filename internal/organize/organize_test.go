@@ -122,3 +122,23 @@ func TestMoveDir(t *testing.T) {
 		t.Errorf("missing: %v", err)
 	}
 }
+
+func TestTrackPath(t *testing.T) {
+	tr := Track{Artist: "AC/DC", Album: "Back in Black", Title: "Hells Bells", Year: 1980, Disc: 1, Number: 1}
+	if got := TrackPath(tr, ".flac"); got != "Back in Black (1980)/AC+DC - Back in Black - 01 - Hells Bells.flac" {
+		t.Errorf("single disc: %q", got)
+	}
+	tr.MultiDisc, tr.Disc = true, 2
+	if got := TrackPath(tr, ".flac"); got != "Back in Black (1980)/Disc 02/AC+DC - Back in Black - 01 - Hells Bells.flac" {
+		t.Errorf("multi disc: %q", got)
+	}
+	if TrackPath(Track{Artist: "A", Album: "B", Number: 1}, ".mp3") != "" {
+		t.Error("no title, no name")
+	}
+	if got := TrackPath(Track{Artist: "A", Album: "B", Title: "C", Number: 3}, ".mp3"); got != "B/A - B - 03 - C.mp3" {
+		t.Errorf("no year: %q", got)
+	}
+	if ArtistFolder("Mot: ley") != "Mot - ley" {
+		t.Errorf("artist folder: %q", ArtistFolder("Mot: ley"))
+	}
+}
