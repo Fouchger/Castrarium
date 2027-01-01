@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `5b52367` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `c668af0` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -55,8 +55,10 @@ Error codes used by the media-server sign-in routes: `SETUP_CLOSED` (403), `SETU
 | `POST /api/v1/settings/initialize` | `ADMIN` | Mark first run finished |
 | `GET`, `POST /api/v1/settings/main` | `MANAGE_SETTINGS` | Read and change the [application settings](configuration.md) |
 | `POST /api/v1/settings/main/regenerate` | `ADMIN` | New API key, shown once, only its hash is stored |
-| `GET`, `POST /api/v1/settings/jellyfin` | `MANAGE_SETTINGS` | Read the server (the API key is never returned); change its address. The new address must answer with the stored key and be the same server id, otherwise `SERVER_MISMATCH` (400) |
-| `GET`, `POST /api/v1/settings/plex` | `MANAGE_SETTINGS` | Read the server; choose it with `{ip, port, useSsl, webAppUrl}`. Its machine id must belong to the owner's Plex account, otherwise `NOT_OWNED` (403) |
+| `GET`, `POST /api/v1/settings/jellyfin` | `MANAGE_SETTINGS` | Read the server (the API key is never returned; `externalUrl` and `forgotPasswordUrl` are); change its address, and optionally `externalUrl`, `forgotPasswordUrl` (an http or https address, empty clears it; only the forgot-password link may carry a query or fragment) and a new write-only `apiKey` (proven against the server before it is kept; refused with `INVALID_AUTH_TOKEN` 403 when the server does not accept it, 400 when malformed). #369. The new address must answer with the stored key and be the same server id, otherwise `SERVER_MISMATCH` (400) |
+| `POST /api/v1/settings/jellyfin/signin` | `ADMIN` | Sign in again at the stored address with `{username, password}` and keep the fresh API key. 404 when no Jellyfin or Emby server is set; 403 `NOT_ADMIN` for a non-administrator account; 400 `SERVER_MISMATCH` when it is not the stored server. The key is never returned |
+| `GET`, `POST`, `DELETE /api/v1/settings/tautulli` | `MANAGE_SETTINGS` | The optional Tautulli connection: `{hostname, port, useSsl, urlBase, externalUrl, apiKey}` (the key is write-only; empty keeps the stored one; GET answers `apiKeySet`). Saving asks Tautulli `get_server_info` first: 403 `INVALID_AUTH_TOKEN`, 502 `CONNECTION_ERROR`, 400 `INVALID_URL`, `INVALID_PORT`. DELETE clears it. **Nothing uses the connection yet** (#369) |
+| `GET`, `POST /api/v1/settings/plex` | `MANAGE_SETTINGS` | Read the server; choose it with `{ip, port, useSsl, webAppUrl}` (a trailing `/` on the web app URL is dropped). Its machine id must belong to the owner's Plex account, otherwise `NOT_OWNED` (403) |
 | `GET /api/v1/settings/plex/devices/servers` | `MANAGE_SETTINGS` | Servers the owner's Plex account owns, each connection tested (at most 16 probes) |
 | `GET /api/v1/settings/{plex\|jellyfin}/library` | `MANAGE_SETTINGS` | List libraries. `?sync=true` re-reads them from the server first. `?enable=id,id` makes exactly those enabled (a GET that changes state) |
 | `PUT /api/v1/settings/{plex\|jellyfin}/library/{id}` | `MANAGE_SETTINGS` | Enable or disable one library, body `{enabled}` |

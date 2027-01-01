@@ -20,10 +20,11 @@ media server.
 13. [Configuration](Configuration.md)
 14. [Indexers](Indexers.md)
 15. [Naming (Preview Rename)](Naming.md)
+16. [Settings: General and Media Server](Settings.md)
 
 ## Not built yet
 
-The sidebar shows Calendar, Activity, Wanted, Downloaders, Subtitles, Automation and the main Settings page, but they are placeholders. The working pages are listed above.
+The sidebar shows Calendar, Activity, Wanted, Downloaders, Subtitles, Automation but they are placeholders. (Settings has its own working pages, listed above.) The working pages are listed above.
 
 ## Words used in this manual
 
