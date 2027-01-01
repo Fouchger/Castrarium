@@ -146,3 +146,10 @@ func TestLiveBuiltin(t *testing.T) {
 		})
 	}
 }
+
+func TestUnverifiedFlag(t *testing.T) {
+	d, err := Parse([]byte("id: x\nname: X\ntype: public\nunverified: true\nlinks: [https://x.test]\nsearch: {path: /, rows: {selector: tr}, fields: {title: {selector: td}, download: {selector: a, attribute: href}}}\n"))
+	if err != nil || !d.Unverified {
+		t.Fatalf("%v %+v", err, d)
+	}
+}

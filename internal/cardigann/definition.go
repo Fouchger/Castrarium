@@ -30,6 +30,9 @@ type Definition struct {
 	Description  string        `yaml:"description"`
 	Language     string        `yaml:"language"`
 	Type         string        `yaml:"type"` // public, semi-private or private
+	// Unverified marks a definition that has not been checked against the live site or a saved sample (private and
+	// Cloudflare-blocked sites, or ones ported without a check). The app labels it so; shipped, checked ones leave it out.
+	Unverified bool `yaml:"unverified"`
 	Encoding     string        `yaml:"encoding"`
 	Links        StringOrList  `yaml:"links"`
 	LegacyLinks  StringOrList  `yaml:"legacylinks"`

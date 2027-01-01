@@ -137,7 +137,7 @@
       function drawFields() {
         defFields.textContent = ''; inputs = {};
         var d = current(); if (!d) return;
-        defInfo.textContent = [d.type, d.language, d.description].filter(Boolean).join(' · ') + (d.type === 'private' ? ' — needs an account on the site.' : '');
+        defInfo.textContent = [d.type, d.language, d.description].filter(Boolean).join(' · ') + (d.type === 'private' ? ' — needs an account on the site.' : '') + (d.unverified ? ' — Unverified: this definition has not been checked against the live site, so it may not work.' : '');
         var had = (x && x.definitionId === d.id) ? x : null;
         d.settings.forEach(function (s) {
           var el;
@@ -171,7 +171,7 @@
         if (!r.ok) { err.hidden = false; err.textContent = msg(r, 'The definitions could not be read.'); return; }
         defs = (r.data && r.data.definitions) || [];
         defSel.textContent = '';
-        defs.forEach(function (d) { var o = h('option', { value: d.id, text: d.name }); if (x && x.definitionId === d.id) o.selected = true; defSel.appendChild(o); });
+        defs.forEach(function (d) { var o = h('option', { value: d.id, text: d.name + (d.unverified ? ' (unverified)' : '') }); if (x && x.definitionId === d.id) o.selected = true; defSel.appendChild(o); });
         if (!defs.length) defInfo.textContent = 'No definitions are installed yet. Put definition files (.yml) in the definitions folder of the config directory and restart.';
         else drawFields();
         var bad = (r.data && r.data.problems) || [];
