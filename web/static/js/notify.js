@@ -7,7 +7,7 @@
   var TYPES = [[2, 'Request Approved', 'Get notified when your media requests are approved.'],
     [4, 'Request Available', 'Get notified when your requested media becomes available.'],
     [8, 'Request Declined', 'Get notified when your media requests are declined.'],
-    [16, 'Request Processing Failed', 'Get notified when requests fail to be added to Sonarr or Radarr.'],
+    [16, 'Request Processing Failed', 'Get notified when requests fail to be processed.'],
     [32, 'Request Pending Approval', 'Get notified when new media requests are awaiting approval.'],
     [64, 'Request Automatically Approved', 'Get notified when new media requests are automatically approved.'],
     [128, 'Issue Reported', 'Get notified when a new issue is reported.'],

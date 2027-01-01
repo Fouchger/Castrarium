@@ -1,6 +1,8 @@
 // First-run wizard, a port of Seerr's setup: 1 Choose Server Type, 2 Sign In, 3 Configure Media
-// Server, 4 Configure Services. The server decides how far setup got, so a reload resumes at the
-// right step. Text, order and behaviour follow Seerr.
+// Server (Finish Setup is on this step). The server decides how far setup got, so a reload resumes at the
+// right step. Text, order and behaviour follow Seerr. The one deliberate difference: there is no
+// "Configure Services" step (Castrarium never connects to Radarr, Sonarr or Seerr; it replaces them).
+// Note: Finish Setup ends the wizard.
 (function () {
   'use strict';
   var A = window.CastrariumAPI, UI = window.UI;
@@ -10,10 +12,10 @@
   function name() { return NAMES[serverType] || 'Media Server'; }
 
   // ---- steps bar ----
-  var PANES = { 1: 'step1', '2plex': 'step2plex', '2jf': 'step2jf', 3: 'step3', 4: 'step4' };
+  var PANES = { 1: 'step1', '2plex': 'step2plex', '2jf': 'step2jf', 3: 'step3' };
   function show(n, pane) {
     Object.keys(PANES).forEach(function (k) { $(PANES[k]).hidden = k !== pane; });
-    for (var i = 1; i <= 4; i++) {
+    for (var i = 1; i <= 3; i++) {
       var li = $('sn' + i), num = li.querySelector('.n');
       li.className = i < n ? 'done' : i === n ? 'on' : '';
       num.textContent = '';
@@ -136,7 +138,7 @@
     $('s3jf-settings').hidden = plex;
     $('plex-libs-head').hidden = !plex;
     $('libs-block').hidden = false;
-    $('libs-next').disabled = true;
+    $('finish').disabled = true;
     $('scan-d').textContent = plex
       ? "Normally, this will only be run once every 24 hours. Castrarium will check your Plex server's recently added more aggressively. If this is your first time configuring Plex, a one-time full manual library scan is recommended!"
       : "Normally, this will only be run once every 24 hours. Castrarium will check your " + name() + " server's recently added more aggressively. If this is your first time configuring Castrarium, a one-time full manual library scan is recommended!";
@@ -184,7 +186,7 @@
       });
       wrap.appendChild(sw); inn.appendChild(nm); inn.appendChild(wrap); li.appendChild(inn); ul.appendChild(li);
     });
-    $('libs-next').disabled = !libs.some(function (l) { return l.enabled; });
+    $('finish').disabled = !libs.some(function (l) { return l.enabled; });
     if (focusAt >= 0 && ul.children[focusAt]) ul.children[focusAt].querySelector('.sw').focus();
   }
   function toggleLib(l) {
@@ -252,7 +254,6 @@
     lastLib = null; // a cancelled library did not finish, so do not show it as full
     A.call("POST", base() + "/sync", { cancel: true }).then(function (r) { if (r.ok) paintScan(r.data); });
   });
-  $('libs-next').addEventListener('click', function () { show(4, '4'); });
 
   // Plex settings form
   var pLoading = false;
@@ -362,7 +363,7 @@
     });
   });
 
-  // ---- 4 ----
+  // ---- Finish: the last step of the wizard (Finish Setup sits under the libraries) ----
   $('finish').addEventListener('click', function () {
     var b = $('finish');
     b.disabled = true; b.textContent = 'Finishing…';

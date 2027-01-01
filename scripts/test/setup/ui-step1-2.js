@@ -10,8 +10,8 @@
   var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms || 40); }); };
   function click(sel) { document.querySelector(sel).click(); return wait(); }
 
-  t('S1-01', 'Step 1 visible, steps 2-4 hidden', shown('step1') && !shown('step2plex') && !shown('step2jf') && !shown('step3') && !shown('step4'));
-  t('S1-02', 'Step bar: 1 current, rest idle', $('sn1').className === 'on' && !$('sn2').className && !$('sn3').className && !$('sn4').className);
+  t('S1-01', 'Step 1 visible, steps 2-3 hidden, and there is no step 4 (Castrarium never connects to Radarr, Sonarr or Seerr)', shown('step1') && !shown('step2plex') && !shown('step2jf') && !shown('step3') && !$('step4') && !$('sn4'));
+  t('S1-02', 'Step bar: 1 current, rest idle', $('sn1').className === 'on' && !$('sn2').className && !$('sn3').className && document.querySelectorAll('.steps li').length === 3);
   t('S1-03', 'Three server buttons: Jellyfin(2), Plex(1), Emby(3)', ['2', '1', '3'].every(function (d) { return document.querySelector('#step1 [data-type="' + d + '"]'); }));
   t('S1-04', 'Every server logo has alt text', Array.prototype.every.call(document.querySelectorAll('#step1 img'), function (i) { return i.alt; }));
   t('S1-05', 'Page title is "Setup - Castrarium"', document.title === 'Setup - Castrarium', document.title);
