@@ -281,6 +281,24 @@ func (a *indexersAPI) challengeErr(err error) error {
 	return errors.New("blocked by a challenge: the page Locksmith returned is still the site's browser check")
 }
 
+// solverDownMessage starts the page text for a solver that could not be reached; it is not a failure of the indexer.
+const solverDownMessage = "The solver (Locksmith) did not answer"
+
+// solverDown says that Locksmith could not be reached, with the reason, without the internal wording.
+func solverDown(err error) error {
+	reason := err.Error()
+	if i := strings.Index(reason, solver.ErrUnavailable.Error()+": "); i >= 0 {
+		reason = reason[i+len(solver.ErrUnavailable.Error())+2:]
+	}
+	return errors.New(solverDownMessage + ": " + reason + ". It may still be starting; try again in a minute.")
+}
+
+// unreachable reports whether err says the solver could not be reached (and is not a blocked site).
+func unreachable(err error) bool {
+	var u *solver.UnreachableError
+	return errors.As(err, &u)
+}
+
 func (a *indexersAPI) testDefinition(ctx context.Context, x store.Indexer) (indexers.Caps, error) {
 	r, ts, err := a.runnerFor(x)
 	if err != nil {
@@ -293,6 +311,8 @@ func (a *indexersAPI) testDefinition(ctx context.Context, x store.Indexer) (inde
 		a.forget(x.ID) // start the next attempt with a fresh session
 		if errors.Is(err, cardigann.ErrChallenge) {
 			err = a.challengeErr(err)
+		} else if unreachable(err) {
+			err = solverDown(err)
 		}
 		return indexers.Caps{}, err
 	}
@@ -314,6 +334,9 @@ func (a *indexersAPI) definitionSource(x store.Indexer) (indexers.Source, error)
 				}
 				if errors.Is(err, cardigann.ErrChallenge) {
 					return nil, a.challengeErr(err)
+				}
+				if unreachable(err) {
+					return nil, solverDown(err) // the solver is down: nothing wrong with this indexer, so keep its session
 				}
 				a.forget(x.ID)
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -258,5 +259,22 @@ func TestChallengeCodeIsBlockedNotUnavailableText(t *testing.T) {
 	_, err = New(srv2.URL).Solve(context.Background(), cardigann.SolveRequest{Method: "GET", URL: "https://site.test/"})
 	if errors.Is(err, cardigann.ErrChallenge) || !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("plain error: %v", err)
+	}
+}
+
+// A Locksmith that cannot be reached at all (nothing listening) is an UnreachableError, so the app can tell "down" from
+// "answered badly" or "ran out of time"; it is still an ErrUnavailable.
+func TestClosedPortIsUnreachable(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close() // nothing listens there now
+	c := New("http://" + addr)
+	_, err = c.Solve(context.Background(), cardigann.SolveRequest{URL: "https://example.invalid/"})
+	var u *UnreachableError
+	if !errors.As(err, &u) || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("want UnreachableError, got %T %v", err, err)
 	}
 }

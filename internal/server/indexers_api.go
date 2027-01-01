@@ -366,8 +366,8 @@ func (a *indexersAPI) endpoint(x store.Indexer) (indexers.Endpoint, error) {
 
 // record writes the health of one request. A request the client gave up on is not the indexer's fault.
 func (a *indexersAPI) record(ctx context.Context, id int64, err error, parent context.Context) {
-	if err != nil && err.Error() == errSolving.Error() {
-		return // a browser check still being passed says nothing about the indexer's health
+	if err != nil && (err.Error() == errSolving.Error() || strings.HasPrefix(err.Error(), solverDownMessage)) {
+		return // a browser check still being passed, or a solver that is down, says nothing about the indexer's health
 	}
 	if parent.Err() != nil {
 		return
