@@ -17,8 +17,8 @@ Sonarr, which reads as if a connection is coming. That wording was the source of
 
 Facts in the code at the time of the decision (read from `dev` on 2027-01-01): there is no Radarr, Sonarr or Seerr
 client, no `settings/radarr`, `settings/sonarr` or `service` route, and no setting for a server address. The only
-trace is setup step 4 ("Configure Services"), which shows a note and **Finish Setup**, and is removed by
-[#327](https://github.com/Fouchger/Castrarium/issues/327).
+trace was setup step 4 ("Configure Services"), which showed a note and **Finish Setup**. It was removed by
+[#327](https://github.com/Fouchger/Castrarium/issues/327) (merged in #328, after this decision).
 
 ## Decision
 
