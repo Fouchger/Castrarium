@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `cf6cc8c` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `d1b30d7` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -279,11 +279,12 @@ See the [feature design](../features/indexers.md). Every route needs `MANAGE_SET
 
 | Method and path | Needs | Purpose |
 |---|---|---|
-| `GET /api/v1/indexers` | `MANAGE_SETTINGS` | The list: `[{id, name, protocol, baseUrl, hasApiKey, enabled, priority, status, failures, lastError?, lastOk?, disabledUntil?, caps?}]`. `status` is `off`, `paused`, `failing`, `untested` or `ok`; `caps` is `{title, modes, categories}` once known |
-| `POST /api/v1/indexers` | `MANAGE_SETTINGS` | Body `{name, protocol, baseUrl, apiKey?, enabled?, priority?}` (name 1 to 64 characters, `protocol` `torznab` or `newznab`, an http(s) address, priority 1 to 50, default 25). 201 with the indexer. 400 with the first wrong field; 409 `An indexer with that name exists already.`; 503 when the key cannot be stored (no secret key) |
-| `PUT /api/v1/indexers/{id}` | `MANAGE_SETTINGS` | Same body. `apiKey` omitted keeps the stored key, `""` removes it; `enabled` and `priority` omitted keep theirs. Changing the address, key or protocol forgets the remembered caps and health. 404 `No such indexer.`; 400, 409, 503 as for POST |
+| `GET /api/v1/indexers/definitions` | `MANAGE_SETTINGS` | `{definitions: [{id, name, description?, language?, type?, links, settings: [{name, type, label, default?, options?}]}], problems}`: the installed definitions ordered by name and the settings form each one asks for (types `text`, `password`, `checkbox`, `select`, `info`), and the files in the config folder `definitions` that could not be read |
+| `GET /api/v1/indexers` | `MANAGE_SETTINGS` | The list: `[{id, name, protocol, baseUrl, hasApiKey, definitionId?, settings?, secretsSet?, enabled, priority, status, failures, lastError?, lastOk?, disabledUntil?, caps?}]`. `status` is `off`, `paused`, `failing`, `untested` or `ok`; `caps` is `{title, modes, categories}` once known |
+| `POST /api/v1/indexers` | `MANAGE_SETTINGS` | Body `{name, protocol, baseUrl, apiKey?, definitionId?, settings?, enabled?, priority?}` (name 1 to 64 characters, `protocol` `torznab` or `newznab`, an http(s) address, priority 1 to 50, default 25). 201 with the indexer. 400 with the first wrong field; 409 `An indexer with that name exists already.`; 503 when the key cannot be stored (no secret key) For `protocol` `cardigann`: `definitionId` is required (400 "Choose a definition.", 400 "That definition is not installed."), `settings` is an object of the definition's settings, `baseUrl` is optional; 503 when settings must be stored and the app has no secret key |
+| `PUT /api/v1/indexers/{id}` | `MANAGE_SETTINGS` | Same body. `apiKey` omitted keeps the stored key, `""` removes it; `enabled` and `priority` omitted keep theirs. Changing the address, key or protocol forgets the remembered caps and health. 404 `No such indexer.`; 400, 409, 503 as for POST For a definition-based indexer a secret setting left out of `settings` keeps its stored value, and `GET` only names the secrets that are set (`secretsSet`) |
 | `DELETE /api/v1/indexers/{id}` | `MANAGE_SETTINGS` | 204. 404 `No such indexer.` |
-| `POST /api/v1/indexers/{id}/test` | `MANAGE_SETTINGS` | Asks the indexer for its caps, always (even when paused), records the health and saves the caps. 200 `{ok: true, indexer}` or 200 `{ok: false, error}`; 404 `No such indexer.` |
+| `POST /api/v1/indexers/{id}/test` | `MANAGE_SETTINGS` | Asks the indexer for its caps, always (even when paused), records the health and saves the caps. 200 `{ok: true, indexer}` or 200 `{ok: false, error}`; 404 `No such indexer.` A definition-based indexer is run end to end (address, login, a search; 60 second limit) |
 | `GET /api/v1/indexers/search` | `MANAGE_SETTINGS` | Query: `q`, `type` (`search`, `movie`, `tv`, `music`, `book`), `tmdbId`, `imdbId`, `tvdbId`, `season`, `ep`, `year`, `artist`, `album`, `cat` (comma-separated numbers), `limit` (at most 200), `indexer` (one indexer only, tried even when paused). Asks every enabled, not paused indexer at once. 200 `{results: [{title, guid, indexerId, indexer, protocol, size, publishDate, categories, seeders, peers, grabs, infoHash?, magnetUrl?, infoUrl?, freeleech}], indexers: [{id, name, count, millis, error?, skipped?}]}`, at most 500 results. 400 for a bad `type`, `cat`, `indexer` or a search text over 200 characters |
 
 ## Other
