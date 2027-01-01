@@ -265,7 +265,7 @@
   function pErrors() {
     var e = {};
     if (!$('p-host').value.trim()) e.phost = 'You must provide a valid hostname or IP address';
-    if (!/^\d+$/.test($('p-port').value.trim())) e.pport = 'You must provide a valid port number';
+    if (!/^\d+$/.test($('p-port').value.trim()) || +$('p-port').value < 1 || +$('p-port').value > 65535) e.pport = 'You must provide a valid port number';
     var w = $('p-web').value.trim();
     if (w && !/^https?:\/\/[^\s/]+/.test(w)) e.pweb = 'You must provide a valid URL';
     else if (w && /\/$/.test(w) && false) e.pweb = 'URL must not end in a trailing slash';
@@ -340,7 +340,7 @@
   function jsErrors() {
     var e = {}, base = $('j-base').value.trim();
     if (!$('j-host').value.trim()) e.jhost = 'You must provide a valid hostname or IP address';
-    if (!/^\d+$/.test($('j-port').value.trim())) e.jport = 'You must provide a valid port number';
+    if (!/^\d+$/.test($('j-port').value.trim()) || +$('j-port').value < 1 || +$('j-port').value > 65535) e.jport = 'You must provide a valid port number';
     if (base && base.charAt(0) !== '/') e.jbase = 'URL base must have a leading slash';
     else if (base && base.slice(-1) === '/') e.jbase = 'URL base must not end in a trailing slash';
     return e;
@@ -373,7 +373,7 @@
     var b = $('finish');
     b.disabled = true; b.textContent = 'Finishing…';
     A.call('POST', '/settings/initialize').then(function (r) {
-      if (r.ok) location.replace('/'); else { b.disabled = false; b.textContent = 'Finish Setup'; UI.toast('Something went wrong.', 'error'); }
+      if (r.ok) location.replace('/'); else { b.disabled = false; b.textContent = 'Finish Setup'; UI.toast(r.data && r.data.error === 'SETUP_INCOMPLETE' ? 'Save a media server and enable at least one library before finishing setup.' : 'Something went wrong.', 'error'); }
     });
   });
   jfRender(); pRender(); jsRender();

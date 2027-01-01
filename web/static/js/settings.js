@@ -74,6 +74,7 @@
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) || 'Could not save.'); return; }
+          window.App.pub.applicationTitle = title.value.trim() || 'Castrarium'; K.setTitle(); // the tab follows the new name at once
           toast('success', 'General settings saved successfully!');
         });
       });

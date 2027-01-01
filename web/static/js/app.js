@@ -225,7 +225,7 @@
   function dynamic(path) {
     var me = window.App.me, m;
     function can(bit) { return window.Users.hasAny(me, [bit]); }
-    function open(title, nav, fn) { renderNav(nav); document.title = title + ' · Castrarium'; fn(page); }
+    function open(title, nav, fn) { renderNav(nav); K.setTitle(title); fn(page); }
     function tab(rest) {
       rest = (rest || '').replace(/^\//, '');
       if (!rest || rest === 'main') return ['main'];
@@ -255,7 +255,7 @@
     if (path === "/settings" || path === "/settings/mediaserver") {
       if (!can(2)) { location.hash = "#/discover"; return true; }
       var media = path === "/settings/mediaserver";
-      open(media ? "Media Server" : "General", path, function (p) { if (media) window.Settings.mediaServer(p); else window.Settings.general(p); }); return true;
+      open(media ? "Media Server" : "General - Settings", path, function (p) { if (media) window.Settings.mediaServer(p); else window.Settings.general(p); }); return true;
     }
     if (path === "/settings/folders" || path === "/settings/folders/external") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
@@ -338,7 +338,7 @@
     if (dynamic(path)) return;
     var n = NAV.filter(function (x) { return x.path === path; })[0] || NAV[0];
     renderNav(n.path);
-    document.title = n.title + ' · Castrarium';
+    K.setTitle(n.title);
     if (n.path === '/system') return system(n);
     page.innerHTML = generic(n);
   }
