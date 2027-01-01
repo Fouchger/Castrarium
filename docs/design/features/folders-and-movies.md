@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `a721ac3` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `81ebbd5` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -23,7 +23,7 @@ Goals: a library that works without Radarr and without a media server's own scan
 of by editing compose files.
 
 Non-goals today: downloading, searching indexers,
-any Radarr or Sonarr call, renaming or moving files, watching folders for new files, scheduled scans.
+any Radarr or Sonarr call, moving files between folders, renaming without a preview, watching folders for new files, scheduled scans.
 
 ## 3. Folders
 
@@ -100,6 +100,14 @@ With `deleteFiles=true` and a path set, it **deletes the movie's whole folder fr
 folder resolves, symlinks included, to somewhere strictly inside a registered movie root and no other library movie
 lives in it. This is the only place the library deletes files.
 
+**Preview Rename (#165).** The other place the library writes to the disk, on an explicit action after a preview, with Radarr's default names (`internal/organize`, `library_movies_rename.go`; it follows Radarr's `RenameMovieFileService` and `MovieFileMovingService`, see the ledger). It works like the series one ([Series library, section 5a](series-library.md#5a-renaming-files-preview-rename)) and adds the movie folder.
+
+- **Preview.** `GET /library/movies/{id}/rename` (sign-in): `{items: [{fileId, from, to, status}], folder}`. `items` are the files whose name would change, paths relative to the movie folder, `status` `rename`, `exists`, `conflict` or `missing`. `folder` is `null` or `{from, to, status}` (`rename` or `exists`) when the folder's name would change. Errors: 404 `Movie not found.`; 409 `This movie has no folder yet.`, `The movie folder is not there.`, `The movie folder is not inside a root folder.`, `The root folder is not there.` or `The movie folder is the root folder itself.`
+- **Apply.** `POST /library/movies/{id}/rename` (`MANAGE_SETTINGS`), body `{fileIds, renameFolder}`. 400 `Choose the files or the folder to rename.` when nothing is chosen or more than 500 files. The plan is worked out again, so a file that changed since the preview is skipped. Reply `{renamed, folder, results: [{fileId, status}]}`: `folder` is `""` (not asked), `renamed`, `exists`, `failed` or the folder status; a file result is `renamed`, `exists`, `conflict`, `missing`, `failed` or `unchanged`. Files are renamed first, then the folder; the movie's stored `path` follows the folder, and the file rows keep their paths relative to it.
+- **Names** (fixed for now; editable formats are [#168](https://github.com/Fouchger/Castrarium/issues/168)). File `{Movie Title} ({Release Year}) {Quality Full}`, for example `Heat (1995) Bluray-1080p.mkv`; folder `{Movie Title} ({Release Year})`. A movie with no year drops the empty `()`, and an unknown quality is left out. Characters a name cannot hold are replaced as Radarr does. Files stay inside the movie folder; the new name is a plain file name, so a file found in a sub-folder moves up into the movie folder.
+- **Safety.** Files use the same mover as series. The folder is renamed with `organize.MoveDir`: never over an existing folder, never outside the root folder, never into itself, and the parent of the new name must resolve inside the root. The movie folder must not be the root folder itself.
+- **After a rename**, a refresh keeps the quality, codecs, languages and release group the old name said when the new name lacks them. Nothing is renamed by a scan or a refresh.
+
 ## 5. Library Import
 
 Admins only (the folder list is readable by any signed-in user, the rest needs `MANAGE_SETTINGS`).
@@ -134,7 +142,7 @@ each, and the page reports how many were imported and how many were not.
 - `#/movies`: posters or table, sorted by title, added, year, release date or size, filtered, with an A to Z bar and
   *Load more* (200 at a time); choices are remembered in the browser (`library-view-settings`).
 - `#/movies/{id}`: details, files, requesters, and (with `MANAGE_SETTINGS`) Refresh & Scan, Edit (monitored, root folder,
-  path) and Delete, which offers "Delete the movie folder on disk", unticked.
+  path), Preview Rename and Delete, which offers "Delete the movie folder on disk", unticked.
 - `#/movies/import` and `#/movies/import/{rootId}` (or `all`): Library Import (`MANAGE_SETTINGS`): a start page of root folders, then one page listing every unmapped folder with Find Movie, Search N Folders, a per-row search box and an import bar (defaults, language, Metadata Settings, compact rows).
 - `#/series` is the [Series library](series-library.md) and `#/music` the [Music library](music-library.md).
 
@@ -168,7 +176,7 @@ Environment variables for External Folders and the host-folder pickers are in th
 
 ## 11. Tests
 
-`folders_api_test.go`, `library_movies_test.go` (name parsing, quality parsing, request pickup, import, scan, delete) and
+`folders_api_test.go`, `library_movies_test.go` (name parsing, quality parsing, request pickup, import, scan, delete, and Preview Rename: `TestMovieRenameFiles`), the `internal/organize` tests (`TestMovieNames`, `TestMoveDir`) and
 `dockerctl_test.go`. Tested with a fake Docker runner and stub TMDB; never against a real NAS, a real Docker host or live
 TMDB.
 
