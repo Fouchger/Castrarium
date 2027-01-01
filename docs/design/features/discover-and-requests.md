@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Discover, title pages, requests and the Requests page, issues, watchlist and blocklist; see section 3 for what is not built) |
 | Owner | Fouchger |
-| Verified against | `37f0f4b` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
+| Verified against | `a721ac3` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
 
@@ -202,6 +202,8 @@ left alone.
 **Play link.** `mediaInfo.mediaUrl` is built only when a library row exists and the server settings are complete:
 Plex needs `machineId` (the link uses `webAppUrl` or `app.plex.tv`); Jellyfin needs host and `serverId` and uses the
 stored address, which may be an internal one a user's device cannot reach. Emby never gets a link.
+
+**Required notices.** Every page (the app, sign-in, setup and password reset) ends with a footer (`credits.js`, `credits.css`): TMDB's logo (11 px high) with "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.", a line that the Plex, Jellyfin, Emby and other names and logos belong to their owners, and the Jellyfin icon's credit and CC BY-SA 4.0 licence link. The title page adds "Information courtesy of IMDb (https://www.imdb.com). Used with permission." under the ratings strip, only when an IMDb score is shown. TheTVDB has no notice, because only a link to it is shown, not its data. `web/embed_test.go` checks these. Whether each logo may be shown at all is [#163](https://github.com/Fouchger/Castrarium/issues/163).
 
 **Ratings.** Movie pages show Rotten Tomatoes critics and audience and IMDb; series show Rotten Tomatoes only. Both are
 best effort: the whole lookup stops after 5 seconds, a failure shows no score, never an error page, and a result is

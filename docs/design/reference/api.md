@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `c49a11a` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `a721ac3` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -182,11 +182,11 @@ Errors are `{"error": "<message>"}`. Folder and mount routes need `MANAGE_SETTIN
 | `DELETE /api/v1/rootfolder/{id}` | `MANAGE_SETTINGS` | 204. 409 `Library items still use this folder. Remove or move them first.` |
 | `GET /api/v1/filesystem?path=` | `MANAGE_SETTINGS` | Sub-folder names below `/data` (empty path is `/data`), `{path, parent, directories}`. 400 for `..`, a path outside `/data` or a symlink that leaves it |
 | `GET /api/v1/settings/externalmounts` | `MANAGE_SETTINGS` | Mapped host folders `{id, name, hostPath, mediaType, containerPath, rootFolderId, accessible, empty, freeSpace, totalSpace, createdAt}` |
-| `GET /api/v1/settings/externalmounts/status` | `MANAGE_SETTINGS` | `{available, reason, hostDir, mounts}`; `reason` says what is missing when `available` is false |
+| `GET /api/v1/settings/externalmounts/status` | `MANAGE_SETTINGS` | `{available, reason, hostDir, mounts, bootId}`; `reason` says what is missing when `available` is false. `bootId` is random for each start of the app, so it changes when the app restarts |
 | `GET /api/v1/settings/externalmounts/browse?path=` | `MANAGE_SETTINGS` | Folder names below the host's `/mnt` and `/srv` only, read through `/hostfs`. 400 for any other path, when `/hostfs` is not mounted, or for a symlink that leaves it |
-| `POST /api/v1/settings/externalmounts` | `MANAGE_SETTINGS` | Body `{name, hostPath, mediaType}`. Creates the mount and a root folder `/data/<name>`, rewrites the override file and restarts the app. 201 `{..., applied, message}`. 400 name or host path; 409 name or host path already used, or overlaps a root folder; 503 when Docker access is unavailable (checked first); 500 if the override cannot be written (rolled back). If only the restart fails, still 201 with `applied: false` |
-| `PATCH /api/v1/settings/externalmounts/{id}` | `MANAGE_SETTINGS` | Body `{hostPath?, mediaType?}`. Restarts only when the host path changes. 400 `Nothing to change...`; 404; 409; 503 |
-| `DELETE /api/v1/settings/externalmounts/{id}` | `MANAGE_SETTINGS` | Removes the mount and its root folder, rewrites the override, restarts. 200 `{applied, message}`. 409 if library items use it. Host files are not touched |
+| `POST /api/v1/settings/externalmounts` | `MANAGE_SETTINGS` | Body `{name, hostPath, mediaType}`. Creates the mount and a root folder `/data/<name>`, rewrites the override file and restarts the app. 201 `{..., applied, message, bootId}`. 400 name or host path; 409 name or host path already used, or overlaps a root folder; 503 when Docker access is unavailable (checked first); 500 if the override cannot be written (rolled back). If only the restart fails, still 201 with `applied: false` |
+| `PATCH /api/v1/settings/externalmounts/{id}` | `MANAGE_SETTINGS` | Body `{hostPath?, mediaType?}`. Restarts only when the host path changes; the 200 reply has the same fields as POST, including `bootId`. 400 `Nothing to change...`; 404; 409; 503 |
+| `DELETE /api/v1/settings/externalmounts/{id}` | `MANAGE_SETTINGS` | Removes the mount and its root folder, rewrites the override, restarts. 200 `{applied, message, bootId}`. 409 if library items use it. Host files are not touched |
 | `GET /api/v1/library/movies` | sign-in | `page`, `pageSize` (1 to 200, default 50), `filter` (`monitored`, `unmonitored`, `missing`, `downloaded`, `requested`), `q`, `sort` (`title`, `added`, `year`, `size`, `release`), `dir`. Reply `{pageInfo, results}` |
 | `GET /api/v1/library/movies/{id}` | sign-in | One movie with `files` and `requests`. 404 `Movie not found.` |
 | `GET /api/v1/library/movies/lookup?tmdbId=` | sign-in | `{id, tmdbId}`. 400 `tmdbId is required.`; 404 |
