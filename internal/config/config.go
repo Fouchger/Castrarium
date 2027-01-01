@@ -10,7 +10,7 @@ type Config struct {
 	Addr        string
 	DatabaseURL string
 	RedisURL    string
-	SolverURL   string // CASTRARIUM_SOLVER_URL: Locksmith, the optional Cloudflare solver (see internal/solver); empty means none
+	SolverURL   string // CASTRARIUM_SOLVER_URL: Locksmith, the Cloudflare solver sidecar (see internal/solver), part of the stack; empty means none
 	LogLevel    string
 	WebDir      string // optional: serve the UI from disk instead of the embedded copy
 	TMDBAPIKey  string // TMDB API key; falls back to tmdb.TemporaryDefaultKey

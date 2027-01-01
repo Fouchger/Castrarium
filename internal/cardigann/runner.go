@@ -889,3 +889,23 @@ func hexHash(h string) string {
 	}
 	return hex.EncodeToString(b)
 }
+
+// SeedCookies puts a cookie header ("name=value; name2=value2") into the runner's jar for target's site, for cookies a
+// person earned in a browser (Locksmith's interactive session). A header without any cookie is an error.
+func (r *Runner) SeedCookies(target, header string) error {
+	u, err := url.Parse(target)
+	if err != nil || u.Host == "" {
+		return errors.New("the address of the tracker is not valid")
+	}
+	req := http.Request{Header: http.Header{"Cookie": {header}}}
+	cookies := req.Cookies()
+	if len(cookies) == 0 {
+		return errors.New("no cookies in the saved browser session")
+	}
+	jar := r.client().Jar
+	if jar == nil {
+		return errors.New("a custom HTTP client without a cookie jar cannot hold cookies")
+	}
+	jar.SetCookies(u, cookies)
+	return nil
+}

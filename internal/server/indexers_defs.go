@@ -113,6 +113,12 @@ func (a *indexersAPI) sealSettings(def *cardigann.Definition, given map[string]s
 			merged[s.Name] = v
 		}
 	}
+	// A saved browser session (keys that start with an underscore) is not a setting of the form; it is kept.
+	for k, v := range kept {
+		if strings.HasPrefix(k, "_") && v != "" {
+			merged[k] = v
+		}
+	}
 	if len(merged) == 0 {
 		return "", ""
 	}
@@ -168,6 +174,7 @@ func (a *indexersAPI) view(x store.Indexer, now time.Time) indexerView {
 			v.Settings[s.Name] = val
 		}
 	}
+	v.BrowserSession = browserSession(vals)
 	sort.Strings(v.SecretsSet)
 	return v
 }
@@ -195,6 +202,16 @@ func (a *indexersAPI) runnerFor(x store.Indexer) (*cardigann.Runner, error) {
 	}
 	r := cardigann.New(def, vals)
 	r.UserAgent = a.userAgent
+	if ck := vals[keyCookies]; ck != "" {
+		// What a person earned in Locksmith's browser: the cookies go into the jar, and the browser's user agent is used
+		// because the clearance cookie is tied to it.
+		if ua := vals[keyUserAgent]; ua != "" {
+			r.UserAgent = ua
+		}
+		if err := r.SeedCookies(firstNonEmptyStr(x.BaseURL, a.interactiveURL(x)), ck); err != nil {
+			a.log.Warn("indexers: the saved browser session could not be used", "indexer", x.ID, "err", err)
+		}
+	}
 	r.Solver = a.solver
 	if a.runners == nil {
 		a.runners = map[int64]runnerEntry{}
