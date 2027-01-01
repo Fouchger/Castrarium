@@ -12,12 +12,12 @@ permission); other people do not see it.
 
 A tracker that has no Torznab or Newznab address can be added with a **site definition**: a small text file (`.yml`) that tells Castrarium how to sign in to the site and read its search results.
 
-- **Three sites are built in:** **The Pirate Bay**, **Nyaa** and the **Internet Archive**. They are public sites, so they ask for no account, and they appear in the definition list without any setup. (The Internet Archive does not publish seeder counts, so its seeders show as 0.) More are planned, but for any other site you need a definition file: put it in the **`definitions` folder inside Castrarium's config folder** and **restart Castrarium**. A file there with the same id as a built-in one replaces it. The dialog tells you if a file could not be read.
+- **About 590 sites are built in.** They appear in the definition list without any setup. **27 have been checked against the live site** and work as far as the developers could tell, including **The Pirate Bay**, **Nyaa**, the **Internet Archive**, **Anime Tosho**, **EZTV** (latest releases and IMDb searches only), **Knaben**, **LimeTorrents**, **Rutor**, **SubsPlease** and **Torrents.csv**. (The Internet Archive does not publish seeder counts, so its seeders show as 0.) **The other 564 are marked "(unverified)"**: most came from the Jackett project's site list and have not been tried, so they may fail or find nothing. Private sites need your account on the site, and none of the private ones has been tried. For a site that is not in the list, you need a definition file: put it in the **`definitions` folder inside Castrarium's config folder** and **restart Castrarium**. A file there with the same id as a built-in one replaces it. The dialog tells you if a file could not be read.
 - Choose **Site definition** as the type, pick the definition, and fill in what it asks for (a username and password, a cookie, or nothing). The **Site address** can stay empty: Castrarium then uses the first address in the definition that answers.
 - **Your password or cookie is stored encrypted and is never shown again.** When you edit the indexer the box stays empty; leave it empty to keep the saved one. Storing it needs Castrarium's secret key to be set.
 - **Test** signs in and runs a search, and shows the site's own message if the login fails. Castrarium stays signed in between searches.
 - **Sites that use a browser check** (Cloudflare) need a helper called **Locksmith**. Start it with `docker compose --profile solver up -d` and make sure `CASTRARIUM_SOLVER_URL` is `http://solver:6970` (the example `.env` file already has that line); without the helper running or the setting, such a site shows a message saying so on Test and on search. Locksmith is large (the image is about 3.5 GB) and is not tested against a real protected site yet.
-- **"(unverified)"** next to a definition's name means nobody has checked it against the live site. It may not work. The three built-in sites are checked.
+- **"(unverified)"** next to a definition's name means nobody has checked it against the live site. It may not work. The built-in sites without that label were checked. Many unverified sites sit behind a browser check and need Locksmith, see above.
 - Like Torznab indexers, these are only searched; nothing is grabbed or downloaded yet.
 
 ## Add an indexer
@@ -56,4 +56,4 @@ If one indexer is down the others still answer.
 - **Only Torznab and Newznab addresses**, as above.
 - It has **not been tried against a real indexer** by the developers yet, only against a test stand-in.
 
-Castrarium uses nothing from Jackett or Prowlarr's code or indexer lists; it only speaks the public Torznab and Newznab protocols.
+Castrarium uses nothing from Prowlarr, and no Jackett code. Most built-in site definitions were taken from Jackett's public site list (its licence is recorded in the project's licence notes); the Torznab and Newznab support itself only speaks the public protocols.

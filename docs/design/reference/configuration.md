@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `e71c246` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `d4d45cb` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -18,6 +18,7 @@ This page owns what each setting is and its default. `.env.example` lists the co
 | `CASTRARIUM_DATABASE_URL` | none, **required** | PostgreSQL connection string |
 | `CASTRARIUM_REDIS_URL` | none, **required** | Redis connection string |
 | `CASTRARIUM_SOLVER_URL` | empty | Address of the solver sidecar ([Locksmith](../features/locksmith.md)). Used by definition-based indexers to pass Cloudflare checks (`internal/solver`); empty means no solver, and such sites then show a message telling the administrator to set it. The solver only starts with the compose profile `solver` |
+| `CASTRARIUM_MUSICBRAINZ_URL` | empty (the public `https://musicbrainz.org/ws/2`) | Address of a MusicBrainz mirror or caching proxy for the [Music library](../features/music-library.md), for example `http://musicbrainz.lan:5000/ws/2`. Must start with `http://` or `https://` (otherwise ignored with a warning). Read at start-up |
 | `CASTRARIUM_LOG_LEVEL` | `info` | Log level |
 | `CASTRARIUM_WEB_DIR` | empty | Serve the UI from this directory instead of the copy embedded in the binary (saves a rebuild while editing the UI) |
 | `CASTRARIUM_TMDB_API_KEY` | empty | TMDB key for everything that reads TMDB: sign-in backdrops, Discover, title pages, requests. When empty a temporary shared key is used and a warning is logged. Set your own |
