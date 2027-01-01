@@ -760,3 +760,51 @@ func TestMovieRenameFiles(t *testing.T) {
 		t.Fatalf("nothing left to rename: %v", d)
 	}
 }
+
+// Library Import offers Radarr's Monitor choices for a movie: Movie Only, Movie and Collection and None. The choice sets
+// monitored, and Movie and Collection is kept for a movie that belongs to a collection. Older callers send monitored.
+func TestMovieLibraryImportMonitorChoices(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	auto, _ := e.member(t, o, "auto@example.com", auth.Request|auth.AutoApproveMovie)
+	code, _ := auto.do("POST", "/api/v1/request", map[string]any{"mediaType": "movie", "mediaId": 8})
+	want(t, "auto request", code, 201)
+
+	root := t.TempDir()
+	e.addRoot(t, root)
+	dirs := map[int]string{}
+	for _, id := range []int{603, 949, 1000, 7, 8} {
+		dirs[id] = filepath.Join(root, fmt.Sprintf("Movie %d (2026)", id))
+		writeFile(t, filepath.Join(dirs[id], "Movie.2026.1080p.WEB-DL.mkv"), 100)
+	}
+	code, out := o.do("POST", "/api/v1/libraryimport/movies", []map[string]any{
+		{"path": dirs[603], "tmdbId": 603, "monitor": "movieAndCollection"},
+		{"path": dirs[949], "tmdbId": 949, "monitor": "none"},
+		{"path": dirs[1000], "tmdbId": 1000, "monitored": false},
+		{"path": dirs[7], "tmdbId": 7, "monitor": "everything"},
+		{"path": dirs[8], "tmdbId": 8, "monitor": "movieAndCollection"}, // requested first: it is given its folder
+	})
+	want(t, "import", code, 200)
+	got := []int{}
+	for _, x := range out["results"].([]any) {
+		got = append(got, int(x.(map[string]any)["status"].(float64)))
+	}
+	if fmt.Sprint(got) != "[201 201 201 400 201]" {
+		t.Fatalf("import statuses: %v (%v)", got, out)
+	}
+	for tmdb, w := range map[int][2]bool{603: {true, true}, 949: {false, false}, 1000: {false, false}, 8: {true, true}} {
+		var mon, coll bool
+		if err := e.pool.QueryRow(context.Background(), `SELECT monitored, collection_monitored FROM library_movies WHERE tmdb_id=$1`, tmdb).Scan(&mon, &coll); err != nil {
+			t.Fatal(err)
+		}
+		if mon != w[0] || coll != w[1] {
+			t.Errorf("movie %d: monitored %v, collection %v; want %v", tmdb, mon, coll, w)
+		}
+	}
+	var n int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_movies WHERE tmdb_id=7`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("a refused choice must add nothing: %d %v", n, err)
+	}
+}

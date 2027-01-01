@@ -4,7 +4,7 @@
 - **Licence:** MIT
 - **Copyright:** Copyright (c) 2026 JWriter20 and the CamouCore contributors; Copyright (c) 2024-2026 daijro and the Camoufox contributors
 - **Verified:** 2026-12-31, by reading the `LICENSE` file of a local clone at `0912d72807fa` (commit date 2026-12-30)
-- **Status in Castrarium:** Planned, nothing copied
+- **Status in Castrarium:** In use, unmodified: installed into the solver image (see [locksmith](../locksmith/NOTICE.md)). Nothing copied into Castrarium source
 
 ## Compatibility with Castrarium's GPL-3.0
 

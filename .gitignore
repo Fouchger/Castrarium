@@ -5,3 +5,6 @@
 /.upstream_apps/
 /build/
 /docker-compose.override.yml
+
+# Python bytecode (the solver tests write it)
+__pycache__/

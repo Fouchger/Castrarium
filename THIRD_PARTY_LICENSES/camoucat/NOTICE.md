@@ -4,7 +4,7 @@
 - **Licence:** MPL-2.0
 - **Copyright:** No copyright line in the licence file; held by the project's contributors
 - **Verified:** 2026-12-31, by reading the `LICENSE` file of a local clone at `3181600ce1b7` (commit date 2026-12-30)
-- **Status in Castrarium:** Planned, nothing copied
+- **Status in Castrarium:** In use, unmodified: installed into the solver image (see [locksmith](../locksmith/NOTICE.md)). Nothing copied into Castrarium source
 
 ## Compatibility with Castrarium's GPL-3.0
 

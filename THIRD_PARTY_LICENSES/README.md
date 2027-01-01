@@ -25,14 +25,14 @@ licence text alone is not enough, in a local clone of each project. The commit c
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
 | [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Ported in part: file-name parsing, the monitoring options, what a refresh keeps, and the track naming, naming settings and rename of the music library (see its NOTICE) |
 | [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied. Its vendored libraries need their own check |
-| [Byparr](byparr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
+| [Byparr](byparr/NOTICE.md) | GPL-3.0 | Reference only: the `/v1` protocol shape. Nothing copied |
 | [autobrr](autobrr/NOTICE.md) | GPL-2.0-or-later | Planned. Nothing copied. "Or later" confirmed in its source headers |
 | [Jackett](jackett/NOTICE.md) | GPL-2.0, **no "or later" grant found** (searched 2027-01-01): treat as GPL-2.0-only | Planned. Nothing copied. **Do not port until the maintainers confirm "or later"** |
 | [cross-seed](cross-seed/NOTICE.md) | Apache-2.0 | Planned. Nothing copied |
 | [qbit_manage](qbit_manage/NOTICE.md) | MIT | Planned. Nothing copied |
-| [camoucat](camoucat/NOTICE.md) | MPL-2.0 | Planned for the solver sidecar (a placeholder image today). Nothing copied |
-| [camoucore](camoucore/NOTICE.md) | MIT | Planned for the solver sidecar. Nothing copied |
-| [camouwolf](camouwolf/NOTICE.md) | BSD-3-Clause | Planned for the solver sidecar. Nothing copied |
+| [camoucat](camoucat/NOTICE.md) | MPL-2.0 | **In use**, unmodified, in the solver image: the browser tier (see [locksmith](locksmith/NOTICE.md)) |
+| [camoucore](camoucore/NOTICE.md) | MIT | **In use**, unmodified, in the solver image: launches the browser (see [locksmith](locksmith/NOTICE.md)) |
+| [camouwolf](camouwolf/NOTICE.md) | BSD-3-Clause | Not used. Optional second browser tier later; nothing copied |
 
 "Planned" entries exist so the licence is known before the first line is ported. Add the licence text to `LICENSES/`
 at the first port of a project whose licence is not GPL-3.0 (only Seerr's is there today).
@@ -54,6 +54,7 @@ they are GPL-3.0 like the rest of Castrarium and need no third-party notice. The
 | `internal/server/folders_api.go` | V1's Settings > Folders backend | Yes: "Ported from Castrarium V1" |
 | `web/static/js/folders.js` | V1's Settings > Folders page (layout only) | Yes: "Layout follows Castrarium V1's Settings > Folders" |
 | `release/install.sh` | V1's installer (modelled on it, not copied line for line) | Yes: "Modelled on the installer of Castrarium V1" |
+| `solver/app/certpin.py`, `errors.py` and their tests | V1 branch `V1_20261228`, `cfsolver-py/app/` (unchanged); the rest of `solver/app/` was rewritten from the same design | Yes: see `locksmith/NOTICE.md` |
 
 ## Rules for a port
 
