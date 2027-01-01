@@ -21,6 +21,7 @@ licence text alone is not enough, in a local clone of each project. The commit c
 | [Seerr](seerr/NOTICE.md) | MIT | **In use.** Behaviour, numbers and layout are ported; ten image files are copied as they are |
 | [Sonarr](sonarr/NOTICE.md) | GPL-3.0 | Ported in part: episode-number parsing, the monitoring options and the file naming and rename of the series library, and the colour theme (see its NOTICE) |
 | [Radarr](radarr/NOTICE.md) | GPL-3.0 | Ported in part: movie library parsing and import, and the file and folder naming and rename of the movie library (see its NOTICE) |
+| [Cardigann](cardigann/NOTICE.md) | MIT | **In use.** The definition format and parts of the engine in `internal/cardigann` follow it (see its NOTICE) |
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
 | [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Ported in part: file-name parsing, the monitoring options and what a refresh keeps in the music library (see its NOTICE) |
 | [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied. Its vendored libraries need their own check |
