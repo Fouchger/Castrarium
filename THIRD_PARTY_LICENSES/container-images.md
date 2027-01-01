@@ -21,10 +21,18 @@ the network, so they are not part of a combined work with Castrarium's code.
 |---|---|---|---|
 | `tecnativa/docker-socket-proxy` (pinned by digest) | limits what Castrarium may ask the Docker socket | Apache-2.0 for the project. It is an HAProxy image; HAProxy's own licence was **not checked** | github.com/tecnativa/docker-socket-proxy (LICENSE.txt) |
 | `postgres:19-alpine` | the database | PostgreSQL License (BSD/MIT-like) | postgresql.org/about/licence |
-| `redis:8-alpine` | sessions and caches | Redis 8.x: RSALv2, SSPLv1 or AGPLv3, at the user's option. 7.2 and earlier were BSD-3-Clause. **Not confirmed against `LICENSE.txt`**: the summary comes from Redis's README | github.com/redis/redis |
+| `redis:8-alpine` | sessions and caches | Redis 8.x: RSALv2, SSPLv1 or AGPLv3, at the user's option (Castrarium uses the **AGPLv3** option, see below). 7.4 to 7.8 were RSALv2 or SSPLv1; 7.2 and earlier BSD-3-Clause. Confirmed against Redis's `LICENSE.txt` and README on 2027-01-01 | github.com/redis/redis (`LICENSE.txt`, `README.md`), redis.io/legal/licenses |
 
-Redis is the one to watch: a user who only runs the container is fine under any of the three, but the terms differ
-from the BSD-3-Clause Castrarium's earlier releases could assume. Castrarium uses only the normal client protocol.
+## Redis 8: the licence option in use
+
+**Decision (Fouchger, issue #177):** Castrarium uses Redis 8 as an unmodified, separate container under the **AGPL-3.0** option of its tri-licence (RSALv2, SSPLv1, AGPLv3).
+
+- **What Redis says.** Redis's `LICENSE.txt` and its licences page (redis.io/legal/licenses, both read 2027-01-01) say that from Redis 8.0 the software is under your choice of RSALv2, SSPLv1 or AGPLv3, that 7.2 and earlier remain BSD-3-Clause, and the README says the same (7.4 to 7.8 are RSALv2 or SSPLv1 only). The licences page calls AGPLv3 OSI-approved open source and says SSPLv1 is not an open source licence. The choice is the user's, so using one option does not need the others.
+- **What Castrarium does.** `docker-compose.yml` and `release/docker-compose.yml` only reference the official `redis:8-alpine` image, and the user's Docker pulls it. Castrarium does not modify Redis, does not link it (the app talks to it over the network with the normal client protocol), does not rebuild it and does not redistribute it: no Castrarium image or release package contains Redis.
+- **Why AGPL-3.0.** It is the only one of the three that is an open-source licence in the usual sense (SSPLv1 is not approved by the Open Source Initiative, and RSALv2 is source-available and restricts offering the software as a managed service), and Castrarium is itself open source under GPL-3.0. Fouchger's decision is the source of the choice; this reasoning is the project's record of it.
+- **What would change the answer.** Decide again, and update this page, if Castrarium (1) modifies Redis, (2) builds or publishes its own image that contains Redis, or bundles Redis into the `castrarium` image, (3) links or embeds Redis code, or (4) moves the compose tag to a release without an AGPL option (7.4 to 7.8 are RSALv2 or SSPLv1 only) or to one that is not Redis. Running the official image unchanged, as now, is the case this decision covers.
+
+This page records a project decision and what was read; it is not legal advice.
 
 ## Not shipped: the test stack
 
