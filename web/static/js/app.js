@@ -109,12 +109,70 @@
     var K = window.K, h = K.h;
     el.appendChild(h('span', {}, h('strong', { text: 'Castrarium ' + info.latest + ' is available' }), ' (you run ' + info.current + '). Run ', h('code', { text: './upgrade.sh' }),
       ' in your Castrarium folder to upgrade. ', h('a', { href: info.notesUrl, target: '_blank', rel: 'noopener noreferrer', text: 'Release notes' })));
+    el.appendChild(h('button', { class: 'k-btn primary', type: 'button', text: 'Upgrade', onclick: function () { upgradeModal(info); } }));
     el.appendChild(h('button', { type: 'button', 'aria-label': 'Dismiss', title: 'Hide this until a newer version comes out', text: '×', onclick: function () {
       try { localStorage.setItem('castrarium.updateDismissed', info.latest); } catch (e) { /* private mode */ }
       el.hidden = true;
     } }));
     el.hidden = false;
   }
+  // The Upgrade button: a confirm step that says what will happen, then progress that keeps asking while the app
+  // restarts. Nothing sent to the server names a version; the server and its helper read main's RELEASE file.
+  function upgradeModal(info) {
+    var K = window.K, h = K.h, API = window.CastrariumAPI;
+    API.call('GET', '/system/upgrade').then(function (r) {
+      if (!r.ok) { window.alert('Could not read the upgrade state.'); return; }
+      if (!r.data.supported) {
+        var m0 = K.modal({ title: 'Upgrade Castrarium', okText: 'Close', hideCancel: true, okClass: '', onOk: function () { m0.close(); },
+          body: h('div', {}, h('p', { text: r.data.reason || 'The Upgrade button cannot work here.' }),
+            h('p', {}, 'Upgrade from a terminal in the install folder instead: ', h('code', { text: './upgrade.sh' }))) });
+        return;
+      }
+      var mo = K.modal({ title: 'Upgrade Castrarium ' + info.current + ' to ' + info.latest + '?', okText: 'Upgrade', okClass: 'danger',
+        body: h('div', {},
+          h('p', { text: 'What will happen:' }),
+          h('ol', {}, h('li', { text: 'The database is backed up to the backups folder in the install folder (a file named castrarium-<date>-v' + info.current + '.dump), and the backup is read back to check it.' }),
+            h('li', { text: 'The new image is pulled and only Castrarium is restarted. The page is unavailable for a minute or so; this window reconnects by itself.' }),
+            h('li', { text: 'If the new version does not come up healthy, Castrarium ' + info.current + ' is put back automatically.' })),
+          h('p', { class: 'dc-sub', text: 'To restore a backup yourself later, run ./upgrade.sh --restore backups/<file> in the install folder. ./upgrade.sh also does everything this button does.' })),
+        onOk: function () {
+          mo.busy(true);
+          API.call('POST', '/system/upgrade', {}).then(function (x) {
+            mo.busy(false);
+            if (!x.ok) { mo.setBody(h('div', {}, h('p', { class: 'alert danger', text: (x.data && x.data.error) || 'The upgrade did not start.' }), h('p', { text: 'Nothing was changed. You can run ./upgrade.sh in the install folder instead.' }))); mo.okBtn.hidden = true; mo.cancelBtn.textContent = 'Close'; return; }
+            progress(mo);
+          });
+        } });
+    });
+    function progress(mo) {
+      var h = K.h, API = window.CastrariumAPI;
+      var list = h('ul', { class: 'up-steps' }), head = h('p', { text: 'Starting the upgrade …' });
+      mo.setBody(h('div', {}, head, list));
+      mo.okBtn.hidden = true; mo.cancelBtn.hidden = true;
+      var misses = 0;
+      (function poll() {
+        fetch('/api/v1/system/upgrade', { credentials: 'same-origin' }).then(function (res) { if (!res.ok) throw new Error(res.status); return res.json(); }).then(function (d) {
+          misses = 0;
+          var st = d.status || {};
+          list.textContent = '';
+          (st.steps || []).forEach(function (t) { list.appendChild(h('li', { text: t })); });
+          if (st.state === 'running' || !st.state) { head.textContent = 'Upgrading: ' + (st.phase || 'starting') + ' …'; setTimeout(poll, 2000); return; }
+          var ok = st.state === 'done';
+          head.className = ok ? '' : 'alert danger';
+          head.textContent = ok ? 'Done. Castrarium ' + (st.to || '') + ' is running.' : (st.state === 'rolledback' ? 'The upgrade did not work and was rolled back.' : 'The upgrade did not happen.');
+          if (st.message) list.appendChild(h('li', { text: st.message }));
+          if (st.backup) list.appendChild(h('li', { text: 'Backup: ' + st.backup + ' (in the install folder). To restore it: ./upgrade.sh --restore ' + st.backup }));
+          mo.cancelBtn.hidden = false; mo.cancelBtn.textContent = ok ? 'Reload' : 'Close';
+          mo.cancelBtn.onclick = function () { location.reload(); };
+        }).catch(function () {
+          misses++;
+          head.textContent = 'Castrarium is restarting … (waiting for it to come back)';
+          setTimeout(poll, misses > 150 ? 10000 : 2000);
+        });
+      })();
+    }
+  }
+
   function updateAbout(box, refresh) {
     var K = window.K, h = K.h;
     box.textContent = '';

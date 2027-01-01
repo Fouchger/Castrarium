@@ -108,7 +108,7 @@ func (u *upgradeAPI) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := u.ctl.Dir()
-	helper := fmt.Sprintf("castrarium-upgrade-%d", time.Now().Unix())
+	helper := "castrarium-upgrade-" + newBootID()
 	e := upgrade.Env{Workspace: dir, HostDir: u.ctl.HostDirectory(), Project: u.ctl.ProjectOf(ctx), ReleaseURL: u.url, From: u.ua.current, By: by, Helper: helper,
 		DBHost: pu.Hostname(), DBUser: pu.User.Username(), DBName: strings.TrimPrefix(pu.Path, "/"), DBPassword: pw, DBSize: size, Free: upgrade.FreeSpace}
 	if _, err := upgrade.Preflight(ctx, e, u.ctl.Docker(), httpFetch); err != nil {
