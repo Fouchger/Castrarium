@@ -24,6 +24,17 @@ import (
 // none of its tiers got through. The message says which. errors.Is works through the engine's wrapping.
 var ErrUnavailable = errors.New("the solver is not available")
 
+// BlockedError means every tier ran and the site still shows its browser check (Locksmith's code "challenge"). It is
+// an ErrUnavailable (nothing came back) and a cardigann.ErrChallenge (the page is a bot check), so the app can say
+// "blocked by a challenge" instead of "the solver is not available", which would be wrong: the solver worked.
+type BlockedError struct{ Reason string }
+
+func (e *BlockedError) Error() string { return "blocked by a challenge: " + e.Reason }
+
+func (e *BlockedError) Is(target error) bool {
+	return target == ErrUnavailable || target == cardigann.ErrChallenge
+}
+
 const (
 	// solveTimeout is what Locksmith is given for one solve (its tiers share it).
 	solveTimeout = 60 * time.Second
@@ -90,6 +101,7 @@ type request struct {
 type answer struct {
 	Status   string `json:"status"`
 	Message  string `json:"message"`
+	Code     string `json:"code"`
 	Solution *struct {
 		URL       string   `json:"url"`
 		Status    int      `json:"status"`
@@ -158,6 +170,9 @@ func (c *Client) Solve(ctx context.Context, req cardigann.SolveRequest) (*cardig
 		msg := strings.TrimSpace(a.Message)
 		if msg == "" {
 			msg = "no reason given"
+		}
+		if a.Code == "challenge" {
+			return nil, &BlockedError{Reason: msg}
 		}
 		return nil, fmt.Errorf("%w: %s", ErrUnavailable, msg)
 	}

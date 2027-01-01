@@ -13,7 +13,9 @@ CHALLENGE_STATUSES = (403, 429, 503)
 
 _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 _TITLE_MARKERS = ("just a moment", "attention required", "ddos-guard", "checking your browser")
-_BODY_MARKERS = ("cf-chl", "/cdn-cgi/challenge-platform/", "cf-browser-verification", "challenges.cloudflare.com")
+# "challenge-platform" and "_cf_chl_opt" also match the escaped form a challenge page writes inside its script
+# (\/cdn-cgi\/challenge-platform\/), which is all that is left of them when the title is translated or missing.
+_BODY_MARKERS = ("cf-chl", "_cf_chl_opt", "challenge-platform", "cf-browser-verification", "challenges.cloudflare.com")
 _HEAD_BYTES = 8192
 
 

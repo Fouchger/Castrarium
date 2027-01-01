@@ -5,7 +5,7 @@
 | Status | Implemented |
 | Owner | Fouchger |
 <<<<<<< HEAD
-| Verified against | `0db656f` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `3b60b67` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 =======
 | Verified against | `9126cbc` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 >>>>>>> b3952d9 (Docs: Upgrade available notice and About part of System (#279))
@@ -305,4 +305,11 @@ See the [feature design](../features/indexers.md). Every route needs `MANAGE_SET
 | `GET /imageproxy/flags/{size}/{file}` | none | Country flags from flagcdn.com, cached 24 hours. `size` is `16x12`, `32x24` or `48x36`, `file` is two lower-case letters and `.png`; otherwise 400 |
 | `GET /api/v1/modules` | none | The registered feature modules |
 | `GET /api/v1/system/update` | `MANAGE_SETTINGS` | The upgrade notice (#271): `{enabled, setting, forcedOff, current, dev, failed}`, plus `latest`, `checkedAt` when a version is known, and `available: true` with `notesUrl` (the GitHub release page of that version) when it is newer than `current`. `enabled` is the stored setting and not `CASTRARIUM_UPDATE_CHECK=false`; a dev build (`current` not plain `X.Y.Z`) never asks GitHub. `?refresh=1` asks again, but never sooner than 5 minutes after the last request, whoever asked |
+| `POST /api/v1/indexers/{id}/interactive` | `MANAGE_SETTINGS` | Solve in browser (#212): starts a live browser session on the indexer's own address (never one from the request) and answers `{sessionId}`; 429 when Locksmith has 3 sessions, 503 when there is no solver |
+| `GET /api/v1/indexers/{id}/interactive/{sid}/frame` | `MANAGE_SETTINGS` | The latest picture (JPEG) of the session |
+| `POST /api/v1/indexers/{id}/interactive/{sid}/input` | `MANAGE_SETTINGS` | Mouse, wheel, key and text events, at most 50 a call |
+| `POST /api/v1/indexers/{id}/interactive/{sid}/finish` | `MANAGE_SETTINGS` | Saves the session's cookies and user agent (sealed, never returned) with the indexer and tests it |
+| `DELETE /api/v1/indexers/{id}/interactive/{sid}` | `MANAGE_SETTINGS` | Ends the session without saving. Only sessions this app started, for that indexer and that user, are reachable; others answer 404 |
+| `GET /api/v1/system/upgrade` | `MANAGE_SETTINGS` | The Upgrade button (#276): `{current, supported, reason?, status?}`; `supported` is false for a dev build or an install not set up for it (with `reason`); `status` is the helper's last `upgrade-status.json` (`state`, `phase`, `from`, `by`, steps, backup path) |
+| `POST /api/v1/system/upgrade` | `MANAGE_SETTINGS` | Starts the helper container and answers at once; **the body is ignored** (the helper reads the version and files itself). 409 with instructions for a refusal or another upgrade running |
 | `PUT /api/v1/system/update` | `MANAGE_SETTINGS` | Body `{enabled: true or false}` (400 otherwise) saves the setting (settings group `updates`, default on) and answers like the GET. It cannot turn the check on when `CASTRARIUM_UPDATE_CHECK=false` |

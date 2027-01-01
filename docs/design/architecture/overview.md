@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `e71c246` (`dev`) |
+| Verified against | `3b60b67` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -66,7 +66,7 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `castrarium` | HTTP API, the embedded plain HTML/CSS/JS UI, background jobs, and the album cover cache (files in the `/config` volume under `covers/`) | One binary. The UI needs no build step. |
 | `postgres` | Users, settings, media records, requests, issues, the movie, series and music libraries and folders | The durable store. |
 | `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches, TMDB response and ratings caches | Loss signs everyone out but loses no data. |
-| `solver` | [Locksmith](../features/locksmith.md): passes Cloudflare challenges with an impersonating GET and then an anti-detect browser | Optional: starts only with the compose profile `solver`, published on `127.0.0.1:6970` only, and every definition-based indexer uses it when `CASTRARIUM_SOLVER_URL` is set. |
+| `solver` | [Locksmith](../features/locksmith.md): passes Cloudflare challenges with an impersonating GET and then an anti-detect browser | Part of the stack since #305 (no profile; the app does not wait for it and works without it), published on `127.0.0.1:6970` only, and every definition-based indexer uses it through `CASTRARIUM_SOLVER_URL` (default `http://solver:6970`). It also runs the live browser for **Solve in browser**. |
 | `socket-proxy` | The only service that mounts the Docker socket. The app uses it to recreate itself when an External Folder changes | Runs in every install. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
 
 ## 3. Code layout
