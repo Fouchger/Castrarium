@@ -515,3 +515,5 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .mu-key .sw { width: 36px; height: 14px; border-radius: 2px; } .mu-key .sw.ok { background: #16a34a; } .mu-key .sw.info { background: #3b82f6; } .mu-key .sw.bad { background: #dc2626; } .mu-key .sw.warn { background: #f59e0b; }
 .mu-stats { display: grid; grid-template-columns: auto auto; gap: 3px 18px; align-content: start; } .mu-stat { display: contents; } .mu-stat b { text-align: right; } .mu-stat span { color: var(--inkMuted); }
 .mu-missing { margin: 18px 0; color: var(--inkMuted); font-size: 15px; }
+.mp-attr { text-align: center; font-size: 11px; color: var(--inkMuted); padding: 4px 16px; }
+.mp-attr a { color: inherit; }

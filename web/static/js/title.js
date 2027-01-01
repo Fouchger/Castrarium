@@ -46,7 +46,7 @@
   function extLinks(o) {
     var row = h('div', { class: 'mp-ext' });
     var LOGO = { TMDB: 'tmdb', TheTVDB: 'tvdb', IMDb: 'imdb', Trakt: 'trakt', Simkl: 'simkl', Letterboxd: 'letterboxd', 'Rotten Tomatoes': 'rt', Plex: 'plex', Jellyfin: 'jellyfin', Emby: 'emby' };
-    function add(href, label) { row.appendChild(h('a', { href: href, target: '_blank', rel: 'noreferrer noopener', title: label }, h('img', { src: '/img/ext/' + LOGO[label] + '.svg', alt: label }))); }
+    function add(href, label) { row.appendChild(h('a', { href: href, target: '_blank', rel: 'noreferrer noopener', title: label }, h('img', { src: (/^(plex|jellyfin|emby)$/.test(LOGO[label]) ? '/img/' : '/img/ext/') + LOGO[label] + '.svg', alt: label }))); }
     if (o.media) add(o.media.url, o.media.label);
     if (o.tmdb) add('https://www.themoviedb.org/' + o.type + '/' + o.tmdb + '?language=en', 'TMDB');
     if (o.tvdb && o.type === 'tv') add('http://www.thetvdb.com/?tab=series&id=' + o.tvdb, 'TheTVDB');
@@ -165,7 +165,7 @@
           strip.hidden = false;
           var ex2 = facts.querySelector('.mp-ext'); if (ex2 && r.url) ex2.insertBefore(h('a', { href: r.url, target: '_blank', rel: 'noreferrer noopener', title: 'Rotten Tomatoes' }, h('img', { src: '/img/ext/rt.svg', alt: 'Rotten Tomatoes' })), ex2.children[3] || null);
         }
-        if (im && im.criticsScore) { var tip = 'IMDB User Score' + (im.criticsScoreCount ? ' – votes: ' + new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(im.criticsScoreCount) : ''); chip(im.url, 'imdb', String(im.criticsScore), tip); }
+        if (im && im.criticsScore) { var tip = 'IMDB User Score' + (im.criticsScoreCount ? ' – votes: ' + new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(im.criticsScoreCount) : ''); chip(im.url, 'imdb', String(im.criticsScore), tip); strip.hidden = false; if (!facts.querySelector('.mp-attr')) strip.parentNode.insertBefore(h('div', { class: 'mp-attr' }, 'Information courtesy of IMDb (', h('a', { href: 'https://www.imdb.com', target: '_blank', rel: 'noreferrer noopener', text: 'https://www.imdb.com' }), '). Used with permission.'), strip.nextSibling); }
       }).catch(function () { /* ratings are optional */ });
       if (t.voteCount) chip('https://www.themoviedb.org/' + mt + '/' + id + '?language=en', 'tmdb_logo', Math.round(t.voteAverage * 10) + '%', 'TMDB User Score');
       var orig = isTv ? t.originalName : t.originalTitle;
