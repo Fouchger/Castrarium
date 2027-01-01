@@ -1,0 +1,89 @@
+# Reference: upstream map
+
+| | |
+|---|---|
+| Status | Implemented (a map of what exists today) |
+| Owner | Fouchger |
+| Verified against | `7a462aa` (`dev`), `web/static/js/app.js` (the sidebar), the design pages named in each row |
+| Issues | [#364](https://github.com/Fouchger/Castrarium/issues/364) |
+| Related | [Architecture overview](../architecture/overview.md), [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md), [licence ledger](../../../THIRD_PARTY_LICENSES/README.md) |
+
+Castrarium is **not a copy of Radarr, Sonarr, Lidarr or Seerr**. It takes certain pages and functions from them and
+combines them in one application. This page says, for every page and action, **(1) which upstream app and page it is
+taken from, (2) what is left out or different, and (3) where the reference lives**, so that parity is tested against
+the right thing and never against a whole upstream app.
+
+Two rules hold for every row:
+
+- **Castrarium never connects to Radarr, Sonarr or Seerr** ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)).
+  It does their work itself. Anything in an upstream app whose job is to talk to another upstream app is not ported.
+- **Downloading, and searching the indexers for a release, are not built** (planned for v0.0.5). A page that looks
+  like an upstream page but has no download or release search is complete as it is, not a gap.
+
+## Where the references are
+
+| Reference | Where | Notes |
+|---|---|---|
+| Seerr screens, in detail | [`upstream/seerr-*.md`](../README.md) (four analyses: users area, Discover, title pages, requests page) | Written from Seerr's source. The best reference to compare a Seerr-derived page against |
+| Seerr first run, sign-in and the list of everything Seerr contains | [auth-and-first-run.md](../features/auth-and-first-run.md), sections 1.1 and 2 | Also records what is not ported |
+| Radarr, Sonarr, Lidarr, Prowlarr | The design page named in the row (it cites the upstream files it follows, for example Radarr's `RenameMovieFileService`) | **There is no separate analysis document for these four.** The upstream source is read locally from `.upstream_apps/` (not in the repository). Where a row says "layout not recorded", the design page does not say which upstream screen the layout copies |
+| Licence notes for anything ported | `THIRD_PARTY_LICENSES/<project>/NOTICE.md` | One folder per upstream project |
+
+## The map
+
+"Taken" is what was followed. "Left out or different" includes what is deliberately not there.
+
+### Setup, sign-in and people
+
+| Castrarium page or action | Taken from | Left out or different | Reference |
+|---|---|---|---|
+| Setup wizard (`/setup`) | Seerr, first-run setup: choose server type, sign in, configure media server | **Three steps, not four**: Seerr's "Configure Services" (connect Radarr and Sonarr) does not exist. The owner is created only through a media server (Plex, Jellyfin or Emby); a command-line emergency path exists. The Plex PIN is created on the server, not in the browser | [auth-and-first-run](../features/auth-and-first-run.md) sections 2 to 4, and [seerr-users-area](../upstream/seerr-users-area.md) |
+| Sign-in (`/login`), local sign-in, password reset | Seerr login and reset-password pages | Argon2id instead of bcrypt; sessions in Redis; Plex and media-server sign-in as in Seerr | [auth-and-first-run](../features/auth-and-first-run.md) |
+| Users list, a user's page, profile, user settings, permissions | Seerr Users area and Profile | The permission values are Seerr's, so stored data stays compatible | [seerr-users-area](../upstream/seerr-users-area.md), [permissions](permissions.md) |
+| User import from Plex, Jellyfin or Emby | Seerr user import | As in Seerr | [seerr-users-area](../upstream/seerr-users-area.md) |
+
+### Discovering, requesting and reporting
+
+| Castrarium page or action | Taken from | Left out or different | Reference |
+|---|---|---|---|
+| Discover home, Discover Movies, Discover Series | Seerr Discover (sliders, filters) | Some Seerr sliders and settings pages are not built (see the design page's gap list) | [seerr-discover-spec](../upstream/seerr-discover-spec.md), [discover-and-requests](../features/discover-and-requests.md) |
+| Title, person and collection pages | Seerr title pages | Ratings come from the services the design page lists; **the request button records a request and nothing is sent anywhere** | [seerr-title-spec](../upstream/seerr-title-spec.md) |
+| Requests page, approve, decline, edit, retry | Seerr Requests | **Not ported: sending a request to Radarr or Sonarr** (ADR 0004). Approving a request changes its status and adds the title to the Movies or Series library as Requested. No 4K requests, no quotas, no notifications yet | [seerr-requests-spec](../upstream/seerr-requests-spec.md), [discover-and-requests](../features/discover-and-requests.md) |
+| Issues, watchlist, blocklist, "mark available", "clear data" | Seerr issues, watchlist and media actions | Issues list page and user watchlist pages are placeholders | [discover-and-requests](../features/discover-and-requests.md) |
+
+### The libraries
+
+| Castrarium page or action | Taken from | Left out or different | Reference |
+|---|---|---|---|
+| Series library, series page, seasons and episodes | Sonarr: series index and series details (the design page says the pages follow Sonarr's layout) | Data from TMDB, not from Sonarr's metadata service. Episode orders are TMDB groups only. **No downloading, no release search, no quality profiles, no queue**. Manage Episodes, season actions and table options exist (see the design page) | [series-library](../features/series-library.md) |
+| Movies library, movie page | Radarr: movie index and movie details. Monitor choices (`MonitorTypes`), naming defaults and rename behave as Radarr's. **Layout is not recorded in the design page** | As for Series: no downloading, no search, no quality profiles. A movie appears as Requested when a request is approved | [folders-and-movies](../features/folders-and-movies.md) |
+| Music library, artist and album pages | Lidarr: artist index, artist and album pages (the design page says the pages follow Lidarr's layout), cover folder behaviour | Artists come **only from Library Import**; there is no add-artist search; metadata from MusicBrainz and covers from the Cover Art Archive; no downloading, no retagging | [music-library](../features/music-library.md) |
+| Library Import (Movies, Series, Music) | Radarr, Sonarr and Lidarr "Library Import": pick a root folder, match each folder, choose Monitor, import | Music also reads file tags, can import now and match later, and marks folders that are not artists. Nothing is moved or renamed by an import | [folders-and-movies](../features/folders-and-movies.md) section 5, [music-library](../features/music-library.md) section 6 |
+| Preview Rename and Move Files | Radarr `RenameMovieFileService`, Sonarr `MoveSeriesService` and rename, Lidarr rename | The action always shows a preview first and changes nothing until confirmed; a move stays on one file system | [series-library](../features/series-library.md) sections 4a and 5a, [folders-and-movies](../features/folders-and-movies.md) |
+
+### Settings and system
+
+| Castrarium page or action | Taken from | Left out or different | Reference |
+|---|---|---|---|
+| Settings > Folders (root folders) | Radarr, Sonarr and Lidarr **Root Folders** | **External Folders is Castrarium's own**: it maps a host or NAS folder into the container through a Docker socket proxy ([ADR 0003](../adr/0003-docker-access-for-external-folders.md)). No upstream page matches it | [folders-and-movies](../features/folders-and-movies.md) sections 1 to 3 |
+| Settings > Naming | The Media Management naming settings of Sonarr (series), Radarr (movies) and Lidarr (music) | One set of settings for each of the three; defaults are the upstream defaults; nothing is renamed by saving | [naming-settings](../features/naming-settings.md) |
+| Indexers | **Layout not recorded.** The function is an indexer list with Test and a combined search. Torznab and Newznab are public protocols; site definitions use the Cardigann format that Jackett and Prowlarr also read (the engine is from the MIT Cardigann project, and 576 of the shipped definitions were ported from Jackett) | No grabbing or downloading. Castrarium talks to the indexers itself; it does not use Prowlarr or Jackett programs | [indexers](../features/indexers.md) |
+| Solver (Locksmith), Solve in browser | **Castrarium's own**, speaking the FlareSolverr `/v1` protocol; the reference apps are FlareSolverr and Byparr (ledger entries exist) | Not an upstream page. Part of the stack since v0.0.4 | [locksmith](../features/locksmith.md) |
+| System | The name only: Castrarium's own About, modules, update notice and Upgrade button | The upstream System pages (status, tasks, logs, backups) are **not ported** as such; the page is partly a placeholder | [release-process](../architecture/release-process.md) sections 4b and 4c |
+| Sidebar placeholders: Calendar, Activity, Wanted, Downloaders, Subtitles, Automation, Settings (general) | Only a one-line description each. By their wording the apparent models are Sonarr, Radarr and Lidarr (Calendar, Activity, Wanted, Settings), Bazarr (Subtitles) and autobrr and cross-seed (Automation); **the design pages do not say so** | **Not built.** Each shows its description and nothing else. Do not test them for parity | [overview](../architecture/overview.md) |
+
+## Where this map is not known
+
+The design pages do not record the upstream screen for these, and I have not guessed:
+
+- The **layout** of the Movies pages and of the Indexers page (which upstream screen, if any, it copies).
+- Exactly which Seerr **settings pages** are ported beyond the users area (only the analyses above exist).
+- Whether the Series page's newer pieces (Manage Episodes, season actions, table options, header chips) follow specific
+  Sonarr screens; the design page names them but cites no upstream file.
+
+Fouchger decides these. Until then, test them for working behaviour, not for parity.
+
+## How this page is kept
+
+Whoever changes what a page is taken from (a new page, a dropped feature, a decision such as ADR 0004) tells Docs & Wiki,
+who edit the row here. This page does not repeat what a feature does; it points to the feature's design page.
