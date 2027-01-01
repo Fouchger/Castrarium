@@ -564,3 +564,9 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .rc-ph { height: 11.5rem; background: #374151; animation: rcp 1.5s ease-in-out infinite; } @keyframes rcp { 50% { opacity: .5; } }
 .rc .rl-user, .rc .rl-user span { color: #fff; font-weight: 600; text-decoration: none; }
 .rq-row .rq-st-h, .rq-row .rq-st-c { min-width: 120px; text-align: right; } .rq-row.head .rq-st-h { font-weight: 700; }
+/* Request card buttons (Seerr's RequestCard) */
+.rc-acts { display: flex; gap: .5rem; margin-top: auto; padding-top: .75rem; }
+.rc-btn { display: inline-flex; align-items: center; gap: .375rem; padding: .25rem .75rem; border-radius: .375rem; border: 1px solid transparent; font: inherit; font-size: .875rem; font-weight: 500; color: #fff; cursor: pointer; }
+.rc-btn svg { width: 1rem; height: 1rem; } .rc-btn:disabled { opacity: .5; cursor: default; }
+.rc-btn.primary { background: var(--accentDeep); } .rc-btn.ok { background: #16a34a; } .rc-btn.bad { background: #b91c1c; }
+@media (max-width: 639px) { .rc-btn span { display: none; } }
