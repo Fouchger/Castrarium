@@ -171,6 +171,14 @@
   }
   function roleName(u) { return u.id === 1 ? 'Owner' : (u.permissions & 2) ? 'Admin' : 'User'; }
 
-  window.K = { h: h, icon: icon, badge: badge, alert: alert, avatar: avatar, modal: modal, confirmButton: confirmButton,
+  // The tab title is "<page> - <Application Title>", as in Seerr; it follows the setting (Settings > General).
+  var tabPage = "";
+  function appName() { return (window.App && window.App.pub && window.App.pub.applicationTitle) || "Castrarium"; }
+  function setTitle(page) {
+    if (page !== undefined) tabPage = Array.isArray(page) ? page.filter(Boolean).join(" - ") : page;
+    document.title = tabPage ? tabPage + " - " + appName() : appName();
+  }
+
+  window.K = { appName: appName, setTitle: setTitle, h: h, icon: icon, badge: badge, alert: alert, avatar: avatar, modal: modal, confirmButton: confirmButton,
     secret: secret, row: row, spinner: spinner, when: when, debounce: debounce, typeBadge: typeBadge, roleName: roleName, ring: ring, quotaSelector: quotaSelector };
 })();
