@@ -12,7 +12,7 @@
 1. **Issue.** Every piece of work has an issue, made with the Task form (blank issues are off).
 2. **Branch and PR into `dev`.** The description closes every issue it covers (`Closes #1, closes #2`), the PR is assigned to Fouchger and names the developer or session that made it. The `test`, `enforce-branch-policy` and `require-linked-issue` checks must pass.
 3. **Merge.** The administrator merges. The merge builds the images once (`dev-merge`).
-4. **Release.** Run the `release` workflow by hand with `step=propose` and a version. It opens a `release/vX.Y.Z` branch and a PR into `main`. After the administrator merges that PR, run it again with `step=publish`. Images are re-tagged, never rebuilt.
+4. **Release.** Run the `release` workflow by hand with `step=propose` and a version. It opens a `release/vX.Y.Z` branch and a PR into `main` (if the repository setting that lets Actions create PRs is off, it prints a link to open it). The administrator merges that PR, which is the approval; the release is then published automatically within about 10 minutes (the same workflow, on a schedule; `step=publish` is the manual fallback). Images are re-tagged, never rebuilt.
 
 ## Board
 
