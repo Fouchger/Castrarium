@@ -3,6 +3,8 @@ package cardigann
 import (
 	"bytes"
 	"context"
+	"encoding/base32"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -844,6 +846,7 @@ func toResult(f map[string]any, def *Definition, base *url.URL, p *page) indexer
 			res.InfoHash = strings.ToLower(m[1])
 		}
 	}
+	res.InfoHash = hexHash(res.InfoHash)
 	res.Size = parseSize(str(f, "size"))
 	res.Seeders = atoi(str(f, "seeders"))
 	res.Peers = atoi(str(f, "leechers")) + res.Seeders
@@ -871,4 +874,16 @@ func toResult(f map[string]any, def *Definition, base *url.URL, p *page) indexer
 	}
 	res.GUID = firstNonEmpty(res.InfoURL, res.DownloadURL, res.MagnetURL, res.InfoHash)
 	return res
+}
+
+// hexHash turns a 32-character base32 info hash (as some magnet links carry) into the usual 40-character hex form.
+func hexHash(h string) string {
+	if len(h) != 32 {
+		return h
+	}
+	b, err := base32.StdEncoding.DecodeString(strings.ToUpper(h))
+	if err != nil || len(b) != 20 {
+		return h
+	}
+	return hex.EncodeToString(b)
 }

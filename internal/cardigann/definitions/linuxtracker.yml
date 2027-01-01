@@ -1,0 +1,51 @@
+# LinuxTracker, a public tracker for Linux and BSD distribution images. Written for Castrarium from the site's own
+# search pages; checked live on 2027-01-01.
+id: linuxtracker
+name: LinuxTracker
+description: Public tracker for Linux and BSD distribution images
+language: en-US
+type: public
+links:
+  - https://www.linuxtracker.org/
+caps:
+  categorymappings:
+    - {id: linux, cat: PC/ISO, desc: Linux distributions}
+  modes:
+    search: [q]
+search:
+  path: /torrents/
+  inputs:
+    q: "{{ .Keywords }}"
+  response:
+    noresultsmessage: "empty-state"
+  rows:
+    selector: table.torrent-table tbody tr
+  fields:
+    title:
+      selector: a.torrent-name
+    details:
+      selector: a.torrent-name
+      attribute: href
+    infohash:
+      selector: a.torrent-name
+      attribute: href
+      filters:
+        - name: regexp
+          args: "/torrents/([0-9a-fA-F]{40})"
+    magnet:
+      text: "magnet:?xt=urn:btih:{{ .Result.infohash }}&dn={{ .Result.title | urlencode }}&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce"
+    category:
+      text: linux
+    date:
+      selector: td:nth-child(3)
+      filters:
+        - name: dateparse
+          args: "Jan 2, 2006"
+    size:
+      selector: td:nth-child(4)
+    seeders:
+      selector: td.seeds strong
+    leechers:
+      selector: td.leeches strong
+    grabs:
+      selector: td:nth-child(7) strong
