@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `03daabd` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `5b52367` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -111,6 +111,7 @@ for TV root folders.
 
 Castrarium writes to the disk here, and only here (besides the optional delete in section 6): on an explicit action, after a preview, with Sonarr's default names. Movies have the same action ([Folders and Movies](folders-and-movies.md)). It follows Sonarr's `RenameEpisodeFileService` and `EpisodeFileMovingService` (`internal/organize`, `library_series_rename.go`; see the ledger).
 
+- **Subtitle files (#182, #333).** Each item also carries `extras: [{from, to, status}]`: the subtitle files beside the video, renamed with it by the same code as for movies (rules in [Folders and Movies](folders-and-movies.md#4-the-movies-library)); the answer adds `extrasRenamed` and `extrasNotRenamed`. `TestSeriesRenameExtras` covers preview, apply, a file already at the new name, and never overwriting.
 - **Preview.** `GET /library/series/{id}/rename` (sign-in) lists the files whose name would change: `{items: [{fileId, seasonNumber, episodeNumbers, from, to, status}]}`, paths relative to the series folder. `status` is `rename`, `exists` (a file with the new name is already there), `conflict` (two files would get the same name) or `missing` (the file is not on disk). Errors: 404 `Series not found.`; 409 `This series has no folder yet.`, `The series folder is not there.` or `The series folder is not inside a root folder.`
 - **Apply.** `POST /library/series/{id}/rename` (`MANAGE_SETTINGS`), body `{fileIds}` (1 to 5000, else 400). The names are worked out again, so a file that changed since the preview is skipped, not renamed to a stale name. The reply is `{renamed, results: [{fileId, status}]}` with `renamed`, `exists`, `conflict`, `missing`, `failed` or `unchanged` (ticked, but no longer a file that needs renaming). A renamed file's `relative_path` is updated; folders the move empties are removed, but never the series folder.
 - **Names** come from the [Naming settings](naming-settings.md) (Settings > Naming); what follows is what the defaults give. Standard and anime: `{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}`. Daily series (when the episode has an air date): `{Series Title} - {Air-Date} - {Episode Title} {Quality Full}`. A file with several episodes uses `S01E02-E03` and joins the titles with ` + `. The quality is the one the scan read (left out when Unknown). Characters a file name cannot hold are replaced as Sonarr does (`: ` becomes ` - `, `?` becomes `!`, and so on), and the name is cut to fit 240 bytes with its extension. The file goes in `Season N` (`Specials` for season 0) when the series' **Season Folder** setting is on, otherwise straight in the series folder (so turning it off moves files up and removes the empty season folders).
@@ -173,7 +174,7 @@ refresh routes.
 
 ## 12. Known gaps
 
-- Monitoring has no effect yet, and there is no downloading or search. Preview Rename does not rename the series folder yet, and sidecar files are not renamed with the video.
+- Monitoring has no effect yet, and there is no downloading or search. Preview Rename does not rename the series folder yet, and only subtitle files (not other sidecar files such as `.nfo`) are renamed with the video (#333).
 - Changing the root folder (bulk or single) does not move files or the path **unless Move Files is ticked** ([Move Files](folders-and-movies.md#4a-move-files-101)). Without it, changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
 - Update Monitoring on several series sends one request per series (Music now has a single bulk route).
 - The Series page loads the whole library at once (the route supports `limit` and `offset`, the page does not use them).
