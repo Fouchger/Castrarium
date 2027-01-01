@@ -78,7 +78,7 @@ Settings the installer writes to `.env`: `CASTRARIUM_HOST_DIR` (the install fold
 | 6969 (or `CASTRARIUM_PORT`) | Castrarium | Anywhere that can reach the host |
 | 6971 | PostgreSQL | The host itself only (`127.0.0.1`) |
 | 6972 | Redis | The host itself only (`127.0.0.1`) |
-| 6970 | The anti-bot helper, only if you start it with `docker compose --profile solver up -d` | Anywhere that can reach the host |
+| 6970 | The Cloudflare helper (Locksmith), only if you start it with `docker compose --profile solver up -d`. Castrarium does not use it yet | Only the host itself (it is published on `127.0.0.1`, because it has no login) |
 
 Castrarium itself speaks plain HTTP. There is no built-in HTTPS or reverse proxy yet (it is on the to-do list), so put it
 behind one you control if it will be reachable from outside, and set `CASTRARIUM_TRUST_PROXY=true` only then (see

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `d1b30d7` (`dev`) |
+| Verified against | `e4b8540` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -48,7 +48,7 @@ flowchart LR
         app[castrarium<br/>Go service, serves the UI]
         pg[(PostgreSQL<br/>durable data)]
         redis[(Redis<br/>sessions, rate limits, caches)]
-        solver[solver<br/>Cloudflare-bypass sidecar]
+        solver[solver<br/>Locksmith, Cloudflare sidecar]
         proxy[socket-proxy<br/>limited Docker API]
     end
     app --> pg
@@ -66,7 +66,7 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `castrarium` | HTTP API, the embedded plain HTML/CSS/JS UI, background jobs, and the album cover cache (files in the `/config` volume under `covers/`) | One binary. The UI needs no build step. |
 | `postgres` | Users, settings, media records, requests, issues, the movie, series and music libraries and folders | The durable store. |
 | `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches, TMDB response and ratings caches | Loss signs everyone out but loses no data. |
-| `solver` | Browser automation used to get past Cloudflare challenges | Optional: starts only with the compose profile `solver`, and nothing in the app calls it yet. |
+| `solver` | [Locksmith](../features/locksmith.md): passes Cloudflare challenges with an impersonating GET and then an anti-detect browser | Optional: starts only with the compose profile `solver`, published on `127.0.0.1:6970` only, and nothing in the app calls it yet (the Go adapter is #213). |
 | `socket-proxy` | The only service that mounts the Docker socket. The app uses it to recreate itself when an External Folder changes | Runs in every install. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
 
 ## 3. Code layout
