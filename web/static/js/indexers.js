@@ -41,7 +41,7 @@
     var wrap = h('div', { class: 'dc-page ix-page' });
     container.appendChild(wrap);
     wrap.appendChild(h('h1', { class: 'dc-h1', text: 'Indexers' }));
-    wrap.appendChild(h('p', { class: 'dc-sub fd-intro', text: 'Add a Torznab (torrents) or Newznab (usenet) address, including the ones Prowlarr and Jackett show for their indexers. Test it, then search across all of them below.' }));
+    wrap.appendChild(h('p', { class: 'dc-sub fd-intro', text: 'Add a Torznab (torrents) or Newznab (usenet) address, including the ones Prowlarr and Jackett show for their indexers, or a site from the definitions list. Test it, then search across all of them below.' }));
 
     var listBox = h('div', {});
     var testAll = h('button', { class: 'k-btn', type: 'button', onclick: runAll }, 'Test all');
@@ -78,8 +78,8 @@
           var testBtn = h('button', { class: 'k-btn', type: 'button', onclick: function () { testOne(x, testBtn); } }, 'Test');
           tb.appendChild(h('tr', {},
             h('td', { text: x.name }),
-            h('td', { text: x.protocol === 'newznab' ? 'Usenet' : 'Torrent' }),
-            h('td', { class: 'lb-path', text: x.baseUrl }),
+            h('td', { text: x.protocol === 'newznab' ? 'Usenet' : x.protocol === 'cardigann' ? 'Site' : 'Torrent' }),
+            h('td', { class: 'lb-path', text: x.baseUrl || (x.protocol === 'cardigann' ? x.definitionId : '') }),
             h('td', { text: String(x.priority) }),
             h('td', { text: offers }),
             h('td', {}, statusBadge(x), x.lastError && x.status !== 'ok' ? h('div', { class: 'dc-sub ix-err', text: x.lastError }) : null),
@@ -112,27 +112,85 @@
       });
     }
 
-    // add or edit one indexer
+    // add or edit one indexer: a Torznab/Newznab address, or a site definition with its own settings
     function edit(x) {
       var name = h('input', { type: 'text', maxlength: 64, value: x ? x.name : '', placeholder: 'My indexer' });
-      var proto = select([['torznab', 'Torznab (torrents)'], ['newznab', 'Newznab (usenet)']], x ? x.protocol : 'torznab');
+      var proto = select([['torznab', 'Torznab (torrents)'], ['newznab', 'Newznab (usenet)'], ['cardigann', 'Site definition']], x ? x.protocol : 'torznab');
       var url = h('input', { type: 'text', value: x ? x.baseUrl : '', placeholder: 'http://prowlarr:9696/1/api', spellcheck: 'false' });
       var key = h('input', { type: 'password', autocomplete: 'off', placeholder: x && x.hasApiKey ? 'Unchanged' : '' });
       var clear = h('input', { type: 'checkbox', class: 'k-check' });
       var prio = h('input', { type: 'number', min: 1, max: 50, value: x ? x.priority : 25 });
       var on = h('input', { type: 'checkbox', class: 'k-check' }); on.checked = x ? x.enabled : true;
       var err = h('div', { class: 'k-error', hidden: true });
-      var body = h('div', { class: 'lb-form fd-form' },
-        K.row('Name', name), K.row('Type', proto),
-        K.row('Address', h('div', {}, url, h('div', { class: 'dc-sub', text: 'The Torznab or Newznab API address of the indexer, as it is shown by Prowlarr, Jackett or the indexer itself.' }))),
-        K.row('API key', h('div', {}, key, x && x.hasApiKey ? h('label', { class: 'ix-inline' }, clear, ' Remove the stored key') : null)),
-        K.row('Priority', h('div', {}, prio, h('div', { class: 'dc-sub', text: '1 to 50. When two indexers offer the same release, the lower number is kept.' }))),
-        K.row('Enabled', on), err);
+      var defSel = h('select', {});
+      var defInfo = h('div', { class: 'dc-sub' });
+      var defFields = h('div', {});
+      var siteUrl = h('input', { type: 'text', value: x && x.protocol === 'cardigann' ? x.baseUrl : '', placeholder: 'Leave empty to use the first address that works', spellcheck: 'false' });
+      var defs = [], inputs = {};
+      var rowTorz = [K.row('Address', h('div', {}, url, h('div', { class: 'dc-sub', text: 'The Torznab or Newznab API address of the indexer, as it is shown by Prowlarr, Jackett or the indexer itself.' }))),
+        K.row('API key', h('div', {}, key, x && x.hasApiKey ? h('label', { class: 'ix-inline' }, clear, ' Remove the stored key') : null))];
+      var rowDef = [K.row('Definition', h('div', {}, defSel, defInfo)), K.row('Site address', siteUrl)];
+      var fieldsRow = K.row('Settings', defFields);
+      var formBox = h('div', { class: 'lb-form fd-form' });
+
+      function current() { return defs.filter(function (d) { return d.id === defSel.value; })[0]; }
+      function drawFields() {
+        defFields.textContent = ''; inputs = {};
+        var d = current(); if (!d) return;
+        defInfo.textContent = [d.type, d.language, d.description].filter(Boolean).join(' · ') + (d.type === 'private' ? ' — needs an account on the site.' : '');
+        var had = (x && x.definitionId === d.id) ? x : null;
+        d.settings.forEach(function (s) {
+          var el;
+          if (s.type === 'info') { defFields.appendChild(h('div', { class: 'dc-sub', text: s.label })); return; }
+          if (s.type === 'select') {
+            el = select(Object.keys(s.options || {}).map(function (k) { return [k, s.options[k]]; }), (had && had.settings && had.settings[s.name]) || s.default);
+          } else if (s.type === 'checkbox') {
+            el = h('input', { type: 'checkbox', class: 'k-check' }); el.checked = had && had.settings && had.settings[s.name] != null ? had.settings[s.name] === 'true' : s.default === 'true';
+          } else {
+            var secret = s.type === 'password' || /cookie|apikey/i.test(s.name);
+            var isSet = had && had.secretsSet && had.secretsSet.indexOf(s.name) >= 0;
+            el = h('input', { type: secret ? 'password' : 'text', autocomplete: 'off', spellcheck: 'false', value: secret ? '' : ((had && had.settings && had.settings[s.name]) || s.default || ''), placeholder: isSet ? 'Unchanged' : '' });
+          }
+          inputs[s.name] = { el: el, type: s.type };
+          defFields.appendChild(K.row(s.label, el));
+        });
+        if (!d.settings.length) defFields.appendChild(h('div', { class: 'dc-sub', text: 'This site needs no account.' }));
+      }
+      function layout() {
+        formBox.textContent = '';
+        var cg = proto.value === 'cardigann';
+        var rows = [K.row('Name', name), K.row('Type', proto)].concat(cg ? rowDef.concat([fieldsRow]) : rowTorz);
+        rows.push(K.row('Priority', h('div', {}, prio, h('div', { class: 'dc-sub', text: '1 to 50. When two indexers offer the same release, the lower number is kept.' }))), K.row('Enabled', on), err);
+        rows.forEach(function (r) { formBox.appendChild(r); });
+        if (cg && !defs.length) defInfo.textContent = 'Loading the definitions…';
+      }
+      proto.addEventListener('change', layout);
+      defSel.addEventListener('change', drawFields);
+      layout();
+      A.call('GET', '/indexers/definitions').then(function (r) {
+        if (!r.ok) { err.hidden = false; err.textContent = msg(r, 'The definitions could not be read.'); return; }
+        defs = (r.data && r.data.definitions) || [];
+        defSel.textContent = '';
+        defs.forEach(function (d) { var o = h('option', { value: d.id, text: d.name }); if (x && x.definitionId === d.id) o.selected = true; defSel.appendChild(o); });
+        if (!defs.length) defInfo.textContent = 'No definitions are installed yet. Put definition files (.yml) in the definitions folder of the config directory and restart.';
+        else drawFields();
+        var bad = (r.data && r.data.problems) || [];
+        if (bad.length) defInfo.appendChild(h('div', { class: 'dc-sub ix-err', text: bad.length + ' definition file(s) could not be read: ' + bad[0] }));
+      });
       var mo = K.modal({
-        title: x ? 'Edit ' + x.name : 'Add an indexer', okText: x ? 'Save' : 'Add', body: body,
+        title: x ? 'Edit ' + x.name : 'Add an indexer', okText: x ? 'Save' : 'Add', body: formBox,
         onOk: function () {
-          var payload = { name: name.value.trim(), protocol: proto.value, baseUrl: url.value.trim(), priority: parseInt(prio.value, 10) || 25, enabled: on.checked };
-          if (key.value.trim()) payload.apiKey = key.value.trim(); else if (clear.checked) payload.apiKey = '';
+          var payload = { name: name.value.trim(), protocol: proto.value, baseUrl: (proto.value === 'cardigann' ? siteUrl : url).value.trim(), priority: parseInt(prio.value, 10) || 25, enabled: on.checked };
+          if (proto.value === 'cardigann') {
+            payload.definitionId = defSel.value; payload.settings = {};
+            Object.keys(inputs).forEach(function (k) {
+              var i = inputs[k];
+              if (i.type === 'checkbox') payload.settings[k] = i.el.checked ? 'true' : 'false';
+              else if (i.el.value.trim() !== '') payload.settings[k] = i.el.value.trim();
+            });
+          } else {
+            if (key.value.trim()) payload.apiKey = key.value.trim(); else if (clear.checked) payload.apiKey = '';
+          }
           err.hidden = true; mo.busy(true);
           A.call(x ? 'PUT' : 'POST', '/indexers' + (x ? '/' + x.id : ''), payload).then(function (r) {
             mo.busy(false);

@@ -14,7 +14,9 @@ type Source struct {
 	Name     string
 	Priority int // lower is preferred when two indexers offer the same release
 	Endpoint Endpoint
-	Caps     Caps
+	// Search, when set, answers the query instead of the Torznab client (used by definition-based indexers).
+	Search func(ctx context.Context, q Query) ([]Result, error)
+	Caps   Caps
 }
 
 // Outcome says how one indexer fared in a search, so the page can show which ones answered and which failed.
@@ -47,7 +49,13 @@ func (c *Client) SearchAll(ctx context.Context, sources []Source, q Query, each 
 			sctx, cancel := context.WithTimeout(ctx, each)
 			defer cancel()
 			start := time.Now()
-			res, err := c.Search(sctx, s.Endpoint, s.Caps, q)
+			var res []Result
+			var err error
+			if s.Search != nil {
+				res, err = s.Search(sctx, q)
+			} else {
+				res, err = c.Search(sctx, s.Endpoint, s.Caps, q)
+			}
 			out := Outcome{ID: s.ID, Name: s.Name, Count: len(res), Millis: time.Since(start).Milliseconds()}
 			if err != nil {
 				out.Error = err.Error()

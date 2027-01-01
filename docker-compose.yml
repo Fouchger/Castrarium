@@ -113,13 +113,14 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 10
-  # Anti-bot sidecar (Camoucat/Camouwolf). Enabled with: docker compose --profile solver up
+  # Locksmith, the Cloudflare solver sidecar (Camoucat browser). Enabled with: docker compose --profile solver up
   solver:
     profiles: [solver]
     container_name: castrarium-solver
     networks: [castrarium]
     build: ./solver
-    ports: ["6970:6970"]
+    shm_size: 1gb
+    ports: ["127.0.0.1:6970:6970"]
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/solver:/config
 

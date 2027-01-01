@@ -24,6 +24,8 @@ type Indexer struct {
 	Protocol      string
 	BaseURL       string
 	APIKeyEnc     string
+	DefinitionID  string // for protocol "cardigann"
+	SettingsEnc   string // sealed JSON of the definition settings
 	Enabled       bool
 	Priority      int
 	Caps          json.RawMessage // null until the indexer has been tested once
@@ -40,11 +42,11 @@ type Indexers struct{ db *pgxpool.Pool }
 
 func NewIndexers(db *pgxpool.Pool) *Indexers { return &Indexers{db: db} }
 
-const indexerCols = `id, name, protocol, base_url, api_key_enc, enabled, priority, caps, caps_at, failures, disabled_until, last_error, last_ok, created_at`
+const indexerCols = `id, name, protocol, base_url, api_key_enc, definition_id, settings_enc, enabled, priority, caps, caps_at, failures, disabled_until, last_error, last_ok, created_at`
 
 func scanIndexer(row pgx.Row) (Indexer, error) {
 	var x Indexer
-	err := row.Scan(&x.ID, &x.Name, &x.Protocol, &x.BaseURL, &x.APIKeyEnc, &x.Enabled, &x.Priority, &x.Caps, &x.CapsAt, &x.Failures, &x.DisabledUntil, &x.LastError, &x.LastOK, &x.CreatedAt)
+	err := row.Scan(&x.ID, &x.Name, &x.Protocol, &x.BaseURL, &x.APIKeyEnc, &x.DefinitionID, &x.SettingsEnc, &x.Enabled, &x.Priority, &x.Caps, &x.CapsAt, &x.Failures, &x.DisabledUntil, &x.LastError, &x.LastOK, &x.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrIndexerNotFound
 	}
@@ -83,22 +85,23 @@ func (s *Indexers) Get(ctx context.Context, id int64) (Indexer, error) {
 
 // Add inserts an indexer. ErrIndexerExists when the name is taken (names compare without regard to case).
 func (s *Indexers) Add(ctx context.Context, x Indexer) (Indexer, error) {
-	got, err := scanIndexer(s.db.QueryRow(ctx, `INSERT INTO indexers (name, protocol, base_url, api_key_enc, enabled, priority)
-		VALUES ($1,$2,$3,$4,$5,$6) RETURNING `+indexerCols, strings.TrimSpace(x.Name), x.Protocol, x.BaseURL, x.APIKeyEnc, x.Enabled, x.Priority))
+	got, err := scanIndexer(s.db.QueryRow(ctx, `INSERT INTO indexers (name, protocol, base_url, api_key_enc, definition_id, settings_enc, enabled, priority)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING `+indexerCols, strings.TrimSpace(x.Name), x.Protocol, x.BaseURL, x.APIKeyEnc, x.DefinitionID, x.SettingsEnc, x.Enabled, x.Priority))
 	return got, indexerErr(err)
 }
 
 // Update changes the settings of an indexer. Changing the address, the key or the protocol forgets what was learned from
 // the old one (its caps and its health), because they may no longer be true.
 func (s *Indexers) Update(ctx context.Context, x Indexer) (Indexer, error) {
+	const same = `protocol=$3 AND base_url=$4 AND api_key_enc=$5 AND definition_id=$8 AND settings_enc=$9`
 	got, err := scanIndexer(s.db.QueryRow(ctx, `UPDATE indexers SET
-		name=$2, protocol=$3, base_url=$4, api_key_enc=$5, enabled=$6, priority=$7,
-		caps = CASE WHEN protocol=$3 AND base_url=$4 AND api_key_enc=$5 THEN caps ELSE NULL END,
-		caps_at = CASE WHEN protocol=$3 AND base_url=$4 AND api_key_enc=$5 THEN caps_at ELSE NULL END,
-		failures = CASE WHEN protocol=$3 AND base_url=$4 AND api_key_enc=$5 THEN failures ELSE 0 END,
-		disabled_until = CASE WHEN protocol=$3 AND base_url=$4 AND api_key_enc=$5 THEN disabled_until ELSE NULL END,
-		last_error = CASE WHEN protocol=$3 AND base_url=$4 AND api_key_enc=$5 THEN last_error ELSE '' END
-		WHERE id=$1 RETURNING `+indexerCols, x.ID, strings.TrimSpace(x.Name), x.Protocol, x.BaseURL, x.APIKeyEnc, x.Enabled, x.Priority))
+		name=$2, protocol=$3, base_url=$4, api_key_enc=$5, enabled=$6, priority=$7, definition_id=$8, settings_enc=$9,
+		caps = CASE WHEN `+same+` THEN caps ELSE NULL END,
+		caps_at = CASE WHEN `+same+` THEN caps_at ELSE NULL END,
+		failures = CASE WHEN `+same+` THEN failures ELSE 0 END,
+		disabled_until = CASE WHEN `+same+` THEN disabled_until ELSE NULL END,
+		last_error = CASE WHEN `+same+` THEN last_error ELSE '' END
+		WHERE id=$1 RETURNING `+indexerCols, x.ID, strings.TrimSpace(x.Name), x.Protocol, x.BaseURL, x.APIKeyEnc, x.Enabled, x.Priority, x.DefinitionID, x.SettingsEnc))
 	return got, indexerErr(err)
 }
 

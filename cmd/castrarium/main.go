@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"castrarium/internal/cache"
+	"castrarium/internal/cardigann"
 	"castrarium/internal/config"
 	"castrarium/internal/db"
 	"castrarium/internal/modules"
@@ -107,6 +108,8 @@ func run(boot *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("secrets: %w", err)
 	}
+	defs := cardigann.NewCatalog()
+	defs.LoadDir(filepath.Join(cfg.ConfigDir, "definitions")) // the user's own definitions
 	deps := modules.Deps{DB: pool, Redis: rdb, Blobs: cache.NewBlobs(rdb), TMDB: tmdb.New(tmdbKey, "")}
 	mods := modules.Build(deps)
 	var wg sync.WaitGroup
@@ -128,7 +131,7 @@ func run(boot *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy, Secrets: box, CoverDir: filepath.Join(cfg.ConfigDir, "covers")}).Handler(),
+		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy, Secrets: box, Definitions: defs, CoverDir: filepath.Join(cfg.ConfigDir, "covers")}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
