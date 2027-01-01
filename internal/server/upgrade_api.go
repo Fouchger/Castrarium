@@ -37,17 +37,23 @@ func newUpgradeAPI(db *pgxpool.Pool, ua *updateAPI, ctl *dockerctl.Controller, l
 	return u
 }
 
-// auditOutcome writes the result of the last upgrade to the log once, after the restart (the helper cannot write
-// to the log of an app that was replaced).
-func (u *upgradeAPI) auditOutcome() {
-	dir := u.ctl.Dir()
-	st, err := upgrade.ReadStatus(dir)
-	if err != nil || st.State == "running" || st.Audited {
+// auditStatus logs a finished upgrade once. The app that started the upgrade is gone by then, so the app that
+// answers the first status request after the outcome (or the first start after it) writes the line.
+func (u *upgradeAPI) auditStatus(st *upgrade.Status) {
+	if st == nil || st.State == "running" || st.Audited {
 		return
 	}
 	u.log.Info("upgrade: finished", "result", st.State, "from", st.From, "to", st.To, "by", st.By, "backup", st.Backup, "message", st.Message)
 	st.Audited = true
-	_ = upgrade.WriteStatus(dir, st)
+	_ = upgrade.WriteStatus(u.ctl.Dir(), st)
+}
+
+// auditOutcome writes the result of the last upgrade to the log once, after the restart (the helper cannot write
+// to the log of an app that was replaced).
+func (u *upgradeAPI) auditOutcome() {
+	if st, err := upgrade.ReadStatus(u.ctl.Dir()); err == nil {
+		u.auditStatus(st)
+	}
 }
 
 func (u *upgradeAPI) routes(mux *http.ServeMux) {
@@ -64,6 +70,7 @@ func (u *upgradeAPI) get(w http.ResponseWriter, _ *http.Request) {
 	}
 	if st, err := upgrade.ReadStatus(u.ctl.Dir()); err == nil {
 		out["status"] = st
+		u.auditStatus(st)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -91,6 +98,9 @@ func (u *upgradeAPI) start(w http.ResponseWriter, r *http.Request) {
 	by, uid := "", int64(0)
 	if id != nil {
 		by, uid = id.User.Username, id.User.ID
+		if by == "" {
+			by = fmt.Sprintf("user %d", uid)
+		}
 	}
 	if err := u.ctl.Configured(); err != nil {
 		writeErr(w, http.StatusConflict, "The Upgrade button cannot work here ("+err.Error()+"). Run ./upgrade.sh in the install folder instead.")

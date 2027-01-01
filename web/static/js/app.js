@@ -149,6 +149,7 @@
       var list = h('ul', { class: 'up-steps' }), head = h('p', { text: 'Starting the upgrade …' });
       mo.setBody(h('div', {}, head, list));
       mo.okBtn.hidden = true; mo.cancelBtn.hidden = true;
+      var title = mo.el.querySelector('.k-modal-title'); if (title) title.textContent = 'Upgrading Castrarium';
       var misses = 0;
       (function poll() {
         fetch('/api/v1/system/upgrade', { credentials: 'same-origin' }).then(function (res) { if (!res.ok) throw new Error(res.status); return res.json(); }).then(function (d) {

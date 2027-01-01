@@ -266,7 +266,7 @@ func Preflight(ctx context.Context, e Env, r Runner, fetch Fetch) (*Plan, error)
 			return nil, &Refusal{"The running database container (" + PGContainer + ") could not be checked, so the upgrade did not start. Run ./upgrade.sh instead."}
 		}
 		if have != want {
-			return nil, &Refusal{fmt.Sprintf("Version %s moves the database from PostgreSQL %d to %d. That needs a dump and restore, which this button does not do. Follow the release notes and run ./upgrade.sh.", target, have, want)}
+			return nil, &Refusal{fmt.Sprintf("Version %s moves the database from PostgreSQL %d to %d. That needs a dump and restore by hand, which neither this button nor ./upgrade.sh does. Follow the release notes.", target, have, want)}
 		}
 	}
 	free := int64(-1)
