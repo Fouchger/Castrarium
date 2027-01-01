@@ -28,6 +28,9 @@ const (
 	App        = "castrarium"
 	PGContainer = "castrarium-postgres"
 	ImageRepo  = "ghcr.io/fouchger/castrarium"
+	Solver     = "solver" // Locksmith, the Cloudflare solver: a service of the stack since v0.0.4
+	SolverRepo = "ghcr.io/fouchger/castrarium-solver"
+	solverSize = 4 << 30 // the solver image is about 3.5 GB; a little room on top
 	dbMinFree  = 50 << 20 // even an empty database needs some room for a backup
 )
 
@@ -310,4 +313,9 @@ func firstLine(s string) string {
 		s = s[:160]
 	}
 	return s
+}
+
+// HasService reports whether a compose file defines the named service (a top-level service key).
+func HasService(compose, name string) bool {
+	return regexp.MustCompile(`(?m)^  ` + regexp.QuoteMeta(name) + `:\s*$`).MatchString(strings.ReplaceAll(compose, "\r\n", "\n"))
 }

@@ -2,7 +2,7 @@
 //
 // Client implements cardigann.Solver: when an indexer answers with a bot check, the engine calls Solve, Locksmith
 // passes the check in a browser, and the cookies and user agent it returns are kept by the engine for the following
-// requests. The sidecar is optional; without CASTRARIUM_SOLVER_URL there is no solver (see Configured).
+// requests. The sidecar is part of the stack; without CASTRARIUM_SOLVER_URL there is no solver (see Configured).
 package solver
 
 import (
