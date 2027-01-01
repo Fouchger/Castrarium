@@ -23,7 +23,7 @@ Castrarium looks in the artist's folder, normally `<root>/Artist Name`, at the f
 `Artist Name/Album Name (Year)/01 - Song.flac`. It matches an album folder to an album by its name, and a file to a track by
 the number at the start of its name (`01 - Title`, `1-05 Title`, or `CD2-03`; a folder called `CD 2` or `Disc 2` sets the disc).
 **Audio tags are not read**, so correct folder and file names matter. Files directly inside the artist folder, files with no
-leading number and non-audio files are ignored. The quality shown is just the file type (FLAC, MP3, AAC and so on).
+leading number and non-audio files are ignored. A file named the way **Preview Rename** names it (`Artist - Album - 01 - Title`) is read correctly too. The quality shown is just the file type (FLAC, MP3, AAC and so on).
 
 Nothing runs on a schedule. Use **Refresh & Scan** on an artist, or **Update All**, after you add files.
 
@@ -50,6 +50,7 @@ lists the tracks of each disc with the file and quality.
   standard albums for an artist at all (an artist with only live records or compilations, say), the artist simply has none, and nothing is removed. Files on disk are never touched.
 - **Edit** (monitored, monitor new albums, root folder, path, tags), **Select Artists** for bulk Edit, Set Tags, Update
   Monitoring and Delete. A bulk edit is checked as a whole: if any part is wrong, nothing changes. Changing only the root folder is refused when an artist's folder is not inside the new root; give a path inside it too. Update Monitoring on several artists is one request.
+- **Preview Rename** (on an artist page): shows the track files whose name would change, old and new, with the ones that can be renamed ticked. Nothing is renamed until you press **Rename**, and nothing is renamed by a scan or refresh. Names follow Lidarr's defaults: `Album (Year)/Artist - Album - 01 - Title.flac`, and for an album on several discs `Album (Year)/Disc 01/...`. They are not editable yet. Files stay inside the artist's folder (the artist folder itself is not renamed) and emptied folders are removed. A file is never overwritten: if the new name is taken, or two files would get the same name, it is skipped and the row says why. A track whose title Castrarium does not know yet (open the album once as an administrator to read its tracklist) is left alone. Only the audio files Castrarium has recorded are renamed; lyrics, cover images and other extras keep their names.
 - **Monitoring** chooses which albums are monitored (all, future, missing, existing, latest, first, none). It is bookkeeping
   for now, since Castrarium does not download. Unmonitoring an artist unmonitors all its albums, and switching it on again does
   not turn them back on.
@@ -61,5 +62,5 @@ lists the tracks of each disc with the file and quality.
 Under **Music > Library Import**, for Music root folders (see [Folders](Folders.md)). Choose a folder (or **Import All Folders**), press **Search N Folders**
 (or **Find Artist** on one row) and check each match. A folder named like `Artist Name (<MusicBrainz id>)` matches exactly.
 Castrarium only picks an artist for you when the name is an **exact** match; a close one is left for you to choose or search.
-Choose how to monitor the albums and press **Import**. Up to 10 are sent at a time. **Files are never moved, renamed or
-copied.** An artist that is already in the library without a folder is given the folder instead of being added twice.
+Choose how to monitor the albums and press **Import**. Up to 10 are sent at a time. **Import never moves, renames or
+copies files.** An artist that is already in the library without a folder is given the folder instead of being added twice.

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `c49a11a` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
+| Verified against | `4f57e1f` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Series library](series-library.md) and [Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-music-library), [data model](../reference/data-model.md), [configuration](../reference/configuration.md#outbound-connections) |
 
@@ -13,9 +13,9 @@
 Castrarium's own music library, in the same shape as the Movies and Series libraries: artists, their albums and tracks are
 rows in the database, and the audio files found in each artist folder are matched to them. Artists come **only from Library
 Import**. Metadata comes from **MusicBrainz**, covers from the **Cover Art Archive**. The pages follow Lidarr's layout.
-Nothing is downloaded, searched for, renamed, retagged or sent to Lidarr. The user's wording is in [Music](../../wiki/Music.md).
+Nothing is downloaded, searched for, retagged or sent to Lidarr. Track files are renamed only when an administrator asks, after a preview (section 6a). The user's wording is in [Music](../../wiki/Music.md).
 
-Non-goals today: downloading, indexer search, quality and metadata profiles, rename or retag, Manage Tracks, history, Manual
+Non-goals today: downloading, indexer search, quality and metadata profiles, retag, rename without a preview, editable names, Manage Tracks, history, Manual
 Import, Unmapped Files, custom filters, an "Add artist" search, and any music request flow.
 
 ## 2. Where the data comes from
@@ -112,9 +112,19 @@ sub-folder that is not an artist's path), a **Find Artist** button per row and *
   **A near-miss is never picked**: the row says "No exact match. Pick one or search." and waits for the admin.
 - **Import** takes up to **10** folders per call. Per folder: the path must be inside a music root. An artist that is
   already in the library **without** a folder is given the folder (no albums are re-fetched); one that has a folder is refused
-  with its path; a folder another artist uses is refused. Otherwise the artist is created as above. Files are never moved or
-  renamed.
+  with its path; a folder another artist uses is refused. Otherwise the artist is created as above. Import never moves or
+  renames files.
 - The language control is hidden for music, and the page no longer sends `language` to the music routes.
+
+## 6a. Renaming files (Preview Rename)
+
+The one place, besides the optional delete in section 7, where the music library writes to the disk: on an explicit action, after a preview, with Lidarr's default names (`internal/organize/music.go`, `library_music_rename.go`; it follows Lidarr's `RenameTrackFileService` and `TrackFileMovingService`, see the ledger). It works like the series one ([Series library, section 5a](series-library.md#5a-renaming-files-preview-rename)).
+
+- **Preview.** `GET /library/artists/{id}/rename` (sign-in): `{items: [{fileId, album, from, to, status}]}`, paths relative to the artist folder. `status` is `rename`, `exists`, `conflict`, `missing` or `unknown`. `unknown` means the track's title is not known yet (the album's tracklist has not been read, see section 9), so the file is listed with no new name and left alone rather than renamed to a guess. Errors: 404 `Artist not found.`; 409 `This artist has no folder yet.`, `The artist folder is not there.` or `The artist folder is not inside a root folder.`
+- **Apply.** `POST /library/artists/{id}/rename` (`MANAGE_SETTINGS`), body `{fileIds}` (1 to 5000, else 400). The names are worked out again, so a file that changed since the preview is skipped. Reply `{renamed, results: [{fileId, status}]}` (`renamed`, `exists`, `conflict`, `missing`, `unknown`, `failed` or `unchanged`). A renamed file's `relative_path` is updated and emptied folders are removed, but never the artist folder.
+- **Names** (fixed for now; editable formats are [#168](https://github.com/Fouchger/Castrarium/issues/168)). `Album (Year)/Artist - Album - 01 - Title.ext`, and for an album that has files on more than one disc `Album (Year)/Disc 01/Artist - Album - 01 - Title.ext`. A file with no title, no album name or a track number of 0 gets no name at all and is listed as `unknown`. The year is the album's release year and is dropped with its brackets when unknown. Characters a name cannot hold are replaced as Sonarr and Lidarr do (`AC/DC` becomes `AC+DC`). Lidarr's `{Medium Format}` is the medium's format (`CD`, `Vinyl`); Castrarium does not store it, so it is always `Disc`, which the scan reads back as a disc folder.
+- **The artist folder is not renamed**, and files stay inside it (the same mover as series and movies: no overwrite, no `..`, links not followed).
+- **Scan reads the new names back.** `Artist - Album - 01 - Title` resolves to disc 1 (or the disc of its `Disc n` folder) and track 1, so a refresh after renaming keeps every file. Nothing is renamed by a scan or a refresh.
 
 ## 7. Deleting
 
@@ -137,7 +147,7 @@ were not changed and read only the movie library. A music root folder in use can
   the posters. Choices are kept in the browser (`castrarium.musicView`). With Manage Settings: Update All, Select Artists (bulk
   Edit, Set Tags, Update Monitoring, Delete) and per-artist Refresh and Edit.
 - `#/music/artist/{id}`: header, albums grouped Album, EP and Single, each with a monitor toggle, release date, rating and a
-  `have / total` status; with Manage Settings Refresh & Scan, Artist Monitoring, Edit and Delete. A Links menu opens MusicBrainz,
+  `have / total` status; with Manage Settings Refresh & Scan, Preview Rename, Artist Monitoring, Edit and Delete. A Links menu opens MusicBrainz,
   Last.fm and Discogs. Footer: "Only albums, EPs and singles are listed."
 - `#/music/album/{id}`: tracks per disc (`CD n`) with duration, file, quality and status, and links to the previous and next
   album. **Opened by an administrator it reads the tracklist from MusicBrainz the first time**; for anyone else it shows what is stored (no tracks until then).
@@ -154,11 +164,11 @@ No new settings. New outbound hosts (server): `musicbrainz.org` and `coverartarc
 
 ## 12. Tests
 
-`TestParseTrackNumber`, `TestAlbumFolderMatching`, `TestMusicLibraryImportEditDelete` and `TestMusicBrainzClient` (against a
+`TestParseTrackNumber` (including Lidarr's own names), `TestTrackPath` and `TestMusicRenameFiles` (two-disc and one-disc albums, an unknown title, permission, apply, disc folders, the emptied folder, a refresh that finds the files again), `TestAlbumFolderMatching`, `TestMusicLibraryImportEditDelete` and `TestMusicBrainzClient` (against a
 stub). The test stub rejects an `inc` sent as `%2B`, but the live service was not checked. Not covered: the 429 retry path and the pages.
 
 ## 13. Known gaps
 
-- Monitoring has no effect yet; there is no downloading, search, rename or retag.
+- Monitoring has no effect yet; there is no downloading, search or retag. Rename has fixed names and leaves the artist folder and any sidecar files (for example `.lrc` or cover images) alone.
 - The `inc=genres+ratings` encoding (a literal `+`) has not been checked against the live service.
 - A release image reports `dev-<commit>` in its `User-Agent`, not its release number.

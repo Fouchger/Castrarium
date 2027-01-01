@@ -74,6 +74,7 @@ func (ls *librarySeries) renamePlan(ctx context.Context, id int64) (base string,
 	}
 	defer fr.Close()
 	series := organize.Series{Title: title, Year: year}
+	naming := d.naming(ctx, "series")
 	targets := map[string]int{}
 	for fr.Next() {
 		var fid int64
@@ -83,7 +84,7 @@ func (ls *librarySeries) renamePlan(ctx context.Context, id int64) (base string,
 		if err := fr.Scan(&fid, &season, &nums, &rel, &quality); err != nil {
 			return "", nil, http.StatusInternalServerError, "Unable to read the files."
 		}
-		ep := organize.Episode{Season: season}
+		ep := organize.Episode{Season: season, Anime: seriesType == "anime"}
 		for _, n := range nums {
 			ep.Numbers = append(ep.Numbers, int(n))
 		}
@@ -94,7 +95,7 @@ func (ls *librarySeries) renamePlan(ctx context.Context, id int64) (base string,
 		if len(ep.Numbers) > 0 {
 			ep.AirDate = airs[key{season, ep.Numbers[0]}]
 		}
-		to := organize.EpisodeFile(series, ep, quality, path.Ext(rel), seasonFolder, seriesType == "daily")
+		to := naming.EpisodeFile(series, ep, quality, path.Ext(rel), seasonFolder, seriesType == "daily")
 		if to == "" || to == rel {
 			continue
 		}

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `81ebbd5` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `4f57e1f` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -246,6 +246,8 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `GET /api/v1/library/artists/{id}` | sign-in | One artist with `albums`. 404 `Artist not found.` |
 | `PUT /api/v1/library/artists/{id}` | `MANAGE_SETTINGS` | `{monitored?, monitorNewAlbums?, rootFolderId?, path?, tags?}`. 400 for a bad value, a root that is not a music root, or a path not inside a music root; 400 `The artist's folder is not inside that root folder. Give a path inside it too.` when only the root changes and the current folder would be outside it; 409 `Another artist already uses this path.`. `monitored: false` unmonitors every album. Rescans after a root or path change |
 | `DELETE /api/v1/library/artists/{id}?deleteFiles=true` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the artist folder is **deleted from disk** if strictly inside a music root and no other artist is in it and it is not inside another artist's folder (409 `Another artist lives inside this folder.`). 400 if outside a music root, and then nothing is deleted |
+| `GET /api/v1/library/artists/{id}/rename` | sign-in | Preview Rename: `{items: [{fileId, album, from, to, status}]}` (`status` `rename`, `exists`, `conflict`, `missing`, `unknown`). 404 `Artist not found.`; 409 when the artist has no folder or its folder is missing or outside a root folder. See [Music library](../features/music-library.md#6a-renaming-files-preview-rename) |
+| `POST /api/v1/library/artists/{id}/rename` | `MANAGE_SETTINGS` | Body `{fileIds}`, 1 to 5000 (400 otherwise). Renames the ticked files after working the names out again; never overwrites. `{renamed, results: [{fileId, status}]}` |
 | `POST /api/v1/library/artists/{id}/refresh` | `MANAGE_SETTINGS` | Re-read MusicBrainz (uncached) and rescan. 500 if the scan fails; 502 if MusicBrainz fails (the scan has still run). An album MusicBrainz no longer lists is removed only if it has no files, and an answer with no albums removes none |
 | `PUT /api/v1/library/artists/{id}/monitoring` | `MANAGE_SETTINGS` | `{monitor}`: `all`, `future`, `missing`, `existing`, `latest`, `first`, `none`, `noChange`. 400 `That is not a monitoring option.` |
 | `PUT /api/v1/library/artists/{id}/albums/monitor` | `MANAGE_SETTINGS` | `{albumIds, monitored}`. 400 `Choose at least one album.`; other artists' ids are ignored. Monitoring also monitors the artist |
@@ -259,6 +261,19 @@ Reading needs sign-in, writing `MANAGE_SETTINGS`. Errors are `{"error": "<messag
 | `GET /api/v1/libraryimport/music/folders/{id}/lookup?name=` | `MANAGE_SETTINGS` | One folder's `quality`, `size`, `fileCount`, `albumCount`, up to five `candidates` (each with a `cover` address, see the cover-proxy route) and `selected` (exact name only). 400 unless `name` is one folder name; 404; 502 `MusicBrainz could not be reached.`. There is no `language` parameter |
 | `GET /api/v1/libraryimport/music/lookup?term=` | `MANAGE_SETTINGS` | Search box: an artist name, `mbid:<id>` or a bare id; 1 to 200 characters (400 `Enter an artist name or mbid:<id>.`). Each candidate has a `cover` address |
 | `POST /api/v1/libraryimport/music` | `MANAGE_SETTINGS` | `[{path, mbid, monitor?, monitorNewAlbums?}]`, 1 to 10. Always 200 with a `status` per item: 201 (with `id`), 400, 404, 409 (folder or artist already in the library, with the path), 502, 500. `noChange` is refused. An artist already in the library without a folder is given the folder |
+
+## Indexers
+
+See the [feature design](../features/indexers.md). Every route needs `MANAGE_SETTINGS`. Errors are `{"error": "<message>"}`. The API key is never returned (`hasApiKey` says whether one is stored) and neither is a result's download address.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/indexers` | `MANAGE_SETTINGS` | The list: `[{id, name, protocol, baseUrl, hasApiKey, enabled, priority, status, failures, lastError?, lastOk?, disabledUntil?, caps?}]`. `status` is `off`, `paused`, `failing`, `untested` or `ok`; `caps` is `{title, modes, categories}` once known |
+| `POST /api/v1/indexers` | `MANAGE_SETTINGS` | Body `{name, protocol, baseUrl, apiKey?, enabled?, priority?}` (name 1 to 64 characters, `protocol` `torznab` or `newznab`, an http(s) address, priority 1 to 50, default 25). 201 with the indexer. 400 with the first wrong field; 409 `An indexer with that name exists already.`; 503 when the key cannot be stored (no secret key) |
+| `PUT /api/v1/indexers/{id}` | `MANAGE_SETTINGS` | Same body. `apiKey` omitted keeps the stored key, `""` removes it; `enabled` and `priority` omitted keep theirs. Changing the address, key or protocol forgets the remembered caps and health. 404 `No such indexer.`; 400, 409, 503 as for POST |
+| `DELETE /api/v1/indexers/{id}` | `MANAGE_SETTINGS` | 204. 404 `No such indexer.` |
+| `POST /api/v1/indexers/{id}/test` | `MANAGE_SETTINGS` | Asks the indexer for its caps, always (even when paused), records the health and saves the caps. 200 `{ok: true, indexer}` or 200 `{ok: false, error}`; 404 `No such indexer.` |
+| `GET /api/v1/indexers/search` | `MANAGE_SETTINGS` | Query: `q`, `type` (`search`, `movie`, `tv`, `music`, `book`), `tmdbId`, `imdbId`, `tvdbId`, `season`, `ep`, `year`, `artist`, `album`, `cat` (comma-separated numbers), `limit` (at most 200), `indexer` (one indexer only, tried even when paused). Asks every enabled, not paused indexer at once. 200 `{results: [{title, guid, indexerId, indexer, protocol, size, publishDate, categories, seeders, peers, grabs, infoHash?, magnetUrl?, infoUrl?, freeleech}], indexers: [{id, name, count, millis, error?, skipped?}]}`, at most 500 results. 400 for a bad `type`, `cat`, `indexer` or a search text over 200 characters |
 
 ## Other
 
