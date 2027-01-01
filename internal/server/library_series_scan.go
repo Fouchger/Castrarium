@@ -192,6 +192,12 @@ type tmdbSeason struct {
 
 // seriesDetails reads a series from TMDB. withEpisodes also reads every season's episodes. fresh skips the cache.
 func (d *discoverAPI) seriesDetails(ctx context.Context, tmdbID int64, lang string, withEpisodes, fresh bool) (seriesMeta, error) {
+	return d.seriesDetailsOrdered(ctx, tmdbID, lang, withEpisodes, fresh, "aired")
+}
+
+// seriesDetailsOrdered is seriesDetails with the episode order of the series: "aired", or "group:<id>" for one of
+// TMDB's episode groups, whose groups become the seasons and whose episodes are numbered in the group's order.
+func (d *discoverAPI) seriesDetailsOrdered(ctx context.Context, tmdbID int64, lang string, withEpisodes, fresh bool, order string) (seriesMeta, error) {
 	if lang == "" {
 		lang = "en"
 	}
@@ -211,6 +217,15 @@ func (d *discoverAPI) seriesDetails(ctx context.Context, tmdbID int64, lang stri
 		return m, err
 	}
 	m.HaveSeasons = true
+	if gid, ok := strings.CutPrefix(order, "group:"); ok {
+		seasons, err := d.groupSeasons(ctx, gid, lang, get)
+		if err != nil {
+			return seriesMeta{}, err
+		}
+		m.Seasons = seasons
+		markSeriesFinale(&m)
+		return m, nil
+	}
 	for i := range m.Seasons {
 		sb, err := get("/tv/"+id+"/season/"+strconv.Itoa(m.Seasons[i].Number), url.Values{"language": {lang}})
 		if err != nil {
@@ -237,18 +252,7 @@ func (d *discoverAPI) seriesDetails(ctx context.Context, tmdbID int64, lang stri
 		}
 	}
 	// the last episode of an ended series is the series finale
-	if m.Status == "ended" {
-		last := -1
-		for i := range m.Seasons {
-			if m.Seasons[i].Number > 0 && len(m.Seasons[i].Episodes) > 0 && (last < 0 || m.Seasons[i].Number > m.Seasons[last].Number) {
-				last = i
-			}
-		}
-		if last >= 0 {
-			eps := m.Seasons[last].Episodes
-			eps[len(eps)-1].Finale = "series"
-		}
-	}
+	markSeriesFinale(&m)
 	return m, nil
 }
 
