@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `e4b8540` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `09f6c88` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -17,7 +17,7 @@ This page owns what each setting is and its default. `.env.example` lists the co
 | `CASTRARIUM_ADDR` | `:6969` | Address the HTTP server listens on |
 | `CASTRARIUM_DATABASE_URL` | none, **required** | PostgreSQL connection string |
 | `CASTRARIUM_REDIS_URL` | none, **required** | Redis connection string |
-| `CASTRARIUM_SOLVER_URL` | empty | Address of the solver sidecar ([Locksmith](../features/locksmith.md)). **Read but not used yet:** no feature calls the solver (the Go adapter is #213), and it only starts with the compose profile `solver` |
+| `CASTRARIUM_SOLVER_URL` | empty | Address of the solver sidecar ([Locksmith](../features/locksmith.md)). **Read but not used yet:** the adapter exists (`internal/solver`, #213) but no indexer uses it, and the solver only starts with the compose profile `solver` |
 | `CASTRARIUM_LOG_LEVEL` | `info` | Log level |
 | `CASTRARIUM_WEB_DIR` | empty | Serve the UI from this directory instead of the copy embedded in the binary (saves a rebuild while editing the UI) |
 | `CASTRARIUM_TMDB_API_KEY` | empty | TMDB key for everything that reads TMDB: sign-in backdrops, Discover, title pages, requests. When empty a temporary shared key is used and a warning is logged. Set your own |

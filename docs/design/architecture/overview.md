@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `e4b8540` (`dev`) |
+| Verified against | `09f6c88` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -66,7 +66,7 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `castrarium` | HTTP API, the embedded plain HTML/CSS/JS UI, background jobs, and the album cover cache (files in the `/config` volume under `covers/`) | One binary. The UI needs no build step. |
 | `postgres` | Users, settings, media records, requests, issues, the movie, series and music libraries and folders | The durable store. |
 | `redis` | Sessions (30-day sliding), rate-limit counters, image and backdrop caches, TMDB response and ratings caches | Loss signs everyone out but loses no data. |
-| `solver` | [Locksmith](../features/locksmith.md): passes Cloudflare challenges with an impersonating GET and then an anti-detect browser | Optional: starts only with the compose profile `solver`, published on `127.0.0.1:6970` only, and nothing in the app calls it yet (the Go adapter is #213). |
+| `solver` | [Locksmith](../features/locksmith.md): passes Cloudflare challenges with an impersonating GET and then an anti-detect browser | Optional: starts only with the compose profile `solver`, published on `127.0.0.1:6970` only, and no indexer uses it yet (the adapter `internal/solver` is built, #213; wiring it to indexers is not). |
 | `socket-proxy` | The only service that mounts the Docker socket. The app uses it to recreate itself when an External Folder changes | Runs in every install. See [ADR 0003](../adr/0003-docker-access-for-external-folders.md). |
 
 ## 3. Code layout
@@ -89,7 +89,7 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `internal/dockerctl` | Runs the Docker CLI through the socket proxy to recreate the app with a new `docker-compose.override.yml` (External Folders) |
 | `internal/musicbrainz` | Client for the MusicBrainz and Cover Art Archive reads (rate limit, cache, retries) |
 | `internal/organize` | Episode, movie and track file and folder names built from the [naming settings](../features/naming-settings.md) (defaults are Sonarr's, Radarr's and Lidarr's) and the safe movers used by Preview Rename |
-| `internal/solver` | Client for the solver sidecar (not used yet) |
+| `internal/solver` | The adapter that lets the indexer engine use the solver sidecar ([Locksmith](../features/locksmith.md#3a-the-go-adapter-internalsolver-213)); built, not yet set on any indexer |
 | `internal/modules` | The contract every feature module implements |
 | `internal/config` | Environment-driven configuration |
 | `web/static` | The UI |
