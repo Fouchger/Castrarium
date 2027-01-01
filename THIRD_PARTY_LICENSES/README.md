@@ -19,7 +19,7 @@ licence text alone is not enough, in a local clone of each project. The commit c
 | Project | Licence | Status in Castrarium |
 |---|---|---|
 | [Seerr](seerr/NOTICE.md) | MIT | **In use.** Behaviour, numbers and layout are ported; ten image files are copied as they are |
-| [Cardigann](cardigann/NOTICE.md) | MIT | **In use.** The definition format and parts of the engine in `internal/cardigann` follow it (see its NOTICE) |
+| [Cardigann](cardigann/NOTICE.md) | MIT | **In use.** The definition format and parts of the engine in `internal/cardigann` follow it; the three shipped definitions are written from the sites' own pages (see its NOTICE) |
 | [Sonarr](sonarr/NOTICE.md) | GPL-3.0 | Ported in part: episode-number parsing, the monitoring options and the file naming, naming settings, rename and folder move of the series library, and the colour theme (see its NOTICE) |
 | [Radarr](radarr/NOTICE.md) | GPL-3.0 | Ported in part: movie library parsing and import, and the file and folder naming, naming settings and rename of the movie library (see its NOTICE) |
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
@@ -27,7 +27,7 @@ licence text alone is not enough, in a local clone of each project. The commit c
 | [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied. Its vendored libraries need their own check |
 | [Byparr](byparr/NOTICE.md) | GPL-3.0 | Reference only: the `/v1` protocol shape. Nothing copied |
 | [autobrr](autobrr/NOTICE.md) | GPL-2.0-or-later | Planned. Nothing copied. "Or later" confirmed in its source headers |
-| [Jackett](jackett/NOTICE.md) | GPL-2.0, **no "or later" grant found** (searched 2027-01-01): treat as GPL-2.0-only | Planned. Nothing copied. **Do not port until the maintainers confirm "or later"** |
+| [Jackett](jackett/NOTICE.md) | GPL-2.0, **no version stated**; section 9 relied on, version 3 chosen (Fouchger, 2027-01-01) | May be ported, Jackett's own files only (not the Prowlarr/Indexers repository). Nothing copied yet |
 | [cross-seed](cross-seed/NOTICE.md) | Apache-2.0 | Planned. Nothing copied |
 | [qbit_manage](qbit_manage/NOTICE.md) | MIT | Planned. Nothing copied |
 | [camoucat](camoucat/NOTICE.md) | MPL-2.0 | **In use**, unmodified, in the solver image: the browser tier (see [locksmith](locksmith/NOTICE.md)) |
@@ -65,7 +65,7 @@ they are GPL-3.0 like the rest of Castrarium and need no third-party notice. The
 3. Check the licence **before** porting: the `NOTICE.md` must say the project is compatible. If it says
    unresolved, stop and ask.
 4. The combined work stays GPL-3.0. Permissive code (MIT, BSD, Apache-2.0) folds in; keep its notice. Do not relicense
-   GPL code under something more permissive. GPL-2.0-only code cannot be combined with GPL-3.0 code.
+   GPL code under something more permissive. Code whose licence says "version 2 only" cannot be combined with GPL-3.0 code. Code under the plain GPL-2.0 text with no version stated can be, by relying on section 9 of that licence, but only through a recorded decision by Fouchger in the project's NOTICE (today: Jackett).
 5. Copying an upstream file as it is (an image, a data file) needs a row too, and its notice must go with it.
 
 ## Bundled images
@@ -86,4 +86,4 @@ requires its logo and an attribution line wherever its data is shown). Each file
 
 ## Open items
 
-They are in [`TODO.md`](../TODO.md) (the temporary TMDB key and TMDB attribution, and source headers), so there is one list. The Jackett "or later" question is waiting for its maintainers, see [jackett/NOTICE.md](jackett/NOTICE.md); the logo terms still to read are at the end of [logos.md](logos.md).
+They are in [`TODO.md`](../TODO.md) (the temporary TMDB key and TMDB attribution, and source headers), so there is one list. Jackett is covered by a recorded decision (section 9 of the GPL version 2), see [jackett/NOTICE.md](jackett/NOTICE.md); asking its maintainers to confirm "or later" is optional and waits for Fouchger; the logo terms still to read are at the end of [logos.md](logos.md).
