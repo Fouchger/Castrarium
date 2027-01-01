@@ -1,6 +1,7 @@
 package organize
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -80,5 +81,44 @@ func TestMove(t *testing.T) {
 	}
 	if _, err := os.Stat(base); err != nil {
 		t.Fatal("removed the base")
+	}
+}
+
+func TestMovieNames(t *testing.T) {
+	m := Movie{Title: "Spider-Man: No Way Home", Year: 2021}
+	if got := MovieFile(m, "Bluray-1080p", ".mkv"); got != "Spider-Man - No Way Home (2021) Bluray-1080p.mkv" {
+		t.Errorf("file: %q", got)
+	}
+	if got := MovieFolder(m); got != "Spider-Man - No Way Home (2021)" {
+		t.Errorf("folder: %q", got)
+	}
+	if got := MovieFile(Movie{Title: "Heat"}, "Unknown", ".mkv"); got != "Heat.mkv" {
+		t.Errorf("no year, no quality: %q", got)
+	}
+}
+
+func TestMoveDir(t *testing.T) {
+	base := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(base, "a", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveDir(base, "a", "b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(base, "b", "x")); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(base, "c"), 0o755)
+	if err := MoveDir(base, "b", "c"); !errors.Is(err, ErrExists) {
+		t.Errorf("onto an existing folder: %v", err)
+	}
+	if err := MoveDir(base, "b", "../out"); err == nil {
+		t.Error("outside the base")
+	}
+	if err := MoveDir(base, "b", "b/inner"); err == nil {
+		t.Error("into itself")
+	}
+	if err := MoveDir(base, "zz", "y"); !errors.Is(err, ErrSourceGone) {
+		t.Errorf("missing: %v", err)
 	}
 }

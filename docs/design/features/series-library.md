@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `98da309` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `ca58715` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -13,7 +13,7 @@
 Castrarium's own TV library, in the same shape as the [Movies library](folders-and-movies.md): series are rows in the
 database, with seasons and episodes read from TMDB and the video files found in each series folder. A series gets in
 from an approved or completed request, or by Library Import. The pages follow Sonarr's layout. Nothing is downloaded,
-searched for, renamed or sent to Sonarr. The user's wording is in [Series](../../wiki/Series.md).
+searched for or sent to Sonarr. Files are renamed only when an administrator asks, after a preview (section 5a). The user's wording is in [Series](../../wiki/Series.md).
 
 Non-goals today: downloading, indexer search, quality profiles, renaming, Manage Episodes, history, custom filters, an
 "Add series" search.
@@ -75,7 +75,7 @@ series monitored. A **new season** found on refresh is monitored only if the ser
 and "Monitor New Seasons" is `all`; existing episodes keep their flags on refresh. Setting a series to unmonitored clears
 every episode and season; setting it monitored again re-monitors every season and episode **except Specials**, whatever they were before. Only a real change of the series' monitored flag does this: saving the Edit window with the switch unchanged leaves episodes alone.
 
-`seriesType` (standard, daily, anime) decides how files are numbered when they have no `S01E02` (see section 3). "Season folder" and `episodeOrder` (only `aired`) are stored and have no effect: Castrarium creates and moves no files.
+`seriesType` (standard, daily, anime) decides how files are numbered when they have no `S01E02` (see section 3). "Season folder" decides whether renamed files sit in season folders (section 5a) and has no other effect. `episodeOrder` (only `aired`) is stored and has no effect. A scan or refresh never creates, moves or renames a file.
 Tags are free text kept on the series (lower-cased, trimmed, 50 characters at most, de-duplicated, sorted).
 
 ## 5. Library Import for TV
@@ -92,7 +92,17 @@ for TV root folders.
   Each is added with its own Monitor option, series type, season-folder flag and language (the language is set per series on the row; the page's language and Apply to Selected only set the default), then its episodes are
   stored, its folder scanned and monitoring applied. A series that was requested and has no folder is **given the folder**
   (it keeps source `request` and its episodes from pick-up). One that already has a folder is refused with its path.
-- Files are never moved, renamed or copied.
+- Import never moves, renames or copies files. Renaming is a separate action (section 5a).
+
+## 5a. Renaming files (Preview Rename)
+
+Castrarium writes to the disk here, and only here (besides the optional delete in section 6): on an explicit action, after a preview, with Sonarr's default names. It follows Sonarr's `RenameEpisodeFileService` and `EpisodeFileMovingService` (`internal/organize`, `library_series_rename.go`; see the ledger).
+
+- **Preview.** `GET /library/series/{id}/rename` (sign-in) lists the files whose name would change: `{items: [{fileId, seasonNumber, episodeNumbers, from, to, status}]}`, paths relative to the series folder. `status` is `rename`, `exists` (a file with the new name is already there), `conflict` (two files would get the same name) or `missing` (the file is not on disk). Errors: 404 `Series not found.`; 409 `This series has no folder yet.`, `The series folder is not there.` or `The series folder is not inside a root folder.`
+- **Apply.** `POST /library/series/{id}/rename` (`MANAGE_SETTINGS`), body `{fileIds}` (1 to 5000, else 400). The names are worked out again, so a file that changed since the preview is skipped, not renamed to a stale name. The reply is `{renamed, results: [{fileId, status}]}` with `renamed`, `exists`, `conflict`, `missing`, `failed` or `unchanged` (ticked, but no longer a file that needs renaming). A renamed file's `relative_path` is updated; folders the move empties are removed, but never the series folder.
+- **Names** (fixed for now; editable Naming settings are [#168](https://github.com/Fouchger/Castrarium/issues/168)). Standard and anime: `{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}`. Daily series (when the episode has an air date): `{Series Title} - {Air-Date} - {Episode Title} {Quality Full}`. A file with several episodes uses `S01E02-E03` and joins the titles with ` + `. The quality is the one the scan read (left out when Unknown). Characters a file name cannot hold are replaced as Sonarr does (`: ` becomes ` - `, `?` becomes `!`, and so on), and the name is cut to fit 240 bytes with its extension. The file goes in `Season N` (`Specials` for season 0) when the series' **Season Folder** setting is on, otherwise straight in the series folder (so turning it off moves files up and removes the empty season folders).
+- **Safety** (`internal/organize`). A move stays inside the series folder: paths must be relative with no `..`; only regular files are moved, links are not followed, the folder of the new name must resolve inside the series folder, and an existing file is never overwritten.
+- **After a rename**, a refresh keeps the quality, codecs, languages and release group the old name said when the new name lacks them (the scan upsert no longer erases a tag).
 
 ## 6. Deleting
 
@@ -119,7 +129,7 @@ be deleted or have its kind changed.
   With Manage Settings: Update All, Select Series (bulk Edit, Set Tags, Update Monitoring, Delete), and per-item Refresh
   and Edit.
 - `#/series/{id}`: header, seasons (newest first, the latest expanded, Specials last) with episode tables, a monitor
-  toggle per season and per episode, and with Manage Settings Refresh & Scan, Episode Monitoring, Edit and Delete. A Links
+  toggle per season and per episode, and with Manage Settings Refresh & Scan, Preview Rename, Episode Monitoring, Edit and Delete. A Links
   menu opens TheTVDB, IMDb, TMDB, Trakt and MDBList in a new tab.
 - `#/series/import`, `#/series/import/{rootId}` or `all`: Library Import (Manage Settings), the same layout as the movie import.
 - `#/music` is the [Music library](music-library.md).
@@ -138,14 +148,13 @@ delete above.
 ## 11. Tests
 
 `TestParseEpisodes` and `TestSeriesLibraryImportEditDelete` (permissions, lists, lookup, import and its per-item errors,
-every monitoring mode, edit and tag validation, refresh, root in use, delete with and without files, bulk delete). Not
+every monitoring mode, edit and tag validation, refresh, root in use, delete with and without files, bulk delete). `TestSeriesRenameFiles` (preview, a taken name, apply, refresh keeps the codec, Season Folder off) and the `internal/organize` tests (names, and mover safety: no overwrite, no `..`, no absolute paths, pruning). Not
 covered: request pick-up, adopting a requested series on import, the nested-series delete refusal, symlink escape and the
 refresh routes.
 
 ## 12. Known gaps
 
-- Monitoring has no effect yet, and there is no downloading, search or rename. Season folder and episode
-  order do nothing.
+- Monitoring has no effect yet, and there is no downloading or search. Episode order does nothing. Rename exists only for series, with fixed names ([#168](https://github.com/Fouchger/Castrarium/issues/168) for the editable ones, [#85](https://github.com/Fouchger/Castrarium/issues/85) for the rest of file management).
 - Changing the root folder (bulk or single) never moves files or the path. Changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
 - Update Monitoring on several series sends one request per series (Music now has a single bulk route).
 - The Series page loads the whole library at once (the route supports `limit` and `offset`, the page does not use them).

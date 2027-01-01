@@ -261,6 +261,7 @@
         bar.appendChild(tbtn('arrowcircle', 'Refresh & Scan', function () {
           A.call('POST', '/library/movies/' + id + '/refresh').then(function (x) { toast(x.ok ? 'success' : 'error', x.ok ? 'Library item refreshed.' : msg(x, 'Refresh failed.')); if (x.ok) reload(); });
         }));
+        bar.appendChild(tbtn('folder', 'Preview Rename', function () { renameModal(m, reload); }, { title: 'Show the new names of the movie files and folder before renaming them' }));
         bar.appendChild(tbtn('pencil', 'Edit', function () { editModal(m, reload); }));
         bar.appendChild(sep());
         bar.appendChild(K.confirmButton({ icon: 'trash', text: 'Delete', onConfirm: function () { deleteModal(m); } }));
@@ -338,6 +339,53 @@
           mo.close(); done();
         });
       }
+    });
+  }
+
+  // Radarr's "Preview Rename": the files (and the folder) whose name would change, and the ones to rename.
+  // Nothing is renamed until the person presses Rename; the server works the names out again and never overwrites.
+  function renameModal(m, done) {
+    var body = h('div', { class: 'lb-form' }, K.spinner());
+    var ticks = [], folderTick = null;
+    var mo = K.modal({
+      title: 'Preview Rename - ' + m.title, okText: 'Rename',
+      body: body,
+      onOk: function () {
+        var ids = ticks.filter(function (t) { return t.cb.checked; }).map(function (t) { return t.id; });
+        var rf = !!(folderTick && folderTick.checked);
+        if (!ids.length && !rf) { mo.close(); return; }
+        mo.busy(true);
+        A.call('POST', '/library/movies/' + m.id + '/rename', { fileIds: ids, renameFolder: rf }).then(function (r) {
+          mo.busy(false);
+          if (!r.ok) { toast('error', msg(r, 'Could not rename.')); return; }
+          var bad = r.data.results.filter(function (x) { return x.status !== 'renamed'; }).length + (rf && r.data.folder !== 'renamed' ? 1 : 0);
+          toast(bad ? 'warning' : 'success', 'Renamed' + (bad ? ', ' + bad + ' skipped.' : '.'));
+          mo.close(); if (done) done();
+        });
+      }
+    });
+    A.call('GET', '/library/movies/' + m.id + '/rename').then(function (r) {
+      body.textContent = '';
+      if (!r.ok) { body.appendChild(K.alert('error', msg(r, 'Could not read the files.'))); return; }
+      var items = r.data.items, f = r.data.folder;
+      if (!items.length && !f) { body.appendChild(h('p', { text: 'Nothing to rename: the files and the folder already have the names Castrarium would give them.' })); return; }
+      var why = { exists: 'Something with the new name is already there', conflict: 'Two files would get the same name', missing: 'The file is not on disk' };
+      function row(cb, from, to, ok, status) {
+        return h('label', { class: 'rn-row' + (ok ? '' : ' bad') }, cb,
+          h('span', {}, h('div', { class: 'rn-from', text: from }), h('div', { class: 'rn-to', text: '→ ' + to }), ok ? null : h('div', { class: 'lb-rowerr', text: why[status] || status })));
+      }
+      if (f) {
+        folderTick = h('input', { type: 'checkbox', checked: f.status === 'rename', disabled: f.status !== 'rename' });
+        body.appendChild(h('div', { class: 'dc-sub', text: 'Folder' }));
+        body.appendChild(row(folderTick, f.from, f.to, f.status === 'rename', f.status));
+      }
+      if (items.length) body.appendChild(h('div', { class: 'dc-sub', text: 'Files' }));
+      items.forEach(function (it) {
+        var ok = it.status === 'rename';
+        var cb = h('input', { type: 'checkbox', checked: ok, disabled: !ok });
+        ticks.push({ id: it.fileId, cb: cb });
+        body.appendChild(row(cb, it.from, it.to, ok, it.status));
+      });
     });
   }
 
