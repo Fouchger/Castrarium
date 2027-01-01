@@ -153,6 +153,7 @@
     });
     var root = rootOptions(s.rootFolderId, '—');
     var path = h('input', { type: 'text', value: s.path || '', class: 'lb-path-in' });
+    var move = h('input', { type: 'checkbox' });
     var tags = h('input', { type: 'text', value: (s.tags || []).join(', '), placeholder: 'Comma separated tags' });
     var del = h('button', { class: 'k-btn danger sr-del', type: 'button', text: 'Delete', onclick: function () { mo.close(); deleteModal(s); } });
     var mo = K.modal({
@@ -164,7 +165,7 @@
         K.row('Series Type', h('div', {}, type, typeTip), { tip: 'Series type is used for renaming, parsing and searching' }),
         K.row('Language', lang, { tip: 'Language used for series and episode metadata' }),
         K.row('Episode Order', h('div', {}, order, orderTip), { tip: 'Choose the season/episode order for series that have alternate orders. For example DVD or Netflix order' }),
-        K.row('Root Folder', root), K.row('Path', path), K.row('Tags', tags), del),
+        K.row('Root Folder', root), K.row('Path', path), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' }), K.row('Tags', tags), del),
       onOk: function () {
         mo.busy(true);
         // Only what changed is sent, so saving the dialog never touches the rest.
@@ -179,6 +180,7 @@
         if (newTags.join(',') !== (s.tags || []).join(',')) body.tags = newTags;
         if (root.value && +root.value !== s.rootFolderId) body.rootFolderId = +root.value;
         if (path.value.trim() !== (s.path || '')) body.path = path.value.trim();
+        if (move.checked && (body.rootFolderId || body.path)) body.moveFiles = true;
         A.call('PUT', '/library/series/' + s.id, body).then(function (r) {
           mo.busy(false);
           if (!r.ok) { toast('error', msg(r, 'Could not save.')); return; }
@@ -483,16 +485,17 @@
       var sf = L.selectOf([NC, ['1', 'Yes'], ['0', 'No']], '', function () {});
       var ty = L.selectOf([NC].concat(L.SERIES_TYPES), '', function () {});
       var root = rootOptions(null, 'No Change');
+      var move = h('input', { type: 'checkbox' });
       var mo = K.modal({
         title: 'Edit Selected Series', okText: 'Save',
-        body: h('div', { class: 'lb-form' }, K.row('Monitored', mon), K.row('Monitor New Seasons', ns), K.row('Use Season Folder', sf), K.row('Series Type', ty), K.row('Root Folder', root)),
+        body: h('div', { class: 'lb-form' }, K.row('Monitored', mon), K.row('Monitor New Seasons', ns), K.row('Use Season Folder', sf), K.row('Series Type', ty), K.row('Root Folder', root), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' })),
         onOk: function () {
           var body = { seriesIds: sel };
           if (mon.value) body.monitored = mon.value === '1';
           if (ns.value) body.monitorNewSeasons = ns.value;
           if (sf.value) body.seasonFolder = sf.value === '1';
           if (ty.value) body.seriesType = ty.value;
-          if (root.value) body.rootFolderId = +root.value;
+          if (root.value) { body.rootFolderId = +root.value; if (move.checked) body.moveFiles = true; }
           if (Object.keys(body).length === 1) { mo.close(); return; }
           mo.busy(true);
           inChunks(sel, function (part) { return A.call('PUT', '/library/series/editor', Object.assign({}, body, { seriesIds: part })); }).then(function (r) {

@@ -111,6 +111,7 @@
     var newAlbums = L.selectOf([['all', 'All Albums'], ['none', 'None']], a.monitorNewAlbums, function () {});
     var root = rootOptions(a.rootFolderId, '—');
     var path = h('input', { type: 'text', value: a.path || '', class: 'lb-path-in' });
+    var move = h('input', { type: 'checkbox' });
     var tags = h('input', { type: 'text', value: (a.tags || []).join(', '), placeholder: 'Comma separated tags' });
     var del = h('button', { class: 'k-btn danger sr-del', type: 'button', text: 'Delete', onclick: function () { mo.close(); deleteModal(a); } });
     var mo = K.modal({
@@ -118,12 +119,13 @@
       body: h('div', { class: 'lb-form' },
         K.row('Monitored', monitored, { tip: 'Download monitored albums from this artist' }),
         K.row('Monitor New Albums', newAlbums, { tip: 'Which new albums should be monitored' }),
-        K.row('Root Folder', root), K.row('Path', path), K.row('Tags', tags), del),
+        K.row('Root Folder', root), K.row('Path', path), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' }), K.row('Tags', tags), del),
       onOk: function () {
         mo.busy(true);
         var body = { monitored: monitored.checked, monitorNewAlbums: newAlbums.value, tags: tagsOf(tags.value) };
         if (root.value && +root.value !== a.rootFolderId) body.rootFolderId = +root.value;
         if (path.value.trim() !== (a.path || '')) body.path = path.value.trim();
+        if (move.checked && (body.rootFolderId || body.path)) body.moveFiles = true;
         A.call('PUT', '/library/artists/' + a.id, body).then(function (r) {
           mo.busy(false);
           if (!r.ok) { toast('error', msg(r, 'Could not save.')); return; }
@@ -436,14 +438,15 @@
       var mon = L.selectOf([NC, ['1', 'Monitored'], ['0', 'Unmonitored']], '', function () {});
       var ns = L.selectOf([NC, ['all', 'All Albums'], ['none', 'None']], '', function () {});
       var root = rootOptions(null, 'No Change');
+      var move = h('input', { type: 'checkbox' });
       var mo = K.modal({
         title: 'Edit Selected Artists', okText: 'Save',
-        body: h('div', { class: 'lb-form' }, K.row('Monitored', mon), K.row('Monitor New Albums', ns), K.row('Root Folder', root)),
+        body: h('div', { class: 'lb-form' }, K.row('Monitored', mon), K.row('Monitor New Albums', ns), K.row('Root Folder', root), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' })),
         onOk: function () {
           var body = { artistIds: sel };
           if (mon.value) body.monitored = mon.value === '1';
           if (ns.value) body.monitorNewAlbums = ns.value;
-          if (root.value) body.rootFolderId = +root.value;
+          if (root.value) { body.rootFolderId = +root.value; if (move.checked) body.moveFiles = true; }
           if (Object.keys(body).length === 1) { mo.close(); return; }
           mo.busy(true);
           A.call('PUT', '/library/artists/editor', body).then(function (r) {
