@@ -118,10 +118,7 @@
     return out;
   }
   // ---- Custom Filters (Sonarr's): a name and conditions on the series, all of which must hold ----
-  var CF_TEXT = [['contains', 'Contains'], ['notContains', 'Does not contain'], ['is', 'Is'], ['isNot', 'Is not'], ['startsWith', 'Starts with'], ['endsWith', 'Ends with']];
-  var CF_NUM = [['eq', 'Equal'], ['ne', 'Not equal'], ['gt', 'Greater than'], ['lt', 'Less than']];
-  var CF_LIST = [['contains', 'Contains'], ['notContains', 'Does not contain']];
-  var CF_IS = [['is', 'Is'], ['isNot', 'Is not']];
+  var CF = window.CustomFilters, CF_TEXT = CF.TEXT, CF_NUM = CF.NUM, CF_LIST = CF.LIST, CF_IS = CF.IS;
   var CF_PROPS = [
     { k: 'monitored', l: 'Monitored', t: 'enum', ops: CF_IS, opts: [['true', 'Yes'], ['false', 'No']], get: function (s) { return String(!!s.monitored); } },
     { k: 'status', l: 'Status', t: 'enum', ops: CF_IS, opts: [['continuing', 'Continuing'], ['upcoming', 'Upcoming'], ['ended', 'Ended']], get: function (s) { return s.status || 'continuing'; } },
@@ -142,36 +139,15 @@
     { k: 'size', l: 'Size on Disk (GB)', t: 'num', ops: CF_NUM, get: function (s) { return (s.sizeOnDisk || 0) / 1073741824; } },
     { k: 'added', l: 'Added (days ago)', t: 'num', ops: CF_NUM, get: function (s) { return s.addedAt ? (Date.now() - new Date(s.addedAt).getTime()) / 86400000 : null; } }
   ];
-  function cfProp(k) { return CF_PROPS.filter(function (p) { return p.k === k; })[0]; }
-  function cfMatch(s, c) {
-    var p = cfProp(c.key); if (!p) return true;
-    var v = p.get(s), want = c.value;
-    if (p.t === 'num') {
-      var n = Number(want); if (want === '' || isNaN(n) || v == null) return false;
-      return c.op === 'eq' ? Math.abs(v - n) < 0.005 : c.op === 'ne' ? Math.abs(v - n) >= 0.005 : c.op === 'gt' ? v > n : v < n;
-    }
-    if (p.t === 'list') {
-      var has = (v || []).some(function (x) { return String(x).toLowerCase().indexOf(String(want).toLowerCase()) >= 0; });
-      return c.op === 'contains' ? has : !has;
-    }
-    var a = String(v == null ? '' : v).toLowerCase(), b = String(want || '').toLowerCase();
-    switch (c.op) {
-      case 'contains': return a.indexOf(b) >= 0; case 'notContains': return a.indexOf(b) < 0;
-      case 'is': return a === b; case 'isNot': return a !== b;
-      case 'startsWith': return a.indexOf(b) === 0; case 'endsWith': return b === '' || a.slice(-b.length) === b;
-    }
-    return true;
-  }
-  function customById(st, key) { var id = String(key).slice(2); return (st.custom || []).filter(function (f) { return f.id === id; })[0]; }
   function filtered(list, key, st) {
-    var cf = /^c:/.test(key) && st ? customById(st, key) : null;
+    var cf = /^c:/.test(key) && st ? CF.byId(st, key) : null;
     return list.filter(function (s) {
       switch (key) {
         case 'monitored': return s.monitored; case 'unmonitored': return !s.monitored;
         case 'continuing': return s.status !== 'ended' && s.status !== 'upcoming'; case 'upcoming': return s.status === 'upcoming'; case 'ended': return s.status === 'ended';
         case 'missing': return missingCount(s) > 0;
       }
-      if (cf) return (cf.conditions || []).every(function (c) { return cfMatch(s, c); });
+      if (cf) return (cf.conditions || []).every(function (c) { return CF.match(s, c, CF_PROPS); });
       return true;
     });
   }
@@ -419,6 +395,7 @@
     container.appendChild(h('div', { class: 'lb-wrap' }, body, letters));
     container.appendChild(selBar);
 
+    var customs = CF.dialogs({ st: st, props: CF_PROPS, noun: 'Series', selectOf: L.selectOf, toast: toast, changed: function () { save(st); paintBar(); paint(); } });
     function visible() { return sorted(filtered(all, st.filter, st), st); }
     function ids() { return Object.keys(picked).filter(function (k) { return picked[k]; }).map(Number); }
 
@@ -463,51 +440,6 @@
       paintCols();
     }
 
-    // ---- the Custom Filters dialogs ----
-    function customChanged() { if (/^c:/.test(st.filter) && !customById(st, st.filter)) st.filter = 'all'; save(st); paintBar(); paint(); }
-    function customList() {
-      var listBox = h('div', { class: 'cf-list' });
-      var mo = K.modal({ title: 'Custom Filters', okText: 'Close', hideCancel: true, okClass: '', onOk: function () { mo.close(); },
-        body: h('div', {}, listBox, h('p', {}, h('button', { class: 'k-btn primary', type: 'button', text: 'Add Custom Filter', onclick: function () { customEdit(null, paintList); } }))) });
-      function paintList() {
-        listBox.textContent = '';
-        if (!st.custom.length) listBox.appendChild(h('p', { class: 'cf-none', text: 'No custom filters yet.' }));
-        st.custom.forEach(function (f) {
-          listBox.appendChild(h('div', { class: 'cf-item' }, h('span', { class: 'cf-name', text: f.label }),
-            h('button', { class: 'k-btn', type: 'button', text: 'Edit', onclick: function () { customEdit(f, paintList); } }),
-            K.confirmButton({ text: 'Delete', onConfirm: function () { st.custom = st.custom.filter(function (x) { return x !== f; }); customChanged(); paintList(); } })));
-        });
-      }
-      paintList();
-    }
-    function customEdit(f, done) {
-      var label = h('input', { type: 'text', class: 'lb-sel', value: f ? f.label : '', placeholder: 'Label' });
-      var rows = h('div', { class: 'cf-rows' }), conds = f ? f.conditions.map(function (c) { return { key: c.key, op: c.op, value: c.value }; }) : [{ key: 'monitored', op: 'is', value: 'true' }];
-      function paintRows() {
-        rows.textContent = '';
-        conds.forEach(function (c, i) {
-          var p = cfProp(c.key) || CF_PROPS[0];
-          var prop = L.selectOf(CF_PROPS.map(function (x) { return [x.k, x.l]; }), c.key, function (v) { var np = cfProp(v); c.key = v; c.op = np.ops[0][0]; c.value = np.opts ? np.opts[0][0] : ''; paintRows(); });
-          var op = L.selectOf(p.ops, c.op, function (v) { c.op = v; });
-          var val = p.opts ? L.selectOf(p.opts, c.value, function (v) { c.value = v; })
-            : h('input', { type: p.t === 'num' ? 'number' : 'text', class: 'lb-sel', value: c.value, 'aria-label': 'Value', oninput: function () { c.value = this.value; } });
-          rows.appendChild(h('div', { class: 'cf-row' }, prop, op, val,
-            h('button', { class: 'lb-ic', type: 'button', title: 'Remove condition', 'aria-label': 'Remove condition', disabled: conds.length < 2, onclick: function () { conds.splice(i, 1); paintRows(); } }, K.icon('x'))));
-        });
-      }
-      paintRows();
-      var mo = K.modal({ title: f ? 'Edit Custom Filter' : 'Add Custom Filter', okText: 'Save',
-        body: h('div', {}, h('label', { class: 'cf-l', text: 'Label' }), label, h('label', { class: 'cf-l', text: 'Series that match all of these' }), rows,
-          h('p', {}, h('button', { class: 'k-btn', type: 'button', text: 'Add Condition', onclick: function () { conds.push({ key: 'title', op: 'contains', value: '' }); paintRows(); } }))),
-        onOk: function () {
-          var name = label.value.trim();
-          if (!name) { toast('error', 'Give the filter a label.'); return; }
-          if (conds.some(function (c) { return c.value === '' || c.value == null; })) { toast('error', 'Every condition needs a value.'); return; }
-          var rec = { id: f ? f.id : String(Date.now()), label: name, conditions: conds };
-          if (f) st.custom = st.custom.map(function (x) { return x === f ? rec : x; }); else st.custom.push(rec);
-          customChanged(); mo.close(); if (done) done();
-        } });
-    }
     function paintBar() {
       bar.textContent = '';
       if (can()) bar.appendChild(L.updateAll('/library/series', reload));
@@ -527,7 +459,7 @@
         save(st); paint();
       }, { tickIcon: function () { return st.dir === 'asc' ? 'up' : 'down'; } }));
       var fitems = FILTERS.concat(st.custom.map(function (c) { return ['c:' + c.id, c.label]; }), [['custom', 'Custom Filters']]);
-      bar.appendChild(menuButton('funnel', 'Filter', fitems, function () { return st.filter; }, function (v) { if (v === 'custom') { customList(); return; } st.filter = v; save(st); paint(); }));
+      bar.appendChild(menuButton('funnel', 'Filter', fitems, function () { return st.filter; }, function (v) { if (v === 'custom') { customs.list(); return; } st.filter = v; save(st); paint(); }));
     }
 
     function actions(s, cls) {
