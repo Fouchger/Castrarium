@@ -12,14 +12,17 @@
 #
 # What it does, in this order, and stops at the first thing that is wrong:
 #   1. finds the running version and the newest release (GitHub's "latest release", which exists only once the images are
-#      published), and checks that the images of that version exist;
+#      published), and checks that the images of that version exist, Locksmith's (the Cloudflare solver, about 3.5 GB)
+#      included, and that the disk has room for it;
 #   2. backs up the database (pg_dump) into backups/ and checks the backup can be read back; nothing is deleted, ever;
 #   3. replaces docker-compose.yml with the one of the release (the old one is kept as docker-compose.yml.previous) and,
 #      only if .env already has a CASTRARIUM_VERSION line, updates that one line. Nothing else in .env changes, and
 #      docker-compose.override.yml (the folders mapped in Settings > Folders) is not touched;
 #   4. pulls the new images and runs `docker compose up -d`, which recreates only the containers whose image or
 #      settings changed: Postgres and Redis keep running and the data folders are not touched;
+#      Locksmith is pulled and started with them (from v0.0.4 on it is part of the stack);
 #   5. waits for the app to report healthy (migrations run when it starts, so a migration that fails shows up here);
+#      Locksmith is not waited for (the app works without it); its state is reported at the end;
 #   6. if it does not become healthy, puts the previous compose file and version back, starts the previous version and
 #      says how to restore the backup. The backup is kept.
 #
@@ -69,6 +72,25 @@ cd "$(dirname "$(readlink -f "$0")")"
 command -v docker >/dev/null 2>&1 || fail "docker is not installed or not on the PATH."
 docker compose version >/dev/null 2>&1 || fail "The 'docker compose' plugin is not available."
 docker info >/dev/null 2>&1 || fail "Cannot talk to the Docker daemon (is it running, and are you allowed to use it? Try sudo)."
+
+# Locksmith, the Cloudflare solver, is part of the stack. Its image is about 3.5 GB, so say so and check the disk
+# Docker keeps its images on before pulling. CASTRARIUM_SKIP_DISK_CHECK=1 skips the check.
+SOLVER_IMAGE_REPO="ghcr.io/fouchger/castrarium-solver"
+SOLVER_NEED_GB=4   # the solver image plus some room
+docker_root_free_gb() {
+  local d; d="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"
+  [[ -n "$d" && -d "$d" ]] || d=/var/lib/docker
+  [[ -d "$d" ]] || d="$PWD"
+  df -Pk "$d" 2>/dev/null | awk 'NR==2{printf "%d", $4/1048576}'
+}
+# ver_ge A B: A >= B for dotted versions.
+ver_ge() { [[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" == "$2" ]]; }
+require_compose_20() {
+  local v; v="$(docker compose version --short 2>/dev/null | sed 's/^v//')"
+  ver_ge "${v:-0}" 2.20.0 || fail "Docker Compose ${v:-unknown} is too old: 2.20 or newer is needed (Locksmith is an optional dependency of the app in docker-compose.yml). Update the compose plugin (https://docs.docker.com/compose/install/linux/) and re-run."
+}
+
+require_compose_20
 command -v curl >/dev/null 2>&1 || fail "curl is required."
 
 # Two upgrades at once would fight over the compose file.
@@ -168,6 +190,26 @@ else
   docker manifest inspect "${IMAGE}:${TARGET}" >/dev/null 2>&1 || fail "${IMAGE}:${TARGET} does not exist (yet). Nothing was changed."
 fi
 
+# From v0.0.4 the release's compose file has a solver service: its image of the same version must exist as well,
+# and it is big. Read the compose file of the release now, so that this is known before anything changes.
+NEW_HAS_SOLVER=0
+if curl -fsSL "${REPO_RAW}/docker-compose.yml" 2>/dev/null | tr -d '\r' | grep -qE '^  solver:[[:space:]]*$'; then NEW_HAS_SOLVER=1; fi
+if [[ "$NEW_HAS_SOLVER" -eq 1 ]]; then
+  SOLVER_LOCAL=0; docker image inspect "${SOLVER_IMAGE_REPO}:${TARGET}" >/dev/null 2>&1 && SOLVER_LOCAL=1
+  if [[ "${CASTRARIUM_NO_PULL:-0}" == 1 ]]; then
+    [[ "$SOLVER_LOCAL" -eq 1 ]] || fail "${SOLVER_IMAGE_REPO}:${TARGET} is not on this host (CASTRARIUM_NO_PULL is set)."
+  elif [[ "$SOLVER_LOCAL" -eq 0 ]]; then
+    docker manifest inspect "${SOLVER_IMAGE_REPO}:${TARGET}" >/dev/null 2>&1 || fail "${SOLVER_IMAGE_REPO}:${TARGET} does not exist (yet). Nothing was changed."
+  fi
+  if [[ "$SOLVER_LOCAL" -eq 0 ]]; then
+    FREE_GB="$(docker_root_free_gb)"
+    info "Locksmith (the Cloudflare solver) is part of Castrarium: its image is about 3.5 GB; ${FREE_GB:-?} GB are free where Docker keeps images."
+    if [[ "${CASTRARIUM_SKIP_DISK_CHECK:-0}" != 1 && -n "$FREE_GB" ]] && (( FREE_GB < SOLVER_NEED_GB )); then
+      fail "Not enough free disk space for the Locksmith image: ${SOLVER_NEED_GB} GB are needed, ${FREE_GB} GB are free. Free some space (docker system prune removes unused images), or CASTRARIUM_SKIP_DISK_CHECK=1 to try anyway. Nothing was changed."
+    fi
+  fi
+fi
+
 # --- 2. back up the database -------------------------------------------------------
 mkdir -p backups
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -227,6 +269,15 @@ docker compose up -d || { warn "docker compose up failed."; rollback; exit 1; }
 info "Waiting for ${APP} to become healthy (up to ${WAIT} seconds; migrations run now) ..."
 if wait_healthy && [[ "$(running_version)" == "$TARGET" ]]; then
   ok "Castrarium ${TARGET} is running and healthy."
+  if [[ "$NEW_HAS_SOLVER" -eq 1 ]]; then
+    SOLVER_STATE=""
+    for _ in $(seq 1 20); do
+      SOLVER_STATE="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' castrarium-solver 2>/dev/null || true)"
+      [[ "$SOLVER_STATE" == "healthy" ]] && break
+      sleep 3
+    done
+    if [[ "$SOLVER_STATE" == "healthy" ]]; then ok "Locksmith (the Cloudflare solver) is running."; else warn "Locksmith has not reported healthy yet (state: ${SOLVER_STATE:-unknown}). Castrarium works without it; only sites behind a Cloudflare check need it. Check: docker compose logs solver"; fi
+  fi
   echo
   echo "  Before:  ${CURRENT}"
   echo "  Backup:  ${BACKUP}  (kept; delete old backups yourself when you no longer need them)"

@@ -24,6 +24,8 @@ services:
       # The compose project as this container sees it (the /workspace mount below) and as the host sees it.
       COMPOSE_PROJECT_DIR: /workspace
       CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
+      # Locksmith is part of the stack. An empty value in .env turns it off (nothing then passes a Cloudflare check).
+      CASTRARIUM_SOLVER_URL: ${CASTRARIUM_SOLVER_URL-http://solver:6970}
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/castrarium:/config
       # Settings > Folders reads docker-compose.yml here and writes docker-compose.override.yml (the extra
@@ -50,6 +52,9 @@ services:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
       socket-proxy: {condition: service_healthy}
+      # Started first, never waited for: a 3.5 GB image and a browser must not hold the app back, and a solver that cannot
+      # start (no disk, pull denied) must not stop it either. Needs Docker Compose 2.20 or newer.
+      solver: {condition: service_started, required: false}
   # Fronts the real Docker socket for the app. The app can only call the API areas enabled below (containers,
   # images, networks, volumes, and POST, which compose needs to create and start containers);
   # exec, build, swarm, secrets, plugins and the rest stay off because this image disables every area not listed.
@@ -113,16 +118,24 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 10
-  # Locksmith, the Cloudflare solver sidecar (Camoucat browser). Enabled with: docker compose --profile solver up
+  # Locksmith, the Cloudflare solver (Camoucat browser). It is a dependency of Castrarium, not an extra: it starts with the
+  # rest of the stack. The app does not wait for it and keeps working (library, requests, Torznab) while it is down.
   solver:
-    profiles: [solver]
     container_name: castrarium-solver
     networks: [castrarium]
     build: ./solver
+    restart: unless-stopped
     shm_size: 1gb
     ports: ["127.0.0.1:6970:6970"]
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/solver:/config
+    # Its own check, for docker ps and the upgrade scripts. start_period covers the browser warming up.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:6970/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
 # One private bridge network for all containers; they reach each other by service name
 # (postgres, redis, solver). Only the ports listed above are published on the host.
