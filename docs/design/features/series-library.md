@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `cf6cc8c` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `d1b30d7` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -168,7 +168,7 @@ refresh routes.
 ## 12. Known gaps
 
 - Monitoring has no effect yet, and there is no downloading or search. Preview Rename does not rename the series folder yet, and sidecar files are not renamed with the video.
-- Changing the root folder (bulk or single) never moves files or the path. Changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
+- Changing the root folder (bulk or single) does not move files or the path **unless Move Files is ticked** ([Move Files](folders-and-movies.md#4a-move-files-101)). Without it, changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
 - Update Monitoring on several series sends one request per series (Music now has a single bulk route).
 - The Series page loads the whole library at once (the route supports `limit` and `offset`, the page does not use them).
 - A TV request is picked up by TMDB id only, and pending (status 1) or declined requests are not. Season choices only set the monitoring when the series is first added.
