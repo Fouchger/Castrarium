@@ -368,7 +368,8 @@
           mo.busy(false);
           if (!r.ok) { toast('error', msg(r, 'Could not rename.')); return; }
           var bad = r.data.results.filter(function (x) { return x.status !== 'renamed'; }).length + (rf && r.data.folder !== 'renamed' ? 1 : 0);
-          toast(bad ? 'warning' : 'success', 'Renamed' + (bad ? ', ' + bad + ' skipped.' : '.'));
+          var kept = r.data.extrasNotRenamed || 0;
+          toast(bad || kept ? 'warning' : 'success', 'Renamed' + (bad ? ', ' + bad + ' skipped' : '') + (kept ? (bad ? '; ' : ', ') + kept + (kept === 1 ? ' subtitle file' : ' subtitle files') + ' could not be renamed with the video and still ' + (kept === 1 ? 'has' : 'have') + ' the old name' : '') + '.');
           mo.close(); if (done) done();
         });
       }
@@ -393,7 +394,9 @@
         var ok = it.status === 'rename';
         var cb = h('input', { type: 'checkbox', checked: ok, disabled: !ok });
         ticks.push({ id: it.fileId, cb: cb });
-        body.appendChild(row(cb, it.from, it.to, ok, it.status));
+        var rw = row(cb, it.from, it.to, ok, it.status);
+        (it.extras || []).map(function (x) { return h('div', { class: 'rn-extra', text: '+ ' + x.from + ' → ' + x.to + (x.status === 'rename' ? '' : ' (a file with the new name is already there, so this one keeps its name)') }); }).forEach(function (x) { rw.lastChild.appendChild(x); });
+        body.appendChild(rw);
       });
     });
   }

@@ -74,12 +74,14 @@ func (lm *libraryMovies) renamePlan(ctx context.Context, id int64) (p movieRenam
 	}
 	defer fr.Close()
 	targets := map[string]int{}
+	var allRels []string // every video file of the movie, so a subtitle file goes to the right video
 	for fr.Next() {
 		var fid int64
 		var relp, quality string
 		if err := fr.Scan(&fid, &relp, &quality); err != nil {
 			return p, "", http.StatusInternalServerError, "Unable to read the files."
 		}
+		allRels = append(allRels, relp)
 		to := naming.MovieFile(m, quality, path.Ext(relp))
 		if to == "" || to == relp {
 			continue
@@ -103,6 +105,9 @@ func (lm *libraryMovies) renamePlan(ctx context.Context, id int64) (p movieRenam
 	}
 	if p.Items == nil {
 		p.Items = []renameItem{}
+	}
+	for i := range p.Items {
+		p.Items[i].Extras = organize.FindExtras(base, p.Items[i].From, p.Items[i].To, allRels)
 	}
 	// the folder
 	if want := naming.MovieFolderName(m); want != "" && want != path.Base(p.FolderRel) {
@@ -157,18 +162,19 @@ func (lm *libraryMovies) renameApply(w http.ResponseWriter, r *http.Request) {
 		want[f] = true
 	}
 	type result struct {
-		FileID int64  `json:"fileId"`
-		Status string `json:"status"`
+		FileID int64    `json:"fileId"`
+		Status string   `json:"status"`
+		Extras []string `json:"extrasNotRenamed,omitempty"` // subtitle files that kept their old name
 	}
 	results := []result{}
-	renamed := 0
+	renamed, extrasRenamed, extrasKept := 0, 0, 0
 	for _, it := range p.Items {
 		if !want[it.FileID] {
 			continue
 		}
 		delete(want, it.FileID)
 		if it.Status != "rename" {
-			results = append(results, result{it.FileID, it.Status})
+			results = append(results, result{it.FileID, it.Status, nil})
 			continue
 		}
 		if err := organize.Move(p.Base, it.From, it.To); err != nil {
@@ -179,7 +185,7 @@ func (lm *libraryMovies) renameApply(w http.ResponseWriter, r *http.Request) {
 			case errors.Is(err, organize.ErrSourceGone):
 				st = "missing"
 			}
-			results = append(results, result{it.FileID, st})
+			results = append(results, result{it.FileID, st, nil})
 			continue
 		}
 		if _, err := lm.d.db.Exec(ctx, `UPDATE library_movie_files SET relative_path=$3 WHERE id=$1 AND movie_id=$2`, it.FileID, id, it.To); err != nil {
@@ -187,10 +193,15 @@ func (lm *libraryMovies) renameApply(w http.ResponseWriter, r *http.Request) {
 		}
 		organize.PruneEmpty(p.Base, it.From)
 		renamed++
-		results = append(results, result{it.FileID, "renamed"})
+		n, kept := organize.MoveExtras(p.Base, it.Extras)
+		for _, x := range it.Extras {
+			organize.PruneEmpty(p.Base, x.From)
+		}
+		extrasRenamed, extrasKept = extrasRenamed+n, extrasKept+len(kept)
+		results = append(results, result{it.FileID, "renamed", kept})
 	}
 	for f := range want {
-		results = append(results, result{f, "unchanged"})
+		results = append(results, result{f, "unchanged", nil})
 	}
 	folder := ""
 	if in.RenameFolder && p.Folder != nil {
@@ -208,5 +219,5 @@ func (lm *libraryMovies) renameApply(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"renamed": renamed, "folder": folder, "results": results})
+	writeJSON(w, http.StatusOK, map[string]any{"renamed": renamed, "extrasRenamed": extrasRenamed, "extrasNotRenamed": extrasKept, "folder": folder, "results": results})
 }
