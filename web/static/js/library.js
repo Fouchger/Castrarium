@@ -439,7 +439,7 @@
         h('li', {}, 'Point Castrarium to the folder containing all of your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ', not a specific one. e.g. ', h('code', { text: cfg.music ? cfg.rootEg : (cfg.tv ? '/tv' : '/movies') }), ' and not ',
           h('code', { text: cfg.music ? cfg.oneEg : (cfg.tv ? '/tv/show name' : '/movies/the matrix') }), '. Additionally, each ' + cfg.lower + ' must be in its own folder within the root/library folder.'),
         h('li', {}, 'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.'),
-        h('li', {}, 'Files are never moved or renamed.'))));
+        h('li', {}, 'Importing never moves or renames files. You can rename them afterwards with Preview Rename, which shows the new names first and changes nothing until you confirm.'))));
     wrap.appendChild(h('h2', { class: 'lb-h2', text: 'Folders' }));
     var box = h('div', {}, K.spinner());
     wrap.appendChild(box);
@@ -451,8 +451,8 @@
       A.call('GET', cfg.folders).then(function (r) {
         box.textContent = '';
         var rows = r.ok ? (r.data || []) : [];
-        allBtn.hidden = !rows.length;
-        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'No folders yet. Add the folder that holds your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ' in ', h('a', { href: '#/settings/folders', text: 'Settings > Folders' }), '.'))); return; }
+        allBtn.hidden = !rows.length; allBtn.style.display = rows.length ? '' : 'none'; // .k-btn would show a hidden button
+        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'No folder is set for your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ' yet. Add the folder that holds them in ', h('a', { href: '#/settings/folders', text: 'Settings > Folders' }), ', then come back to import.'))); return; }
         var t = h('table', { class: 'lb-table' }, h('thead', {}, h('tr', {}, h('th', { text: 'Path' }), h('th', { text: 'Free Space' }), h('th', { text: 'Unmapped Folders' }))));
         var tb = h('tbody');
         rows.forEach(function (f) {
@@ -720,7 +720,7 @@
           items.push({ rootId: r.rootId, name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.modes || cfg.tv ? 'all' : true, seriesType: 'standard', seasonFolder: true });
         });
       });
-      sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Files are never moved or renamed.' : '';
+      sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Importing never moves or renames files.' : '';
       items.forEach(paintRow); bar(); empty();
     });
   }
