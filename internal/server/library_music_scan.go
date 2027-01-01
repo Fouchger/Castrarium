@@ -308,6 +308,7 @@ var (
 	reDiscDashNum = regexp.MustCompile(`^(\d{1,2})[-.](\d{1,3})(?:\D|$)`)
 	reThreeDigits = regexp.MustCompile(`^([1-9])(\d{2})(?:\D|$)`)
 	reTrackOnly   = regexp.MustCompile(`^(\d{1,3})(?:\D|$)`)
+	reArtistAlbum = regexp.MustCompile(`^.+? - (\d{1,3}) - `) // Lidarr's own names: "Artist - Album - 01 - Title"
 	reDiscDir     = regexp.MustCompile(`(?i)^(?:cd|disc|disk)\s*[-_. ]?\s*(\d{1,2})(?:\D.*)?$`)
 )
 
@@ -333,6 +334,15 @@ func parseTrackNumber(name string, dirDisc int) (disc, number int, ok bool) {
 		}
 	}
 	if m := reTrackOnly.FindStringSubmatch(name); m != nil {
+		number, _ = strconv.Atoi(m[1])
+		disc = 1
+		if dirDisc > 0 {
+			disc = dirDisc
+		}
+		return disc, number, number > 0
+	}
+	// "Artist - Album - 01 - Title", the name Castrarium gives a file when it renames it
+	if m := reArtistAlbum.FindStringSubmatch(name); m != nil {
 		number, _ = strconv.Atoi(m[1])
 		disc = 1
 		if dirDisc > 0 {
