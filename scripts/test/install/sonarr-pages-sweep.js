@@ -63,6 +63,17 @@
     check('B-DIFF-1 Blocklist route shows its own page (#137)', b.own, document.title);
     check('B-DIFF-2 toolbar: Remove Selected, Clear, Options, Filter (#137)', b.built && has(b, ['Remove Selected', 'Clear', 'Options', 'Filter']), b.own ? b.btns.join() : 'no page');
     check('B-DIFF-3 empty list says "No blocklist items" (#137)', b.built && /No blocklist items/.test(b.text), b.own ? b.text.slice(0, 80) : 'no page');
+    // ---- movies too (Fouchger decided 2027-01-02: ONE page per area with a Movies / Series / All type filter)
+    // Radarr (read only) has the same pages with movie columns: Calendar (same toolbar), Wanted (Movie Title, Year, Status),
+    // Queue (Movie, Year, Languages, Quality, Formats, Time Left, Progress; no Import Selected), History (Movie, Languages,
+    // Quality, Formats, Date), Blocklist (same toolbar). Radarr has NO Statistics page.
+    const typed = p => p.built && ['Movies', 'Series'].every(x => p.text.includes(x));
+    check('X-DIFF-1 Calendar has a Movies / Series / All type filter (#427)', typed(c), c.stub ? 'stub' : 'no type filter');
+    check('X-DIFF-2 Wanted has a type filter; Movies shows Movie Title, Year, Status (#428)', typed(w) && ['Movie Title', 'Year'].every(x => w.text.includes(x)), w.stub ? 'stub' : 'missing');
+    check('X-DIFF-3 Statistics covers movies as well as series, or says it is series only (#429)', s.built && /Movies/.test(s.text), s.own ? 'no movie tiles' : 'no page');
+    check('X-DIFF-4 Queue has a type filter and a Movie column (#137)', typed(q) && /Movie/.test(q.text), q.own ? 'missing' : 'no page');
+    check('X-DIFF-5 History has a type filter and a Movie column (#137)', typed(h) && /Movie/.test(h.text), h.own ? 'missing' : 'no page');
+    check('X-DIFF-6 Blocklist has a type filter (#137)', typed(b), b.own ? 'missing' : 'no page');
     // ---- the Activity overview page that exists today
     const a = await page('#/activity', 'Activity');
     check('A-01 Activity route shows its own page', a.own, document.title);
