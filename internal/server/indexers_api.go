@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"castrarium/internal/auth"
+	"castrarium/internal/cardigann"
 	"castrarium/internal/indexers"
 	"castrarium/internal/secrets"
 	"castrarium/internal/store"
@@ -24,17 +25,25 @@ import (
 // ManageSettings: an indexer's address and key are settings, and a search reaches out to third-party services.
 
 type indexersAPI struct {
-	store  *store.Indexers
-	box    *secrets.Box
-	client *indexers.Client
-	log    *slog.Logger
+	store     *store.Indexers
+	box       *secrets.Box
+	client    *indexers.Client
+	defs      *cardigann.Catalog
+	userAgent string
+	mu        sync.Mutex
+	runners   map[int64]runnerEntry
+	log       *slog.Logger
 }
 
-func newIndexersAPI(db *pgxpool.Pool, box *secrets.Box, client *indexers.Client, log *slog.Logger) *indexersAPI {
+func newIndexersAPI(db *pgxpool.Pool, box *secrets.Box, client *indexers.Client, defs *cardigann.Catalog, log *slog.Logger) *indexersAPI {
+	ua := "Castrarium/" + Version + " (+https://github.com/Fouchger/Castrarium)"
 	if client == nil {
-		client = indexers.New("Castrarium/"+Version+" (+https://github.com/Fouchger/Castrarium)", 30*time.Second)
+		client = indexers.New(ua, 30*time.Second)
 	}
-	return &indexersAPI{store: store.NewIndexers(db), box: box, client: client, log: log}
+	if defs == nil {
+		defs = cardigann.NewCatalog()
+	}
+	return &indexersAPI{store: store.NewIndexers(db), box: box, client: client, defs: defs, userAgent: ua, log: log}
 }
 
 func (a *indexersAPI) routes(mux *http.ServeMux) {
@@ -42,6 +51,7 @@ func (a *indexersAPI) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/indexers", need(a.list, p))
 	mux.Handle("POST /api/v1/indexers", need(a.add, p))
 	mux.Handle("GET /api/v1/indexers/search", need(a.search, p))
+	mux.Handle("GET /api/v1/indexers/definitions", need(a.definitions, p))
 	mux.Handle("PUT /api/v1/indexers/{id}", need(a.update, p))
 	mux.Handle("DELETE /api/v1/indexers/{id}", need(a.remove, p))
 	mux.Handle("POST /api/v1/indexers/{id}/test", need(a.test, p))
@@ -69,19 +79,22 @@ type capsView struct {
 }
 
 type indexerView struct {
-	ID            int64      `json:"id"`
-	Name          string     `json:"name"`
-	Protocol      string     `json:"protocol"`
-	BaseURL       string     `json:"baseUrl"`
-	HasAPIKey     bool       `json:"hasApiKey"`
-	Enabled       bool       `json:"enabled"`
-	Priority      int        `json:"priority"`
-	Status        string     `json:"status"` // off, untested, ok, failing or paused
-	Failures      int        `json:"failures"`
-	LastError     string     `json:"lastError,omitempty"`
-	LastOK        *time.Time `json:"lastOk,omitempty"`
-	DisabledUntil *time.Time `json:"disabledUntil,omitempty"`
-	Caps          *capsView  `json:"caps,omitempty"`
+	ID            int64             `json:"id"`
+	Name          string            `json:"name"`
+	Protocol      string            `json:"protocol"`
+	BaseURL       string            `json:"baseUrl"`
+	HasAPIKey     bool              `json:"hasApiKey"`
+	DefinitionID  string            `json:"definitionId,omitempty"`
+	Settings      map[string]string `json:"settings,omitempty"`
+	SecretsSet    []string          `json:"secretsSet,omitempty"` // settings that hold a value the page never sees
+	Enabled       bool              `json:"enabled"`
+	Priority      int               `json:"priority"`
+	Status        string            `json:"status"` // off, untested, ok, failing or paused
+	Failures      int               `json:"failures"`
+	LastError     string            `json:"lastError,omitempty"`
+	LastOK        *time.Time        `json:"lastOk,omitempty"`
+	DisabledUntil *time.Time        `json:"disabledUntil,omitempty"`
+	Caps          *capsView         `json:"caps,omitempty"`
 }
 
 var modeOrder = []string{indexers.ModeSearch, indexers.ModeTV, indexers.ModeMovie, indexers.ModeMusic, indexers.ModeBook}
@@ -133,7 +146,7 @@ func (a *indexersAPI) list(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	out := make([]indexerView, len(rows))
 	for i, x := range rows {
-		out[i] = viewIndexer(x, now)
+		out[i] = a.view(x, now)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -145,8 +158,11 @@ type indexerBody struct {
 	Protocol string  `json:"protocol"`
 	BaseURL  string  `json:"baseUrl"`
 	APIKey   *string `json:"apiKey"` // nil keeps the stored key on an update; "" removes it
-	Enabled  *bool   `json:"enabled"`
-	Priority int     `json:"priority"`
+	// for protocol "cardigann": the definition and the user's settings for it (a password left out keeps its stored value)
+	DefinitionID string            `json:"definitionId"`
+	Settings     map[string]string `json:"settings"`
+	Enabled      *bool             `json:"enabled"`
+	Priority     int               `json:"priority"`
 }
 
 // check validates the fields every request has and returns a message for the first that is wrong.
@@ -155,9 +171,16 @@ func (b *indexerBody) check() string {
 	switch {
 	case b.Name == "" || utf8.RuneCountInString(b.Name) > 64:
 		return "The name must be 1 to 64 characters."
+	case b.Protocol == indexers.Cardigann:
+		if b.BaseURL != "" && indexers.ValidateURL(b.BaseURL) != nil {
+			return "The address " + indexers.ValidateURL(b.BaseURL).Error() + "."
+		}
+		if b.DefinitionID == "" {
+			return "Choose a definition."
+		}
 	case !indexers.ValidProtocol(b.Protocol):
-		return "The protocol must be torznab or newznab."
-	case indexers.ValidateURL(b.BaseURL) != nil:
+		return "The protocol must be torznab, newznab or cardigann."
+	case b.Protocol != indexers.Cardigann && indexers.ValidateURL(b.BaseURL) != nil:
 		return "The address " + indexers.ValidateURL(b.BaseURL).Error() + "."
 	case b.Priority != 0 && (b.Priority < 1 || b.Priority > 50):
 		return "The priority must be from 1 (preferred) to 50."
@@ -191,6 +214,19 @@ func (a *indexersAPI) add(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	x := store.Indexer{Name: b.Name, Protocol: b.Protocol, BaseURL: b.BaseURL, Enabled: b.Enabled == nil || *b.Enabled, Priority: b.Priority}
+	if b.Protocol == indexers.Cardigann {
+		def, ok := a.defs.Get(b.DefinitionID)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "That definition is not installed.")
+			return
+		}
+		enc, msg := a.sealSettings(def, b.Settings, nil)
+		if msg != "" {
+			writeErr(w, http.StatusServiceUnavailable, msg)
+			return
+		}
+		x.DefinitionID, x.SettingsEnc = def.ID, enc
+	}
 	if x.Priority == 0 {
 		x.Priority = 25
 	}
@@ -210,7 +246,7 @@ func (a *indexersAPI) add(w http.ResponseWriter, r *http.Request) {
 		a.dbFail(w, err, "add the indexer")
 	default:
 		a.audit(r, "added", "id", got.ID, "name", got.Name, "protocol", got.Protocol)
-		writeJSON(w, http.StatusCreated, viewIndexer(got, time.Now()))
+		writeJSON(w, http.StatusCreated, a.view(got, time.Now()))
 	}
 }
 
@@ -241,7 +277,24 @@ func (a *indexersAPI) update(w http.ResponseWriter, r *http.Request) {
 		a.dbFail(w, err, "retrieve the indexer")
 		return
 	}
-	x := store.Indexer{ID: id, Name: b.Name, Protocol: b.Protocol, BaseURL: b.BaseURL, APIKeyEnc: cur.APIKeyEnc, Enabled: cur.Enabled, Priority: cur.Priority}
+	x := store.Indexer{ID: id, Name: b.Name, Protocol: b.Protocol, BaseURL: b.BaseURL, APIKeyEnc: cur.APIKeyEnc, Enabled: cur.Enabled, Priority: cur.Priority, DefinitionID: cur.DefinitionID, SettingsEnc: cur.SettingsEnc}
+	if b.Protocol == indexers.Cardigann {
+		def, ok := a.defs.Get(b.DefinitionID)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "That definition is not installed.")
+			return
+		}
+		var kept map[string]string
+		if cur.DefinitionID == def.ID {
+			kept, _ = a.openSettings(cur)
+		}
+		enc, msg := a.sealSettings(def, b.Settings, kept)
+		if msg != "" {
+			writeErr(w, http.StatusServiceUnavailable, msg)
+			return
+		}
+		x.DefinitionID, x.SettingsEnc = def.ID, enc
+	}
 	if b.Enabled != nil {
 		x.Enabled = *b.Enabled
 	}
@@ -266,7 +319,7 @@ func (a *indexersAPI) update(w http.ResponseWriter, r *http.Request) {
 		a.dbFail(w, err, "update the indexer")
 	default:
 		a.audit(r, "updated", "id", id, "name", got.Name)
-		writeJSON(w, http.StatusOK, viewIndexer(got, time.Now()))
+		writeJSON(w, http.StatusOK, a.view(got, time.Now()))
 	}
 }
 
@@ -282,6 +335,7 @@ func (a *indexersAPI) remove(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.dbFail(w, err, "delete the indexer")
 	default:
+		a.forget(id)
 		a.audit(r, "deleted", "id", id)
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -338,9 +392,13 @@ func (a *indexersAPI) test(w http.ResponseWriter, r *http.Request) {
 		a.dbFail(w, err, "retrieve the indexer")
 		return
 	}
-	e, err := a.endpoint(x)
+	var e indexers.Endpoint
 	var caps indexers.Caps
-	if err == nil {
+	if x.Protocol == indexers.Cardigann {
+		tctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		caps, err = a.testDefinition(tctx, x)
+	} else if e, err = a.endpoint(x); err == nil {
 		caps, err = a.client.Caps(r.Context(), e)
 	}
 	a.record(r.Context(), id, err, r.Context())
@@ -354,7 +412,7 @@ func (a *indexersAPI) test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got, _ := a.store.Get(r.Context(), id)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "indexer": viewIndexer(got, time.Now())})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "indexer": a.view(got, time.Now())})
 }
 
 // sentence makes an error message start with a capital and end with a full stop, as the other messages here do.
@@ -413,6 +471,9 @@ func (a *indexersAPI) query(r *http.Request) (indexers.Query, string) {
 
 // source prepares one indexer for a search: its key opened and its caps known (asked for once if never tested).
 func (a *indexersAPI) source(ctx context.Context, x store.Indexer) (indexers.Source, error) {
+	if x.Protocol == indexers.Cardigann {
+		return a.definitionSource(x)
+	}
 	e, err := a.endpoint(x)
 	if err != nil {
 		return indexers.Source{}, err

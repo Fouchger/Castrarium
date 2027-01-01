@@ -1,0 +1,273 @@
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"castrarium/internal/cardigann"
+	"castrarium/internal/indexers"
+	"castrarium/internal/store"
+)
+
+// Indexers that are described by a definition (internal/cardigann): the list of definitions, the settings form each one
+// needs, and running one as an indexer. The user's settings (username, password, cookie) are stored sealed as one JSON
+// object and are never sent back: a password setting only reports that it is set.
+
+type settingView struct {
+	Name    string            `json:"name"`
+	Type    string            `json:"type"`
+	Label   string            `json:"label"`
+	Default string            `json:"default,omitempty"`
+	Options map[string]string `json:"options,omitempty"`
+}
+
+type definitionView struct {
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Description string        `json:"description,omitempty"`
+	Language    string        `json:"language,omitempty"`
+	Type        string        `json:"type,omitempty"` // public, semi-private or private
+	Links       []string      `json:"links"`
+	Settings    []settingView `json:"settings"`
+}
+
+func viewDefinition(d *cardigann.Definition) definitionView {
+	v := definitionView{ID: d.ID, Name: d.Name, Description: d.Description, Language: d.Language, Type: d.Type, Links: []string(d.Links), Settings: []settingView{}}
+	for _, s := range d.Settings {
+		v.Settings = append(v.Settings, settingView{Name: s.Name, Type: firstNonEmptyStr(s.Type, "text"), Label: firstNonEmptyStr(s.Label, s.Name), Default: s.DefaultValue(), Options: s.Options})
+	}
+	return v
+}
+
+func firstNonEmptyStr(s ...string) string {
+	for _, x := range s {
+		if x != "" {
+			return x
+		}
+	}
+	return ""
+}
+
+func (a *indexersAPI) definitions(w http.ResponseWriter, r *http.Request) {
+	out := []definitionView{}
+	for _, d := range a.defs.List() {
+		out = append(out, viewDefinition(d))
+	}
+	problems := []string{}
+	if a.defs != nil {
+		problems = append(problems, a.defs.Problems...)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"definitions": out, "problems": problems})
+}
+
+// secretSetting is a setting whose value is never sent back to the browser.
+func secretSetting(s cardigann.Setting) bool {
+	return s.Type == "password" || strings.Contains(strings.ToLower(s.Name), "cookie") || strings.Contains(strings.ToLower(s.Name), "apikey")
+}
+
+// openSettings returns the stored settings of an indexer.
+func (a *indexersAPI) openSettings(x store.Indexer) (map[string]string, error) {
+	out := map[string]string{}
+	if x.SettingsEnc == "" {
+		return out, nil
+	}
+	if a.box == nil {
+		return nil, errors.New("the settings cannot be read: the app has no secret key")
+	}
+	raw, err := a.box.Open(x.SettingsEnc)
+	if err != nil {
+		return nil, errors.New("the stored settings cannot be read (the secret key changed?): enter them again")
+	}
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, errors.New("the stored settings are damaged: enter them again")
+	}
+	return out, nil
+}
+
+// sealSettings checks the settings against the definition and seals them. Values of secret settings that the request leaves
+// out keep the stored value, so an edit form can be saved without typing the password again.
+func (a *indexersAPI) sealSettings(def *cardigann.Definition, given map[string]string, kept map[string]string) (string, string) {
+	merged := map[string]string{}
+	for _, s := range def.Settings {
+		if s.Type == "info" {
+			continue
+		}
+		v, has := given[s.Name]
+		if !has && kept != nil {
+			v, has = kept[s.Name]
+		}
+		v = strings.TrimSpace(v)
+		if len(v) > 4096 {
+			return "", "The setting " + s.Name + " is too long."
+		}
+		if has && v != "" {
+			merged[s.Name] = v
+		}
+	}
+	if len(merged) == 0 {
+		return "", ""
+	}
+	if a.box == nil {
+		return "", "Settings cannot be stored: the app has no secret key (CASTRARIUM_SECRET_KEY)."
+	}
+	b, _ := json.Marshal(merged)
+	enc, err := a.box.Seal(string(b))
+	if err != nil {
+		a.log.Warn("sealing indexer settings failed", "err", err)
+		return "", "The settings could not be stored."
+	}
+	return enc, ""
+}
+
+// missingSetting names the first required setting that has no value (checkboxes and info lines are never required).
+func missingSetting(def *cardigann.Definition, vals map[string]string) string {
+	for _, s := range def.Settings {
+		if s.Type == "info" || s.Type == "checkbox" || s.Type == "select" {
+			continue
+		}
+		if strings.TrimSpace(vals[s.Name]) == "" && s.DefaultValue() == "" {
+			return firstNonEmptyStr(s.Label, s.Name)
+		}
+	}
+	return ""
+}
+
+// viewSettings fills the settings part of the view of a definition-based indexer.
+func (a *indexersAPI) view(x store.Indexer, now time.Time) indexerView {
+	v := viewIndexer(x, now)
+	if x.Protocol != indexers.Cardigann {
+		return v
+	}
+	v.DefinitionID = x.DefinitionID
+	v.Settings, v.SecretsSet = map[string]string{}, []string{}
+	def, ok := a.defs.Get(x.DefinitionID)
+	if !ok {
+		v.LastError = firstNonEmptyStr(v.LastError, "The definition "+x.DefinitionID+" is not installed.")
+		return v
+	}
+	vals, err := a.openSettings(x)
+	if err != nil {
+		return v
+	}
+	for _, s := range def.Settings {
+		val, has := vals[s.Name]
+		switch {
+		case !has:
+		case secretSetting(s):
+			v.SecretsSet = append(v.SecretsSet, s.Name)
+		default:
+			v.Settings[s.Name] = val
+		}
+	}
+	sort.Strings(v.SecretsSet)
+	return v
+}
+
+// runnerFor returns the running session for an indexer: logged-in state is kept between searches, and rebuilt when the
+// definition, the address or the settings change.
+func (a *indexersAPI) runnerFor(x store.Indexer) (*cardigann.Runner, error) {
+	def, ok := a.defs.Get(x.DefinitionID)
+	if !ok {
+		return nil, errors.New("the definition " + x.DefinitionID + " is not installed")
+	}
+	sum := sha256.Sum256([]byte(x.DefinitionID + "|" + x.BaseURL + "|" + x.SettingsEnc))
+	sig := hex.EncodeToString(sum[:8])
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if e, ok := a.runners[x.ID]; ok && e.sig == sig {
+		return e.runner, nil
+	}
+	vals, err := a.openSettings(x)
+	if err != nil {
+		return nil, err
+	}
+	if x.BaseURL != "" {
+		vals["url"] = x.BaseURL
+	}
+	r := cardigann.New(def, vals)
+	r.UserAgent = a.userAgent
+	if a.runners == nil {
+		a.runners = map[int64]runnerEntry{}
+	}
+	a.runners[x.ID] = runnerEntry{sig: sig, runner: r}
+	return r, nil
+}
+
+type runnerEntry struct {
+	sig    string
+	runner *cardigann.Runner
+}
+
+func (a *indexersAPI) forget(id int64) {
+	a.mu.Lock()
+	delete(a.runners, id)
+	a.mu.Unlock()
+}
+
+// definitionCaps describes a definition the way a Torznab indexer describes itself.
+func definitionCaps(def *cardigann.Definition) indexers.Caps {
+	title, cats, tv, movie, music, book := def.TorznabCaps()
+	c := indexers.Caps{Title: title, Modes: map[string]indexers.Mode{indexers.ModeSearch: {Available: true, Params: []string{"q"}}}}
+	if tv {
+		c.Modes[indexers.ModeTV] = indexers.Mode{Available: true, Params: []string{"q", "season", "ep"}}
+	}
+	if movie {
+		c.Modes[indexers.ModeMovie] = indexers.Mode{Available: true, Params: []string{"q"}}
+	}
+	if music {
+		c.Modes[indexers.ModeMusic] = indexers.Mode{Available: true, Params: []string{"q"}}
+	}
+	if book {
+		c.Modes[indexers.ModeBook] = indexers.Mode{Available: true, Params: []string{"q"}}
+	}
+	seen := map[int]bool{}
+	for _, k := range cats {
+		if !seen[k.Standard.ID] {
+			seen[k.Standard.ID] = true
+			c.Categories = append(c.Categories, indexers.Category{ID: k.Standard.ID, Name: k.Standard.Name, Parent: k.Standard.Parent})
+		}
+	}
+	return c
+}
+
+// testDefinition runs the definition end to end (address, login, a search) and returns what it offers.
+func (a *indexersAPI) testDefinition(ctx context.Context, x store.Indexer) (indexers.Caps, error) {
+	r, err := a.runnerFor(x)
+	if err != nil {
+		return indexers.Caps{}, err
+	}
+	if err := r.Test(ctx); err != nil {
+		a.forget(x.ID) // start the next attempt with a fresh session
+		return indexers.Caps{}, err
+	}
+	return definitionCaps(r.Def), nil
+}
+
+// definitionSource prepares a definition-based indexer for a search.
+func (a *indexersAPI) definitionSource(x store.Indexer) (indexers.Source, error) {
+	r, err := a.runnerFor(x)
+	if err != nil {
+		return indexers.Source{}, err
+	}
+	return indexers.Source{ID: x.ID, Name: x.Name, Priority: x.Priority, Caps: definitionCaps(r.Def),
+		Search: func(ctx context.Context, q indexers.Query) ([]indexers.Result, error) {
+			res, err := r.Search(ctx, q)
+			if err != nil {
+				if errors.Is(err, cardigann.ErrChallenge) {
+					return nil, errors.New("the site asks for a browser check (Cloudflare) that this install cannot pass yet")
+				}
+				a.forget(x.ID)
+			}
+			return res, err
+		}}, nil
+}
+
+var _ sync.Locker = (*sync.Mutex)(nil)

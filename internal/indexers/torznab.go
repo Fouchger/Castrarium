@@ -27,6 +27,9 @@ const (
 // ValidProtocol reports whether p is a protocol this package can query.
 func ValidProtocol(p string) bool { return p == Torznab || p == Newznab }
 
+// Cardigann is the protocol of an indexer described by a definition (internal/cardigann), not by a Torznab address.
+const Cardigann = "cardigann"
+
 // Search modes (the "t" parameter of a request). A plain text search is always "search".
 const (
 	ModeSearch = "search"

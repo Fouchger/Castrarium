@@ -1,6 +1,7 @@
 package server
 
 import (
+	"castrarium/internal/cardigann"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -39,6 +40,7 @@ type Options struct {
 	MusicBrainz *musicbrainz.Client   // music metadata; nil means the real service (tests point it at a stub)
 	CoverDir    string                // where album covers are kept (a folder that survives restarts); empty means a temporary one
 	Indexers    *indexers.Client      // talks to the indexers; nil means the real one (tests can shorten its time limits)
+	Definitions *cardigann.Catalog    // indexer definitions; nil means none are installed
 }
 
 type identity struct {
