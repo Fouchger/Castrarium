@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"castrarium/internal/cardigann"
+	"castrarium/internal/solver"
 )
 
 const defTestSite = `<html><body><a class="logout">out</a><table>
@@ -200,5 +201,45 @@ search:
 	rows := res["results"].([]any)
 	if len(rows) != 1 || rows[0].(map[string]any)["title"] != "Solved Film" || sv.calls == 0 {
 		t.Fatalf("results %v calls %d", res, sv.calls)
+	}
+}
+
+// challengeSolver answers like Locksmith does: a BlockedError, or (as an older Locksmith did, #295) "ok" with the
+// challenge page itself.
+type challengeSolver struct{ asOK bool }
+
+func (s challengeSolver) Solve(_ context.Context, req cardigann.SolveRequest) (*cardigann.SolveResult, error) {
+	if s.asOK {
+		return &cardigann.SolveResult{Status: 403, URL: req.URL, Body: []byte("<html><title>Just a moment...</title></html>")}, nil
+	}
+	return nil, &solver.BlockedError{Reason: req.URL + " is still behind a challenge after every tier tried (impersonate, camoucat)."}
+}
+
+// A site that stays behind its check after Locksmith ran says "blocked by a challenge", not "the solver is not available".
+func TestChallengeThatStaysIsReportedAsBlocked(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cf-Mitigated", "challenge")
+		w.WriteHeader(403)
+		_, _ = w.Write([]byte("<html><title>Just a moment...</title></html>"))
+	}))
+	t.Cleanup(site.Close)
+	src := strings.ReplaceAll("id: guarded\nname: Guarded\ntype: public\nlinks: [SITE]\ncaps: {categorymappings: [{id: \"1\", cat: Movies}]}\nsearch:\n  path: /browse\n  rows: {selector: tr.r}\n  fields:\n    title: {selector: td.n}\n    download: {selector: a.d, attribute: href}\n    category: {text: \"1\"}\n", "SITE", site.URL)
+	cat := cardigann.NewCatalog()
+	if err := cat.Add("guarded.yml", []byte(src)); err != nil {
+		t.Fatal(err)
+	}
+	for name, sv := range map[string]challengeSolver{"blocked error": {}, "ok with the challenge page": {asOK: true}} {
+		e := setupWith(t, func(o *Options) { o.Definitions = cat; o.Solver = sv })
+		o := e.admin(t)
+		code, ix := o.do("POST", "/api/v1/indexers", map[string]any{"name": "G", "protocol": "cardigann", "definitionId": "guarded"})
+		want(t, name+": add", code, 201)
+		_, out := o.do("POST", fmt.Sprintf("/api/v1/indexers/%d/test", int64(ix["id"].(float64))), nil)
+		msg := strings.ToLower(fmt.Sprint(out["error"])) // the page capitalises the first letter
+		if out["ok"] != false || !strings.Contains(msg, "blocked by a challenge") || strings.Contains(msg, "not available") || strings.Contains(msg, "CASTRARIUM_SOLVER_URL") {
+			t.Fatalf("%s: %v", name, out)
+		}
+		if name == "blocked error" && !strings.Contains(msg, "impersonate, camoucat") {
+			t.Fatalf("the tiers tried are lost: %s", msg)
+		}
 	}
 }
