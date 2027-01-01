@@ -42,7 +42,7 @@ Discover page.
 
 **Library Import** (button on the Movies page) adds movies you already have. It needs the Manage Settings permission.
 
-1. Choose a Movies root folder, or press **Import All Folders** to look at all of them together. Each folder
+1. Choose a Movies root folder, or press **Import All Folders** (if no folder is set yet, the page says so and links to **Settings > Folders**, where you add one; the TV and Music import pages do the same) to look at all of them together. Each folder
    shows its free space and how many folders are waiting. Folders are added and removed under **Settings > Folders**, not
    here (see [Folders](Folders.md)).
 2. The next page lists **all** the folders waiting, at once. Each row shows a poster, the folder, and once matched the title and its details, with the options on the right. Press **Find Movie** on a row, or **Search N Folders** to look
@@ -51,14 +51,14 @@ Discover page.
    matches are ticked for you.
 3. If a folder has no match or the wrong one, use the search box on its row: a title and year, an IMDb id or `tmdb:603`.
    Matches already in your library show "requested or in library".
-4. The bar at the bottom has a select-all box with counters ("N of M selected"), **Compact rows**, **Metadata Settings** (source and language) and **Apply to Selected**. Choose whether to import as Monitored or Unmonitored, and the metadata language (it changes the language of searches and of folders named with a TMDB id),
+4. The bar at the bottom has a select-all box with counters ("N of M selected"), **Compact rows**, **Metadata Settings** (source and language) and **Apply to Selected**. Choose how to **Monitor** the movies: **Movie Only** (the default), **Movie and Collection** or **None** (imported but not monitored), and the metadata language (it changes the language of searches and of folders named with a TMDB id),
    tick the ones you want and press **Import**. Any folder that could not be imported stays on the page with the reason
    under it, so you can fix it and try again.
 
 If you imported a movie that was only requested, Castrarium gives that existing entry the folder instead of adding a second
 one. A movie that already has a folder is refused, and the message says where it is.
 
-**Import never moves, renames or copies files.** It only records the movies in Castrarium. (Renaming is a separate action, Preview Rename, on the movie page.) For the best matches, give each
+**Import never moves, renames or copies files.** It only records the movies in Castrarium. **Movie and Collection** is saved, but Castrarium does not add the other movies of a collection yet, so for now it works like Movie Only. (Renaming is a separate action, Preview Rename, on the movie page.) For the best matches, give each
 movie its own folder, named `Title (Year)`, with the quality in the file name (for example `movie.2008.bluray.mkv`). Only
 folders directly inside the root are looked at, and files such as trailers, samples and extras are ignored.
 
