@@ -67,6 +67,7 @@ func (lm *libraryMovies) renamePlan(ctx context.Context, id int64) (p movieRenam
 	p.RootReal, p.Base, p.FolderRel = realRoot, base, filepath.ToSlash(rel)
 
 	m := organize.Movie{Title: title, Year: year}
+	naming := d.naming(ctx, "movie")
 	fr, err := d.db.Query(ctx, `SELECT id, relative_path, quality FROM library_movie_files WHERE movie_id=$1 ORDER BY relative_path`, id)
 	if err != nil {
 		return p, "", http.StatusInternalServerError, "Unable to read the files."
@@ -79,7 +80,7 @@ func (lm *libraryMovies) renamePlan(ctx context.Context, id int64) (p movieRenam
 		if err := fr.Scan(&fid, &relp, &quality); err != nil {
 			return p, "", http.StatusInternalServerError, "Unable to read the files."
 		}
-		to := organize.MovieFile(m, quality, path.Ext(relp))
+		to := naming.MovieFile(m, quality, path.Ext(relp))
 		if to == "" || to == relp {
 			continue
 		}
@@ -104,7 +105,7 @@ func (lm *libraryMovies) renamePlan(ctx context.Context, id int64) (p movieRenam
 		p.Items = []renameItem{}
 	}
 	// the folder
-	if want := organize.MovieFolder(m); want != "" && want != path.Base(p.FolderRel) {
+	if want := naming.MovieFolderName(m); want != "" && want != path.Base(p.FolderRel) {
 		f := &renameFolder{From: path.Base(p.FolderRel), To: want, Status: "rename"}
 		if _, err := os.Lstat(filepath.Join(realRoot, filepath.FromSlash(path.Join(path.Dir(p.FolderRel), want)))); err == nil {
 			f.Status = "exists"

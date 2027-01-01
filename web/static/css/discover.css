@@ -525,3 +525,8 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .ix-search { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; max-width: 760px; } .ix-search .ix-q { flex: 1; min-width: 200px; }
 .ix-err { max-width: 28ch; white-space: normal; } .ix-title { max-width: 60ch; word-break: break-word; } .ix-title a { color: var(--accentDeep); text-decoration: none; }
 .ix-free { margin-left: 8px; } .ix-inline { display: flex; align-items: center; gap: 6px; margin-top: 6px; } .k-badge.danger { background: var(--dangerBackgroundColor); color: #fff; }
+
+/* Settings > Naming */
+.nm-format { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.nm-tokens { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.nm-examples { display: flex; flex-direction: column; gap: 6px; } .nm-ex { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; } .nm-exl { min-width: 120px; color: var(--inkMuted); font-size: 12px; } .nm-ex code { overflow-wrap: anywhere; }

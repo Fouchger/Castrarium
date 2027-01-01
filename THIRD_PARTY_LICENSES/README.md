@@ -23,7 +23,7 @@ licence text alone is not enough, in a local clone of each project. The commit c
 | [Radarr](radarr/NOTICE.md) | GPL-3.0 | Ported in part: movie library parsing and import, and the file and folder naming and rename of the movie library (see its NOTICE) |
 | [Cardigann](cardigann/NOTICE.md) | MIT | **In use.** The definition format and parts of the engine in `internal/cardigann` follow it (see its NOTICE) |
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
-| [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Ported in part: file-name parsing, the monitoring options and what a refresh keeps in the music library (see its NOTICE) |
+| [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Ported in part: file-name parsing, the monitoring options, what a refresh keeps, and the track naming and rename of the music library (see its NOTICE) |
 | [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied. Its vendored libraries need their own check |
 | [Byparr](byparr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
 | [autobrr](autobrr/NOTICE.md) | GPL-2.0-or-later | Planned. Nothing copied. "Or later" confirmed in its source headers |
