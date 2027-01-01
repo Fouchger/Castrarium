@@ -12,6 +12,7 @@
 package cardigann
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"regexp"
@@ -24,15 +25,15 @@ import (
 
 // Definition describes one tracker.
 type Definition struct {
-	ID           string        `yaml:"id"`
-	Site         string        `yaml:"site"` // the original Cardigann's name for id
-	Name         string        `yaml:"name"`
-	Description  string        `yaml:"description"`
-	Language     string        `yaml:"language"`
-	Type         string        `yaml:"type"` // public, semi-private or private
+	ID          string `yaml:"id"`
+	Site        string `yaml:"site"` // the original Cardigann's name for id
+	Name        string `yaml:"name"`
+	Description string `yaml:"description"`
+	Language    string `yaml:"language"`
+	Type        string `yaml:"type"` // public, semi-private or private
 	// Unverified marks a definition that has not been checked against the live site or a saved sample (private and
 	// Cloudflare-blocked sites, or ones ported without a check). The app labels it so; shipped, checked ones leave it out.
-	Unverified bool `yaml:"unverified"`
+	Unverified   bool          `yaml:"unverified"`
 	Encoding     string        `yaml:"encoding"`
 	Links        StringOrList  `yaml:"links"`
 	LegacyLinks  StringOrList  `yaml:"legacylinks"`
@@ -109,7 +110,7 @@ type Login struct {
 	Cookies   []string          `yaml:"cookies"`
 	Error     ErrorBlocks       `yaml:"error"`
 	Test      PageTest          `yaml:"test"`
-	Headers   map[string]string `yaml:"headers"`
+	Headers   headerMap         `yaml:"headers"`
 }
 
 // Enabled reports whether the definition has a login step.
@@ -163,7 +164,7 @@ type Search struct {
 	Inputs          map[string]string `yaml:"inputs"`
 	Paths           []SearchPath      `yaml:"paths"`
 	KeywordsFilters []Filter          `yaml:"keywordsfilters"`
-	Headers         map[string]string `yaml:"headers"`
+	Headers         headerMap         `yaml:"headers"`
 	Rows            Rows              `yaml:"rows"`
 	Fields          FieldList         `yaml:"fields"`
 	Response        ResponseBlock     `yaml:"response"`
@@ -279,11 +280,16 @@ func (f Filter) args() []string {
 func Parse(src []byte) (*Definition, error) {
 	d := Definition{Language: "en-US", Login: Login{Form: "form"}}
 	if err := yaml.Unmarshal(src, &d); err != nil {
-		return nil, fmt.Errorf("the definition is not valid YAML: %w", err)
+		// Some files escape a slash inside double quotes (\/), which is valid YAML 1.2 but not for this parser.
+		d = Definition{Language: "en-US", Login: Login{Form: "form"}}
+		if err2 := yaml.Unmarshal(bytes.ReplaceAll(src, []byte(`\/`), []byte("/")), &d); err2 != nil {
+			return nil, fmt.Errorf("the definition is not valid YAML: %w", err2)
+		}
 	}
 	if d.ID == "" {
 		d.ID = d.Site
 	}
+	d.ID = strings.ToLower(d.ID)
 	if !idPattern.MatchString(d.ID) {
 		return nil, errors.New("the definition needs an id of lower-case letters, digits and dashes")
 	}
@@ -367,4 +373,34 @@ func sortStrings(s []string) {
 			s[j], s[j-1] = s[j-1], s[j]
 		}
 	}
+}
+
+// headerMap is a set of request headers. A value is a string or a list of strings (the list form is joined with ", "),
+// because both shapes occur in definition files.
+type headerMap map[string]string
+
+func (h *headerMap) UnmarshalYAML(n *yaml.Node) error {
+	raw := map[string]yaml.Node{}
+	if err := n.Decode(&raw); err != nil {
+		return err
+	}
+	out := make(headerMap, len(raw))
+	for k, v := range raw {
+		switch v.Kind {
+		case yaml.SequenceNode:
+			var parts []string
+			if err := v.Decode(&parts); err != nil {
+				return err
+			}
+			out[k] = strings.Join(parts, ", ")
+		default:
+			var s string
+			if err := v.Decode(&s); err != nil {
+				return err
+			}
+			out[k] = s
+		}
+	}
+	*h = out
+	return nil
 }

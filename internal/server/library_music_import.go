@@ -106,11 +106,20 @@ func (lm *libraryMusic) importList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "The root folder cannot be read.")
 		return
 	}
+	dups := duplicateFolders(names)
+	queued := lm.queuedPaths(r.Context())
 	list := make([]map[string]any, 0, len(names))
 	for _, name := range names {
-		list = append(list, map[string]any{"folderName": name, "path": filepath.Join(root.Path, name), "parsed": folderTerm(name)})
+		row := map[string]any{"folderName": name, "path": filepath.Join(root.Path, name), "parsed": folderTerm(name)}
+		if first, ok := dups[name]; ok {
+			row["duplicateOf"] = first
+		}
+		if q, ok := queued[filepath.Join(root.Path, name)]; ok {
+			row["queue"] = q
+		}
+		list = append(list, row)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"total": len(list), "results": list})
+	writeJSON(w, http.StatusOK, map[string]any{"total": len(list), "results": list, "looseFiles": looseAudioFiles(root.Path)})
 }
 
 // ---- looking folders up on MusicBrainz ----
@@ -123,6 +132,7 @@ type artistCandidate struct {
 	Country        string `json:"country"`
 	BeginYear      int    `json:"beginYear"`
 	Score          int    `json:"score"`
+	FromTags       bool   `json:"fromTags,omitempty"` // the files name this artist; MusicBrainz could not confirm it
 	InLibrary      bool   `json:"inLibrary"`
 	Cover          string `json:"cover"` // a server-made address for the artist's cover (see library_music_coverproxy.go)
 }
@@ -258,17 +268,51 @@ func (lm *libraryMusic) importFolderLookup(w http.ResponseWriter, r *http.Reques
 	}
 	term, mbid := stripMBID(name)
 	o := map[string]any{"folderName": name, "path": path, "parsed": folderTerm(name), "quality": "Unknown", "size": int64(0), "fileCount": 0, "albumCount": 0}
-	if q, sz, n, ac, ok := scanMusicFolder(roots, path); ok {
-		o["quality"], o["size"], o["fileCount"], o["albumCount"] = q, sz, n, ac
-	}
-	c, err := lm.d.artistCandidates(ctx, term, mbid)
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, "MusicBrainz could not be reached.")
+	real, _, _ := safeDirIn(roots, path)
+	files, _ := findTrackFiles(real)
+	o["quality"], o["size"], o["fileCount"], o["albumCount"] = summariseTracks(files)
+	kind := folderKind(real, files)
+	o["kind"] = kind
+	if kind != kindArtist {
+		o["candidates"], o["selected"], o["message"] = []artistCandidate{}, nil, notArtistMessage[kind]
+		writeJSON(w, http.StatusOK, o)
 		return
 	}
+	// The tags come first: most tagged files name their artist by MusicBrainz id, which needs no search by name.
+	tags := readFolderTags(real, files)
+	useID := mbid
+	if useID == "" && tags != nil {
+		useID = tags.MBID
+	}
+	o["tagged"] = tags
+	c, err := lm.d.artistCandidates(ctx, term, useID)
+	if err != nil {
+		lm.d.log.Warn("library import: musicbrainz lookup failed", "folder", name, "err", err)
+		o["problem"] = mbProblem(err)
+		c = []artistCandidate{}
+		if tags != nil && useID == tags.MBID {
+			// MusicBrainz cannot confirm it now, but the files name this artist: offer that, marked as from the tags.
+			n := tags.Name
+			if n == "" {
+				n = term
+			}
+			c = []artistCandidate{{MBID: tags.MBID, Name: n, Score: 100, FromTags: true}}
+		}
+	}
 	lm.d.markArtistsInLibrary(ctx, c)
+	var sel *artistCandidate
+	if tags != nil {
+		for i := range c {
+			if c[i].MBID == tags.MBID {
+				sel = &c[i]
+			}
+		}
+	}
+	if sel == nil {
+		sel = bestArtist(term, c)
+	}
 	o["candidates"] = c
-	o["selected"] = bestArtist(term, c)
+	o["selected"] = sel
 	writeJSON(w, http.StatusOK, o)
 }
 
@@ -286,7 +330,8 @@ func (lm *libraryMusic) importLookup(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := lm.d.artistCandidates(r.Context(), term, mbid)
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, "MusicBrainz could not be reached.")
+		lm.d.log.Warn("library import: musicbrainz search failed", "err", err)
+		writeErr(w, http.StatusBadGateway, mbProblem(err).Message)
 		return
 	}
 	lm.d.markArtistsInLibrary(r.Context(), c)
@@ -341,6 +386,18 @@ func (lm *libraryMusic) importArtists(w http.ResponseWriter, r *http.Request) {
 
 // importOne makes one library artist from an existing folder. It moves and renames nothing.
 func (lm *libraryMusic) importOne(ctx context.Context, roots []rootRow, it artistImportItem) (int, string, int64) {
+	var k musicbrainz.Kind
+	return lm.importOneK(ctx, roots, it, &k)
+}
+
+// importOneKind is importOne that also says which kind of MusicBrainz failure (if any) made it fail.
+func (lm *libraryMusic) importOneKind(ctx context.Context, roots []rootRow, it artistImportItem) (int, string, int64, musicbrainz.Kind) {
+	var k musicbrainz.Kind
+	code, msg, id := lm.importOneK(ctx, roots, it, &k)
+	return code, msg, id, k
+}
+
+func (lm *libraryMusic) importOneK(ctx context.Context, roots []rootRow, it artistImportItem, kind *musicbrainz.Kind) (int, string, int64) {
 	d := lm.d
 	if !musicbrainz.IsMBID(it.MBID) {
 		return http.StatusBadRequest, "A MusicBrainz id is required.", 0
@@ -405,12 +462,48 @@ func (lm *libraryMusic) importOne(ctx context.Context, roots []rootRow, it artis
 	if taken {
 		return http.StatusConflict, "Another artist already uses this folder.", 0
 	}
+	// A folder whose own file tags name this artist does not have to wait for MusicBrainz: it is imported from the tags
+	// (when MusicBrainz is failing now, or just failed) and the worker reads the details later.
+	var tags *folderTags
+	if real, _, err := safeDirIn(roots, it.Path); err == nil {
+		if files, _ := findTrackFiles(real); len(files) > 0 {
+			if t := readFolderTags(real, files); t != nil && t.MBID == it.MBID {
+				tags = t
+			}
+		}
+	}
+	fromTags := func(cause error) (int, string, int64) {
+		id, err := lm.importFromTags(ctx, root.ID, path, filepath.Base(path), tags, cause, newAlbums, mode != "none")
+		switch {
+		case errors.Is(err, errPathTaken):
+			return http.StatusConflict, "This artist or folder is already in the library.", 0
+		case err != nil:
+			d.log.Warn("library: import from tags failed", "err", err)
+			return http.StatusInternalServerError, "Unable to import the artist.", 0
+		case id == 0:
+			return http.StatusConflict, "This artist or folder is already in the library.", 0
+		}
+		return finish(id, nil, false)
+	}
+	if tags != nil && lm.down.active() {
+		return fromTags(nil)
+	}
 	a, rgs, err := d.artistDetails(ctx, it.MBID)
 	switch {
 	case errors.Is(err, musicbrainz.ErrNotFound):
 		return http.StatusNotFound, "MusicBrainz does not know this artist.", 0
 	case err != nil:
 		d.log.Warn("library: musicbrainz lookup failed during import", "mbid", it.MBID, "err", err)
+		if k := musicbrainz.KindOf(err); k != "" {
+			*kind = k
+			lm.down.mark()
+			if tags != nil {
+				return fromTags(err)
+			}
+		}
+		if p := mbProblem(err); p != nil {
+			return http.StatusBadGateway, p.Message, 0
+		}
 		return http.StatusBadGateway, "Unable to retrieve the artist from MusicBrainz.", 0
 	}
 	id, created, err := d.insertArtist(ctx, a, "import", &root.ID, &path, mode != "none", newAlbums)

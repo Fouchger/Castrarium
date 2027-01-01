@@ -118,9 +118,14 @@ type musicStub struct {
 	onlyLive       atomic.Bool // Band Two has a live record and nothing else
 	requests       atomic.Int64
 	covers         atomic.Int64 // image downloads
+	down           atomic.Int64 // the next N metadata requests answer this status (0: none)
 }
 
 func (m *musicStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if st := int(m.down.Load()); st != 0 && !strings.HasPrefix(r.URL.Path, "/release-group/") && !strings.HasPrefix(r.URL.Path, "/files/") {
+		http.Error(w, "down", st)
+		return
+	}
 	// The Cover Art Archive: a cover, a redirect to a file, a release group without a cover, and a failure.
 	if strings.HasPrefix(r.URL.Path, "/release-group/") || strings.HasPrefix(r.URL.Path, "/files/") {
 		if !strings.HasPrefix(r.Header.Get("User-Agent"), "Castrarium/") {
@@ -270,6 +275,7 @@ func setupMusicLibrary(t *testing.T) (*env, *musicStub) {
 	t.Cleanup(ts.Close)
 	mb := musicbrainz.New(ts.URL, "test")
 	mb.Interval, mb.PageSize = 0, 3 // no waiting between requests, and the release groups come in pages
+	mb.RetryWait = time.Millisecond
 	mb.CoverBase = ts.URL
 	ro, err := redis.ParseURL(os.Getenv("CASTRARIUM_TEST_REDIS_URL"))
 	if err != nil {
@@ -279,6 +285,7 @@ func setupMusicLibrary(t *testing.T) (*env, *musicStub) {
 	t.Cleanup(func() { rdb.Close() })
 	s := New(modules.Deps{DB: e.pool, Redis: rdb, Blobs: &cache.MemBlobs{}}, nil,
 		fstest.MapFS{"index.html": {Data: []byte("x")}}, quiet, Options{Mailer: e.mailer, Secrets: secrets.NewRandom(), MusicBrainz: mb, CoverDir: e.coverDir})
+	e.music = s.music
 	e.srv.Close()
 	e.srv = httptest.NewServer(s.Handler())
 	t.Cleanup(e.srv.Close)
@@ -833,7 +840,7 @@ func TestMusicLibraryGaps(t *testing.T) {
 	}
 }
 
-func init() { musicCoversAsync = false } // the tests read a cover the moment an artist is added
+func init() { musicCoversAsync = false; musicMatcherAsync = false } // the tests read a cover the moment an artist is added
 
 // coverFiles lists what is stored under the cover folder, as paths relative to it.
 func coverFiles(t *testing.T, dir string) []string {

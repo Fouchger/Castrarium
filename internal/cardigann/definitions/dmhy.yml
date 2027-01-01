@@ -1,0 +1,80 @@
+# Dmhy (动漫花园), the Chinese anime, manga, music, game and Japanese drama release site. Written for Castrarium from
+# the site's own search page; checked live on 2027-01-01.
+id: dmhy
+name: Dmhy
+description: Public release site for anime, manga, music, games and Japanese drama (Chinese and Japanese releases)
+language: zh-TW
+type: public
+links:
+  - https://www.dmhy.org/
+caps:
+  categorymappings:
+    - {id: "2", cat: TV/Anime, desc: Anime}
+    - {id: "31", cat: TV/Anime, desc: Anime - Complete seasons}
+    - {id: "3", cat: Books/Comics, desc: Manga}
+    - {id: "41", cat: Books/Comics, desc: Manga - Hong Kong and Taiwan editions}
+    - {id: "42", cat: Books/Comics, desc: Manga - Japanese editions}
+    - {id: "4", cat: Audio, desc: Music}
+    - {id: "43", cat: Audio, desc: Music - Anime music}
+    - {id: "44", cat: Audio, desc: Music - Doujin music}
+    - {id: "15", cat: Audio, desc: Music - Pop music}
+    - {id: "6", cat: TV, desc: Japanese drama}
+    - {id: "7", cat: TV/Other, desc: RAW}
+    - {id: "9", cat: PC/Games, desc: Games}
+    - {id: "17", cat: PC/Games, desc: Games - PC}
+    - {id: "18", cat: Console, desc: Games - Consoles}
+    - {id: "19", cat: Console, desc: Games - Handhelds}
+    - {id: "20", cat: PC/Games, desc: Games - Online}
+    - {id: "21", cat: Other/Misc, desc: Games - Merchandise}
+    - {id: "12", cat: TV/Other, desc: Tokusatsu}
+    - {id: "1", cat: Other/Misc, desc: Other}
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+search:
+  path: /topics/list
+  response:
+    noresultsmessage: 沒有可顯示資源
+  inputs:
+    keyword: "{{ .Keywords }}"
+    sort_id: "{{ if eq (len .Categories) 1 }}{{ index .Categories 0 }}{{ else }}0{{ end }}"
+  rows:
+    selector: table#topic_list tbody tr
+  fields:
+    category:
+      selector: td:nth-child(2) a
+      attribute: href
+      filters:
+        - name: regexp
+          args: 'sort_id/(\d+)'
+    title:
+      selector: td.title a[href^="/topics/view/"]
+    details:
+      selector: td.title a[href^="/topics/view/"]
+      attribute: href
+    magnet:
+      selector: a.arrow-magnet
+      attribute: href
+    infohash:
+      selector: a.download-xl
+      attribute: data-magnet
+      filters:
+        - name: regexp
+          args: 'btih:([0-9a-fA-F]{40})'
+    size:
+      selector: td:nth-child(5)
+    date:
+      selector: td:nth-child(1)
+      remove: span
+      filters:
+        - name: dateparse
+          args: "2006/01/02 15:04"
+    seeders:
+      selector: td:nth-child(6)
+      optional: true
+    leechers:
+      selector: td:nth-child(7)
+      optional: true
+    grabs:
+      selector: td:nth-child(8)
+      optional: true

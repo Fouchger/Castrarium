@@ -1,0 +1,146 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett): src/Jackett.Common/Definitions/magnetcat.yml at commit 615c744175e0b17acdf06f94ddd75e4e03b63fe4, fetched 2027-01-01.
+# Licence relied on: GPL-2.0 with no version stated, section 9 chosen as version 3 (decision by Fouchger, 2027-01-01; see THIRD_PARTY_LICENSES/jackett/NOTICE.md).
+# Castrarium change: checked live on 2027-01-01 with a search for "ubuntu" (20 results, complete first row); `unverified` removed.
+---
+id: magnetcat
+name: Magnet Cat
+description: "Magnet Cat is a Public Tracker for MOVIES / TV / GENERAL"
+language: en-US
+type: public
+encoding: UTF-8
+requestDelay: 2
+# current domain finder https://魔法猫咪.lol/ or https://哆啦a猫.com/
+links:
+  - https://magnetcatcat.com/
+  - https://clmclm.com/
+  - https://t6liyk03.8800591.xyz/
+  - https://xliqmqt0.8800592.xyz/
+  - https://4sgauvxm.8800593.xyz/
+  - https://ionwiegs.8800594.xyz/
+legacylinks:
+  - https://9gwf1eio.8800591.xyz/
+  - https://s215j3wt.8800592.xyz/
+  - https://blra74eg.8800593.xyz/
+  - https://xjlv7dn5.8800594.xyz/
+  - https://n2cklec9.8800591.xyz/
+  - https://6p3fzz7t.8800592.xyz/
+  - https://dbjh7j5s.8800593.xyz/
+  - https://9564k96l.8800594.xyz/
+  - https://u7ngg047.8800591.xyz/
+  - https://iwnczqz9.8800592.xyz/
+  - https://k1dmgrpo.8800593.xyz/
+  - https://i5s2o6zc.8800594.xyz/
+  - https://9jvv64kk.8800591.xyz/
+  - https://wjn8xe3u.8800592.xyz/
+  - https://1i89e71s.8800593.xyz/
+  - https://yaeicoft.8800594.xyz/
+  - https://kiko51u8.8800591.xyz/
+  - https://sdy0uwpl.8800592.xyz/
+  - https://uwq75nok.8800593.xyz/
+  - https://bb6rr3uh.8800594.xyz/
+  - https://9bwavvl6.8800591.xyz/
+  - https://5kdm8820.8800592.xyz/
+  - https://mwesytgm.8800593.xyz/
+  - https://vixw7swu.8800594.xyz/
+  - https://m4a7gbc5.8800591.xyz/
+  - https://lweacggi.8800592.xyz/
+  - https://c17ckwm5.8800593.xyz/
+  - https://4cgdqndp.8800594.xyz/
+  - https://e2ruwhkc.8800591.xyz/
+  - https://ttaazc7h.8800592.xyz/
+  - https://rx0tw4ow.8800593.xyz/
+  - https://viz6kiod.8800594.xyz/
+
+caps:
+  categorymappings:
+    - {id: 影视, cat: TV, desc: 影视}
+    - {id: 影视, cat: Movies, desc: 影视}
+    - {id: 音乐, cat: Audio, desc: 音乐}
+    - {id: 图像, cat: Other, desc: 图像}
+    - {id: 文档书籍, cat: Books, desc: 文档书籍}
+    - {id: 压缩文件, cat: Other, desc: 压缩文件}
+    - {id: 安装包, cat: PC, desc: 安装包}
+    - {id: 其他, cat: Other, desc: 其他}
+
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+    movie-search: [q]
+    music-search: [q]
+    book-search: [q]
+
+settings:
+  - name: cat-id
+    type: select
+    label: Category
+    default: 0
+    options:
+      0: 全部(All categories)
+      1: 影视(Movies and TV shows)
+      2: 音乐(Music)
+      3: 图像(Images)
+      4: 文档书籍(Documents)
+      5: 压缩文件(Archives)
+      6: 安装包(Apps)
+      7: 其他(Other)
+  - name: sort
+    type: select
+    label: Sort requested from site
+    default: 2
+    options:
+      2: created
+      1: size
+      0: relevance
+
+search:
+  paths:
+    - path: "search-{{ if .Keywords }}{{ .Keywords }}{{ else }}{{ .Today.Year }}{{ end }}-{{ .Config.cat-id }}-{{ .Config.sort }}-1.html"
+  error:
+    - selector: :root:contains("Internal Server Error")
+
+  rows:
+    selector: article.zsky-result-row
+
+  fields:
+    categorydesc:
+      selector: a[href^="/hash/"] span
+      filters:
+        - name: replace
+          args: ["【", ""]
+        - name: replace
+          args: ["】", ""]
+    title:
+      selector: a[href^="/hash/"]
+      remove: span
+    details:
+      selector: a[href^="/hash/"]
+      attribute: href
+    infohash:
+      selector: a[href^="/hash/"]
+      attribute: href
+      filters:
+        - name: regexp
+          args: ([A-F|a-f|0-9]{40})
+    date:
+      selector: div.zsky-result-meta span:nth-child(1)
+      filters:
+        - name: re_replace
+          args: ["添加时间：", ""]
+        - name: append
+          args: " +08:00" # CST
+        - name: dateparse
+          args: "yyyy-MM-dd zzz"
+    size:
+      selector: div.zsky-result-meta span:nth-child(2)
+      filters:
+        - name: re_replace
+          args: ["大小：", ""]
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
+# engine n/a

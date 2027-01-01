@@ -2,11 +2,14 @@ package cardigann
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"castrarium/internal/indexers"
 )
@@ -120,6 +123,9 @@ func TestInternetArchiveShape(t *testing.T) {
 
 // TestLiveBuiltin asks the real sites. It needs the internet and is not part of CI: run it with
 // CASTRARIUM_LIVE_DEFINITIONS=1 after writing or changing a definition, and record the date in the definition's header.
+// liveTerm is the search text for sites where "ubuntu" finds nothing by design (anime-only sites).
+var liveTerm = map[string]string{"animetosho": "one piece", "bangumi-moe": "one piece", "subsplease": "one piece"}
+
 func TestLiveBuiltin(t *testing.T) {
 	if os.Getenv("CASTRARIUM_LIVE_DEFINITIONS") == "" {
 		t.Skip("set CASTRARIUM_LIVE_DEFINITIONS=1 to check the definitions against the real sites")
@@ -131,7 +137,11 @@ func TestLiveBuiltin(t *testing.T) {
 		t.Run(d.ID, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 60e9)
 			defer cancel()
-			res, err := New(d, nil).Search(ctx, indexers.Query{Text: "ubuntu"})
+			term := "ubuntu"
+			if w, ok := liveTerm[d.ID]; ok {
+				term = w
+			}
+			res, err := New(d, nil).Search(ctx, indexers.Query{Text: term})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -151,5 +161,116 @@ func TestUnverifiedFlag(t *testing.T) {
 	d, err := Parse([]byte("id: x\nname: X\ntype: public\nunverified: true\nlinks: [https://x.test]\nsearch: {path: /, rows: {selector: tr}, fields: {title: {selector: td}, download: {selector: a, attribute: href}}}\n"))
 	if err != nil || !d.Unverified {
 		t.Fatalf("%v %+v", err, d)
+	}
+}
+
+// TestLiveReport walks the public definitions still marked unverified, one site at a time and slowly, and writes what it
+// found to the file named by CASTRARIUM_LIVE_REPORT (one line per definition: id, verdict, result count, search text,
+// detail). A site that answers 403, 429 or a browser check is recorded and left alone, never retried.
+// CASTRARIUM_LIVE_ONLY limits it to a comma-separated list of ids.
+func TestLiveReport(t *testing.T) {
+	path := os.Getenv("CASTRARIUM_LIVE_REPORT")
+	if path == "" {
+		t.Skip("set CASTRARIUM_LIVE_REPORT=<file> to check the unverified public definitions against the real sites")
+	}
+	only := map[string]bool{}
+	for _, id := range strings.Split(os.Getenv("CASTRARIUM_LIVE_ONLY"), ",") {
+		if id != "" {
+			only[id] = true
+		}
+	}
+	out, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	for _, d := range Builtin().List() {
+		if d.Type != "public" || !d.Unverified || (len(only) > 0 && !only[d.ID]) {
+			continue
+		}
+		verdict, n, term, detail := "fail", 0, "", ""
+		for _, q := range []string{"ubuntu", "one piece", "2024"} {
+			term = q
+			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+			res, err := New(d, nil).Search(ctx, indexers.Query{Text: q})
+			cancel()
+			if err != nil {
+				detail = err.Error()
+				if errors.Is(err, ErrChallenge) {
+					verdict = "challenge"
+				} else if strings.Contains(detail, "status 403") || strings.Contains(detail, "status 429") {
+					verdict = "blocked"
+				}
+				break // an error is recorded once, never retried
+			}
+			n = len(res)
+			if n > 0 {
+				x := res[0]
+				if x.Title == "" || (x.DownloadURL == "" && x.MagnetURL == "" && x.InfoHash == "") {
+					verdict, detail = "incomplete", fmt.Sprintf("%+v", x)
+				} else {
+					verdict = "ok"
+				}
+				break
+			}
+			verdict, detail = "empty", "no results"
+			time.Sleep(3 * time.Second)
+		}
+		fmt.Fprintf(out, "%s\t%s\t%d\t%s\t%s\n", d.ID, verdict, n, term, strings.ReplaceAll(detail, "\n", " "))
+		time.Sleep(3 * time.Second)
+	}
+}
+
+func TestTemplateHyphenConfigAndJoin(t *testing.T) {
+	vars := map[string]any{"Config": map[string]any{"filter-id": "2", "on": true}, "Categories": []string{"1", "2"}}
+	for tpl, want := range map[string]string{
+		"{{ .Config.filter-id }}":                         "2",
+		"{{ if .Config.filter-id }}y{{ else }}n{{ end }}": "y",
+		"{{ .Config.missing-key }}":                       "",
+		`{{ join .Categories "," }}`:                      "1,2",
+		`{{ join "," .Categories }}`:                      "1,2",
+	} {
+		got, err := apply(tpl, vars)
+		if err != nil || got != want {
+			t.Errorf("%s: got %q %v want %q", tpl, got, err, want)
+		}
+	}
+	if got, err := apply(`{{ join .Categories "," }}`, map[string]any{}); err != nil || got != "" {
+		t.Errorf("empty: %q %v", got, err)
+	}
+}
+
+func TestTemplateNestedAndRegexEscapes(t *testing.T) {
+	vars := map[string]any{"Config": map[string]any{}, "Categories": []string{"1", "2"}, "Keywords": "a  b"}
+	for tpl, want := range map[string]string{
+		`{{ if eq "x{{ join .Categories "," }}" "x1,2" }}yes{{ else }}no{{ end }}`: "yes",
+		`{{ re_replace .Keywords "\s+" "-" }}`:                                     "a-b",
+		`{{ re_replace "p07 q" "\b0(\d{1})\b" "$1" }}`:                             "p07 q",
+		`{{ re_replace "a 07 b" "\b0(\d)\b" "<$1>" }}`:                             "a <7> b",
+		`{{ "say \"hi\"" }}`:                                                       `say "hi"`,
+	} {
+		got, err := apply(tpl, vars)
+		if err != nil || got != want {
+			t.Errorf("%s: got %q %v want %q", tpl, got, err, want)
+		}
+	}
+}
+
+func TestGoLayoutFromDotNet(t *testing.T) {
+	for in, want := range map[string]string{
+		"yyyy-MM-dd HH:mm:ss zzz":       "2006-01-02 15:04:05 -07:00",
+		"ddd, dd MMM yyyy HH:mm:ss zzz": "Mon, 02 Jan 2006 15:04:05 -07:00",
+		"MM/dd/yyyy h:mm tt":            "01/02/2006 3:04 PM",
+		"dd 'of' MMMM yyyy":             "02 of January 2006",
+		"2006-01-02 15:04":              "2006-01-02 15:04",
+		"Jan 2, 2006":                   "Jan 2, 2006",
+	} {
+		if got := goLayout(in); got != want {
+			t.Errorf("%q: got %q want %q", in, got, want)
+		}
+	}
+	got, err := filterDate([]string{"yyyy-MM-dd HH:mm:ss zzz"}, "2020-06-20 10:11:12 +02:00", time.Now())
+	if err != nil || !strings.Contains(got, "20 Jun 2020") {
+		t.Errorf("%q %v", got, err)
 	}
 }

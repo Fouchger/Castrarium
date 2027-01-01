@@ -1,0 +1,203 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett): src/Jackett.Common/Definitions/lesaloon.yml at commit 615c744175e0b17acdf06f94ddd75e4e03b63fe4, fetched 2027-01-01.
+# Licence relied on: GPL-2.0 with no version stated, section 9 chosen as version 3 (decision by Fouchger, 2027-01-01; see THIRD_PARTY_LICENSES/jackett/NOTICE.md).
+# Castrarium change: `unverified: true` added. Not yet checked against the site or a sample.
+---
+id: lesaloon
+name: LeSaloon
+description: "Le Saloon is a FRENCH Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: fr-FR
+type: private
+unverified: true
+encoding: UTF-8
+requestDelay: 3.1 # 20 searches per minute, 40 per 15 minutes and 150 per hour per account
+links:
+  - https://lsv3.net/
+legacylinks:
+  - https://lesaloonv2-0.lol/
+  - https://lesaloonv2-0.net/
+  - http://lesaloonv2-0.net/ # site forces https
+  - https://lesaloonv2-0.xyz/
+
+caps:
+  categorymappings:
+    - {id: 1, cat: Movies, desc: "Films"}
+    - {id: 2, cat: TV, desc: "Séries-Télé"}
+    - {id: 3, cat: TV/Anime, desc: "Séries animées"}
+    - {id: 4, cat: Movies, desc: "Documentaires"}
+    - {id: 5, cat: TV/Documentary, desc: "Séries documentaires"}
+    - {id: 6, cat: Audio, desc: "Musique"}
+    - {id: 7, cat: PC/Games, desc: "Jeux"}
+    - {id: 8, cat: Books/EBook, desc: "Livres"}
+    - {id: 9, cat: Books/Mags, desc: "Presse"}
+    - {id: 10, cat: Books/Comics, desc: "Bandes dessinées"}
+    - {id: 11, cat: PC/0day, desc: "Logiciels"}
+    - {id: 12, cat: TV/Other, desc: "Spectacles"}
+    - {id: 13, cat: TV/Sport, desc: "Sports"}
+    - {id: 14, cat: Other, desc: "Autres"}
+    - {id: 15, cat: TV, desc: "Séries québécoises"}
+    - {id: 16, cat: Movies, desc: "Films québécois"}
+
+  modes:
+    search: [q]
+    tv-search: [q, season, ep, imdbid, tvdbid, tmdbid]
+    movie-search: [q, imdbid, tmdbid]
+    music-search: [q]
+    book-search: [q]
+  allowtvsearchimdb: true
+
+settings:
+  - name: apikey
+    type: password
+    label: API Token
+  - name: info_key
+    type: info
+    label: About your API token
+    default: "Open your LeSaloon profile, then Paramètres → Clé API. Use the API token, not the tracker passkey or RSS key."
+  - name: freeleech
+    type: checkbox
+    label: Search freeleech only
+    default: false
+  - name: multilang
+    type: checkbox
+    label: Replace MULTi by another language in release name
+    default: false
+  - name: multilanguage
+    type: select
+    label: Replace MULTi by this language
+    default: FRENCH
+    options:
+      FRENCH: FRENCH
+      MULTi FRENCH: MULTi FRENCH
+      ENGLISH: ENGLISH
+      MULTi ENGLISH: MULTi ENGLISH
+      VOSTFR: VOSTFR
+      MULTi VOSTFR: MULTi VOSTFR
+  - name: vostfr
+    type: checkbox
+    label: Replace VOSTFR and SUBFRENCH with ENGLISH
+    default: false
+  - name: vfq
+    type: checkbox
+    label: Replace VFQ with FRENCH
+    default: false
+
+login:
+  # returns "401 Unauthorized, check your credentials" if apikey is invalid
+  path: api/torrents
+  method: get
+  inputs:
+    perPage: 1
+
+search:
+  paths:
+    # https://lsv3.net/wikis/19
+    - path: api/torrents/filter
+      response:
+        type: json
+
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+    Accept: ["application/json"]
+
+  inputs:
+    $raw: "{{ range .Categories }}&categories[]={{.}}{{end}}"
+    name: "{{ .Query.Q }}"
+    seasonNumber: "{{ .Query.Season }}"
+    episodeNumber: "{{ .Query.Ep }}"
+    # the site requires every id sent to match and many torrents only have a tmdb id, so send a single id
+    tmdbId: "{{ .Query.TMDBID }}"
+    imdbId: "{{ if .Query.TMDBID }}{{ else }}{{ .Query.IMDBIDShort }}{{ end }}"
+    tvdbId: "{{ if or .Query.TMDBID .Query.IMDBIDShort }}{{ else }}{{ .Query.TVDBID }}{{ end }}"
+    "free[]": "{{ if .Config.freeleech }}100{{ else }}{{ end }}"
+    perPage: 100
+
+  rows:
+    selector: data
+    attribute: attributes
+
+  fields:
+    category:
+      selector: category_id
+    title_phase1:
+      selector: name
+    title_vfq:
+      text: "{{ .Result.title_phase1 }}"
+      filters:
+        - name: re_replace
+          args: ["(?i)\\b(VFQ)\\b", "FRENCH"]
+    title_phase2:
+      text: "{{ if .Config.vfq }}{{ .Result.title_vfq }}{{ else }}{{ .Result.title_phase1 }}{{ end }}"
+    title_vostfr:
+      text: "{{ .Result.title_phase2 }}"
+      filters:
+        - name: re_replace
+          args: ["(?i)\\b(vostfr|subfrench)\\b", "ENGLISH"]
+    title_phase3:
+      text: "{{ if .Config.vostfr }}{{ .Result.title_vostfr }}{{ else }}{{ .Result.title_phase2 }}{{ end }}"
+    title_multilang:
+      text: "{{ .Result.title_phase3 }}"
+      filters:
+        - name: re_replace
+          args: ["(?i)\\b(MULTI(?!.*(?:FRENCH|ENGLISH|VOSTFR)))\\b", "{{ .Config.multilanguage }}"]
+    title:
+      text: "{{ if .Config.multilang }}{{ .Result.title_multilang }}{{ else }}{{ .Result.title_phase3 }}{{ end }}"
+    details:
+      selector: details_link
+    download:
+      selector: download_link
+    poster:
+      selector: meta.poster
+      filters:
+        - name: replace
+          args: ["https://via.placeholder.com/90x135", ""]
+    imdbid:
+      selector: imdb_id
+    tmdbid:
+      selector: tmdb_id
+    tvdbid:
+      selector: tvdb_id
+    genre:
+      selector: meta.genres
+      filters:
+        - name: re_replace
+          args: [" & ", "_&_"]
+    description:
+      text: "{{ .Result.genre }}"
+    files:
+      selector: num_file
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    grabs:
+      selector: times_completed
+    date:
+      # "created_at": "2026-12-16T04:52:25.000000Z" is returned by Newtonsoft.Json.Linq as 12/16/2026 04:52:25
+      selector: created_at
+      filters:
+        - name: append
+          args: " +00:00" # GMT
+        - name: dateparse
+          args: "MM/dd/yyyy HH:mm:ss zzz"
+    size:
+      selector: size
+    downloadvolumefactor:
+      # api returns 0%, 25%, 50%, 75%, 100%
+      selector: freeleech
+      case:
+        0%: 1 # not free
+        25%: 0.75
+        50%: 0.5
+        75%: 0.25
+        100%: 0 # freeleech
+        "*": 1
+    uploadvolumefactor:
+      # api returns False, True
+      selector: double_upload
+      case:
+        False: 1 # normal
+        True: 2 # double
+        "*": 1
+    minimumseedtime:
+      text: 129600
+# json UNIT3D 9.2.0 (custom)

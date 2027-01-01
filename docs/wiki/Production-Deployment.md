@@ -50,8 +50,37 @@ Put them before `bash`, for example `sudo CASTRARIUM_PORT=8080 bash -c "..."`.
 
 ### Upgrading
 
-Run the installer again. It keeps your `.env` and only recreates what changed. Only `CASTRARIUM_HOST_DIR` is refreshed
-each time; every other setting is written only if it is missing, so a value you changed stays. Running the installer is the way to move to a newer release, because it downloads the new `docker-compose.yml`. By hand, `docker compose pull` only refreshes the version your compose file names (or the one set as `CASTRARIUM_VERSION` in `.env`):
+**You are told when a new version is out.** People who can manage settings see a banner under the header, "Castrarium 0.0.4 is available (you run 0.0.3)", with the command to run and a link to the release notes. **Dismiss** hides it until the next version comes out (on that browser only). **System > About** shows the version you run, the newest version and when it was last checked, and has **Check now** and a checkbox to stop looking. Castrarium looks once a day, with one request to github.com that sends only your version number and nothing about you. Turn it off with that checkbox, or for everyone with `CASTRARIUM_UPDATE_CHECK=false` in `.env`. Development builds never show it. The banner only tells you: to upgrade, run the script below. For a few minutes after a release is announced the banner can appear slightly before the script offers that version; wait and run it again. Tested with a faked release, **not against a real GitHub answer yet**.
+
+Use the upgrade script in the install folder:
+
+```bash
+cd ~/castrarium && sudo ./upgrade.sh
+```
+
+It keeps your data, your settings and your `.env`. In order, it:
+
+1. works out which version you run and which is the newest release, and checks that the new version is available;
+2. **backs up the database** into the `backups` folder and checks the backup can be read (if this fails, it stops; it never deletes a backup);
+3. downloads the new `docker-compose.yml` (keeping the old one as `docker-compose.yml.previous`) and changes only the `CASTRARIUM_VERSION` line in `.env` if you already have one;
+4. pulls the new images and restarts only what changed (the database keeps running);
+5. waits up to 3 minutes for Castrarium to report healthy;
+6. **if it does not, goes back to the version you had** and tells you where the backup is.
+
+Other options:
+
+| Command | What it does |
+|---|---|
+| `./upgrade.sh --check` | Only says which version runs and which is newest. It exits with code 10 when an upgrade is available |
+| `./upgrade.sh --version 0.0.3` | Goes to (or back to) that version |
+| `./upgrade.sh --restore backups/<file>` | Puts a backup back. **This replaces the database: anything saved since the backup is lost**, so it asks first |
+| `./upgrade.sh --yes` | Does not ask for confirmation |
+
+If the new version will not start and the script rolled back, your data is left as it was. If the old version will not run against it either, use `--restore` with the backup the script named.
+
+**Good to know.** The script is installed next to `docker-compose.yml` by the installer, and it is included in releases built after it was added, so an older install may not have it yet: run the installer once to get it. The folders you mapped in Settings > Folders (`docker-compose.override.yml`) are not touched. It has been tested on a throw-away Docker setup with fake releases, but **not against a real published release yet**.
+
+Running the installer again also still works as an upgrade: it keeps your `.env` and only recreates what changed. By hand, `docker compose pull` only refreshes the version your compose file names (or the one set as `CASTRARIUM_VERSION` in `.env`):
 
 ```bash
 cd ~/castrarium && docker compose pull && docker compose up -d

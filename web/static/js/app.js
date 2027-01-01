@@ -99,6 +99,104 @@
     return '<span class="pill ' + (v === 'ok' ? 'ok' : 'bad') + '">' + esc(v) + '</span>';
   }
 
+  // "Upgrade available": the banner under the header (people who manage settings only) and the About part of System.
+  // Everything read from the server is put in as text; the version is never used to build a command or an address.
+  function updateBanner(info) {
+    var el = document.getElementById('update-banner');
+    el.textContent = '';
+    if (!info || !info.available) { el.hidden = true; return; }
+    try { if (localStorage.getItem('castrarium.updateDismissed') === info.latest) { el.hidden = true; return; } } catch (e) { /* private mode */ }
+    var K = window.K, h = K.h;
+    el.appendChild(h('span', {}, h('strong', { text: 'Castrarium ' + info.latest + ' is available' }), ' (you run ' + info.current + '). Run ', h('code', { text: './upgrade.sh' }),
+      ' in your Castrarium folder to upgrade. ', h('a', { href: info.notesUrl, target: '_blank', rel: 'noopener noreferrer', text: 'Release notes' })));
+    el.appendChild(h('button', { class: 'k-btn primary', type: 'button', text: 'Upgrade', onclick: function () { upgradeModal(info); } }));
+    el.appendChild(h('button', { type: 'button', 'aria-label': 'Dismiss', title: 'Hide this until a newer version comes out', text: '×', onclick: function () {
+      try { localStorage.setItem('castrarium.updateDismissed', info.latest); } catch (e) { /* private mode */ }
+      el.hidden = true;
+    } }));
+    el.hidden = false;
+  }
+  // The Upgrade button: a confirm step that says what will happen, then progress that keeps asking while the app
+  // restarts. Nothing sent to the server names a version; the server and its helper read main's RELEASE file.
+  function upgradeModal(info) {
+    var K = window.K, h = K.h, API = window.CastrariumAPI;
+    API.call('GET', '/system/upgrade').then(function (r) {
+      if (!r.ok) { window.alert('Could not read the upgrade state.'); return; }
+      if (!r.data.supported) {
+        var m0 = K.modal({ title: 'Upgrade Castrarium', okText: 'Close', hideCancel: true, okClass: '', onOk: function () { m0.close(); },
+          body: h('div', {}, h('p', { text: r.data.reason || 'The Upgrade button cannot work here.' }),
+            h('p', {}, 'Upgrade from a terminal in the install folder instead: ', h('code', { text: './upgrade.sh' }))) });
+        return;
+      }
+      var mo = K.modal({ title: 'Upgrade Castrarium ' + info.current + ' to ' + info.latest + '?', okText: 'Upgrade', okClass: 'danger',
+        body: h('div', {},
+          h('p', { text: 'What will happen:' }),
+          h('ol', {}, h('li', { text: 'The database is backed up to the backups folder in the install folder (a file named castrarium-<date>-v' + info.current + '.dump), and the backup is read back to check it.' }),
+            h('li', { text: 'The new image is pulled and only Castrarium is restarted. The page is unavailable for a minute or so; this window reconnects by itself.' }),
+            h('li', { text: 'If the new version does not come up healthy, Castrarium ' + info.current + ' is put back automatically.' })),
+          h('p', { class: 'dc-sub', text: 'To restore a backup yourself later, run ./upgrade.sh --restore backups/<file> in the install folder. ./upgrade.sh also does everything this button does.' })),
+        onOk: function () {
+          mo.busy(true);
+          API.call('POST', '/system/upgrade', {}).then(function (x) {
+            mo.busy(false);
+            if (!x.ok) { mo.setBody(h('div', {}, h('p', { class: 'alert danger', text: (x.data && x.data.error) || 'The upgrade did not start.' }), h('p', { text: 'Nothing was changed. You can run ./upgrade.sh in the install folder instead.' }))); mo.okBtn.hidden = true; mo.cancelBtn.textContent = 'Close'; return; }
+            progress(mo);
+          });
+        } });
+    });
+    function progress(mo) {
+      var h = K.h, API = window.CastrariumAPI;
+      var list = h('ul', { class: 'up-steps' }), head = h('p', { text: 'Starting the upgrade …' });
+      mo.setBody(h('div', {}, head, list));
+      mo.okBtn.hidden = true; mo.cancelBtn.hidden = true;
+      var title = mo.el.querySelector('.k-modal-title'); if (title) title.textContent = 'Upgrading Castrarium';
+      var misses = 0;
+      (function poll() {
+        fetch('/api/v1/system/upgrade', { credentials: 'same-origin' }).then(function (res) { if (!res.ok) throw new Error(res.status); return res.json(); }).then(function (d) {
+          misses = 0;
+          var st = d.status || {};
+          list.textContent = '';
+          (st.steps || []).forEach(function (t) { list.appendChild(h('li', { text: t })); });
+          if (st.state === 'running' || !st.state) { head.textContent = 'Upgrading: ' + (st.phase || 'starting') + ' …'; setTimeout(poll, 2000); return; }
+          var ok = st.state === 'done';
+          head.className = ok ? '' : 'alert danger';
+          head.textContent = ok ? 'Done. Castrarium ' + (st.to || '') + ' is running.' : (st.state === 'rolledback' ? 'The upgrade did not work and was rolled back.' : 'The upgrade did not happen.');
+          if (st.message) list.appendChild(h('li', { text: st.message }));
+          if (st.backup) list.appendChild(h('li', { text: 'Backup: ' + st.backup + ' (in the install folder). To restore it: ./upgrade.sh --restore ' + st.backup }));
+          mo.cancelBtn.hidden = false; mo.cancelBtn.textContent = ok ? 'Reload' : 'Close';
+          mo.cancelBtn.onclick = function () { location.reload(); };
+        }).catch(function () {
+          misses++;
+          head.textContent = 'Castrarium is restarting … (waiting for it to come back)';
+          setTimeout(poll, misses > 150 ? 10000 : 2000);
+        });
+      })();
+    }
+  }
+
+  function updateAbout(box, refresh) {
+    var K = window.K, h = K.h;
+    box.textContent = '';
+    window.CastrariumAPI.call('GET', '/system/update' + (refresh ? '?refresh=1' : '')).then(function (r) {
+      if (!r.ok) { return; }
+      var d = r.data, rows = [['Version', d.current + (d.dev ? ' (development build)' : '')]];
+      if (!d.enabled) rows.push(['Newest version', d.forcedOff ? 'Not checked (turned off with CASTRARIUM_UPDATE_CHECK)' : 'Not checked (turned off)']);
+      else if (d.dev) rows.push(['Newest version', 'Not checked (development build)']);
+      else if (d.latest) {
+        rows.push(['Newest version', d.latest + (d.available ? ' is available' : ' (you are up to date)')]);
+        rows.push(['Last checked', new Date(d.checkedAt).toLocaleString()]);
+      } else rows.push(['Newest version', d.failed ? 'Could not be read from GitHub just now' : 'Not checked yet']);
+      var cb = h('input', { type: 'checkbox', checked: !!d.setting, disabled: !!d.forcedOff, onchange: function () {
+        window.CastrariumAPI.call('PUT', '/system/update', { enabled: cb.checked }).then(function (x) { if (x.ok) { updateBanner(x.data); updateAbout(box, false); } });
+      } });
+      box.appendChild(h('h2', { style: 'margin-top:28px', text: 'About' }));
+      box.appendChild(h('table', { class: 'table about-table' }, h('tbody', {}, rows.map(function (x) { return h('tr', {}, h('td', { text: x[0] }), h('td', { text: x[1] })); }))));
+      box.appendChild(h('label', { class: 'about-opt' }, cb, ' Look for a newer version once a day (one request to github.com that sends only this version number)'));
+      if (d.enabled && !d.dev) box.appendChild(h('p', {}, h('button', { class: 'k-btn', type: 'button', text: 'Check now', onclick: function () { updateAbout(box, true); } })));
+      updateBanner(d);
+    });
+  }
+
   function system(n) {
     page.innerHTML = toolbar(n.tools) +
       '<div class="page-body"><h1 class="page-title">System</h1><p class="lead">' + esc(n.blurb) +
@@ -116,7 +214,8 @@
         : '<tr><td colspan="2" style="color:var(--helpTextColor)">No modules registered yet</td></tr>';
       document.getElementById('sys').innerHTML =
         '<h2>Health</h2><table class="table"><thead><tr><th>Service</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-        '<h2 style="margin-top:28px">Modules</h2><table class="table"><thead><tr><th>Module</th><th>Status</th></tr></thead><tbody>' + mods + '</tbody></table>';
+        '<h2 style="margin-top:28px">Modules</h2><table class="table"><thead><tr><th>Module</th><th>Status</th></tr></thead><tbody>' + mods + '</tbody></table><div id="about"></div>';
+      if (window.Users.hasAny(window.App.me, [4])) updateAbout(document.getElementById('about'), true);
     }).catch(function (e) {
       document.getElementById('sys').innerHTML = '<div class="alert danger">Could not reach the API: ' + esc(e.message) + '</div>';
     });
@@ -257,6 +356,7 @@
     userMenu();
     document.body.style.visibility = "";
     route();
+    if (window.Users.hasAny(s.me, [4])) window.CastrariumAPI.call('GET', '/system/update').then(function (r) { if (r.ok) updateBanner(r.data); });
   }).catch(function () {
     document.body.style.visibility = "";
     page.innerHTML = "<div class=\"alert danger\">Could not reach the server.</div>";

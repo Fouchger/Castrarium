@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Implemented (library, monitoring flags, Library Import; no downloading) |
+| Status | Implemented (library, monitoring flags, Library Import with import now and match later; no downloading) |
 | Owner | Fouchger |
-| Verified against | `d1b30d7` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
+| Verified against | `0db656f` (`dev`), `internal/musicbrainz/client.go`, `internal/server/library_music_{api,import,scan}.go`, migration `0013_music_library.sql`, `web/static/js/music.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Series library](series-library.md) and [Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-music-library), [data model](../reference/data-model.md), [configuration](../reference/configuration.md#outbound-connections) |
 
@@ -55,7 +55,7 @@ or refresh for albums that have files (30 minutes at most, failures only logged)
 
 An artist with a root folder and no path looks for an immediate sub-folder of the root whose name, ignoring case and
 punctuation and with a trailing `(mbid)` removed, equals the artist's name; it adopts it if it exists inside the root and no
-other artist uses it. Only the database changes. **No audio tags are read**; everything comes from folder and file names.
+other artist uses it. Only the database changes. **The scan reads no audio tags**; everything there comes from folder and file names. (Library Import does read tags, section 6.)
 
 - **Layout.** Only files at least two levels down count: `<artist>/<album folder>/[CD n/]<file>`. Loose files directly in the
   artist folder are ignored, and so are non-audio files. There is no extras or sample exclusion. Symlinks and dot-folders
@@ -105,15 +105,27 @@ Admins only (the folder list is readable by any signed-in user). Same pages and 
 a start page of music root folders, then one page listing every unmapped folder (an immediate, non-hidden, non-system
 sub-folder that is not an artist's path), a **Find Artist** button per row and **Search N Folders** for all of them.
 
-- **Match.** A folder name ending in `(<mbid>)` or `[<mbid>]` gives that artist (a single candidate; an unknown id falls
-  back to a name search). Otherwise a MusicBrainz search on the name, up to five candidates.
+- **Not an artist.** The lookup first classifies the folder (`kind`). A folder whose sub-folders each hold album folders with audio (so it is a library of artists) is `library`, and a folder with no audio the scanner can use is `empty`; neither is looked up (no MusicBrainz call), the row says "Not an artist" with the reason, and it cannot be imported. Audio files sitting loose in the root folder are counted and reported as `looseFiles` on the folder list.
+- **Tags first (#265, #277).** For an artist folder, one file from each of up to **8 album folders** is read (`internal/audiotags`, new code with no new dependency: MP3 ID3v2.2/2.3/2.4, FLAC, Ogg Vorbis, Opus, MP4/M4A). The **album-artist MusicBrainz id** (else the artist id) that most of those files agree on selects the artist, whatever the folder is called, and is the preferred candidate (`selected`), and the response carries `tagged` (`mbid`, `name`, counts). This is a strong match, not a guarantee: a folder of mixed artists follows the majority. Files are only read, never written.
+- **Match.** Otherwise a folder name ending in `(<mbid>)` or `[<mbid>]` gives that artist (a single candidate; an unknown id falls
+  back to a name search), or a MusicBrainz search on the name, up to five candidates.
+- **Honest MusicBrainz errors.** `musicbrainz.Error` carries a kind: busy (503), rateLimited (429), blocked (403), timeout, network or other, with the status. The lookup answers with a `problem` (`kind`, `status`, a sentence) instead of a bare 502, logs the real status, and the search box route answers 502 with that sentence. **A failed lookup no longer blocks the row:** if the tags named an artist, it is still offered, marked `fromTags` ("from the file tags"), so it can be imported without MusicBrainz confirming it; every failed row has **Try again**.
+- **Probably the same artist.** The folder list marks `duplicateOf` when two folder names give the same set of artist names ("A & B", "A; B", "A feat. B" and a trailing id are treated alike, in any order). The later one is not ticked automatically and says so; looking it up clears that.
+- **Import now, match later (#265 part 2, #286, migration `0019`).**
+  - **Tagged folders import at once.** On Import, the server itself reads the tags of the folder (not the page's word for it); if they name the artist being imported, the artist is created from the tags alone (name from the tags, `match_state` not `ready`) and the import does not wait for MusicBrainz. When MusicBrainz failed in the last **60 seconds** (any failure sets a shared pause) the import does not even try it. When it answers, the details are read at once as before. The worker (below) reads the details and albums later.
+  - **Untagged folders: Match later.** `POST /libraryimport/music/queue` takes 1 to **500** folders `[{path, monitor, monitorNewAlbums}]` and puts them in `library_match_queue` (a folder already queued is reset; a folder an artist already uses is skipped with a reason). A background worker (started with the music library, checking every **3 seconds**, one MusicBrainz request a second through the client's pacing) searches by the folder name (a trailing `(mbid)` is used) and imports the folder when there is an **exact name match** (the same strict rule as the page) that is not already in the library. Otherwise the row becomes `nomatch` with the reason (no artist of that name, or N near matches) and stays on the import page to search by hand. A folder that has disappeared is dropped.
+  - **Failures are kept, shown and retried.** A busy (503), rate-limited (429), blocked (403) or timed-out answer keeps its own state (`busy`, `blocked`, `timeout`) and message. The next try comes after **30 seconds, doubling to at most 30 minutes** (a block waits **one hour**); **Retry** (`POST .../queue/{id}/retry`) and **Remove** (`DELETE .../queue/{id}`) are on the row. An artist whose details are still to come has the same states (`matching`, `busy`, `blocked`, `timeout`) and **Retry now** (`POST /library/artists/{id}/match/retry`); an artist id MusicBrainz does not know becomes `notfound` with a note and is **not retried**. A restart keeps all of this, because it is in the database.
+  - **What the user sees.** The import page has a **Waiting for MusicBrainz** panel that refreshes itself and a **Match N folders later** button next to Search; rows show Match later; the artist page has a banner with Retry now while details are still to come.
+  - **A limit the developer states:** an artist made from tags while MusicBrainz is down is monitored or not as the Monitor option says, but the finer album choices (Future, Missing, Existing, Latest, First) are **not applied to albums that arrive later**; they can be set on the artist afterwards.
+  - **Tested:** `TestMusicImportNowMatchLater` (503 on import with no further requests, queue, worker leaves MusicBrainz alone while it fails, details and matching after recovery, no-match reason, 429 backoff and Retry, unknown id) and `TestMatchBackoff`; and in a browser on a throwaway stack with a MusicBrainz stub switched to 503 and back. **Not shown in the browser:** the banner on an artist page that is still waiting. Not tried against the real MusicBrainz.
+- **`CASTRARIUM_MUSICBRAINZ_URL`** (optional) points the server at a MusicBrainz mirror or caching proxy (must start with `http://` or `https://`, else it is ignored with a warning; unset means `https://musicbrainz.org/ws/2`). It is read when the server starts.
 - **Preselection is strict.** A candidate is chosen automatically only if its name equals the folder name (ignoring case and
   punctuation) and it is not already in the library; failing that, the first exact name even if it is in the library.
   **A near-miss is never picked**: the row says "No exact match. Pick one or search." and waits for the admin.
 - **Import** takes up to **10** folders per call. Per folder: the path must be inside a music root. An artist that is
   already in the library **without** a folder is given the folder (no albums are re-fetched); one that has a folder is refused
   with its path; a folder another artist uses is refused. Otherwise the artist is created as above. Import never moves or
-  renames files.
+  renames files (the page now says files are only read).
 - The language control is hidden for music, and the page no longer sends `language` to the music routes.
 
 ## 6a. Renaming files (Preview Rename)

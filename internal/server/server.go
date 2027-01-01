@@ -7,14 +7,18 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
+	"castrarium/internal/dockerctl"
 	"castrarium/internal/modules"
 	"castrarium/internal/musicbrainz"
 	"castrarium/internal/store"
 )
 
 type Server struct {
+	music   *libraryMusic
 	deps    modules.Deps
 	mux     *http.ServeMux
 	handler http.Handler
@@ -34,7 +38,13 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	if opts.MusicBrainz != nil {
 		da.mb = opts.MusicBrainz
 	} else {
-		da.mb = musicbrainz.New("", Version)
+		// CASTRARIUM_MUSICBRAINZ_URL points the app at a MusicBrainz mirror or a caching proxy (e.g. http://host:5000/ws/2).
+		base := strings.TrimRight(strings.TrimSpace(os.Getenv("CASTRARIUM_MUSICBRAINZ_URL")), "/")
+		if base != "" && !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
+			log.Warn("CASTRARIUM_MUSICBRAINZ_URL ignored: it must start with http:// or https://")
+			base = ""
+		}
+		da.mb = musicbrainz.New(base, Version)
 	}
 	if opts.CoverDir != "" {
 		// Once at start-up: drop covers of the older layout (keyed by MusicBrainz id) and of albums that are gone.
@@ -45,8 +55,16 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	da.routes(s.mux)
 	newLibraryMovies(da).routes(s.mux)
 	newLibrarySeries(da).routes(s.mux)
-	newLibraryMusic(da).routes(s.mux)
+	s.music = newLibraryMusic(da)
+	s.music.routes(s.mux)
 	newNamingAPI(da).routes(s.mux)
+	ctl := opts.Docker
+	if ctl == nil {
+		ctl = dockerctl.New(dockerctl.FromEnv(), nil)
+	}
+	ua := newUpdateAPI(store.NewSettings(deps.DB), log, opts)
+	ua.routes(s.mux)
+	newUpgradeAPI(deps.DB, ua, ctl, log, opts).routes(s.mux)
 	if deps.DB != nil {
 		rootFolderInUse = func(ctx context.Context, path string) (bool, error) {
 			if used, err := da.movieLibraryUsesRootPath(ctx, path); used || err != nil {
@@ -67,7 +85,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 			da.ensureRequestedSeries(ctx)
 		}()
 	}
-	newFoldersAPI(deps.DB, opts.Docker, log).routes(s.mux)
+	newFoldersAPI(deps.DB, ctl, log).routes(s.mux)
 	newIndexersAPI(deps.DB, opts.Secrets, opts.Indexers, opts.Definitions, opts.Solver, log).routes(s.mux)
 	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))
 	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandler(tmdbImageBase, deps.Blobs, nil, log))
