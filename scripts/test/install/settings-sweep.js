@@ -77,7 +77,7 @@
     const cn = btn('Check now'); if (cn) { cn.click(); await sleep(4000); st = text(); }
     check('Y-02 Check now reports a newest version', /Newest version \S+/.test(st), st.slice(-200));
     const sb = [...document.querySelectorAll('nav a')].pop();
-    check('Y-DIFF-4 sidebar ends with a version badge linking to System, showing the version (Seerr: yellow + upgrade icon when an update exists)', sb && /\d+\.\d+\.\d+/.test(sb.innerText) && /system/.test(sb.getAttribute('href') || ''), 'last sidebar link: ' + (sb && sb.innerText.trim()));
+    check('Y-DIFF-4 sidebar ends with a version badge linking to System, showing the version (#363; Seerr: gray when up to date, yellow + upgrade icon when an update exists)', sb && /\d+\.\d+\.\d+/.test(sb.innerText) && /system/.test(sb.getAttribute('href') || ''), 'last sidebar link: ' + (sb && sb.innerText.trim()));
     check('Y-DIFF-3 System has Logs, Jobs and Cache sections (#360-#362)', /Logs/.test(st) && /Jobs/.test(st) && /Cache/.test(st), 'sections: Health, Modules, About only');
   } catch (err) {
     check('SWEEP-ERROR', false, String(err && err.message || err));
