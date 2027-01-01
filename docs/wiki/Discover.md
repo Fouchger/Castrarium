@@ -8,12 +8,21 @@ You need to be signed in. Castrarium needs a TMDB key to show anything; see [Con
 ## The pages
 
 - **Discover** (home): rows of titles you can scroll sideways: Recently Added (titles found in your libraries),
-  Recent Requests (for people who can see everyone's requests), Your Watchlist, Trending, Popular Movies, Movie Genres, Upcoming Movies, Studios, Popular Series, Series Genres, Upcoming Series
+  Recent Requests, Your Watchlist, Trending, Popular Movies, Movie Genres, Upcoming Movies, Studios, Popular Series, Series Genres, Upcoming Series
   and Networks. Each row ends with a **See More** card.
+- **Search Results**: type in the box at the top ("Search Movies & Series") and the page opens after a short pause with movies, series and people that match, as cards with status and a **Request** button. Scrolling loads more, and "No results." shows when nothing matches. **Enter** just leaves the box, the clear button empties it and takes you back to where you were, and Back works as you would expect. You can also search with `tmdb:603` (a title or person by its TMDB number), `imdb:tt0133093` or `imdb:nm0000206`, `tvdb:78804`, or `year:2021 words` (films and series from that year). On the Series library page the same box works differently: see [Series](Series.md).
 - **Movies** and **Series**: every title, with sorting and a filter panel. Scrolling loads more. The header shows how
   many filters are active, and **Clear Active Filters** resets them.
-- Pages for one genre, studio, network, original language or keyword. Click the name on a title page, or a row's card.
+- Pages for one genre, studio, network, original language or keyword. Click the name on a title page, or a row's card. The browser tab carries the name once it has loaded ("Marvel Studios Movies", "Action Movies", a network's name plus Series), and every tab title ends with the Application Title.
 - **Upcoming** movies and series, and **Trending**.
+
+### Recent Requests and Your Watchlist
+
+**Recent Requests** shows the 10 newest requests as cards (backdrop, poster, year, title, who asked, seasons for a series and the status), to everyone: a person without the right to see everyone's requests sees only their own. "Requested by" shows only to people with **Manage Requests** or **View Requests**. The card has buttons as in Seerr: **Approve** and **Decline** on a pending request (Manage Requests), **Retry** on a failed one (Manage Requests), **Edit** on your own pending request (a series, or a movie when you have Advanced Requests) and **Cancel** on your own pending request (no question asked). After a change the card repaints, and a request that is cancelled or deleted leaves the row. A request whose title can no longer be read shows a **Movie Not Found** or **Series Not Found** card with its status, and **Delete** for people who manage requests. The card does not show download progress and is not refreshed by itself.
+
+**Your Watchlist** stays hidden while it is empty unless you sync your watchlist (movies or series); then it says "Media added to your Plex Watchlist will appear here."
+
+The **Filters** panel closes when you go to another page (for example from Movies to Series) but stays open while you change a filter.
 
 ### Sorting and filtering
 
@@ -60,10 +69,10 @@ No badge means nobody has requested it and it is not in your libraries.
 Partially Available needs the library scan to have read the seasons. A series scanned before that was added shows as
 Available until the library is scanned again, and so does one where Castrarium cannot tell which seasons exist.
 
-Some rows are hidden unless you have the permission: Recently Added needs **View Recently Added**, Your Watchlist needs **View Plex/Jellyfin/Emby Watchlists**, and Recent Requests needs **Manage Requests** or **View Requests**.
+Some rows are hidden unless you have the permission: Recently Added needs **View Recently Added**, and Your Watchlist needs **View Plex/Jellyfin/Emby Watchlists**.
 
 ## Not available yet
 
-- Changing, hiding or reordering the rows, hiding available or requested titles, and searching from the page header.
+- Changing, hiding or reordering the rows, and hiding available or requested titles.
 - Pages that list all issues or the blocklist. (Requests have their own page: see [Requests, issues and watchlist](Requests.md).)
 - A user's own watchlist page (the profile has one, but it is only a placeholder). Your watchlist is under Discover.

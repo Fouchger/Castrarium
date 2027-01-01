@@ -13,7 +13,9 @@ your media server (Plex, Jellyfin or Emby) to say who you are.
    - **Plex:** a Plex window opens. Approve the sign-in there. The account must own the Plex server you choose next.
 4. **Plex only:** choose which of your servers to use.
 5. Choose the libraries Castrarium should use. You can start a scan of them here (see [Libraries](Libraries.md)).
-6. Press **Finish Setup** under the libraries (it stays greyed out until you switch at least one library on). There is no step for connecting Radarr, Sonarr or Seerr: Castrarium does that work itself and never connects to them.
+6. Press **Finish Setup** under the libraries (it stays greyed out until you switch at least one library on). Castrarium also refuses it, with "Save a media server and enable at least one library before finishing setup.", if no server and library are saved. There is no step for connecting Radarr, Sonarr or Seerr: Castrarium does that work itself and never connects to them.
+
+The address boxes are checked as you type. The **port** must be a number from 1 to 65535 ("You must provide a valid port number"). The **hostname** must be just a host name or IP address: "Enter the host name or IP address only, without http:// or a path" if you add one, "The hostname must not contain spaces", or "You must provide a valid hostname or IP address". **Save** stays off while there is an error. If Plex cannot be saved, the message says why: the address is not valid, no Plex server answered at that address (check the hostname, port and SSL setting), or the server is not owned by the Plex account you signed in with.
 
 The setup screen works with a keyboard and a screen reader: each library switch is named after its library and can be toggled with Space or Enter, the small "i" beside URL Base and Email Address is a real button (Escape closes its hint), and the headings are real headings. If you use the SSL switch for a Jellyfin or Emby server, it changes the port between the two defaults (8096 and 443) only when the port box is empty or still holds the default it is leaving; a port you typed, such as 9443, stays.
 
