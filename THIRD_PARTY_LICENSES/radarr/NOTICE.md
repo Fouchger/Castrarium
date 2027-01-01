@@ -26,3 +26,5 @@ it is not GPL-3.0.
 |---|---|---|---|
 | 2026-12-31 | `internal/server/library_movies_parse.go` | `src/NzbDrone.Core/Parser/QualityParser.cs`, `MetadataSource/SkyHook/SkyHookProxy.cs`, `MediaFiles/DiskScanService.cs` | Quality names from a file name; id, title and year from a folder name; which files are extras or samples |
 | 2026-12-31 | `internal/server/library_movies_import.go` | `src/NzbDrone.Core/RootFolders/RootFolderService.cs`, `MetadataSource/SkyHook/SkyHookProxy.cs` | Unmapped folders of a root folder, and looking each up on TMDB (Castrarium's own code, same behaviour) |
+| 2027-01-01 | `internal/organize/naming.go` | `src/NzbDrone.Core/Organizer/FileNameBuilder.cs`, `Organizer/NamingConfig.cs` | The default movie file and folder formats, the movie name tokens and CleanFileName |
+| 2027-01-01 | `internal/server/library_movies_rename.go` | `src/NzbDrone.Core/MediaFiles/RenameMovieFileService.cs`, `MediaFiles/MovieFileMovingService.cs` | Preview the new names, then rename; files stay inside the movie folder and nothing is overwritten |
