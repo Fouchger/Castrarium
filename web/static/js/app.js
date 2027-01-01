@@ -255,7 +255,7 @@
     if (path === "/settings" || path === "/settings/mediaserver") {
       if (!can(2)) { location.hash = "#/discover"; return true; }
       var media = path === "/settings/mediaserver";
-      open(media ? "Media Server" : "General", path, function (p) { if (media) window.Settings.mediaServer(p); else window.Settings.general(p); }); return true;
+      open(media ? "Media Server" : "General - Settings", path, function (p) { if (media) window.Settings.mediaServer(p); else window.Settings.general(p); }); return true;
     }
     if (path === "/settings/folders" || path === "/settings/folders/external") {
       if (!can(4)) { location.hash = "#/discover"; return true; }

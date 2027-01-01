@@ -100,9 +100,7 @@
     }
 
     function row(u) {
-      // Seerr's list rule: username, then Jellyfin, then Plex name, then the email; the email goes underneath unless it is the name.
-      var given = u.username || u.jellyfinUsername || u.plexUsername || '';
-      var name = given || u.email || u.displayName, showEmail = u.email && given.toLowerCase() !== u.email.toLowerCase();
+      var name = u.displayName, showEmail = u.email && name.toLowerCase() !== u.email.toLowerCase();
       var cb = (u.id !== 1 && u.id !== me.id) ? h('input', { type: 'checkbox', class: 'k-check', checked: selected.indexOf(u.id) >= 0, 'aria-label': 'Select ' + name }) : null;
       if (cb) cb.addEventListener('change', function () { var i = selected.indexOf(u.id); if (i >= 0) selected.splice(i, 1); else selected.push(u.id); paint(); });
       var canView = u.id === me.id || hasAny(me, [16, 16384]);
