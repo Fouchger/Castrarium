@@ -29,6 +29,7 @@
     { path: '/settings', title: 'Settings', blurb: 'Media management, quality profiles, general and UI settings.',
       tools: ['Save'] },
     { path: '/settings/folders', title: 'Folders', sub: true, perm: 4, blurb: 'Root folders and External Folders.' },
+    { path: '/settings/naming', title: 'Naming', sub: true, perm: 4, blurb: 'How Preview Rename names series, movie and music files.' },
     { path: '/system', title: 'System', blurb: 'Service health, modules, logs and tasks.', tools: ['Refresh'] },
     { path: '/system/solver', title: 'Solver', sub: true, blurb: 'Cloudflare-bypass sidecar (Camoucat / Camouwolf).' }
   ];
@@ -155,6 +156,10 @@
     if (path === "/settings/folders" || path === "/settings/folders/external") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
       open("Folders", "/settings/folders", function (p) { window.Folders.page(p); }); return true;
+    }
+    if (path === "/settings/naming") {
+      if (!can(4)) { location.hash = "#/discover"; return true; }
+      open("Naming", "/settings/naming", function (p) { window.Naming.page(p); }); return true;
     }
     if (path === "/discover/movies") { open("Movies", "/discover/movies", function (p) { D.browse(p, "movie"); }); return true; }
     if (path === "/discover/tv") { open("Series", "/discover/tv", function (p) { D.browse(p, "tv"); }); return true; }
