@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"reflect"
 	"testing"
 	"testing/fstest"
@@ -643,5 +644,113 @@ func TestSeriesRequestSeasonsAndNumbering(t *testing.T) {
 	want(t, "anime", code, 200)
 	if n, s := files(); n != 2 || !s[1] || !s[2] {
 		t.Fatalf("anime series: %d files, seasons %v", n, s)
+	}
+}
+
+// Rename files: preview shows the new names, apply renames the ticked ones inside the series folder, the season
+// folder follows the series' setting, nothing is overwritten, and a refresh afterwards keeps the files and their quality.
+func TestSeriesRenameFiles(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+	root := t.TempDir()
+	e.addTVRoot(t, root)
+	show := filepath.Join(root, "Game Show (2011)")
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E02-E03.1080p.WEB-DL.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Game.Show.S02E01.720p.HDTV.x264-GRP.mkv"), 100)
+	code, res := o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399}})
+	want(t, "import", code, 200)
+	id := int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	base := fmt.Sprintf("/api/v1/library/series/%d/rename", id)
+
+	code, _ = viewer.do("POST", base, map[string]any{"fileIds": []int64{1}})
+	want(t, "apply needs ManageSettings", code, 403)
+	preview := func() []any {
+		code, d := o.do("GET", base, nil)
+		want(t, "preview", code, 200)
+		return d["items"].([]any)
+	}
+	items := preview()
+	if len(items) != 3 {
+		t.Fatalf("preview: %v", items)
+	}
+	toOf := map[string]string{}
+	var ids []int64
+	for _, it := range items {
+		m := it.(map[string]any)
+		toOf[m["from"].(string)] = m["to"].(string)
+		ids = append(ids, int64(m["fileId"].(float64)))
+		if m["status"] != "rename" {
+			t.Fatalf("status: %v", m)
+		}
+	}
+	for from, to := range map[string]string{
+		"Season 1/Game.Show.S01E01.1080p.WEB-DL.mkv":     "Season 1/Game Show - S01E01 - One WEBDL-1080p.mkv",
+		"Season 1/Game.Show.S01E02-E03.1080p.WEB-DL.mkv": "Season 1/Game Show - S01E02-E03 - Two + Three WEBDL-1080p.mkv",
+		"Game.Show.S02E01.720p.HDTV.x264-GRP.mkv":        "Season 2/Game Show - S02E01 - Four HDTV-720p.mkv",
+	} {
+		if toOf[from] != to {
+			t.Fatalf("%s -> %q, want %q", from, toOf[from], to)
+		}
+	}
+	// a taken name is not overwritten
+	writeFile(t, filepath.Join(show, "Season 2", "Game Show - S02E01 - Four HDTV-720p.mkv"), 5)
+	for _, it := range preview() {
+		if m := it.(map[string]any); m["from"] == "Game.Show.S02E01.720p.HDTV.x264-GRP.mkv" && m["status"] != "exists" {
+			t.Fatalf("a taken name: %v", m)
+		}
+	}
+	if err := os.Remove(filepath.Join(show, "Season 2", "Game Show - S02E01 - Four HDTV-720p.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(show, "Season 2"))
+
+	code, out := o.do("POST", base, map[string]any{"fileIds": ids})
+	want(t, "apply", code, 200)
+	if out["renamed"].(float64) != 3 {
+		t.Fatalf("apply: %v", out)
+	}
+	for _, p := range toOf {
+		if _, err := os.Stat(filepath.Join(show, filepath.FromSlash(p))); err != nil {
+			t.Fatalf("missing after rename: %s", p)
+		}
+	}
+	if n := len(preview()); n != 0 {
+		t.Fatalf("after renaming there is nothing left to rename: %d", n)
+	}
+	// a refresh finds the same three files with their quality (and keeps what the old name said about the codec)
+	code, d := o.do("POST", fmt.Sprintf("/api/v1/library/series/%d/refresh", id), nil)
+	want(t, "refresh", code, 200)
+	if d["episodeFileCount"].(float64) != 4 {
+		t.Fatalf("refresh after rename: %v", d["episodeFileCount"])
+	}
+	var codec string
+	if err := e.pool.QueryRow(context.Background(), `SELECT video_codec FROM library_episode_files WHERE series_id=$1 AND season_number=2`, id).Scan(&codec); err != nil || codec != "x264" {
+		t.Fatalf("codec after rename and refresh: %q (%v)", codec, err)
+	}
+
+	// Season Folder off: the files move up into the series folder and the empty season folders go
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/series/%d", id), map[string]any{"seasonFolder": false})
+	want(t, "season folder off", code, 200)
+	items = preview()
+	ids = ids[:0]
+	for _, it := range items {
+		ids = append(ids, int64(it.(map[string]any)["fileId"].(float64)))
+		if to := it.(map[string]any)["to"].(string); strings.Contains(to, "/") {
+			t.Fatalf("flat name expected: %s", to)
+		}
+	}
+	code, out = o.do("POST", base, map[string]any{"fileIds": ids})
+	want(t, "apply flat", code, 200)
+	if out["renamed"].(float64) != float64(len(ids)) {
+		t.Fatalf("apply flat: %v", out)
+	}
+	for _, d := range []string{"Season 1", "Season 2"} {
+		if _, err := os.Stat(filepath.Join(show, d)); !os.IsNotExist(err) {
+			t.Fatalf("%s should be gone", d)
+		}
 	}
 }

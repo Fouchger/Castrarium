@@ -583,8 +583,14 @@ func (d *discoverAPI) scanSeries(ctx context.Context, id int64) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO library_episode_files(series_id, season_number, episode_numbers, relative_path, size, quality, resolution, source_tag, video_codec, audio_codec, languages, release_group)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 			ON CONFLICT (series_id, relative_path) DO UPDATE SET season_number=EXCLUDED.season_number, episode_numbers=EXCLUDED.episode_numbers, size=EXCLUDED.size,
-			  quality=EXCLUDED.quality, resolution=EXCLUDED.resolution, source_tag=EXCLUDED.source_tag, video_codec=EXCLUDED.video_codec,
-			  audio_codec=EXCLUDED.audio_codec, languages=EXCLUDED.languages, release_group=EXCLUDED.release_group`,
+			  -- a renamed file keeps what its old name said: a tag the new name lacks does not erase it
+			  quality=CASE WHEN EXCLUDED.quality='Unknown' THEN library_episode_files.quality ELSE EXCLUDED.quality END,
+			  resolution=COALESCE(NULLIF(EXCLUDED.resolution,''), library_episode_files.resolution),
+			  source_tag=COALESCE(NULLIF(EXCLUDED.source_tag,''), library_episode_files.source_tag),
+			  video_codec=COALESCE(NULLIF(EXCLUDED.video_codec,''), library_episode_files.video_codec),
+			  audio_codec=COALESCE(NULLIF(EXCLUDED.audio_codec,''), library_episode_files.audio_codec),
+			  languages=CASE WHEN cardinality(EXCLUDED.languages)=0 THEN library_episode_files.languages ELSE EXCLUDED.languages END,
+			  release_group=COALESCE(NULLIF(EXCLUDED.release_group,''), library_episode_files.release_group)`,
 			id, f.Season, eps, f.Rel, f.Size, f.Q.Quality, f.Q.Resolution, f.Q.Source, f.Q.VideoCodec, f.Q.AudioCodec, nzStrings(f.Q.Languages), f.Q.Group); err != nil {
 			return err
 		}
