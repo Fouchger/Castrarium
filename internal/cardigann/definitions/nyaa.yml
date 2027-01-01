@@ -1,0 +1,74 @@
+# Nyaa, the anime, manga, music and software torrent site. Written for Castrarium from the site's own search page and its
+# category list; checked live on 2027-01-01.
+id: nyaa
+name: Nyaa
+description: Public torrent site for anime, manga, audio, live action and software
+language: en-US
+type: public
+links:
+  - https://nyaa.si/
+caps:
+  categorymappings:
+    - {id: "1_1", cat: TV/Anime, desc: Anime - Anime Music Video}
+    - {id: "1_2", cat: TV/Anime, desc: Anime - English-translated}
+    - {id: "1_3", cat: TV/Anime, desc: Anime - Non-English-translated}
+    - {id: "1_4", cat: TV/Anime, desc: Anime - Raw}
+    - {id: "2_1", cat: Audio/Lossless, desc: Audio - Lossless}
+    - {id: "2_2", cat: Audio/MP3, desc: Audio - Lossy}
+    - {id: "3_1", cat: Books/EBook, desc: Literature - English-translated}
+    - {id: "3_2", cat: Books/Foreign, desc: Literature - Non-English-translated}
+    - {id: "3_3", cat: Books/Other, desc: Literature - Raw}
+    - {id: "4_1", cat: TV/Other, desc: Live Action - English-translated}
+    - {id: "4_2", cat: TV/Other, desc: Live Action - Idol/Promotional Video}
+    - {id: "4_3", cat: TV/Foreign, desc: Live Action - Non-English-translated}
+    - {id: "4_4", cat: TV/Foreign, desc: Live Action - Raw}
+    - {id: "5_1", cat: Other/Misc, desc: Pictures - Graphics}
+    - {id: "5_2", cat: Other/Misc, desc: Pictures - Photos}
+    - {id: "6_1", cat: PC/0day, desc: Software - Applications}
+    - {id: "6_2", cat: PC/Games, desc: Software - Games}
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+search:
+  path: /
+  response:
+    noresultsmessage: No results found
+  inputs:
+    f: "0"
+    q: "{{ .Keywords }}"
+    c: "{{ if eq (len .Categories) 1 }}{{ index .Categories 0 }}{{ else }}0_0{{ end }}"
+    s: seeders
+    o: desc
+  rows:
+    selector: tr.default, tr.success, tr.danger
+  fields:
+    category:
+      selector: td:nth-child(1) a
+      attribute: href
+      filters:
+        - name: querystring
+          args: c
+    title:
+      selector: td[colspan="2"] a:not(.comments)
+    details:
+      selector: td[colspan="2"] a:not(.comments)
+      attribute: href
+    download:
+      selector: a[href^="/download/"]
+      attribute: href
+    magnet:
+      selector: a[href^="magnet:"]
+      attribute: href
+    size:
+      selector: td:nth-child(4)
+    date:
+      selector: td:nth-child(5)
+      attribute: data-timestamp
+      filters:
+        - name: dateparse
+    seeders:
+      selector: td:nth-child(6)
+    leechers:
+      selector: td:nth-child(7)
+    grabs:
+      selector: td:nth-child(8)

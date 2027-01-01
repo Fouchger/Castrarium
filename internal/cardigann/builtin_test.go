@@ -1,0 +1,148 @@
+package cardigann
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"castrarium/internal/indexers"
+)
+
+// Every built-in definition must parse and carry the facts the catalogue promises.
+func TestBuiltinDefinitionsAreValid(t *testing.T) {
+	c := Builtin()
+	if len(c.Problems) > 0 {
+		t.Fatalf("problems: %v", c.Problems)
+	}
+	if len(c.List()) < 3 {
+		t.Fatalf("expected the shipped definitions, got %d", len(c.List()))
+	}
+	for _, d := range c.List() {
+		if d.Type != "public" && d.Type != "semi-private" && d.Type != "private" {
+			t.Errorf("%s: type must be public, semi-private or private", d.ID)
+		}
+		if d.Description == "" || d.Language == "" {
+			t.Errorf("%s: missing description or language", d.ID)
+		}
+		if cats, _ := d.Categories(); len(cats) == 0 {
+			t.Errorf("%s: no categories", d.ID)
+		}
+	}
+}
+
+// runAgainst serves a fixed answer at the path and runs the built-in definition against it.
+func runAgainst(t *testing.T, id, path, contentType, body string, q indexers.Query) []indexers.Result {
+	t.Helper()
+	def, ok := Builtin().Get(id)
+	if !ok {
+		t.Fatalf("no built-in definition %q", id)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == path {
+			w.Header().Set("Content-Type", contentType)
+			_, _ = w.Write([]byte(body))
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	d := *def
+	d.Links = StringOrList{srv.URL + "/"}
+	res, err := New(&d, nil).Search(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestThePirateBayShape(t *testing.T) {
+	body := `[{"id":"7349687","name":"The Matrix (1999) 1080p","info_hash":"D7A46713EAEE18C746B3254B7D1492A50FD9D6CE","leechers":"115","seeders":"852","num_files":"6","username":"x","added":"1339543961","status":"vip","category":"207","imdb":"tt0133093","size":"1992277407"}]`
+	res := runAgainst(t, "thepiratebay", "/q.php", "application/json", body, indexers.Query{Text: "matrix"})
+	if len(res) != 1 {
+		t.Fatalf("%d results", len(res))
+	}
+	r := res[0]
+	if r.Title != "The Matrix (1999) 1080p" || r.Seeders != 852 || r.Peers != 967 || r.Size != 1992277407 || r.InfoHash != "d7a46713eaee18c746b3254b7d1492a50fd9d6ce" {
+		t.Fatalf("%+v", r)
+	}
+	if !strings.HasPrefix(r.MagnetURL, "magnet:?xt=urn:btih:D7A46713") || !strings.Contains(r.MagnetURL, "dn=The+Matrix") || len(r.Categories) != 1 || r.Categories[0] != 2040 {
+		t.Fatalf("magnet %q cats %v", r.MagnetURL, r.Categories)
+	}
+	if r.PublishDate.Unix() != 1339543961 {
+		t.Fatalf("date %v", r.PublishDate)
+	}
+	none := `[{"id":"0","name":"No results returned","info_hash":"0000000000000000000000000000000000000000","leechers":"0","seeders":"0","num_files":"0","username":"","added":"0","status":"member","category":"0","imdb":"","size":"0"}]`
+	if res := runAgainst(t, "thepiratebay", "/q.php", "application/json", none, indexers.Query{Text: "zzzz"}); len(res) != 0 {
+		t.Fatalf("the no-results row must not be a release: %+v", res)
+	}
+}
+
+func TestNyaaShape(t *testing.T) {
+	body := `<html><body><table><tbody>
+<tr class="default"><td><a href="/?c=1_2" title="Anime - English-translated"><img></a></td>
+<td colspan="2"><a href="/view/1#comments" class="comments">1</a><a href="/view/1" title="x">[A&amp;C] One Piece 459</a></td>
+<td class="text-center"><a href="/download/1.torrent">d</a><a href="magnet:?xt=urn:btih:6924c0f84dbdb157c0c55896a2a80e2c22129712&amp;dn=x">m</a></td>
+<td class="text-center">173.0 GiB</td><td class="text-center" data-timestamp="1798728434">2026-12-31 14:47</td>
+<td class="text-center">17</td><td class="text-center">13</td><td class="text-center">37</td></tr></tbody></table></body></html>`
+	res := runAgainst(t, "nyaa", "/", "text/html", body, indexers.Query{Text: "one piece"})
+	if len(res) != 1 {
+		t.Fatalf("%d results", len(res))
+	}
+	r := res[0]
+	if r.Title != "[A&C] One Piece 459" || r.Seeders != 17 || r.Peers != 30 || r.Grabs != 37 || r.Size != int64(173*(1<<30)) || r.InfoHash != "6924c0f84dbdb157c0c55896a2a80e2c22129712" {
+		t.Fatalf("%+v", r)
+	}
+	if !strings.HasSuffix(r.DownloadURL, "/download/1.torrent") || !strings.HasSuffix(r.InfoURL, "/view/1") || len(r.Categories) != 1 || r.Categories[0] != 5070 {
+		t.Fatalf("%q %q %v", r.DownloadURL, r.InfoURL, r.Categories)
+	}
+	if res := runAgainst(t, "nyaa", "/", "text/html", "<html>No results found</html>", indexers.Query{Text: "zzzz"}); len(res) != 0 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestInternetArchiveShape(t *testing.T) {
+	body := `{"response":{"numFound":1,"start":0,"docs":[{"identifier":"some-item","title":"Some Item","mediatype":"movies","item_size":2048,"publicdate":"2022-05-29T21:06:13Z","downloads":44}]}}`
+	res := runAgainst(t, "internetarchive", "/advancedsearch.php", "application/json", body, indexers.Query{Text: "item"})
+	if len(res) != 1 {
+		t.Fatalf("%d results", len(res))
+	}
+	r := res[0]
+	if r.Title != "Some Item" || r.Size != 2048 || r.Grabs != 44 || !strings.HasSuffix(r.DownloadURL, "/download/some-item/some-item_archive.torrent") || len(r.Categories) != 1 || r.Categories[0] != 2000 {
+		t.Fatalf("%+v", r)
+	}
+	if r.PublishDate.Year() != 2022 {
+		t.Fatalf("date %v", r.PublishDate)
+	}
+}
+
+// TestLiveBuiltin asks the real sites. It needs the internet and is not part of CI: run it with
+// CASTRARIUM_LIVE_DEFINITIONS=1 after writing or changing a definition, and record the date in the definition's header.
+func TestLiveBuiltin(t *testing.T) {
+	if os.Getenv("CASTRARIUM_LIVE_DEFINITIONS") == "" {
+		t.Skip("set CASTRARIUM_LIVE_DEFINITIONS=1 to check the definitions against the real sites")
+	}
+	for _, d := range Builtin().List() {
+		if d.Type != "public" {
+			continue
+		}
+		t.Run(d.ID, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 60e9)
+			defer cancel()
+			res, err := New(d, nil).Search(ctx, indexers.Query{Text: "ubuntu"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res) == 0 {
+				t.Fatal("no results for a common search")
+			}
+			x := res[0]
+			if x.Title == "" || (x.DownloadURL == "" && x.MagnetURL == "" && x.InfoHash == "") {
+				t.Fatalf("first result is incomplete: %+v", x)
+			}
+			t.Logf("%d results, first: %q seeders=%d size=%d date=%s cats=%v", len(res), x.Title, x.Seeders, x.Size, x.PublishDate.Format("2006-01-02"), x.Categories)
+		})
+	}
+}

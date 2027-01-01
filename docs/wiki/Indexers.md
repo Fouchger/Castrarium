@@ -16,7 +16,7 @@ A tracker that has no Torznab or Newznab address can be added with a **site defi
 - Choose **Site definition** as the type, pick the definition, and fill in what it asks for (a username and password, a cookie, or nothing). The **Site address** can stay empty: Castrarium then uses the first address in the definition that answers.
 - **Your password or cookie is stored encrypted and is never shown again.** When you edit the indexer the box stays empty; leave it empty to keep the saved one. Storing it needs Castrarium's secret key to be set.
 - **Test** signs in and runs a search, and shows the site's own message if the login fails. Castrarium stays signed in between searches.
-- **Sites that use a browser check** (Cloudflare) fail with a message for now: Castrarium cannot pass those checks yet.
+- **Sites that use a browser check** (Cloudflare) fail with a message for now: Castrarium cannot pass those checks yet. A helper for this, **Locksmith**, is built and can be started with `docker compose --profile solver up -d`, but Castrarium does not use it yet, so starting it changes nothing. It is large (the image is about 3.5 GB).
 - Like Torznab indexers, these are only searched; nothing is grabbed or downloaded yet.
 
 ## Add an indexer

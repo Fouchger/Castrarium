@@ -17,6 +17,7 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [The Series library](features/series-library.md) | Feature | Implemented (no downloading) |
 | [The Music library](features/music-library.md) | Feature | Implemented (no downloading) |
 | [Naming settings (Preview Rename)](features/naming-settings.md) | Feature | Implemented |
+| [Locksmith (Cloudflare solver sidecar)](features/locksmith.md) | Feature | Implemented as a service; nothing calls it yet |
 | [Indexers (Torznab and Newznab)](features/indexers.md) | Feature | Implemented, slice 1 of #90 (no downloading) |
 | [Reference: permissions](reference/permissions.md) | Reference | Implemented |
 | [Reference: configuration](reference/configuration.md) | Reference | Implemented |
