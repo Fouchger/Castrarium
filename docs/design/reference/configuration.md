@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `c49a11a` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `e90b156` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -27,7 +27,7 @@ This page owns what each setting is and its default. `.env.example` lists the co
 
 Compose-level variables (read by `docker-compose.yml`, not by the application): `CASTRARIUM_APPDATA` (host folder for
 every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for the app, default `6969`) and
-`CASTRARIUM_VERSION` (image tag of the published compose file; the package on `main` names the release it was built for, for example `0.0.2`, while `release/docker-compose.yml` on `dev` says `latest` and the release workflow rewrites it. The release compose file also passes it into the container, where `internal/server/version.go` uses it as the app's version and `User-Agent` when the image itself was built as `dev-<commit>` and the value is a plain `X.Y.Z`; in the source tree's `docker-compose.yml` it is the build name passed as the image's `VERSION` build argument, default `dev`, and shows in the `User-Agent`). The Linux installer
+`CASTRARIUM_VERSION` (image tag of the published compose file; the package on `main` names the release it was built for, for example `0.0.3`, while `release/docker-compose.yml` on `dev` says `latest` and the release workflow rewrites it. The release compose file also passes it into the container, where `internal/server/version.go` uses it as the app's version and `User-Agent` when the image itself was built as `dev-<commit>` and the value is a plain `X.Y.Z`; in the source tree's `docker-compose.yml` it is the build name passed as the image's `VERSION` build argument, default `dev`, and shows in the `User-Agent`). The Linux installer
 (`release/install.sh`, see [Production deployment](../../wiki/Production-Deployment.md)) reads `CASTRARIUM_DIR`, `CASTRARIUM_VERSION`,
 `CASTRARIUM_PORT` and `CASTRARIUM_REPO_RAW` from its own environment and writes the settings above into `.env`.
 

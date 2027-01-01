@@ -18,8 +18,8 @@ Linux host.
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/install.sh)"
 ```
 
-The script reaches the `main` branch only when a release is approved and merged. Releases 0.0.1 and 0.0.2 have been published, so `latest`
-(0.0.2), `0.0.2` and `0.0.1` images exist. To try the newest development build instead, run the installer with `CASTRARIUM_VERSION=dev`
+The script reaches the `main` branch only when a release is approved and merged. Releases 0.0.1, 0.0.2 and 0.0.3 have been published, so `latest`
+(0.0.3), `0.0.3`, `0.0.2` and `0.0.1` images exist. To try the newest development build instead, run the installer with `CASTRARIUM_VERSION=dev`
 (and `CASTRARIUM_REPO_RAW` pointing at a branch that holds the files, see below). How a release is made is in the
 [developer notes](../design/architecture/release-process.md).
 
@@ -44,7 +44,7 @@ Put them before `bash`, for example `sudo CASTRARIUM_PORT=8080 bash -c "..."`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `CASTRARIUM_DIR` | `~/castrarium` | Where to install. Must be an absolute path |
-| `CASTRARIUM_VERSION` | the release the downloaded compose file names (for example `0.0.2`), or what this install already uses | The image version to run. `latest`, `0.0.2` and `0.0.1` exist now; `dev` is the newest development build |
+| `CASTRARIUM_VERSION` | the release the downloaded compose file names (for example `0.0.3`), or what this install already uses | The image version to run. `latest`, `0.0.3`, `0.0.2` and `0.0.1` exist now; `dev` is the newest development build |
 | `CASTRARIUM_PORT` | `6969`, or what this install already uses | The port Castrarium is published on |
 | `CASTRARIUM_REPO_RAW` | the `main` branch of the Castrarium repository | Where to download `docker-compose.yml` and `.env.example` from, to test against a branch |
 

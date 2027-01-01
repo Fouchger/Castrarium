@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `6344e89` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `e90b156` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -62,7 +62,7 @@ builds from source). The installer and what it does on a host are in
 [Production deployment](../../wiki/Production-Deployment.md).
 
 Image tags on `ghcr.io/fouchger/castrarium`: `dev`, `sha-<commit>`, `X.Y.Z` and `latest`. `latest` and `X.Y.Z` exist only
-after a release. Releases `v0.0.1` and `v0.0.2` have been published.
+after a release. Releases `v0.0.1`, `v0.0.2` and `v0.0.3` have been published.
 
 ## 4. Things to know
 
@@ -75,7 +75,7 @@ after a release. Releases `v0.0.1` and `v0.0.2` have been published.
   workflow files on the default branch.
 - No version number is kept in a file on `dev`: it lives in the compose default and in `RELEASE` on `main`.
 - The `dev-merge` workflow builds each image with `VERSION=dev-<first 7 characters of the commit>` (it becomes the app's `server.Version` and the `User-Agent` sent to MusicBrainz). A release only re-tags that image, so the image itself still says `dev-<commit>`. The release compose file passes `CASTRARIUM_VERSION` (the pinned release number) into the container, and `internal/server/version.go` uses it instead when the build name starts with `dev` and the value is a plain `X.Y.Z`; so a published release reports `X.Y.Z`. A value such as `latest` is ignored.
-- **The licence reports must be current.** The `propose` step runs `.github/scripts/check-licence-reports.sh` on the `dev` checkout before it builds the package (#178). It regenerates `THIRD_PARTY_LICENSES/go-modules.md` with `scripts/licence-report.sh` (Docker, go-licenses) and fails when the result differs from the committed file. `container-images.md` is written by hand, so it cannot be regenerated: the script checks that every `image:` in `docker-compose.yml` and `release/docker-compose.yml` is named in it. It commits nothing. On a failure the run names the file and the fix: regenerate (or add the image and its licence), merge a pull request into `dev`, wait for `dev-merge`, and run `propose` again. The check runs before the image and tag checks, so even a version that is already released fails here first if the reports are stale.
+- **The licence reports must be current.** The `propose` step runs `.github/scripts/check-licence-reports.sh` on the `dev` checkout before it builds the package (#178). It regenerates `THIRD_PARTY_LICENSES/go-modules.md` with `scripts/licence-report.sh` (Docker, go-licenses) and fails when the result differs from the committed file. The checksums of `go.mod` and `go.sum` in that file ignore carriage returns (#187), so a Windows checkout and Linux CI give the same value; before that fix the first attempt at `v0.0.3` failed here only because the committed checksums had been made from CRLF files. `container-images.md` is written by hand, so it cannot be regenerated: the script checks that every `image:` in `docker-compose.yml` and `release/docker-compose.yml` is named in it. It commits nothing. On a failure the run names the file and the fix: regenerate (or add the image and its licence), merge a pull request into `dev`, wait for `dev-merge`, and run `propose` again. The check runs before the image and tag checks, so even a version that is already released fails here first if the reports are stale.
 - Running `publish` again for a version that is already released re-tags the images again and does nothing else; the GitHub release is created once.
 
 ## 5. Reference containers for development
