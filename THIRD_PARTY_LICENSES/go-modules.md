@@ -9,6 +9,8 @@ checkout and CI give the same value. Do not edit by hand.
 
 | Package | Version | Licence |
 |---|---|---|
+| github.com/PuerkitoBio/goquery | v1.14.0 | [BSD-3-Clause](https://github.com/PuerkitoBio/goquery/blob/v1.14.0/LICENSE) |
+| github.com/andybalholm/cascadia | v1.3.5 | [BSD-2-Clause](https://github.com/andybalholm/cascadia/blob/v1.3.5/LICENSE) |
 | github.com/cespare/xxhash/v2 | v2.3.0 | [MIT](https://github.com/cespare/xxhash/blob/v2.3.0/LICENSE.txt) |
 | github.com/jackc/pgpassfile | v1.0.0 | [MIT](https://github.com/jackc/pgpassfile/blob/v1.0.0/LICENSE) |
 | github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | [MIT](https://github.com/jackc/pgservicefile/blob/5a60cdf6a761/LICENSE) |
@@ -17,9 +19,11 @@ checkout and CI give the same value. Do not edit by hand.
 | github.com/redis/go-redis/v9 | v9.24.1 | [BSD-2-Clause](https://github.com/redis/go-redis/blob/v9.24.1/LICENSE) |
 | go.uber.org/atomic | v1.12.0 | [MIT](https://github.com/uber-go/atomic/blob/v1.12.0/LICENSE.txt) |
 | golang.org/x/crypto | v0.62.0 | [BSD-3-Clause](https://cs.opensource.google/go/x/crypto/+/v0.62.0:LICENSE) |
+| golang.org/x/net/html | v0.65.0 | [BSD-3-Clause](https://cs.opensource.google/go/x/net/+/v0.65.0:LICENSE) |
 | golang.org/x/sync | v0.25.0 | [BSD-3-Clause](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) |
 | golang.org/x/sys/cpu | v0.51.0 | [BSD-3-Clause](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) |
 | golang.org/x/text | v0.45.0 | [BSD-3-Clause](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE) |
+| gopkg.in/yaml.v3 | v3.0.1 | [MIT](https://github.com/go-yaml/yaml/blob/v3.0.1/LICENSE) |
 
 Castrarium's own code (module `castrarium`) is GPL-3.0, see [`LICENSE`](../LICENSE). The Go standard library and
 runtime are BSD-3-Clause (the Go authors) and are compiled in too.
