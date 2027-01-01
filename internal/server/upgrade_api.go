@@ -165,4 +165,3 @@ func (u *upgradeAPI) start(w http.ResponseWriter, r *http.Request) {
 	u.log.Info("upgrade: started", "user", uid, "by", by, "from", e.From, "helper", helper)
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": st})
 }
-

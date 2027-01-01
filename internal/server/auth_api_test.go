@@ -51,12 +51,12 @@ func (f *fakeMailer) last() string {
 }
 
 type env struct {
-	t      *testing.T
-	srv    *httptest.Server
-	pool   *pgxpool.Pool
-	users  *store.Users
-	mailer *fakeMailer
-	coverDir string // set by setupMusicLibrary
+	t        *testing.T
+	srv      *httptest.Server
+	pool     *pgxpool.Pool
+	users    *store.Users
+	mailer   *fakeMailer
+	coverDir string        // set by setupMusicLibrary
 	music    *libraryMusic // set by setupMusicLibrary
 }
 
