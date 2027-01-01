@@ -39,7 +39,7 @@ Candidate checks:
 - U-01 three steps with those names, no "Configure Services".
 - U-02 three server-type buttons.
 - U-03 footer has TMDB notice and disclaimer.
-- A-01 the existing `scripts/test/setup/api-anon.sh` should pass against this host (run read-only; change the base URL).
+- A-01 DONE 2027-01-02: `scripts/test/setup/api-anon.sh http://<host>:6969` against the 0.0.4 release install after setup: 33 checks, 0 failed. Anonymous requests to settings, sync, initialize and library endpoints are all refused; assets and four security headers present; malformed JSON gets 400. Open question: `/setup` still serves after setup (Seerr redirects); not a defect of the suite.
 
 ## 3. Side by side with Seerr (http://127.0.0.1:6983/setup, test Seerr, fresh)
 

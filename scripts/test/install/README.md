@@ -14,7 +14,7 @@ Last full run: 2027-01-02, release 0.0.4 on an Ubuntu 24.04 LXC (<host>). Detail
 
 ## Run order
 1. **Install (host).** `ssh root@<host>`, then `sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/install.sh)"`. Note the version pulled. Then `bash install-checks.sh /root/castrarium http://127.0.0.1:6969`. Expect every line PASS. Known noise: the LXC nesting warning is printed even when Docker works.
-2. **Anonymous API (any machine), before the wizard is finished.** `bash scripts/test/setup/api-anon.sh http://<host>:6969` (read-only, 33 checks). Not yet run against the 0.0.4 release install; do it on the next run.
+2. **Anonymous API (any machine, any time).** `bash scripts/test/setup/api-anon.sh http://<host>:6969` (read-only, 33 checks, exit code = number of failures). Expect `-- 33 checks, 0 failed`. Result 2027-01-02 on the 0.0.4 release install, run AFTER the wizard was finished: 33 of 33 pass. `A-07` (Jellyfin sign-in to a closed port) is an INFO line and returns 403 once setup is finished (it returns a 4xx/5xx JSON error before). `/setup` still loads after setup (A-01 passes); Seerr redirects away, so this is a parity question, not a failure. Run it before the wizard too when testing a first-run build.
 3. **First-run wizard (browser, you drive).** Paste `recorder.js` on the tab at `http://<host>:6969/setup`, then walk it. Do not reload.
    - Step 1: title "Welcome to Castrarium", text "Get started by choosing your media server", buttons Jellyfin, Plex, Emby, 3 steps, footer TMDB notice + trademark text.
    - Step 2 (Plex): "Sign In" / "Enter your Plex details" / Login with Plex / Go back. Calls: `POST /api/v1/auth/plex/pin`, `POST /api/v1/auth/plex/pin/<id>/check` (polled), then step 3.
@@ -36,7 +36,7 @@ Step 1 to 2 (Configure Plex) to Sign In; Login with Plex (plex.tv pin polled abo
 When an issue is fixed, update the matching expectation in `users-sweep.js` (for 3, 4, 5 update the text checks; the script currently encodes today's Castrarium behaviour for those and Seerr's for 1 and 8).
 
 ## Not covered yet (next run)
-Local sign-in as a non-owner (ends the owner's Plex session: do it in a private window), a real Plex import, editing the owner, Jellyfin and Emby wizards, Telegram/Pushover saves, Settings > Media Server/Folders/Naming, the re-run of `install.sh` on an existing install (I-05), the upgrade path (postponed to v0.0.5 by Fouchger).
+ON HOLD by Fouchger (2027-01-02): the Jellyfin and Emby wizards and local sign-in as a non-owner (ends the owner's Plex session: do it in a private window). Also not covered: a real Plex import, editing the owner, Telegram/Pushover saves, Settings > Media Server/Folders/Naming, the re-run of `install.sh` on an existing install (I-05), the upgrade path (postponed to v0.0.5 by Fouchger).
 
 ## Rules for the tester
 Never read or type the owner's Plex password, cookies or tokens; the owner signs in. Use only made-up test users and passwords on a test host. Castrarium never connects to Radarr, Sonarr or Seerr. Live Radarr/Sonarr are view-only.
