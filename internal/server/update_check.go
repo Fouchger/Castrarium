@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"castrarium/internal/auth"
 	"castrarium/internal/store"
+	"castrarium/internal/upgrade"
 )
 
 // The "Upgrade available" notice (#271, part 3 of #241). Once a day, and when System opens, the app reads the
@@ -32,36 +32,8 @@ const (
 
 var plainVersion = regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
 
-// parseRelease reads the "version=X.Y.Z" line of a RELEASE file; anything that is not a plain X.Y.Z is refused.
-func parseRelease(body string) (string, error) {
-	for _, line := range strings.Split(body, "\n") {
-		line = strings.TrimSpace(line)
-		if v, ok := strings.CutPrefix(line, "version="); ok {
-			v = strings.TrimSpace(v)
-			if plainVersion.MatchString(v) {
-				return v, nil
-			}
-			return "", errors.New("the version line is not X.Y.Z")
-		}
-	}
-	return "", errors.New("no version line")
-}
-
-// newerVersion reports whether latest is a higher X.Y.Z than current. Anything else (a dev build, "latest") is not.
-func newerVersion(current, latest string) bool {
-	if !plainVersion.MatchString(current) || !plainVersion.MatchString(latest) {
-		return false
-	}
-	c, l := strings.Split(current, "."), strings.Split(latest, ".")
-	for i := 0; i < 3; i++ {
-		a, _ := strconv.Atoi(c[i])
-		b, _ := strconv.Atoi(l[i])
-		if a != b {
-			return b > a
-		}
-	}
-	return false
-}
+func parseRelease(body string) (string, error) { return upgrade.ParseRelease(body) }
+func newerVersion(current, latest string) bool { return upgrade.Newer(current, latest) }
 
 type updateAPI struct {
 	settings *store.Settings
