@@ -88,6 +88,8 @@ type updateReq struct {
 	MediaType string `json:"mediaType"`
 	Seasons   []int  `json:"seasons"`
 	UserID    int64  `json:"userId"`
+	// ProfileID changes the quality profile of the request (advanced requesters only); 0 clears it.
+	ProfileID *int64 `json:"profileId"`
 }
 
 // updateRequest is PUT /request/{id}: change the seasons of a pending series request, or who it is for.
@@ -128,6 +130,30 @@ func (d *discoverAPI) updateRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		newUser = in.UserID
+	}
+
+	if in.ProfileID != nil {
+		if !canChooseProfile(who.Permissions) {
+			writeErr(w, http.StatusForbidden, "You do not have permission to modify the request profile.")
+			return
+		}
+		var arg any
+		if *in.ProfileID > 0 {
+			p, found, err := d.profileFor(ctx, req.Kind, *in.ProfileID)
+			if err != nil {
+				d.dbFail(w, err, "check the quality profile")
+				return
+			}
+			if !found {
+				writeErr(w, http.StatusBadRequest, "That quality profile does not exist for this kind of request.")
+				return
+			}
+			arg = p
+		}
+		if _, err := d.db.Exec(ctx, `UPDATE media_requests SET profile_id=$2, updated_at=now() WHERE id=$1`, req.ID, arg); err != nil {
+			d.dbFail(w, err, "update the request")
+			return
+		}
 	}
 
 	var seasons []int32

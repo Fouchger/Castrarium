@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var h = K.h, A = CastrariumAPI;
-  var P = { MANAGE_REQUESTS: 16, REQUEST: 32, REQUEST_MOVIE: 262144, REQUEST_TV: 524288, MANAGE_ISSUES: 1048576, CREATE_ISSUES: 4194304, MANAGE_BLOCKLIST: 268435456 };
+  var P = { MANAGE_REQUESTS: 16, REQUEST_ADVANCED: 8192, REQUEST: 32, REQUEST_MOVIE: 262144, REQUEST_TV: 524288, MANAGE_ISSUES: 1048576, CREATE_ISSUES: 4194304, MANAGE_BLOCKLIST: 268435456 };
 
   function can(bits, or) { var me = window.App && window.App.me; return !!me && window.Users.hasAny(me, bits, or ? 'or' : undefined); }
   function canAny(bits) { var me = window.App && window.App.me; return !!me && window.Users.hasAny(me, bits); }
@@ -14,6 +14,20 @@
     var b = h('button', { type: 'button', class: 'dc-btn ' + (cls || ''), title: title || null }, iconName ? K.icon(iconName) : null, text ? h('span', { text: text }) : null);
     if (onClick) b.addEventListener('click', onClick);
     return b;
+  }
+
+  // Seerr's AdvancedRequester, as far as Castrarium has it: the quality profile. Null when the person may not
+  // choose (or there are no profiles of this kind); value() is the chosen profile id, 0 when none.
+  function profilePicker(kind, current) {
+    if (!can([P.MANAGE_REQUESTS, P.REQUEST_ADVANCED], true)) return null;
+    var sel = h('select', { class: 'k-select', id: 'rq-profile' });
+    var box = h('div', { hidden: true }, h('label', { class: 'rq-lab', for: 'rq-profile', text: 'Quality Profile' }), sel);
+    A.call('GET', '/qualityprofile?mediaType=' + kind).then(function (r) {
+      if (!r.ok || !r.data.length) return;
+      r.data.forEach(function (p) { sel.appendChild(h('option', { value: p.id, text: p.name + (p.isDefault ? ' (Default)' : ''), selected: current ? p.id === current : p.isDefault })); });
+      box.hidden = false;
+    });
+    return { el: box, value: function () { return box.hidden ? 0 : +sel.value; } };
   }
 
   // ---- request modal ----
@@ -80,6 +94,7 @@
       };
       paintQuota();
     });
+    var picker = profilePicker(mt, 0); if (picker) body.appendChild(picker.el);
     seasonBoxes.forEach(function (x) { x.cb.addEventListener('change', function () { paintQuota(); }); });
     var mm0 = null;
     // Seerr's button: Select Season(s) while none is ticked, Request N Season(s) after, Already Requested when nothing is open
@@ -95,6 +110,7 @@
       if (mt === 'tv' && !seasons.length) return;
       mm.busy(true, { busy: 'Requesting…', idle: okLabel() });
       var payload = { mediaType: mt, mediaId: t.id }; if (seasons) payload.seasons = seasons;
+      if (picker && picker.value()) payload.profileId = picker.value();
       A.call('POST', '/request', payload).then(function (r) {
         if (r.ok) { toast('success', name + ' requested.'); mm.close(); done(); }
         else { mm.busy(false, { busy: 'Requesting…', idle: okLabel() }); toast('error', msg(r, 'The request could not be created.')); }
@@ -269,5 +285,5 @@
     A.call('GET', '/tv/' + it.id).then(function (r) { if (r.ok) requestModal(r.data, mt, done); else toast('error', 'This series could not be loaded.'); });
   }
 
-  window.Requests = { actions: actions, canRequest: canRequest, quick: quick };
+  window.Requests = { profilePicker: profilePicker, actions: actions, canRequest: canRequest, quick: quick };
 })();
