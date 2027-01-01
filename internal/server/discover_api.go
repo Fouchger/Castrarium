@@ -72,6 +72,7 @@ func (d *discoverAPI) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/watchproviders/{kind}", h(d.providers))
 	d.titleRoutes(mux)
 	d.libraryRoutes(mux)
+	d.qualityRoutes(mux)
 	_ = auth.Admin
 }
 

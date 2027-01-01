@@ -96,6 +96,8 @@ type createReq struct {
 	Is4K      bool            `json:"is4k"`
 	// IgnoreQuota asks for the request not to count against the limit; only someone who manages requests may.
 	IgnoreQuota bool `json:"ignoreQuota"`
+	// ProfileID is the quality profile asked for (advanced requesters only); none means the kind's default.
+	ProfileID int64 `json:"profileId"`
 }
 
 // parseSeasons reads "all" or a list of numbers. all is true for "all".
@@ -161,6 +163,19 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+	}
+	if in.ProfileID > 0 && !canChooseProfile(who.Permissions) {
+		writeErr(w, http.StatusForbidden, "You do not have permission to modify the request profile.")
+		return
+	}
+	profile, found, err := d.profileFor(r.Context(), in.MediaType, in.ProfileID)
+	if err != nil {
+		d.dbFail(w, err, "check the quality profile")
+		return
+	}
+	if !found {
+		writeErr(w, http.StatusBadRequest, "That quality profile does not exist for this kind of request.")
+		return
 	}
 	id := strconv.FormatInt(in.MediaID, 10)
 	b, err := d.fetch(r.Context(), "/"+in.MediaType+"/"+id, url.Values{"language": {"en"}}, tmdbStaticTTL)
@@ -307,8 +322,12 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 		seasons = []int32{}
 	}
 	var newID int64
-	if err := tx.QueryRow(ctx, `INSERT INTO media_requests(media_type, tmdb_id, tvdb_id, requested_by, modified_by, status, seasons, ignore_quota)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, in.MediaType, in.MediaID, tvdb, who.ID, modBy, status, seasons, ignoreQuota).Scan(&newID); err != nil {
+	var profileArg any
+	if profile > 0 {
+		profileArg = profile
+	}
+	if err := tx.QueryRow(ctx, `INSERT INTO media_requests(media_type, tmdb_id, tvdb_id, requested_by, modified_by, status, seasons, ignore_quota, profile_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, in.MediaType, in.MediaID, tvdb, who.ID, modBy, status, seasons, ignoreQuota, profileArg).Scan(&newID); err != nil {
 		d.dbFail(w, err, "create the request")
 		return
 	}
