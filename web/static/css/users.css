@@ -152,3 +152,4 @@
 .n-idf { flex: 1; }
 .k-btn.sm { padding: 3px 8px; font-size: .85em; }
 .toast.warning { border-left-color: var(--warningColor); } .toast.warning .i { color: var(--warningColor); }
+.st-pick { display: flex; flex-direction: column; gap: 6px; }

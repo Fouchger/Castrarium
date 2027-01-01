@@ -128,9 +128,9 @@
     body.appendChild(h('h2', { class: 'u-h2', text: 'General Settings' }));
     body.appendChild(K.spinner());
     // TMDB's region and language lists; if TMDB cannot be reached the selects still offer the saved value.
-    var lists = Promise.all([A.call('GET', '/watchproviders/regions'), A.call('GET', '/languages')]).catch(function () { return [{}, {}]; });
+    var lists = Promise.all([A.call('GET', '/watchproviders/regions'), A.call('GET', '/languages'), A.call('GET', '/regions')]).catch(function () { return [{}, {}, {}]; });
     Promise.all([A.call('GET', '/user/' + t.id + '/settings/main'), lists]).then(function (both) {
-      var r = both[0], regionList = both[1][0] && both[1][0].ok ? both[1][0].data : [], langList = both[1][1] && both[1][1].ok ? both[1][1].data : [];
+      var r = both[0], regionList = both[1][0] && both[1][0].ok ? both[1][0].data : [], langList = both[1][1] && both[1][1].ok ? both[1][1].data : [], countryList = both[1][2] && both[1][2].ok ? both[1][2].data : [];
       body.textContent = ''; body.appendChild(h('h2', { class: 'u-h2', text: 'General Settings' }));
       if (!r.ok) { body.appendChild(K.alert('error', 'Something went wrong.')); return; }
       var s = r.data, placeholder = t.jellyfinUsername || t.plexUsername || t.email;
@@ -144,7 +144,7 @@
         if (value && !seen[value]) opts.push(h('option', { value: value, text: value, selected: true }));
         return h('select', { class: 'k-select', id: id }, opts);
       }
-      var discover = pick('g-dr', regionList.map(function (x) { return [x.iso_3166_1, x.english_name]; }), s.discoverRegion || '', 'Default');
+      var discover = pick('g-dr', countryList.map(function (x) { return [x.iso_3166_1, x.english_name]; }), s.discoverRegion || '', 'Default');
       var stream = pick('g-sr', regionList.map(function (x) { return [x.iso_3166_1, x.english_name]; }), s.streamingRegion || '', 'Default');
       var orig = pick('g-ol', langList.map(function (x) { return [x.iso_639_1, x.english_name]; }), s.originalLanguage || '', 'Default (All Languages)');
       var autoM = h('input', { class: 'k-check', type: 'checkbox', id: 'g-am', checked: !!s.watchlistSyncMovies });
@@ -170,7 +170,7 @@
         K.row('Streaming Region', stream, { for: 'g-sr', tip: 'Where streaming services are shown' }),
         showQuota ? quotaRow('Movie Request Limit', 'movie', s.movieQuotaLimit, s.movieQuotaDays, s.globalMovieQuotaLimit, s.globalMovieQuotaDays) : null,
         showQuota ? quotaRow('Series Request Limit', 'tv', s.tvQuotaLimit, s.tvQuotaDays, s.globalTvQuotaLimit, s.globalTvQuotaDays) : null,
-        K.row('Original Language', orig, { for: 'g-ol', tip: 'Filter content by original language' }),
+        K.row('Discover Language', orig, { for: 'g-ol', tip: 'Filter content by original language' }),
         t.userType === 1 && (t.permissions & (8388608 | 16777216 | 2)) ? K.row('Auto-Request Movies', autoM, { for: 'g-am', tip: 'Automatically request movies on your Plex Watchlist' }) : null,
         t.userType === 1 && (t.permissions & (8388608 | 33554432 | 2)) ? K.row('Auto-Request Series', autoT, { for: 'g-at', tip: 'Automatically request series on your Plex Watchlist' }) : null);
       var btn = saveBtn(); form.appendChild(saveBar(btn));
@@ -301,5 +301,5 @@
     });
   }
 
-  window.Profile = { profile: profile, settings: settings, stub: stub, header: header, formHead: formHead, saveBar: saveBar, saveBtn: saveBtn };
+  window.Profile = { LOCALES: LOCALES, profile: profile, settings: settings, stub: stub, header: header, formHead: formHead, saveBar: saveBar, saveBtn: saveBtn };
 })();

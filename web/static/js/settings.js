@@ -34,33 +34,67 @@
   function errBox(box) { var e = h('div', { class: 'k-error', hidden: true }); box.appendChild(e); return function (m) { e.hidden = !m; e.textContent = m || ''; }; }
 
   // ---------------------------------------------------------------- General
+  // The lists Seerr offers: 37 display languages, TMDB's countries (with a search box) and TMDB's languages.
+  function lists() {
+    return Promise.all([A.call('GET', '/watchproviders/regions'), A.call('GET', '/languages'), A.call('GET', '/regions')]).catch(function () { return [{}, {}, {}]; }).then(function (x) {
+      return { regions: x[0] && x[0].ok ? x[0].data : [], langs: x[1] && x[1].ok ? x[1].data : [], countries: x[2] && x[2].ok ? x[2].data : [] };
+    });
+  }
+  // A drop-down list; a search box above it narrows the options when searchable. A saved value the list lacks is kept.
+  function pickList(items, value, noneText, searchable) {
+    var sel = h('select', { class: 'k-select', id: null }), box = h('div', { class: 'st-pick' });
+    var seen = {}, cur = value || '';
+    items.forEach(function (x) { seen[x[0]] = 1; });
+    if (value && !seen[value]) items = items.concat([[value, value]]);
+    function fill(q) {
+      sel.textContent = '';
+      if (noneText !== null) sel.appendChild(h('option', { value: '', text: noneText }));
+      items.forEach(function (x) {
+        if (q && x[1].toLowerCase().indexOf(q) < 0 && x[0] !== cur) return;
+        sel.appendChild(h('option', { value: x[0], text: x[1] }));
+      });
+      sel.value = cur;
+    }
+    fill('');
+    sel.addEventListener('change', function () { cur = sel.value; });
+    if (searchable) {
+      var q = h('input', { class: 'k-input', type: 'search', placeholder: 'Search', 'aria-label': 'Search the list' });
+      q.addEventListener('input', function () { fill(q.value.trim().toLowerCase()); });
+      box.appendChild(q);
+    }
+    box.appendChild(sel);
+    box.select = sel;
+    return box;
+  }
   function general(container) {
     var wrap = pageShell(container, 'General', 'The settings of the application itself.');
     wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
-    A.call('GET', '/settings/main').then(function (r) {
+    Promise.all([A.call('GET', '/settings/main'), lists()]).then(function (both) {
+      var r = both[0], L = both[1];
       wrap.removeChild(wrap.lastChild);
       if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the settings.')); return; }
       var m = r.data, server = NAMES[m.mediaServerType] || 'Media Server';
       var box = section(wrap, 'Application');
       var title = field('text', m.applicationTitle, { maxlength: 60 });
       var url = field('text', m.applicationUrl, { placeholder: 'https://castrarium.example.com' });
-      var locale = field('text', m.locale, { placeholder: 'en', maxlength: 12 });
-      var region = field('text', m.discoverRegion, { placeholder: 'US', maxlength: 2 });
-      var stream = field('text', m.streamingRegion, { placeholder: 'US', maxlength: 2 });
-      var lang = field('text', m.originalLanguage, { placeholder: 'all, or a language such as en', maxlength: 12 });
+      var regionItems = L.regions.map(function (x) { return [x.iso_3166_1, x.english_name]; });
+      var locale = pickList(window.Profile.LOCALES, m.locale || 'en', null, false);
+      var region = pickList(L.countries.map(function (x) { return [x.iso_3166_1, x.english_name]; }), m.discoverRegion, 'Default (US)', true);
+      var stream = pickList(regionItems, m.streamingRegion, 'Default (US)', true);
+      var lang = pickList(L.langs.map(function (x) { return [x.iso_639_1, x.english_name]; }), m.originalLanguage === 'all' ? '' : m.originalLanguage, 'Default (All Languages)', false);
       box.appendChild(K.row('Application Title', title));
       box.appendChild(K.row('Application URL', h('div', {}, url, h('div', { class: 'dc-sub', text: 'Set this if Castrarium is reached through a reverse proxy; it is used in links in emails.' }))));
-      box.appendChild(K.row('Display Language', h('div', {}, locale, h('div', { class: 'dc-sub', text: 'TMDB language for users who have not chosen their own. Empty means English.' }))));
-      box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Two-letter country code. Empty means US.' }))));
-      box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Two-letter country code for streaming availability. Empty means US.' }))));
-      box.appendChild(K.row('Original Language', lang));
+      box.appendChild(K.row('Display Language', h('div', {}, locale, h('div', { class: 'dc-sub', text: 'TMDB language for users who have not chosen their own.' }))));
+      box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Filter content by regional availability' }))));
+      box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Where streaming services are shown' }))));
+      box.appendChild(K.row('Discover Language', h('div', {}, lang, h('div', { class: 'dc-sub', text: 'Filter content by original language' }))));
       var err = errBox(box), acts = actions(box);
       var save = btn('Save Changes', 'primary', function () {
         save.disabled = true; err('');
         A.call('POST', '/settings/main', {
           applicationTitle: title.value, applicationUrl: url.value.trim(),
-          locale: locale.value.trim(), discoverRegion: region.value.trim().toUpperCase(), streamingRegion: stream.value.trim().toUpperCase(),
-          originalLanguage: lang.value.trim()
+          locale: locale.select.value, discoverRegion: region.select.value, streamingRegion: stream.select.value,
+          originalLanguage: lang.select.value
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) || 'Could not save.'); return; }
