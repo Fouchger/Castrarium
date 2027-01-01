@@ -1,0 +1,140 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"castrarium/internal/cardigann"
+)
+
+const defTestSite = `<html><body><a class="logout">out</a><table>
+<tr class="r"><td class="n">Big Film 2020</td><td><a class="d" href="/dl/1">x</a></td><td class="s">9</td></tr></table></body></html>`
+
+func defTestServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login":
+			r.ParseForm()
+			if r.Form.Get("username") == "bob" && r.Form.Get("password") == "SECRETPW" {
+				http.SetCookie(w, &http.Cookie{Name: "sid", Value: "ok", Path: "/"})
+				http.Redirect(w, r, "/home", http.StatusFound)
+				return
+			}
+			_, _ = w.Write([]byte(`<div class="err">Wrong password</div><form><input name="username"></form>`))
+		case "/home", "/browse":
+			if c, err := r.Cookie("sid"); err != nil || c.Value != "ok" {
+				http.Redirect(w, r, "/login", http.StatusFound)
+				return
+			}
+			_, _ = w.Write([]byte(defTestSite))
+		default:
+			_, _ = w.Write([]byte("ok"))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func defTestDefinition(site string) string {
+	return strings.ReplaceAll(`
+id: fixture
+name: Fixture Tracker
+type: private
+links: [SITE]
+caps:
+  categorymappings:
+    - {id: "1", cat: Movies/HD}
+login:
+  path: /login
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: .err
+  test:
+    path: /home
+    selector: a.logout
+search:
+  path: /browse
+  inputs:
+    q: "{{ .Keywords }}"
+  rows:
+    selector: tr.r
+  fields:
+    title: {selector: td.n}
+    download: {selector: a.d, attribute: href}
+    seeders: {selector: td.s}
+    category: {text: "1"}
+`, "SITE", site)
+}
+
+func TestDefinitionIndexer(t *testing.T) {
+	site := defTestServer(t)
+	cat := cardigann.NewCatalog()
+	if err := cat.Add("fixture.yml", []byte(defTestDefinition(site.URL))); err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(o *Options) { o.Definitions = cat })
+	o := e.admin(t)
+
+	code, out := o.do("GET", "/api/v1/indexers/definitions", nil)
+	want(t, "definitions", code, 200)
+	defs := out["definitions"].([]any)
+	if len(defs) != 1 || defs[0].(map[string]any)["id"] != "fixture" {
+		t.Fatalf("definitions: %v", out)
+	}
+
+	code, _ = o.do("POST", "/api/v1/indexers", map[string]any{"name": "X", "protocol": "cardigann", "definitionId": "nope"})
+	want(t, "unknown definition", code, 400)
+
+	code, ix := o.do("POST", "/api/v1/indexers", map[string]any{"name": "Fixture", "protocol": "cardigann", "definitionId": "fixture",
+		"settings": map[string]string{"username": "bob", "password": "SECRETPW"}})
+	want(t, "add", code, 201)
+	id := int64(ix["id"].(float64))
+	if strings.Contains(fmt.Sprint(ix), "SECRETPW") {
+		t.Fatalf("the password reached the browser: %v", ix)
+	}
+	if ix["settings"].(map[string]any)["username"] != "bob" || fmt.Sprint(ix["secretsSet"]) != "[password]" {
+		t.Fatalf("view: %v", ix)
+	}
+
+	code, out = o.do("POST", fmt.Sprintf("/api/v1/indexers/%d/test", id), nil)
+	want(t, "test", code, 200)
+	if out["ok"] != true {
+		t.Fatalf("test failed: %v", out)
+	}
+
+	code, out = o.do("GET", "/api/v1/indexers/search?q=film", nil)
+	want(t, "search", code, 200)
+	res := out["results"].([]any)
+	if len(res) != 1 || res[0].(map[string]any)["title"] != "Big Film 2020" || res[0].(map[string]any)["indexer"] != "Fixture" {
+		t.Fatalf("results: %v", out)
+	}
+	if strings.Contains(fmt.Sprint(out), "SECRETPW") {
+		t.Fatalf("the password reached the browser: %v", out)
+	}
+
+	// saving without the password keeps the stored one
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/indexers/%d", id), map[string]any{"name": "Fixture", "protocol": "cardigann", "definitionId": "fixture",
+		"settings": map[string]string{"username": "bob"}})
+	want(t, "update", code, 200)
+	code, out = o.do("POST", fmt.Sprintf("/api/v1/indexers/%d/test", id), nil)
+	want(t, "test after update", code, 200)
+	if out["ok"] != true {
+		t.Fatalf("the stored password was lost: %v", out)
+	}
+
+	// a wrong password gives the site's own message and counts as a failure
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/indexers/%d", id), map[string]any{"name": "Fixture", "protocol": "cardigann", "definitionId": "fixture",
+		"settings": map[string]string{"username": "bob", "password": "wrong"}})
+	want(t, "update to wrong password", code, 200)
+	_, out = o.do("POST", fmt.Sprintf("/api/v1/indexers/%d/test", id), nil)
+	if out["ok"] != false || !strings.Contains(fmt.Sprint(out["error"]), "Wrong password") {
+		t.Fatalf("want the site's message: %v", out)
+	}
+}
