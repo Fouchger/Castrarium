@@ -123,6 +123,9 @@ func TestInternetArchiveShape(t *testing.T) {
 
 // TestLiveBuiltin asks the real sites. It needs the internet and is not part of CI: run it with
 // CASTRARIUM_LIVE_DEFINITIONS=1 after writing or changing a definition, and record the date in the definition's header.
+// liveTerm is the search text for sites where "ubuntu" finds nothing by design (anime-only sites).
+var liveTerm = map[string]string{"animetosho": "one piece", "bangumi-moe": "one piece", "subsplease": "one piece"}
+
 func TestLiveBuiltin(t *testing.T) {
 	if os.Getenv("CASTRARIUM_LIVE_DEFINITIONS") == "" {
 		t.Skip("set CASTRARIUM_LIVE_DEFINITIONS=1 to check the definitions against the real sites")
@@ -134,7 +137,11 @@ func TestLiveBuiltin(t *testing.T) {
 		t.Run(d.ID, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 60e9)
 			defer cancel()
-			res, err := New(d, nil).Search(ctx, indexers.Query{Text: "ubuntu"})
+			term := "ubuntu"
+			if w, ok := liveTerm[d.ID]; ok {
+				term = w
+			}
+			res, err := New(d, nil).Search(ctx, indexers.Query{Text: term})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,0 +1,67 @@
+# LimeTorrents, a general public torrent index. Written for Castrarium from the site's own search pages; checked live on
+# 2027-01-01.
+id: limetorrents
+name: LimeTorrents
+description: Public general torrent index with movies, TV, music, games, anime and software
+language: en-US
+type: public
+links:
+  - https://www.limetorrents.fun/
+caps:
+  categorymappings:
+    - {id: Anime, cat: TV/Anime, desc: Anime}
+    - {id: Applications, cat: PC, desc: Applications}
+    - {id: Games, cat: PC/Games, desc: Games}
+    - {id: Movies, cat: Movies, desc: Movies}
+    - {id: Music, cat: Audio, desc: Music}
+    - {id: Other, cat: Other, desc: Other}
+    - {id: TV shows, cat: TV, desc: TV shows}
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+search:
+  path: "/search/all/{{ .Keywords | urlencode }}/seeds/1/"
+  response:
+    noresultsmessage: No results found
+  rows:
+    selector: table.table2 tr:has(td.tdleech)
+  fields:
+    title:
+      selector: div.tt-name a:nth-of-type(2)
+    details:
+      selector: div.tt-name a:nth-of-type(2)
+      attribute: href
+    download:
+      selector: div.tt-name a:nth-of-type(1)
+      attribute: href
+    infohash:
+      selector: div.tt-name a:nth-of-type(1)
+      attribute: href
+      filters:
+        - name: regexp
+          args: "/torrent/([0-9A-Fa-f]{40})"
+    category:
+      selector: td:nth-child(2)
+      filters:
+        - name: regexp
+          args: "- in (.+)$"
+    date:
+      selector: td:nth-child(2)
+      filters:
+        - name: regexp
+          args: "^(.*?) - in"
+        - name: re_replace
+          args: ["\\+", ""]
+        - name: timeago
+    size:
+      selector: td:nth-child(3)
+    seeders:
+      selector: td.tdseed
+      filters:
+        - name: replace
+          args: [",", ""]
+    leechers:
+      selector: td.tdleech
+      filters:
+        - name: replace
+          args: [",", ""]

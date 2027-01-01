@@ -1,0 +1,50 @@
+# Filemood, a public torrent search site. Written for Castrarium from the site's own search page; checked live on
+# 2027-01-01. The torrent's info hash is part of every result address, so a magnet link is built from it.
+id: filemood
+name: Filemood
+description: Public torrent search site for software, video, audio and documents
+language: en-US
+type: public
+links:
+  - https://filemood.com/
+caps:
+  categorymappings:
+    - {id: "all", cat: Other/Misc, desc: All}
+  modes:
+    search: [q]
+search:
+  path: /result
+  response:
+    noresultsmessage: No results
+  inputs:
+    q: "{{ .Keywords }}"
+  rows:
+    selector: tr:has(td.dn-title)
+  fields:
+    title:
+      selector: td.dn-title a
+    details:
+      selector: td.dn-title a
+      attribute: href
+    infohash:
+      selector: td.dn-title a
+      attribute: href
+      filters:
+        - name: regexp
+          args: '-([0-9a-f]{40})\.html'
+    magnet:
+      text: "magnet:?xt=urn:btih:{{ .Result.infohash }}&dn={{ .Result.title | urlencode }}&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce"
+    category:
+      text: all
+    size:
+      selector: td.dn-size b
+    seeders:
+      selector: td.dn-status b
+      filters:
+        - name: split
+          args: ["/", "0"]
+    leechers:
+      selector: td.dn-status b
+      filters:
+        - name: split
+          args: ["/", "1"]

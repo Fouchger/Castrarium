@@ -1,0 +1,68 @@
+# Anime Tosho, the archive of anime releases mirrored from Nyaa and other sites. Written for Castrarium from the
+# site's own search page; checked live on 2027-01-01.
+id: animetosho
+name: Anime Tosho
+description: Public archive of anime releases with torrent and magnet links
+language: en-US
+type: public
+links:
+  - https://animetosho.org/
+caps:
+  categorymappings:
+    - {id: anime, cat: TV/Anime, desc: Anime}
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+search:
+  path: /search
+  inputs:
+    q: "{{ .Keywords }}"
+  response:
+    noresultsmessage: No items found
+  rows:
+    selector: div.home_list_entry
+  fields:
+    category:
+      text: anime
+    title:
+      selector: div.link a
+    details:
+      selector: div.link a
+      attribute: href
+    download:
+      selector: a.dllink[href$=".torrent"]
+      attribute: href
+      optional: true
+    magnet:
+      selector: a[href^="magnet:"]
+      attribute: href
+    size:
+      selector: div.size
+      attribute: title
+      filters:
+        - name: regexp
+          args: "([0-9,]+) bytes"
+        - name: replace
+          args: [",", ""]
+    date:
+      selector: div.date
+      attribute: title
+      filters:
+        - name: regexp
+          args: "(\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2})"
+        - name: dateparse
+          args: "02/01/2006 15:04"
+    seeders:
+      selector: "span[title^=\"Seeders:\"]"
+      attribute: title
+      filters:
+        - name: regexp
+          args: "Seeders: (\\d+)"
+      optional: true
+    leechers:
+      selector: "span[title^=\"Seeders:\"]"
+      attribute: title
+      filters:
+        - name: regexp
+          args: "Leechers: (\\d+)"
+      optional: true

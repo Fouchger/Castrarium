@@ -1,0 +1,36 @@
+# Torrent Kitty, a magnet search engine. Written for Castrarium from the site's own search page; checked live on
+# 2027-01-01. The site shows no swarm counts, so seeders are not filled.
+id: torrentkitty
+name: Torrent Kitty
+description: Public magnet search engine (no swarm counts shown)
+language: en-US
+type: public
+links:
+  - https://www.torrentkitty.tv/
+caps:
+  categorymappings:
+    - {id: all, cat: Other/Misc, desc: All}
+  modes:
+    search: [q]
+search:
+  path: "/search/{{ .Keywords | urlencode }}/"
+  rows:
+    selector: table#archiveResult tr:has(td.name)
+  fields:
+    title:
+      selector: td.name
+    details:
+      selector: a[rel="information"]
+      attribute: href
+    magnet:
+      selector: a[rel="magnet"]
+      attribute: href
+    category:
+      text: all
+    size:
+      selector: td.size
+    date:
+      selector: td.date
+      filters:
+        - name: dateparse
+          args: "2006-01-02"

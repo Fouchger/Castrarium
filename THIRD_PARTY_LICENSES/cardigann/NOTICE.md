@@ -46,3 +46,15 @@ from Prowlarr's definitions repository; see [../jackett/NOTICE.md](../jackett/NO
 | `thepiratebay` | The answers of apibay.org, the JSON service thepiratebay.org uses for search (a request is only answered when `q` comes before `cat`) | 2027-01-01 |
 | `nyaa` | nyaa.si's own search page and its category list | 2027-01-01 |
 | `internetarchive` | archive.org's advanced-search service and download addresses | 2027-01-01 |
+| `animetosho` | animetosho.org's own search page | 2027-01-01 |
+| `bangumi-moe` | bangumi.moe's own search service (`/api/v2/torrent/search`) | 2027-01-01 |
+| `dmhy` | dmhy.org's own search page and category list | 2027-01-01 |
+| `eztv` | eztvx.to's own torrent list service (`/api/get-torrents`; it has no text search) | 2027-01-01 |
+| `filemood` | filemood.com's own search page | 2027-01-01 |
+| `knaben` | knaben.org's own search page | 2027-01-01 |
+| `limetorrents` | limetorrents.fun's own search page | 2027-01-01 |
+| `linuxtracker` | linuxtracker.org's own torrent list | 2027-01-01 |
+| `rutor` | rutor.info's own search page and category list | 2027-01-01 |
+| `subsplease` | subsplease.org's own search service | 2027-01-01 |
+| `torrentkitty` | torrentkitty.tv's own search page | 2027-01-01 |
+| `torrentscsv` | torrents-csv's own search service | 2027-01-01 |
