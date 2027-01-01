@@ -26,7 +26,7 @@ licence text alone is not enough, in a local clone of each project. The commit c
 | [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied. Its vendored libraries need their own check |
 | [Byparr](byparr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
 | [autobrr](autobrr/NOTICE.md) | GPL-2.0-or-later | Planned. Nothing copied. "Or later" confirmed in its source headers |
-| [Jackett](jackett/NOTICE.md) | GPL-2.0, **"or later" not confirmed** | Planned. Nothing copied. **Do not port until the licence question is settled** |
+| [Jackett](jackett/NOTICE.md) | GPL-2.0, **no "or later" grant found** (searched 2027-01-01): treat as GPL-2.0-only | Planned. Nothing copied. **Do not port until the maintainers confirm "or later"** |
 | [cross-seed](cross-seed/NOTICE.md) | Apache-2.0 | Planned. Nothing copied |
 | [qbit_manage](qbit_manage/NOTICE.md) | MIT | Planned. Nothing copied |
 | [camoucat](camoucat/NOTICE.md) | MPL-2.0 | Planned for the solver sidecar (a placeholder image today). Nothing copied |
@@ -68,12 +68,19 @@ they are GPL-3.0 like the rest of Castrarium and need no third-party notice. The
 
 ## Bundled images
 
-Ten files in `web/static/img/ext/` are identical to Seerr's. Seerr's MIT licence covers Seerr's own work, **not the
-logos**: the TMDB, IMDb, Rotten Tomatoes, Trakt and TheTVDB marks belong to their owners, who set their own rules
-for showing them (TMDB, for example, requires its logo and an attribution line wherever its data is shown). The
-other files in `web/static/img/` (`plex`, `jellyfin`, `emby`, Letterboxd and Simkl marks and the Castrarium logos)
-do not match any file in the local upstream clones, so where they came from is **not recorded**. See `TODO.md`.
+Every third-party logo in `web/static/img/` (the ten in `img/ext/` and the Plex, Jellyfin, Emby, Letterboxd and Simkl
+files) is identical to a file in Seerr's `src/assets`, ignoring line endings. Seerr's MIT licence covers Seerr's own
+work, **not the logos**: each mark belongs to its owner, who sets their own rules for showing it (TMDB, for example,
+requires its logo and an attribution line wherever its data is shown). Each file's source and the terms found are in
+[logos.md](logos.md); the terms of Plex, Trakt, Letterboxd and Simkl could not be read yet.
+
+## Go modules and container images
+
+- [go-modules.md](go-modules.md): every Go package in the binary with its licence. It is generated: run
+  `scripts/licence-report.sh` (Docker only) before each release and commit the result.
+- [container-images.md](container-images.md): the images `docker-compose.yml` runs, which of them Castrarium ships, and
+  their licences.
 
 ## Open items
 
-They are in [`TODO.md`](../TODO.md) (the Jackett licence, the temporary TMDB key and TMDB attribution, where the logos came from, a Go module and image licence report, and source headers), so there is one list.
+They are in [`TODO.md`](../TODO.md) (the temporary TMDB key and TMDB attribution, and source headers), so there is one list. The Jackett "or later" question is waiting for its maintainers, see [jackett/NOTICE.md](jackett/NOTICE.md); the logo terms still to read are at the end of [logos.md](logos.md).
