@@ -140,7 +140,17 @@
     var type = L.selectOf(L.SERIES_TYPES, s.seriesType, function (v) { typeTip.textContent = TYPE_TIPS[v]; });
     var typeTip = h('div', { class: 'dc-sub', text: TYPE_TIPS[s.seriesType] });
     var lang = L.selectOf(L.LANGS, s.language, function () {});
-    var order = L.selectOf([['aired', 'Aired Order']], 'aired', function () {});
+    var curOrder = s.episodeOrder || 'aired';
+    var order = L.selectOf(curOrder === 'aired' ? [['aired', 'Aired Order']] : [['aired', 'Aired Order'], [curOrder, 'Current order']], curOrder, function () { orderTip.hidden = order.value === curOrder; });
+    var orderTip = h('div', { class: 'dc-sub', hidden: true, text: 'Changing the order renumbers the seasons and episodes from TMDB. Files are matched by the S01E01 numbers in their names, so they must follow the new order.' });
+    // the orders TMDB has for this series (its episode groups): DVD, absolute, production and so on
+    A.call('GET', '/library/series/' + s.id + '/episode-orders').then(function (r) {
+      if (!r.ok || !r.data.orders) return;
+      order.textContent = '';
+      r.data.orders.forEach(function (o) { order.appendChild(h('option', { value: o.id, text: o.name + (o.episodes ? ' - ' + o.seasons + ' seasons, ' + o.episodes + ' episodes' : '') })); });
+      if (!r.data.orders.some(function (o) { return o.id === curOrder; })) order.appendChild(h('option', { value: curOrder, text: 'Current order' }));
+      order.value = curOrder;
+    });
     var root = rootOptions(s.rootFolderId, '—');
     var path = h('input', { type: 'text', value: s.path || '', class: 'lb-path-in' });
     var tags = h('input', { type: 'text', value: (s.tags || []).join(', '), placeholder: 'Comma separated tags' });
@@ -153,7 +163,7 @@
         K.row('Use Season Folder', folder, { tip: 'Sort episodes into season folders' }),
         K.row('Series Type', h('div', {}, type, typeTip), { tip: 'Series type is used for renaming, parsing and searching' }),
         K.row('Language', lang, { tip: 'Language used for series and episode metadata' }),
-        K.row('Episode Order', order, { tip: 'Choose the season/episode order for series that have alternate orders. For example DVD or Netflix order' }),
+        K.row('Episode Order', h('div', {}, order, orderTip), { tip: 'Choose the season/episode order for series that have alternate orders. For example DVD or Netflix order' }),
         K.row('Root Folder', root), K.row('Path', path), K.row('Tags', tags), del),
       onOk: function () {
         mo.busy(true);
@@ -164,6 +174,7 @@
         if (folder.checked !== !!s.seasonFolder) body.seasonFolder = folder.checked;
         if (type.value !== s.seriesType) body.seriesType = type.value;
         if (lang.value !== s.language) body.language = lang.value;
+        if (order.value !== curOrder) body.episodeOrder = order.value;
         var newTags = tagsOf(tags.value);
         if (newTags.join(',') !== (s.tags || []).join(',')) body.tags = newTags;
         if (root.value && +root.value !== s.rootFolderId) body.rootFolderId = +root.value;
@@ -594,6 +605,15 @@
         function chip(icon, text, title, cls) {
           return h('span', { class: 'sr-chip' + (cls ? ' ' + cls : ''), title: title || '' }, icon ? K.icon(icon) : null, h('span', { text: text }));
         }
+        // the name of the stored episode order: "Aired Order", or the name of the TMDB group (read from TMDB)
+        var orderChip = chip('sortup', s.episodeOrder && s.episodeOrder !== 'aired' ? 'Custom Order' : 'Aired Order', 'Episode Order');
+        if (s.episodeOrder && s.episodeOrder !== 'aired') {
+          A.call('GET', '/library/series/' + s.id + '/episode-orders').then(function (r) {
+            if (!r.ok || !r.data.orders) return;
+            var o = r.data.orders.filter(function (x) { return x.id === s.episodeOrder; })[0];
+            if (o) orderChip.lastChild.textContent = o.name;
+          });
+        }
         var country = s.originalCountry;
         try { if (country) country = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) || country; } catch (e) { /* keep the code */ }
         var years = s.year ? s.year + (s.status === 'ended' && s.lastAired ? '-' + s.lastAired.slice(0, 4) : '-') : '';
@@ -617,7 +637,7 @@
                 chip('check', s.episodeFileCount + ' / ' + s.episodeCount, 'Episodes: ' + s.episodeFileCount + ' of ' + s.episodeCount + ' (Total: ' + s.totalEpisodeCount + ')'),
                 chip('stack', s.sizeOnDisk ? size(s.sizeOnDisk) : '0 B', 'Size on disk'),
                 s.quality ? chip('star', s.quality, 'Best file quality') : null,
-                chip('sortup', 'Aired Order', 'Episode Order'),
+                orderChip,
                 chip(null, langName(s.language), 'Language'),
                 chip(s.status === 'ended' ? 'stop' : 'clock', statusName(s), statusTip(s)),
                 s.originalLanguage ? chip(null, langName(s.originalLanguage), 'Original Language') : null,

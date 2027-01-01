@@ -77,6 +77,14 @@ func setupSeriesLibrary(t *testing.T) *env {
 		case "/tv/1399/season/2":
 			w.Write([]byte(`{"episodes":[{"episode_number":1,"name":"Four","air_date":"2012-04-01","runtime":60},
 				{"episode_number":2,"name":"Five","air_date":"2099-01-01","runtime":60,"episode_type":"finale"}]}`))
+		case "/tv/1399/episode_groups":
+			w.Write([]byte(`{"results":[{"id":"5e0000000000000000000002","name":"Absolute Order","type":2,"episode_count":5,"group_count":1},
+				{"id":"5e0000000000000000000003","name":"DVD Order","type":3,"episode_count":5,"group_count":2}]}`))
+		case "/tv/episode_group/5e0000000000000000000003":
+			w.Write([]byte(`{"groups":[{"name":"Season 1","order":1,"episodes":[
+				{"name":"Two","air_date":"2011-04-24","runtime":60,"order":1},{"name":"One","air_date":"2011-04-17","runtime":60,"order":0},
+				{"name":"Three","air_date":"2011-05-01","runtime":60,"order":2},{"name":"Four","air_date":"2012-04-01","runtime":60,"order":3}]},
+				{"name":"Season 2","order":2,"episodes":[{"name":"Five","air_date":"2099-01-01","runtime":60,"order":0}]}]}`))
 		case "/tv/2000":
 			series(2000, "Other Show", "2020-01-01", "Returning Series", "tt0000002", `[{"season_number":1}]`)
 		case "/tv/2000/season/1":
@@ -814,5 +822,92 @@ func TestNamingSettings(t *testing.T) {
 	want(t, "read back", code, 200)
 	if d["settings"].(map[string]any)["series"].(map[string]any)["multiEpisodeStyle"] != "extend" {
 		t.Fatalf("saved: %v", d["settings"])
+	}
+}
+
+// Episode order: TMDB's episode groups can be chosen per series; the episodes are then numbered the way the group does,
+// files are matched by those numbers, and an order that cannot be read is not saved.
+func TestSeriesEpisodeOrder(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+	root := t.TempDir()
+	e.addTVRoot(t, root)
+	show := filepath.Join(root, "Game Show (2011)")
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E04.720p.HDTV.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Season 2", "Game.Show.S02E01.720p.HDTV.mkv"), 100)
+	code, res := o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399}})
+	want(t, "import", code, 200)
+	id := int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	one := fmt.Sprintf("/api/v1/library/series/%d", id)
+
+	code, d := viewer.do("GET", one+"/episode-orders", nil)
+	want(t, "orders", code, 200)
+	orders := d["orders"].([]any)
+	if len(orders) != 3 || orders[0].(map[string]any)["id"] != "aired" || orders[2].(map[string]any)["id"] != "group:5e0000000000000000000003" ||
+		orders[2].(map[string]any)["name"] != "DVD Order" || orders[1].(map[string]any)["name"] != "Absolute Order" {
+		t.Fatalf("orders: %v", orders)
+	}
+	counts := func() (s1, s2 int) {
+		code, s := o.do("GET", one, nil)
+		want(t, "get", code, 200)
+		for _, x := range s["seasons"].([]any) {
+			m := x.(map[string]any)
+			switch m["seasonNumber"].(float64) {
+			case 1:
+				s1 = int(m["totalEpisodeCount"].(float64))
+			case 2:
+				s2 = int(m["totalEpisodeCount"].(float64))
+			}
+		}
+		return
+	}
+	if s1, s2 := counts(); s1 != 3 || s2 != 2 {
+		t.Fatalf("aired order: %d %d", s1, s2)
+	}
+	// bad values
+	for _, bad := range []string{"dvd", "group:", "group:zz", "group:../x"} {
+		code, _ = o.do("PUT", one, map[string]any{"episodeOrder": bad})
+		want(t, "bad order "+bad, code, 400)
+	}
+	code, _ = viewer.do("PUT", one, map[string]any{"episodeOrder": "group:5e0000000000000000000003"})
+	want(t, "needs ManageSettings", code, 403)
+	// a group TMDB does not have is not saved
+	code, _ = o.do("PUT", one, map[string]any{"episodeOrder": "group:5e0000000000000000000099"})
+	want(t, "unreadable order", code, 502)
+	code, s := o.do("GET", one, nil)
+	want(t, "get", code, 200)
+	if s["episodeOrder"] != "aired" {
+		t.Fatalf("order after a failed change: %v", s["episodeOrder"])
+	}
+	// the DVD order: season 1 has four episodes, season 2 one, and the files are matched by the new numbers
+	code, s = o.do("PUT", one, map[string]any{"episodeOrder": "group:5e0000000000000000000003"})
+	want(t, "choose DVD order", code, 200)
+	if s["episodeOrder"] != "group:5e0000000000000000000003" {
+		t.Fatalf("order: %v", s["episodeOrder"])
+	}
+	if s1, s2 := counts(); s1 != 4 || s2 != 1 {
+		t.Fatalf("DVD order: %d %d", s1, s2)
+	}
+	var title string
+	if err := e.pool.QueryRow(context.Background(), `SELECT title FROM library_episodes WHERE series_id=$1 AND season_number=1 AND episode_number=1`, id).Scan(&title); err != nil || title != "One" {
+		t.Fatalf("episode 1 of season 1: %q %v", title, err)
+	}
+	var files int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM library_episode_files WHERE series_id=$1`, id).Scan(&files); err != nil || files != 2 {
+		t.Fatalf("files after the change: %d %v", files, err)
+	}
+	// a refresh keeps the order, and going back restores the aired numbering
+	code, _ = o.do("POST", one+"/refresh", nil)
+	want(t, "refresh", code, 200)
+	if s1, s2 := counts(); s1 != 4 || s2 != 1 {
+		t.Fatalf("after a refresh: %d %d", s1, s2)
+	}
+	code, _ = o.do("PUT", one, map[string]any{"episodeOrder": "aired"})
+	want(t, "back to aired", code, 200)
+	if s1, s2 := counts(); s1 != 3 || s2 != 2 {
+		t.Fatalf("aired order again: %d %d", s1, s2)
 	}
 }
