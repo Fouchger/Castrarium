@@ -24,6 +24,9 @@ import (
 // maxPage caps what is read from one response.
 const maxPage = 16 << 20
 
+// rawKey carries a query string that is sent exactly as written (some sites care about the order of the parameters).
+const rawKey = "\x00raw"
+
 // ErrChallenge means the site answered with a bot check (for example Cloudflare's "Just a moment") that was not passed:
 // no Solver is set, or the page was still a check after one solve.
 var ErrChallenge = errors.New("the site asked for a browser check that was not passed")
@@ -123,20 +126,33 @@ func (r *Runner) do(ctx context.Context, method, target string, form url.Values,
 	r.lastReq = time.Now()
 
 	var body io.Reader
+	raw, hasRaw := "", false
+	if v, ok := form[rawKey]; ok && len(v) == 1 {
+		raw, hasRaw = v[0], true
+		form = url.Values{}
+	}
 	if method == http.MethodPost {
-		body = strings.NewReader(form.Encode())
-	} else if len(form) > 0 {
+		if hasRaw {
+			body = strings.NewReader(raw)
+		} else {
+			body = strings.NewReader(form.Encode())
+		}
+	} else if len(form) > 0 || hasRaw {
 		u, err := url.Parse(target)
 		if err != nil {
 			return nil, err
 		}
-		q := u.Query()
-		for k, vs := range form {
-			for _, v := range vs {
-				q.Add(k, v)
+		if hasRaw {
+			u.RawQuery = strings.TrimPrefix(u.RawQuery+"&"+raw, "&")
+		} else {
+			q := u.Query()
+			for k, vs := range form {
+				for _, v := range vs {
+					q.Add(k, v)
+				}
 			}
+			u.RawQuery = q.Encode()
 		}
-		u.RawQuery = q.Encode()
 		target = u.String()
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target, body)
@@ -240,7 +256,17 @@ func (r *Runner) pickBase(ctx context.Context) error {
 	if c := strings.TrimSpace(r.Config["url"]); c != "" {
 		links = append([]string{c}, links...)
 	}
+	// A link that answers is usable even if its front page does not (some sites are only a service with no page at the
+	// root, and answer 5xx there). Such a link is kept as a fallback and used when no other link answers better.
 	var last error
+	var fallback *url.URL
+	base := func(l string) *url.URL {
+		u, _ := url.Parse(l)
+		if !strings.HasSuffix(u.Path, "/") {
+			u.Path += "/"
+		}
+		return u
+	}
 	for _, l := range links {
 		if indexers.ValidateURL(l) != nil {
 			continue
@@ -252,13 +278,16 @@ func (r *Runner) pickBase(ctx context.Context) error {
 		}
 		if p.status >= 500 {
 			last = fmt.Errorf("%s answered with status %d", hostOf(l), p.status)
+			if fallback == nil {
+				fallback = base(l)
+			}
 			continue
 		}
-		u, _ := url.Parse(l)
-		if !strings.HasSuffix(u.Path, "/") {
-			u.Path += "/"
-		}
-		r.base = u
+		r.base = base(l)
+		return nil
+	}
+	if fallback != nil {
+		r.base = fallback
 		return nil
 	}
 	if last == nil {
@@ -631,7 +660,11 @@ func (r *Runner) searchPath(ctx context.Context, sp SearchPath, vars map[string]
 		if err != nil {
 			return nil, err
 		}
-		if k == "$raw" { // a ready-made query string
+		if k == "$raw" && len(inputs) == 1 { // the only input: sent exactly as written, in that order
+			form.Set(rawKey, out)
+			continue
+		}
+		if k == "$raw" { // a ready-made query string, merged with the other inputs
 			if extra, err := url.ParseQuery(out); err == nil {
 				for ek, evs := range extra {
 					for _, ev := range evs {
