@@ -136,3 +136,29 @@ func MoveDir(base, from, to string) error {
 	}
 	return os.Rename(src, dst)
 }
+
+// Remove deletes one regular file of a library folder, given by its path relative to base (the real path of the
+// folder). It refuses a path that leaves the folder, a link, anything that is not a regular file, and a file whose
+// folder leads outside base through a link. A file that is already gone is ErrSourceGone.
+func Remove(base, rel string) error {
+	r, err := clean(rel)
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(base, r)
+	info, err := os.Lstat(p)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return ErrSourceGone
+		}
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return ErrNotRegular
+	}
+	realDir, err := filepath.EvalSymlinks(filepath.Dir(p))
+	if err != nil || !inside(base, realDir) {
+		return ErrOutsideReal
+	}
+	return os.Remove(p)
+}

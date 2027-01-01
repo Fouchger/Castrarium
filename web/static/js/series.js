@@ -1,6 +1,9 @@
 // Series pages: the Series list (Posters, Table, Overview; Sort, Filter, Options, Select Series) and a series' page
 // with its seasons and episodes. Layout and menus follow Sonarr, in Castrarium's theme. Library only: nothing here
 // downloads, searches indexers or talks to a Sonarr; the library is Castrarium's own.
+//
+// Layout and menus of the series page follow Sonarr (GPL-3.0): frontend/src/Series/Details/SeriesDetails.tsx, SeriesDetailsSeason.tsx,
+// Episode table options and Manage Episodes (Episode/Editor). See THIRD_PARTY_LICENSES/sonarr/NOTICE.md (row of 2027-01-01).
 (function () {
   'use strict';
   var h = K.h, A = CastrariumAPI, L = window.Library.kit;
@@ -210,11 +213,11 @@
 
   // Sonarr's "Preview Rename": the files whose name would change, old and new, and the ones to rename. Nothing is
   // renamed until the person presses Rename; the server works the names out again and never overwrites a file.
-  function renameModal(s, done) {
+  function renameModal(s, done, season) {
     var body = h('div', { class: 'lb-form' }, K.spinner());
     var ticks = [];
     var mo = K.modal({
-      title: 'Preview Rename - ' + s.title, okText: 'Rename',
+      title: 'Preview Rename - ' + s.title + (season === undefined ? '' : (season === 0 ? ' - Specials' : ' - Season ' + season)), okText: 'Rename',
       body: body,
       onOk: function () {
         var ids = ticks.filter(function (t) { return t.cb.checked; }).map(function (t) { return t.id; });
@@ -232,7 +235,7 @@
     A.call('GET', '/library/series/' + s.id + '/rename').then(function (r) {
       body.textContent = '';
       if (!r.ok) { body.appendChild(K.alert('error', msg(r, 'Could not read the files.'))); return; }
-      var items = r.data.items;
+      var items = r.data.items.filter(function (it) { return season === undefined || it.seasonNumber === season; });
       if (!items.length) { body.appendChild(h('p', { text: 'Nothing to rename: every file already has the name Castrarium would give it.' })); return; }
       body.appendChild(h('p', { class: 'dc-sub', text: 'Files stay in the series folder. Whether they sit in season folders follows the Season Folder setting of the series.' }));
       var why = { exists: 'A file with the new name is already there', conflict: 'Two files would get the same name', missing: 'The file is not on disk' };
@@ -243,6 +246,83 @@
         body.appendChild(h('label', { class: 'rn-row' + (ok ? '' : ' bad') }, cb,
           h('span', {}, h('div', { class: 'rn-from', text: it.from }), h('div', { class: 'rn-to', text: '→ ' + it.to }), ok ? null : h('div', { class: 'lb-rowerr', text: why[it.status] || it.status }))));
       });
+    });
+  }
+
+  // Sonarr's "Manage Episodes" dialog, library part: the episode files of the series (or of one season), tick some and
+  // delete them from disk. Setting language, quality or release group of files is not offered.
+  function manageModal(s, season, done) {
+    var files = (s.files || []).slice().sort(function (a, b) { return b.seasonNumber - a.seasonNumber || (a.relativePath < b.relativePath ? -1 : 1); });
+    var seasons = [];
+    files.forEach(function (f) { if (seasons.indexOf(f.seasonNumber) < 0) seasons.push(f.seasonNumber); });
+    var picked = {}, shown = files;
+    var sel = L.selectOf([['all', 'All Seasons']].concat(seasons.map(function (n) { return [String(n), n === 0 ? 'Specials' : 'Season ' + n]; })), season === undefined ? 'all' : String(season), function () { paint(); });
+    var all = h('input', { type: 'checkbox', 'aria-label': 'Select all', onchange: function () {
+      shown.forEach(function (f) { if (all.checked) picked[f.id] = true; else delete picked[f.id]; }); paint(); } });
+    var count = h('span', { class: 'dc-sub' });
+    var tb = h('tbody');
+    var mo;
+    function code(f) {
+      return 'S' + (f.seasonNumber < 10 ? '0' : '') + f.seasonNumber + (f.episodeNumbers || []).map(function (n) { return 'E' + (n < 10 ? '0' : '') + n; }).join('');
+    }
+    function paint() {
+      shown = files.filter(function (f) { return sel.value === 'all' || String(f.seasonNumber) === sel.value; });
+      tb.textContent = '';
+      shown.forEach(function (f) {
+        var cb = h('input', { type: 'checkbox', 'aria-label': 'Select ' + f.relativePath, checked: !!picked[f.id], onchange: function () { if (cb.checked) picked[f.id] = true; else delete picked[f.id]; bar(); } });
+        tb.appendChild(h('tr', {}, h('td', { class: 'sr-c' }, cb), h('td', { text: code(f) }), h('td', { class: 'lb-path', text: f.relativePath }),
+          h('td', { text: f.quality }), h('td', { text: size(f.size) })));
+      });
+      all.checked = shown.length > 0 && shown.every(function (f) { return picked[f.id]; });
+      bar();
+    }
+    function bar() {
+      var n = Object.keys(picked).length;
+      count.textContent = n ? plural(n, 'file', 'files') + ' selected' : shown.length + ' of ' + files.length + ' files';
+      if (mo) mo.okBtn.disabled = !n;
+    }
+    var body = files.length
+      ? h('div', { class: 'lb-form' },
+        h('div', { class: 'lb-imp-defaults' }, h('label', {}, h('span', { text: 'Season' }), sel), count),
+        h('div', { class: 'lb-table-wrap' }, h('table', { class: 'lb-table sr-eps' },
+          h('thead', {}, h('tr', {}, h('th', { class: 'sr-c' }, all), h('th', { text: 'Episode' }), h('th', { text: 'Relative Path' }), h('th', { text: 'Quality' }), h('th', { text: 'Size' }))), tb)),
+        h('p', { class: 'dc-sub', text: 'Delete removes the ticked files from the disk, inside this series folder only, and from the library. The episodes stay and are marked missing.' }))
+      : h('p', { text: 'This series has no episode files.' });
+    mo = K.modal({
+      title: 'Manage Episodes - ' + s.title, okText: 'Delete', okClass: 'danger', okDisabled: true, body: body,
+      onOk: function () {
+        var ids = Object.keys(picked).map(Number);
+        if (!ids.length) return;
+        mo.busy(true);
+        A.call('POST', '/library/series/' + s.id + '/files/delete', { fileIds: ids }).then(function (r) {
+          mo.busy(false);
+          if (!r.ok) { toast('error', msg(r, 'Could not delete the files.')); return; }
+          var failed = r.data.results.length - r.data.deleted;
+          toast(failed ? 'warning' : 'success', plural(r.data.deleted, 'file', 'files') + ' deleted' + (failed ? ', ' + failed + ' could not be deleted.' : '.'));
+          mo.close(); if (done) done();
+        });
+      }
+    });
+    if (files.length) paint();
+  }
+
+  // The columns of an episode table that Sonarr's column options offer and that Castrarium has data for. The choice is kept in the browser.
+  var EP_COLS = [['path', 'Path'], ['relpath', 'Relative Path'], ['runtime', 'Runtime'], ['quality', 'Quality'], ['size', 'Size'], ['vcodec', 'Video Codec'],
+    ['acodec', 'Audio Codec'], ['langs', 'Languages'], ['group', 'Release Group']];
+  function epCols() {
+    try { var c = JSON.parse(localStorage.getItem('castrarium.seriesEpCols') || '[]'); return Array.isArray(c) ? c : []; } catch (e) { return []; }
+  }
+  function setEpCols(c) { try { localStorage.setItem('castrarium.seriesEpCols', JSON.stringify(c)); } catch (e) { /* private mode */ } }
+  function colsModal(done) {
+    var on = epCols();
+    var boxes = EP_COLS.map(function (c) {
+      var cb = h('input', { type: 'checkbox', checked: on.indexOf(c[0]) >= 0 });
+      return { key: c[0], cb: cb, row: h('label', { class: 'rn-row' }, cb, h('span', { text: c[1] })) };
+    });
+    var mo = K.modal({
+      title: 'Table Options', okText: 'Save',
+      body: h('div', { class: 'lb-form' }, h('p', { class: 'dc-sub', text: 'Columns shown next to Monitored, #, Title, Air Date and Status in the episode tables.' }), boxes.map(function (b) { return b.row; })),
+      onOk: function () { setEpCols(boxes.filter(function (b) { return b.cb.checked; }).map(function (b) { return b.key; })); mo.close(); done(); }
     });
   }
 
@@ -560,12 +640,14 @@
   function detail(container, id) {
     container.textContent = '';
     container.appendChild(K.spinner());
-    Promise.all([A.call('GET', '/library/series/' + id), A.call('GET', '/library/series')]).then(function (rs) {
+    Promise.all([A.call('GET', '/library/series/' + id), A.call('GET', '/library/series'), can() ? A.call('GET', '/rootfolder') : Promise.resolve({ ok: false })]).then(function (rs) {
       container.textContent = '';
       if (!rs[0].ok) { container.appendChild(K.alert('error', msg(rs[0], 'That series is not in the library.'))); return; }
       var near = rs[1].ok ? rs[1].data.results : [];
+      var roots = rs[2].ok && Array.isArray(rs[2].data) ? rs[2].data : [];
       var expanded = null, today = new Date().toISOString().slice(0, 10);
 
+      function refetch() { A.call('GET', '/library/series/' + id).then(function (x) { if (x.ok) show(x.data); }); }
       function show(s) {
         container.textContent = '';
         if (expanded === null) {
@@ -585,8 +667,9 @@
           }, { title: 'Refresh information and scan disk' }));
           bar.appendChild(tbtn('folder', 'Preview Rename', function () { renameModal(s, function () { A.call('GET', '/library/series/' + id).then(function (x) { if (x.ok) show(x.data); }); }); },
             { title: 'Show the new names of the episode files before renaming them' }));
+          bar.appendChild(tbtn('stack', 'Manage Episodes', function () { manageModal(s, undefined, refetch); }, { title: 'List the episode files and delete the ones you tick' }));
           bar.appendChild(sep());
-          bar.appendChild(tbtn('bookmark', 'Episode Monitoring', function () {
+          bar.appendChild(tbtn('bookmark', 'Series Monitoring', function () {
             monitoringModal('Monitor Episodes', [id], function (d) { if (d) show(d); });
           }));
           bar.appendChild(tbtn('pencil', 'Edit', function () { editModal(s, show); }));
@@ -617,6 +700,8 @@
             if (o) orderChip.lastChild.textContent = o.name;
           });
         }
+        var free = 0;
+        roots.forEach(function (r) { if (r.id === s.rootFolderId && r.freeSpace > 0) free = r.freeSpace; });
         var country = s.originalCountry;
         try { if (country) country = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) || country; } catch (e) { /* keep the code */ }
         var years = s.year ? s.year + (s.status === 'ended' && s.lastAired ? '-' + s.lastAired.slice(0, 4) : '-') : '';
@@ -641,12 +726,15 @@
                 chip('stack', s.sizeOnDisk ? size(s.sizeOnDisk) : '0 B', 'Size on disk'),
                 s.quality ? chip('star', s.quality, 'Best file quality') : null,
                 orderChip,
+                chip(null, { standard: 'Standard', daily: 'Daily', anime: 'Anime' }[s.seriesType] || 'Standard', 'Series Type'),
                 chip(null, langName(s.language), 'Language'),
                 chip(s.status === 'ended' ? 'stop' : 'clock', statusName(s), statusTip(s)),
                 s.originalLanguage ? chip(null, langName(s.originalLanguage), 'Original Language') : null,
                 country ? chip(null, country, 'Original Country') : null,
-                s.network ? chip(null, s.network, 'Network') : null),
-              h('div', { class: 'sr-chips' }, chip('folder', s.path || 'No folder', s.path ? 'Path' : 'The series has no folder yet')),
+                s.network ? chip(null, s.network, 'Network') : null,
+                s.nextAiring ? chip('clock', 'Next Airing: ' + dateText(s.nextAiring), longDate(s.nextAiring)) : null,
+                (s.tags || []).map(function (t) { return chip(null, t, 'Tag'); })),
+              h('div', { class: 'sr-chips' }, chip('folder', (s.path || 'No folder') + (free ? ' · ' + size(free) + ' free' : ''), s.path ? (free ? 'Path. Free space of the root folder: ' + size(free) : 'Path') : 'The series has no folder yet')),
               h('div', { class: 'sr-credit', text: 'Metadata is provided by TMDB' }))));
         container.appendChild(head);
 
@@ -660,6 +748,8 @@
 
       function seasonBlock(s, se) {
         var n = se.seasonNumber, open = !!expanded[n];
+        var cols = epCols(), fileOf = {};
+        (s.files || []).forEach(function (f) { fileOf[f.id] = f; });
         var eps = (s.episodes || []).filter(function (e) { return e.seasonNumber === n; }).sort(function (a, b) { return b.episodeNumber - a.episodeNumber; });
         var cls = !se.monitored ? 'off' : (se.episodeCount - se.episodeFileCount > 0 ? 'bad' : (s.status === 'ended' ? 'ok' : 'info'));
         var head = h('div', { class: 'sr-season-head', onclick: function () { expanded[n] = !open; show(s); } },
@@ -670,16 +760,37 @@
           h('h3', { text: n === 0 ? 'Specials' : 'Season ' + n }),
           h('span', { class: 'sr-count ' + cls, title: se.episodeFileCount + ' of ' + se.episodeCount + ' episodes (Total: ' + se.totalEpisodeCount + ')', text: se.episodeFileCount + ' / ' + se.episodeCount }),
           se.sizeOnDisk ? h('span', { class: 'dc-sub', text: size(se.sizeOnDisk) }) : null,
-          h('span', { class: 'lb-grow' }), K.icon(open ? 'up' : 'down'));
+          h('span', { class: 'lb-grow' }),
+          can() && se.episodeFileCount > 0 ? h('button', { class: 'sr-bm', type: 'button', title: 'Preview Rename for this season', 'aria-label': 'Preview Rename for this season', onclick: function (e) {
+            e.stopPropagation(); renameModal(s, refetch, n);
+          } }, K.icon('folder')) : null,
+          can() && se.episodeFileCount > 0 ? h('button', { class: 'sr-bm', type: 'button', title: 'Manage Episodes files in this season', 'aria-label': 'Manage Episodes files in this season', onclick: function (e) {
+            e.stopPropagation(); manageModal(s, n, refetch);
+          } }, K.icon('stack')) : null,
+          K.icon(open ? 'up' : 'down'));
         var block = h('div', { class: 'sr-season' }, head);
         if (open) {
           var tb = h('tbody');
           eps.forEach(function (e) {
             var status;
+            var f = e.hasFile ? (fileOf[e.file.id] || {}) : {};
             if (e.hasFile) status = h('span', { class: 'lb-pill ok', title: size(e.file.size) + ' · ' + e.file.relativePath, text: e.file.quality });
-            else if (e.airDate && e.airDate > today) status = h('span', { class: 'lb-pill off', title: 'Episode has not aired', text: 'Unaired' });
-            else if (e.monitored) status = h('span', { class: 'lb-pill bad', title: 'Episode is missing', text: 'Missing' });
+            else if (e.airDate && e.airDate > today) status = h('span', { class: 'lb-pill off', title: 'Episode has not aired' }, K.icon('clock'), ' Unaired');
+            else if (e.monitored) status = h('span', { class: 'lb-pill bad', title: 'Episode is missing' }, K.icon('warn'), ' Missing');
             else status = h('span', { class: 'lb-pill off', text: 'Unmonitored' });
+            var cells = cols.map(function (c) {
+              var v = '';
+              if (c === 'path') v = e.hasFile && s.path ? s.path + '/' + e.file.relativePath : '';
+              else if (c === 'relpath') v = e.hasFile ? e.file.relativePath : '';
+              else if (c === 'runtime') v = e.runtime ? e.runtime + ' min' : '';
+              else if (c === 'quality') v = e.hasFile ? e.file.quality : '';
+              else if (c === 'size') v = e.hasFile ? size(e.file.size) : '';
+              else if (c === 'vcodec') v = f.videoCodec || '';
+              else if (c === 'acodec') v = f.audioCodec || '';
+              else if (c === 'langs') v = (f.languages || []).join(', ');
+              else if (c === 'group') v = f.releaseGroup || '';
+              return h('td', { class: c === 'path' || c === 'relpath' ? 'lb-path' : '', text: v });
+            });
             tb.appendChild(h('tr', {},
               h('td', { class: 'sr-c' }, h('button', { class: 'sr-bm' + (e.monitored ? ' on' : ''), type: 'button', disabled: !can(), title: e.monitored ? 'Monitored, click to unmonitor' : 'Unmonitored, click to monitor', onclick: function () {
                 A.call('PUT', '/library/series/' + s.id + '/episodes/monitor', { episodeIds: [e.id], monitored: !e.monitored }).then(function (x) { if (x.ok) show(x.data); else toast('error', msg(x, 'Could not change monitoring.')); });
@@ -688,10 +799,14 @@
               h('td', {}, h('button', { class: 'sr-eplink', type: 'button', text: e.title || 'TBA', onclick: function () { episodeModal(s, e); } }),
                 e.finale ? h('span', { class: 'sr-fin', text: { season: 'Season Finale', series: 'Series Finale', midseason: 'Midseason Finale' }[e.finale] }) : null),
               h('td', { class: 'sr-air', text: e.airDate ? dateText(e.airDate) : 'TBA', title: longDate(e.airDate) }),
-              h('td', {}, status)));
+              cells,
+              h('td', {}, status),
+              h('td', { class: 'sr-c' }, h('button', { class: 'sr-bm', type: 'button', title: 'Episode details', 'aria-label': 'Episode details', onclick: function () { episodeModal(s, e); } }, K.icon('info')))));
           });
           block.appendChild(h('div', { class: 'lb-table-wrap' }, h('table', { class: 'lb-table sr-eps' },
-            h('thead', {}, h('tr', {}, h('th', { class: 'sr-c' }), h('th', { text: '#' }), h('th', { text: 'Title' }), h('th', { text: 'Air Date' }), h('th', { text: 'Status' }))), tb)));
+            h('thead', {}, h('tr', {}, h('th', { class: 'sr-c' }), h('th', { text: '#' }), h('th', { text: 'Title' }), h('th', { text: 'Air Date' }),
+              cols.map(function (c) { return h('th', { text: EP_COLS.filter(function (x) { return x[0] === c; })[0][1] }); }), h('th', { text: 'Status' }),
+              h('th', { class: 'sr-c' }, h('button', { class: 'sr-bm', type: 'button', title: 'Table Options', 'aria-label': 'Table Options', onclick: function () { colsModal(function () { show(s); }); } }, K.icon('cog'))))), tb)));
           if (!eps.length) block.appendChild(h('p', { class: 'dc-sub', text: 'No episodes in this season.' }));
         }
         return block;
