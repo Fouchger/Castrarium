@@ -320,6 +320,7 @@
     var monitored = h('input', { type: 'checkbox' }); monitored.checked = !!m.monitored;
     var root = h('select', {}, h('option', { value: '', text: '—' }));
     var path = h('input', { type: 'text', value: m.path || '' });
+    var move = h('input', { type: 'checkbox' });
     A.call('GET', '/rootfolder?mediaType=movie').then(function (r) {
       (r.ok ? r.data : []).forEach(function (f) {
         var o = h('option', { value: String(f.id), text: f.path + (f.label ? ' (' + f.label + ')' : '') });
@@ -330,10 +331,16 @@
     var mo = K.modal({
       title: 'Edit ' + m.title, okText: 'Save',
       body: h('div', { class: 'lb-form' },
-        K.row('Monitored', monitored), K.row('Root Folder', root), K.row('Path', path)),
+        K.row('Monitored', monitored), K.row('Root Folder', root), K.row('Path', path), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' })),
       onOk: function () {
         mo.busy(true);
-        A.call('PUT', '/library/movies/' + m.id, { monitored: monitored.checked, rootFolderId: root.value ? +root.value : null, path: path.value.trim() || null }).then(function (r) {
+        var body = { monitored: monitored.checked, rootFolderId: root.value ? +root.value : null, path: path.value.trim() || null };
+        // Move Files with only the root changed: the folder keeps its name in the new root, so the old path is not sent
+        if (move.checked && root.value && +root.value !== m.rootFolderId) {
+          body.moveFiles = true;
+          if (path.value.trim() === (m.path || '')) delete body.path;
+        } else if (move.checked && path.value.trim() !== (m.path || '')) body.moveFiles = true;
+        A.call('PUT', '/library/movies/' + m.id, body).then(function (r) {
           mo.busy(false);
           if (!r.ok) { toast('error', msg(r, 'Could not save.')); return; }
           mo.close(); done();
