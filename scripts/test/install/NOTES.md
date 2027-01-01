@@ -212,3 +212,5 @@ Emby server http://<host>:8096 (Emby 4.10.3.0) was configured through its Startu
 - Step 3 Castrarium: Emby Libraries, Manual Library Scan, Emby Settings (Hostname, Port, Use SSL, URL Base), Save Changes, Finish Setup. Seerr: Libraries, scan, Settings (API key, External URL, Forgot Password URL), Continue disabled until a library is enabled; Seerr's Emby step 3 text still says "Jellyfin API key" (Seerr wording slip, not ours).
 - Empty server, Start Scan: both finish at once (no libraries). Finish Setup / Continue not pressed.
 - Not tested: non-admin Emby user, wrong address/password messages, real libraries. Candidate checks: E-01..E-03 same as J-01..J-03.
+
+Decision (Fouchger, 2027-01-02): J-02 non-admin Jellyfin user refused at first-run sign-in ("You must use an admin account to sign in.") is INTENDED; keep as is. Not a defect. The check should expect a 403 for a non-admin user.
