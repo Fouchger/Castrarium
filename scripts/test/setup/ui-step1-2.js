@@ -10,8 +10,8 @@
   var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms || 40); }); };
   function click(sel) { document.querySelector(sel).click(); return wait(); }
 
-  t('S1-01', 'Step 1 visible, steps 2-4 hidden', shown('step1') && !shown('step2plex') && !shown('step2jf') && !shown('step3') && !shown('step4'));
-  t('S1-02', 'Step bar: 1 current, rest idle', $('sn1').className === 'on' && !$('sn2').className && !$('sn3').className && !$('sn4').className);
+  t('S1-01', 'Step 1 visible, steps 2-3 hidden, and there is no step 4 (Castrarium never connects to Radarr, Sonarr or Seerr)', shown('step1') && !shown('step2plex') && !shown('step2jf') && !shown('step3') && !$('step4') && !$('sn4'));
+  t('S1-02', 'Step bar: 1 current, rest idle', $('sn1').className === 'on' && !$('sn2').className && !$('sn3').className && document.querySelectorAll('.steps li').length === 3);
   t('S1-03', 'Three server buttons: Jellyfin(2), Plex(1), Emby(3)', ['2', '1', '3'].every(function (d) { return document.querySelector('#step1 [data-type="' + d + '"]'); }));
   t('S1-04', 'Every server logo has alt text', Array.prototype.every.call(document.querySelectorAll('#step1 img'), function (i) { return i.alt; }));
   t('S1-05', 'Page title is "Setup - Castrarium"', document.title === 'Setup - Castrarium', document.title);
@@ -33,6 +33,10 @@
   t('S2-08', 'Email "a@b" accepted (no TLD) - informational', $('e-email').hidden, 'accepts a@b');
   type($('port'), '70000'); await wait();
   t('S2-09', 'Port 70000 rejected', !$('e-port').hidden);
+  type($('port'), '8096'); $('useSsl').checked = true; $('useSsl').dispatchEvent(new Event('change', { bubbles: true })); await wait();
+  var toSsl = $('port').value;
+  $('useSsl').checked = false; $('useSsl').dispatchEvent(new Event('change', { bubbles: true })); await wait();
+  t('S2-13b', 'An untouched default port follows the SSL switch (8096 to 443 and back)', toSsl === '443' && $('port').value === '8096', toSsl + ' then ' + $('port').value);
   type($('port'), '8096');
   type($('urlBase'), 'jellyfin'); await wait();
   t('S2-10', 'URL base needs leading slash', $('e-urlBase').textContent === 'URL base must have a leading slash', $('e-urlBase').textContent);
@@ -42,13 +46,13 @@
   $('useSsl').checked = true; $('useSsl').dispatchEvent(new Event('change', { bubbles: true })); await wait();
   t('S2-12', 'SSL -> https:// and port 443', $('proto').textContent === 'https://' && $('port').value === '443');
   type($('port'), '9443'); $('useSsl').checked = false; $('useSsl').dispatchEvent(new Event('change', { bubbles: true })); await wait();
-  t('S2-13', 'Custom port survives toggling SSL off (BUG if reset)', $('port').value === '9443', 'port=' + $('port').value);
+  t('S2-13', 'Custom port survives toggling SSL off', $('port').value === '9443', 'port=' + $('port').value);
   type($('port'), '8096');
   t('S2-14', 'Password field is type=password, autocomplete off', $('password').type === 'password');
   var orph = ['hostname', 'port', 'useSsl', 'urlBase', 'email', 'username', 'password'].filter(function (i) { return !document.querySelector('label[for="' + i + '"]'); });
   t('S2-15', 'All inputs have labels', orph.length === 0, orph.join(','));
   t('S2-16', 'Label "Use SSL" click target: checkbox has label[for]', !!document.querySelector('label[for="useSsl"]'));
-  t('S2-17', 'Tooltip info icons reachable by keyboard (tabindex)', !!document.querySelector('.label-tip[tabindex]'), 'title-only tooltip');
+  t('S2-17', 'Tooltip info icons are buttons (reachable by keyboard and touch)', !!document.querySelector('#step2jf button.tip-btn') && !document.querySelector('#step2jf .label-tip[title]'), 'title-only tooltip');
 
   // Real submit to a closed port: must show a friendly error and recover
   type($('hostname'), '127.0.0.1'); type($('port'), '1'); type($('email'), 'tester@example.test'); type($('username'), 'tester'); type($('password'), 'x');
@@ -66,7 +70,7 @@
   await click('#step1 [data-type="3"]');
   t('S2-31', 'Emby labels', $('hostname-l').textContent === 'Emby URL' && /Emby/.test($('jf-sub').textContent));
   t('S2-32', 'Emby form keeps previous values after Back (informational)', $('hostname').value === '127.0.0.1', 'hostname=' + $('hostname').value);
-  t('S2-33', 'Emby URL-base tooltip names Emby', /Emby/.test(document.querySelector('label[for=urlBase] .label-tip').title), document.querySelector('label[for=urlBase] .label-tip').title);
+  t('S2-33', 'Emby URL-base tooltip names Emby', /Emby/.test($('tip-urlbase').textContent), $('tip-urlbase').textContent);
   await click('#back-jf');
 
   // Plex pane

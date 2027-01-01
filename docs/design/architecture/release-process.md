@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `9126cbc` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `3b60b67` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -83,9 +83,11 @@ after a release. Releases `v0.0.1`, `v0.0.2` and `v0.0.3` have been published.
 1. **Versions.** The running version is the tag of the `castrarium` container's image; the newest is GitHub's **latest release**, which exists only once the images are published (`RELEASE` on `main` can be ahead of it). The target image must exist before anything changes.
 2. **Backup.** `pg_dump -Fc` into `backups/`, after checking free space, then checked by reading it back. A failed or empty backup stops the upgrade. **Backups are never deleted.**
 3. **Compose file.** The release's `docker-compose.yml` is downloaded, pinned to the checked version and validated; the old one is kept as `docker-compose.yml.previous`. `.env` is not rewritten except that **an existing `CASTRARIUM_VERSION` line is updated**; `docker-compose.override.yml` is untouched.
-4. **Pull and start.** `docker compose pull` (the solver image only with its profile), then `up -d`, which recreates only the containers that changed. Postgres and Redis keep running.
+4. **Pull and start.** `docker compose pull` (the app and the solver image), then `up -d`, which recreates only the containers that changed. Postgres and Redis keep running.
 5. **Health.** It waits up to 3 minutes (`CASTRARIUM_WAIT`) for the app to report healthy; migrations run when the app starts, so a failing migration shows up here.
 6. **Rollback.** If the app is not healthy, or the pull or start failed, the previous compose file and version line are put back, the previous version is started, and the script prints the last log lines, the backup path and the restore command, and exits 1. **The database is left alone on a rollback** (migrations only add, each in its own transaction); if the old version will not run against the upgraded database, `./upgrade.sh --restore FILE` stops the app, runs `pg_restore --clean --if-exists` and starts it again. A restore replaces the database: anything saved since the backup is lost, so it asks first.
+
+**The solver (#305).** It reads the release's compose file first; if that has a `solver` service it requires the solver image of the same version (`docker manifest inspect`), checks the disk for it (4 GB), pulls it and recreates it with the rest, waits for the **app** (not the solver) to be healthy and reports the solver's state at the end. A rollback puts the previous compose file back, which brings the previous solver tag back (a v0.0.3 file has no solver: the solver container is then left running, not removed). It also needs Docker Compose 2.20 or newer.
 
 Environment settings: `CASTRARIUM_REPO_RAW` (where the compose file is fetched), `CASTRARIUM_LATEST_URL` (where the newest release is read), `CASTRARIUM_NO_PULL=1` (skip the pull, for images loaded with `docker load`) and `CASTRARIUM_WAIT`.
 
@@ -93,7 +95,7 @@ Environment settings: `CASTRARIUM_REPO_RAW` (where the compose file is fetched),
 
 ## 4b. The "Upgrade available" notice (#271)
 
-Only a notice; the upgrade itself is `./upgrade.sh` (section 4a). The Upgrade button is a separate change (#276) and is **not built yet**.
+The notice says a newer version exists; the upgrade is `./upgrade.sh` (section 4a) or the **Upgrade button** (section 4c).
 
 - **What it reads.** The `version=X.Y.Z` line of the `RELEASE` file on `main` (`https://raw.githubusercontent.com/Fouchger/Castrarium/main/RELEASE`), first at start of use, then when someone opens System or at most once a day. One GET with `User-Agent: Castrarium/<version>` and no personal data; the body is cut at 4 KB. At most one request every **5 minutes** whoever asks; the answer is cached in memory (a restart asks again).
 - **What it accepts.** Only a plain `X.Y.Z` (each part at most six digits). The text is shown as text and never used to build a command, an address to fetch or an image tag; the release notes link is built from the same checked version. `0.0.10` counts as newer than `0.0.9`. A dev build (a version that is not `X.Y.Z`) is never compared and never asks.
@@ -101,6 +103,20 @@ Only a notice; the upgrade itself is `./upgrade.sh` (section 4a). The Upgrade bu
 - **When nothing is shown and nothing breaks.** A dev build, the setting off, `CASTRARIUM_UPDATE_CHECK=false` (the setting cannot override it), GitHub unreachable or a bad answer (logged as a warning; About says the check failed). `CASTRARIUM_UPDATE_URL` (not in the manual; for tests and a faked newer version) points the check at another `RELEASE` file.
 - **Timing to know about.** `RELEASE` on `main` changes when the release pull request merges, and the images and the GitHub release appear a few minutes later (the 10-minute schedule), while `upgrade.sh` reads the GitHub latest release. In that window the banner can name a version that `upgrade.sh` does not offer yet. That follows from the two sources; the developer did not mention it.
 - **Tested** with unit tests (version parsing and comparison, permission: a member gets 403 and GitHub is not asked, cache, setting on and off, dev build, environment off, GitHub down) and in a browser on a throwaway stack at version 0.0.1 with a faked `RELEASE` naming 0.0.9. **Not tested:** a real answer from GitHub.
+
+## 4c. The in-app Upgrade button (#276, #293)
+
+The banner of section 4b has an **Upgrade** button for people who may manage settings. `./upgrade.sh` stays the fallback, and the page says so.
+
+- **Confirm step.** It says what will happen: backup first (and where), the new image, Castrarium restarts (only Castrarium), automatic rollback, and how to restore.
+- **How it runs.** `POST /api/v1/system/upgrade` starts a **helper container**, a second copy of the app image started through the socket proxy (the way Settings > Folders does), and answers at once. The helper runs `castrarium upgrade-helper` (`internal/upgrade`), so replacing the app does not stop it. Progress and outcome are written to **`backups/upgrade-status.json`** in the install folder; the page polls it, keeps retrying while the app restarts, then shows the result. `GET /api/v1/system/upgrade` reads it. A lock file (`upgrade.lock`, naming the helper container; a stale one is taken over) allows one upgrade at a time.
+- **The request names nothing.** The helper itself reads `main`'s `RELEASE` (only a plain `X.Y.Z`) and `main`'s `docker-compose.yml`; the version and image tag come from there only. A test sends a body with a version and an image and checks that neither reaches any command.
+- **Same steps as the script:** backup first and read back, the old compose file kept as `docker-compose.yml.previous`, the `.env` pin changed only when the line exists, **only the app is recreated** (`up -d --no-deps castrarium`), wait for healthy, automatic rollback (old compose file, old pin, old image).
+- **One difference from the script:** the script backs up with `docker compose exec postgres pg_dump`, which would need `EXEC=1` on the socket proxy. The helper instead runs `pg_dump` and `pg_restore -l` in a short-lived container of the Postgres image already in use, so the proxy allow-list did not change.
+- **Refused before anything changes, with instructions:** the running version is not older than `main`'s (or a dev build); the Postgres major version of the new compose file differs; too little free space for the backup; another upgrade running; the socket proxy does not allow what is needed (the message names the setting); or the install is not set up for it (no `CASTRARIUM_HOST_DIR` or no proxy), which gets the `./upgrade.sh` instruction.
+- **Locksmith (#305).** The button checks that the solver image of the new version exists, says it is about 3.5 GB and warns when space is low (only a warning: the page sees the install folder's disk, not necessarily the disk Docker uses, while `upgrade.sh` checks Docker's own), pulls the app and the solver together (a failed pull rolls back as before), **starts the solver first** so its browser warms up during the migrations, and **never rolls back for a solver that will not start** (the step says the app works without it). The rollback names the solver only when the old compose file has that service. Going from v0.0.3, which has no solver service, adds it.
+- **Audit.** A log line when the button is pressed or refused, and one when the outcome is known (written by whichever app instance first sees the finished status, because the one that started it has been replaced): who, from which version to which, the result. No password is in the status file.
+- **Tested** by unit tests for the helper (order of steps, rollbacks, nine refusals that each change nothing, the lock) and the server (a non-admin gets 403 and no helper starts; a second start is refused; a body's version is ignored; the proxy forbidding the helper releases the lock), and **shown on a throwaway Docker-in-Docker stack** with the release compose file, a fake release server and a locally built newer image: a successful upgrade, a forced failure rolled back, and three refusals. **Not tested:** pulling the real published images from GHCR and `main`'s real files (the test used local images), that the pinned socket proxy of the release behaves like the `latest` one used in the test, and the solver steps against a live 3.5 GB pull (they use a fake runner).
 
 ## 5. Reference containers for development
 

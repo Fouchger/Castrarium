@@ -2,6 +2,7 @@ import asyncio
 import http.server
 import threading
 import unittest
+from pathlib import Path
 from urllib.parse import parse_qs
 
 from app import fastpath, solve as solver
@@ -245,3 +246,49 @@ class ApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+CHALLENGE_PAGE = (Path(__file__).parent / "testdata" / "cloudflare_challenge.html").read_text(encoding="utf-8")
+
+
+def blocked(status=403):
+    """What a tier must never report as a success: the saved challenge page, with a clearance cookie as well."""
+    return {"html": CHALLENGE_PAGE, "user_agent": "UA", "status": status, "url": "u",
+            "cookies": [{"name": "cf_clearance", "value": "refused", "domain": "x.test", "path": "/"}]}
+
+
+class ChallengeIsNeverOkTests(SolveTests):
+    """#295: the solver answered "ok" with the Cloudflare "Just a moment..." page (403) as the solution."""
+
+    def test_a_tier_that_returns_the_challenge_page_is_not_a_success(self):
+        with self.assertRaises(solver.SolveFailed) as cm:
+            self.run_solve([("impersonate", blocked()), ("camoucat", blocked())])
+        self.assertEqual(cm.exception.tiers, ["impersonate", "camoucat"])
+        self.assertIn("impersonate, camoucat", str(cm.exception))
+        self.assertIn("still behind a challenge", str(cm.exception))
+
+    def test_it_escalates_past_a_tier_whose_page_is_the_challenge(self):
+        r, calls = self.run_solve([("impersonate", blocked(200)), ("camoucat", ok())])
+        self.assertEqual((r["tier"], calls), ("camoucat", ["impersonate", "camoucat"]))
+
+    def test_a_blocked_host_is_not_remembered_as_solved(self):
+        with self.assertRaises(solver.SolveFailed):
+            self.run_solve([("camoucat", blocked())])
+        self.assertNotIn("x.test", solver._remembered)
+
+    def test_v1_answers_an_error_with_the_challenge_code_not_ok(self):
+        solver.TIERS = [("impersonate", _const(blocked())), ("camoucat", _const(blocked()))]
+        r = asyncio.run(v1(V1Request(cmd="request.get", url="http://x.test/", maxTimeout=5000)))
+        self.assertEqual((r.status, r.code, r.solution), ("error", "challenge", None))
+        self.assertIn("impersonate, camoucat", r.message)
+
+    def test_a_real_page_is_still_ok(self):
+        solver.TIERS = [("impersonate", _const(ok("<html><title>Torrents</title>results</html>")))]
+        r = asyncio.run(v1(V1Request(cmd="request.get", url="http://x.test/", maxTimeout=5000)))
+        self.assertEqual((r.status, r.code, r.solution.tier), ("ok", "", "impersonate"))
+
+
+def _const(result):
+    async def t(p, budget, insecure):
+        return dict(result)
+    return t

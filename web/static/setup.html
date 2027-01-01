@@ -15,14 +15,13 @@
     <nav><ol class="steps" id="steps">
       <li id="sn1" class="on"><span class="n">1</span><span>Choose Server Type</span><svg class="chev" viewBox="0 0 22 80" fill="none" preserveAspectRatio="none"><path d="M0 -2L20 40L0 82" vector-effect="non-scaling-stroke" stroke="currentColor" stroke-linejoin="round"/></svg></li>
       <li id="sn2"><span class="n">2</span><span>Sign In</span><svg class="chev" viewBox="0 0 22 80" fill="none" preserveAspectRatio="none"><path d="M0 -2L20 40L0 82" vector-effect="non-scaling-stroke" stroke="currentColor" stroke-linejoin="round"/></svg></li>
-      <li id="sn3"><span class="n">3</span><span>Configure Media Server</span><svg class="chev" viewBox="0 0 22 80" fill="none" preserveAspectRatio="none"><path d="M0 -2L20 40L0 82" vector-effect="non-scaling-stroke" stroke="currentColor" stroke-linejoin="round"/></svg></li>
-      <li id="sn4"><span class="n">4</span><span>Configure Services</span></li>
+      <li id="sn3"><span class="n">3</span><span>Configure Media Server</span></li>
     </ol></nav>
 
     <div class="panel">
       <!-- 1 -->
       <div id="step1" class="choose">
-        <div class="t-xl">Welcome to Castrarium</div>
+        <h1 class="t-xl">Welcome to Castrarium</h1>
         <div class="t-sm">Get started by choosing your media server</div>
         <div class="choose-grid">
           <div class="choose-cell"><div class="logo"><img src="/img/jellyfin.svg" alt="Jellyfin" style="height:40px"></div><div class="btn-wrap"><button class="btn" type="button" data-type="2">Configure Jellyfin</button></div></div>
@@ -33,7 +32,7 @@
 
       <!-- 2: Plex -->
       <div id="step2plex" class="p4" hidden>
-        <div class="t-xl">Sign In</div>
+        <h1 class="t-xl">Sign In</h1>
         <div class="t-sm">Enter your Plex details</div>
         <div class="plex-box">
           <button class="btn plex large" type="button" id="plex-login" style="max-width:none"><span>Login with</span><img src="/img/plex.svg" alt="Plex"><span class="spin" id="plex-spin" hidden></span></button>
@@ -43,7 +42,7 @@
 
       <!-- 2: Jellyfin / Emby -->
       <div id="step2jf" class="p4" hidden>
-        <div class="t-xl">Sign In</div>
+        <h1 class="t-xl">Sign In</h1>
         <div class="t-sm" id="jf-sub">Enter your Jellyfin details</div>
         <form id="jf-form" novalidate>
           <div style="border-top:1px solid var(--g800)">
@@ -59,9 +58,9 @@
             </div>
             <label for="useSsl" class="text-label" style="margin-top:8px">Use SSL</label>
             <div class="field tight"><input id="useSsl" type="checkbox"></div>
-            <label for="urlBase" class="text-label" style="display:inline-flex;gap:4px;margin-top:4px">URL Base <span class="label-tip" title="If you set a Base URL in Jellyfin (Dashboard &gt; Networking), enter it here (e.g. /jellyfin). Leave blank otherwise." style="display:inline-flex;cursor:help"><span data-icon="info" class="ico16"></span></span></label>
+            <div class="label-line" style="margin-top:4px"><label for="urlBase" class="text-label">URL Base</label><button type="button" class="tip-btn" id="tip-urlbase-b" aria-label="About URL Base" aria-expanded="false" aria-controls="tip-urlbase" aria-describedby="tip-urlbase"><span data-icon="info" class="ico16"></span></button></div><div class="tip-text" id="tip-urlbase" role="note" hidden></div>
             <div class="field tight"><input id="urlBase" type="text" inputmode="url" placeholder="URL Base"><div class="error" id="e-urlBase" hidden></div></div>
-            <label for="email" class="text-label" style="display:inline-flex;gap:4px">Email Address <span class="label-tip" id="email-tip" title="" style="display:inline-flex;cursor:help"><span data-icon="info" class="ico16"></span></span></label>
+            <div class="label-line"><label for="email" class="text-label">Email Address</label><button type="button" class="tip-btn" id="tip-email-b" aria-label="About Email Address" aria-expanded="false" aria-controls="tip-email" aria-describedby="tip-email"><span data-icon="info" class="ico16"></span></button></div><div class="tip-text" id="tip-email" role="note" hidden></div>
             <div class="field tight"><input id="email" type="text" placeholder="Email Address" autocomplete="off" data-form-type="other" data-1pignore="true" data-lpignore="true" data-bwignore="true"><div class="error" id="e-email" hidden></div></div>
             <label for="username" class="text-label">Username</label>
             <div class="field tight"><input id="username" type="text" placeholder="Username" autocomplete="off" data-form-type="other" data-1pignore="true" data-lpignore="true" data-bwignore="true"><div class="error" id="e-username" hidden></div></div>
@@ -77,9 +76,10 @@
 
       <!-- 3 -->
       <div id="step3" class="p4" hidden style="padding:8px">
+        <h1 class="sr-h">Configure Media Server</h1>
         <div id="s3plex" hidden>
           <div class="mb6">
-            <h3 class="heading">Plex Settings</h3>
+            <h2 class="heading">Plex Settings</h2>
             <p class="description">Configure the settings for your Plex server. Castrarium scans your Plex libraries to determine content availability.</p>
             <div class="section" style="margin-bottom:0"><div class="alert info" style="margin-bottom:16px"><span data-icon="info"></span><div class="ti">To set up Plex, you can either enter the details manually or select a server retrieved from <a href="https://plex.tv" target="_blank" rel="noreferrer" style="color:#fff">plex.tv</a>. Press the button to the right of the dropdown to fetch the list of available servers.</div></div></div>
           </div>
@@ -94,19 +94,19 @@
         </div>
 
         <div id="s3jf" hidden>
-          <div class="mb6"><h3 class="heading" id="jf-libs-h">Jellyfin Libraries</h3><p class="description" id="jf-libs-d"></p></div>
+          <div class="mb6"><h2 class="heading" id="jf-libs-h">Jellyfin Libraries</h2><p class="description" id="jf-libs-d"></p></div>
         </div>
 
         <div id="libs-block" hidden>
-          <div class="mb6 mt10" id="plex-libs-head"><h3 class="heading">Plex Libraries</h3><p class="description">The libraries Castrarium scans for titles. Set up and save your Plex connection settings, then click the button below if no libraries are listed.</p></div>
+          <div class="mb6 mt10" id="plex-libs-head"><h2 class="heading">Plex Libraries</h2><p class="description">The libraries Castrarium scans for titles. Set up and save your Plex connection settings, then click the button below if no libraries are listed.</p></div>
           <div class="section"><button class="btn" type="button" id="sync"><span data-icon="refresh" class="anim-i"></span><span id="sync-t">Sync Libraries</span></button><ul class="lib-grid" id="libs"></ul></div>
-          <div class="mb6 mt10"><h3 class="heading">Manual Library Scan</h3><p class="description" id="scan-d"></p></div>
+          <div class="mb6 mt10"><h2 class="heading">Manual Library Scan</h2><p class="description" id="scan-d"></p></div>
           <div class="section"><div class="scan-box"><div class="scan-bar"><div class="fill" id="scan-fill"></div><div class="t"><span id="scan-t">Not running</span></div></div><div class="scan-row"><div id="scan-badges" class="badges"></div><div class="r"><button class="btn warning" type="button" id="scan"><span data-icon="search"></span><span>Start Scan</span></button><button class="btn danger" type="button" id="scan-cancel" hidden><span data-icon="stop"></span><span>Cancel Scan</span></button></div></div></div></div>
           <div class="tip"><span class="badge">Tip</span>Scanning will run in the background. You can continue the setup process in the meantime.</div>
         </div>
 
         <div id="s3jf-settings" hidden>
-          <div class="mb6 mt10"><h3 class="heading" id="jfs-h">Jellyfin Settings</h3><p class="description" id="jfs-d"></p></div>
+          <div class="mb6 mt10"><h2 class="heading" id="jfs-h">Jellyfin Settings</h2><p class="description" id="jfs-d"></p></div>
           <form id="jfs-form" class="section" novalidate>
             <div class="form-row"><label for="j-host" class="text-label">Hostname or IP Address<span class="label-required">*</span></label><div class="form-input-area"><div class="form-input-field"><span class="protocol" id="j-proto">http://</span><input id="j-host" type="text" inputmode="url" class="rr-only"></div><div class="error" id="e-jhost" hidden></div></div></div>
             <div class="form-row"><label for="j-port" class="text-label">Port<span class="label-required">*</span></label><div class="form-input-area"><input id="j-port" type="text" inputmode="numeric" class="short" value="8096"><div class="error" id="e-jport" hidden></div></div></div>
@@ -116,16 +116,9 @@
           </form>
         </div>
 
-        <div class="actions"><div class="end"><button class="btn primary" type="button" id="libs-next" disabled>Continue</button></div></div>
+        <div class="actions"><div class="end"><button class="btn primary" type="button" id="finish" disabled>Finish Setup</button></div></div>
       </div>
 
-      <!-- 4 -->
-      <div id="step4" hidden>
-        <div class="p4" style="padding:8px">
-          <div class="mb6"><h3 class="heading">Services</h3><p class="description">Castrarium includes its own movie, series and music management, so there are no external services to connect yet. Download clients and indexers are added from the main application.</p></div>
-        </div>
-        <div class="actions" style="margin:0 8px 8px"><div class="end"><button class="btn primary" type="button" id="finish">Finish Setup</button></div></div>
-      </div>
     </div>
   </div>
 </main>
