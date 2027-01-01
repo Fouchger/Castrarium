@@ -911,3 +911,90 @@ func TestSeriesEpisodeOrder(t *testing.T) {
 		t.Fatalf("aired order again: %d %d", s1, s2)
 	}
 }
+
+// Manage Episodes' Delete: the ticked episode files go from disk and from the library, only inside the series
+// folder; a link is never followed; another series' file id is refused; viewers cannot.
+func TestSeriesDeleteFiles(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+	root := t.TempDir()
+	e.addTVRoot(t, root)
+	show := filepath.Join(root, "Game Show (2011)")
+	outside := t.TempDir()
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E02.1080p.WEB-DL.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Game.Show.S02E01.720p.HDTV.x264-GRP.mkv"), 100)
+	writeFile(t, filepath.Join(outside, "keep.mkv"), 100)
+	code, res := o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399}})
+	want(t, "import", code, 200)
+	id := int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	url := fmt.Sprintf("/api/v1/library/series/%d/files/delete", id)
+	files := func() map[string]int64 {
+		code, d := o.do("GET", fmt.Sprintf("/api/v1/library/series/%d", id), nil)
+		want(t, "detail", code, 200)
+		m := map[string]int64{}
+		for _, f := range d["files"].([]any) {
+			fm := f.(map[string]any)
+			m[fm["relativePath"].(string)] = int64(fm["id"].(float64))
+		}
+		return m
+	}
+	before := files()
+	if len(before) != 3 {
+		t.Fatalf("files: %v", before)
+	}
+	one, two, three := before["Season 1/Game.Show.S01E01.1080p.WEB-DL.mkv"], before["Season 1/Game.Show.S01E02.1080p.WEB-DL.mkv"], before["Game.Show.S02E01.720p.HDTV.x264-GRP.mkv"]
+
+	code, _ = viewer.do("POST", url, map[string]any{"fileIds": []int64{one}})
+	want(t, "viewer cannot delete", code, 403)
+	code, _ = o.do("POST", url, map[string]any{"fileIds": []int64{}})
+	want(t, "no ids", code, 400)
+
+	// a file that is really a link to something outside is never followed, and one that is not this series' is unknown
+	link := filepath.Join(show, "Season 1", "Game.Show.S01E03.1080p.WEB-DL.mkv")
+	if err := os.Symlink(filepath.Join(outside, "keep.mkv"), link); err == nil {
+		if _, err := e.pool.Exec(context.Background(), `INSERT INTO library_episode_files(series_id, season_number, episode_numbers, relative_path, size, quality) VALUES($1,1,'{3}','Season 1/Game.Show.S01E03.1080p.WEB-DL.mkv',100,'WEBDL-1080p')`, id); err != nil {
+			t.Fatal(err)
+		}
+		var linkID int64
+		if err := e.pool.QueryRow(context.Background(), `SELECT id FROM library_episode_files WHERE series_id=$1 AND episode_numbers='{3}'`, id).Scan(&linkID); err != nil {
+			t.Fatal(err)
+		}
+		_, d := o.do("POST", url, map[string]any{"fileIds": []int64{linkID}})
+		if d["deleted"].(float64) != 0 {
+			t.Fatalf("a link must not be deleted: %v", d)
+		}
+		if _, err := os.Stat(filepath.Join(outside, "keep.mkv")); err != nil {
+			t.Fatal("the target of the link must stay")
+		}
+		if _, err := e.pool.Exec(context.Background(), `DELETE FROM library_episode_files WHERE id=$1`, linkID); err != nil {
+			t.Fatal(err)
+		}
+		os.Remove(link)
+	}
+	_, d := o.do("POST", url, map[string]any{"fileIds": []int64{999999}})
+	if d["deleted"].(float64) != 0 || d["results"].([]any)[0].(map[string]any)["status"] != "unknown" {
+		t.Fatalf("an unknown id: %v", d)
+	}
+
+	code, d = o.do("POST", url, map[string]any{"fileIds": []int64{one, three}})
+	want(t, "delete", code, 200)
+	if d["deleted"].(float64) != 2 {
+		t.Fatalf("deleted: %v", d)
+	}
+	for _, p := range []string{"Season 1/Game.Show.S01E01.1080p.WEB-DL.mkv", "Game.Show.S02E01.720p.HDTV.x264-GRP.mkv"} {
+		if _, err := os.Stat(filepath.Join(show, p)); !os.IsNotExist(err) {
+			t.Fatalf("%s should be gone", p)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(show, "Season 1", "Game.Show.S01E02.1080p.WEB-DL.mkv")); err != nil {
+		t.Fatal("a file that was not ticked must stay")
+	}
+	after := files()
+	if len(after) != 1 || after["Season 1/Game.Show.S01E02.1080p.WEB-DL.mkv"] != two {
+		t.Fatalf("library files after: %v", after)
+	}
+}
