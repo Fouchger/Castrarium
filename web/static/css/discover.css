@@ -530,3 +530,7 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .nm-format { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
 .nm-tokens { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
 .nm-examples { display: flex; flex-direction: column; gap: 6px; } .nm-ex { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; } .nm-exl { min-width: 120px; color: var(--inkMuted); font-size: 12px; } .nm-ex code { overflow-wrap: anywhere; }
+
+/* the folder icon of an empty state is a small icon above the message, not the width of the box */
+.lb-empty > svg { display: block; width: 40px; height: 40px; margin: 0 auto 12px; opacity: .6; }
+.lb-empty > p { margin: 0; }

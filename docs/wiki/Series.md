@@ -39,7 +39,7 @@ or MDBList. **On Discover** opens the title page.
 ## For administrators (Manage Settings)
 
 - **Update All** and **Refresh & Scan**: re-read TMDB and look at the folder again. Update All shows how far it is ("Updating 12 of 40") and the list reloads when it finishes.
-- **Edit**: monitored, monitor new seasons, season folder, series type, language, root folder, path and tags. Changing only the root folder is refused if the series' folder is not inside the new root: give a path inside it as well. Files are not moved. Series type
+- **Edit**: monitored, monitor new seasons, season folder, series type, language, root folder, path and tags. Changing only the root folder is refused if the series' folder is not inside the new root: give a path inside it as well. Files are not moved unless you tick **Move Files** ([below](#moving-a-folder-move-files)). Series type
   tells Castrarium how to read file names that have no `S01E02`. **Season Folder** decides whether **Preview Rename** puts files in season folders. **Episode Order** is Aired Order unless TMDB has other orders for the show (for example DVD or Absolute order). Choosing one renumbers the seasons and episodes to match it and scans the folder again. **Your files are not renamed**, and they are matched by the `S01E01` numbers in their names, so pick the order your files already use, or choose it and then use Preview Rename. If TMDB cannot be reached, only Aired Order is offered, and an order that cannot be read is not saved.
 - **Preview Rename** (on a series page): shows the files whose name would change, old and new, with the ones that can be renamed ticked. Nothing is renamed until you press **Rename**, and nothing is renamed by a scan or refresh. Names follow Sonarr's defaults, for example `Show - S01E02 - Title WEBDL-1080p.mkv` (`Show - 2024-03-15 - Title` for a daily show, `S01E02-E03` for a file with two episodes), and you can change them in [Naming](Naming.md). Files stay in the series folder: in `Season 1` folders when the series' Season Folder setting is on, otherwise straight in the series folder. A file is never overwritten: if the new name is already taken, or two files would get the same name, that file is skipped and the row says why. Emptied season folders are removed. The button is shown with Manage Settings.
 - **Monitoring** (a bookmark per episode and season, and **Episode Monitoring** on the page, or **Update Monitoring** for
@@ -50,6 +50,16 @@ or MDBList. **On Discover** opens the title page.
 - **Delete** removes the series from the library and keeps its requests. **Delete Files**, unticked, deletes the series'
   whole folder from disk, but only if it is inside a TV root folder and holds no other series. A series that came
   from an approved request stays deleted until that request is updated again (for example approved again).
+
+## Moving a folder (Move Files)
+
+When you change a series' **Root Folder** or **Path** in **Edit**, Castrarium normally only changes where it looks: your folder stays where it is. Tick **Move Files** to have Castrarium move the folder for you. The same box is in the Edit dialogs for movies and artists and in the bulk Edit for series and artists.
+
+- Changing the root moves the folder into the new root and **keeps its name**. Changing the path moves it to that path. Folders that are missing on the way are made.
+- The move is done by renaming, so it **only works inside one drive or file system**. If the new root is on another drive, Castrarium refuses and tells you to move the folder yourself and then save the new path **without** Move Files. It never copies and deletes.
+- It never moves a folder onto something that is already there, into itself, through a shortcut (link), or onto a path another item uses. A refusal leaves your folder where it was.
+- **In a bulk edit, each folder is moved in turn.** If one is refused part-way, the request stops with the reason and the folders already moved **stay moved**.
+- Unticked, everything works as before.
 
 ## Library Import
 
