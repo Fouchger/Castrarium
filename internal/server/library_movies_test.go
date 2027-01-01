@@ -732,6 +732,11 @@ func TestMovieRenameFiles(t *testing.T) {
 		t.Fatalf("folder: %v", folder)
 	}
 	fid := int64(it["fileId"].(float64))
+	// the preview lists the subtitle file with the video
+	if ex, _ := it["extras"].([]any); len(ex) != 1 || ex[0].(map[string]any)["from"] != "Movie.8.2026.1080p.WEB-DL.x264-GRP.srt" ||
+		ex[0].(map[string]any)["to"] != strings.TrimSuffix(title, ".mkv")+".srt" || ex[0].(map[string]any)["status"] != "rename" {
+		t.Fatalf("preview extras: %v", it["extras"])
+	}
 
 	code, res := o.do("POST", base, map[string]any{"fileIds": []int64{fid}, "renameFolder": true})
 	want(t, "apply", code, 200)
@@ -742,8 +747,15 @@ func TestMovieRenameFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(newDir, title)); err != nil {
 		t.Fatalf("renamed file: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(newDir, "Movie.8.2026.1080p.WEB-DL.x264-GRP.srt")); err != nil {
-		t.Fatalf("other files move with the folder: %v", err)
+	// the subtitle file beside the video is renamed with it (Radarr renames the extra files too)
+	if _, err := os.Stat(filepath.Join(newDir, strings.TrimSuffix(title, ".mkv")+".srt")); err != nil {
+		t.Fatalf("the subtitle file is renamed with the video: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(newDir, "Movie.8.2026.1080p.WEB-DL.x264-GRP.srt")); !os.IsNotExist(err) {
+		t.Fatal("the subtitle file must not keep its old name")
+	}
+	if res["extrasRenamed"].(float64) != 1 || res["extrasNotRenamed"].(float64) != 0 {
+		t.Fatalf("extras: %v", res)
 	}
 	var path, codec string
 	if err := e.pool.QueryRow(context.Background(), `SELECT m.path, f.video_codec FROM library_movies m JOIN library_movie_files f ON f.movie_id=m.id WHERE m.id=$1`, id).Scan(&path, &codec); err != nil || path != newDir {
