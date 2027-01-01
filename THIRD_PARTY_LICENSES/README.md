@@ -80,6 +80,7 @@ requires its logo and an attribution line wherever its data is shown). Each file
   `scripts/licence-report.sh` (Docker only) before each release and commit the result.
 - [container-images.md](container-images.md): the images `docker-compose.yml` runs, which of them Castrarium ships, and
   their licences.
+  Redis 8 is used unmodified, as a separate container, under its AGPL-3.0 option (decision recorded there, with what would change it).
 
 ## Open items
 
