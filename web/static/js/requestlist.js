@@ -43,18 +43,21 @@
   }
   function field(label, value) { return h('div', { class: 'rl-field' }, h('span', { class: 'l', text: label }), h('span', { class: 'v' }, value)); }
 
-  // The status badge, in Seerr's order of checks.
+  // The status badge, in Seerr's order of checks (RequestItem and StatusBadge): declined, failed, a pending request whose
+  // title was deleted, then the title's own status. Failed and "Pending (deleted)" link to the title's Manage panel for
+  // everyone; the other badges link there for people who manage requests.
   function statusBadge(r) {
-    var ms = r.media ? r.media.status : 1, text, cls;
+    var ms = r.media ? r.media.status : 1, text, cls, link = false;
     if (r.status === 3) { text = 'Declined'; cls = 'bad'; }
-    else if (r.status === 4) { text = 'Failed'; cls = 'bad'; }
+    else if (r.status === 4) { text = 'Failed'; cls = 'bad'; link = true; }
+    else if (r.status === 1 && ms === 7) { text = 'Pending'; cls = 'warn'; link = true; }
     else {
-      var m = { 5: ['Available', 'ok'], 4: ['Partially Available', 'ok'], 3: ['Requested', 'info'], 2: ['Pending', 'warn'], 6: ['Blocklisted', 'bad'] }[ms];
+      var m = { 7: ['Deleted', 'bad'], 5: ['Available', 'ok'], 4: ['Partially Available', 'ok'], 3: ['Requested', 'info'], 2: ['Pending', 'warn'], 6: ['Blocklisted', 'bad'] }[ms];
       if (!m) return h('span', {});
-      text = m[0]; cls = m[1];
+      text = m[0]; cls = m[1]; link = hasAny([P.MANAGE_REQUESTS]);
     }
     var b = h('span', { class: 'mp-badge ' + cls, text: text });
-    if (hasAny([P.MANAGE_REQUESTS])) return h('a', { href: '#/' + r.type + '/' + r.media.tmdbId, title: 'Manage ' + (r.type === 'tv' ? 'Series' : 'Movie') }, b);
+    if (link) return h('a', { href: '#/' + r.type + '/' + r.media.tmdbId + '?manage=1', title: 'Manage ' + (r.type === 'tv' ? 'Series' : 'Movie') }, b);
     return b;
   }
 
@@ -149,7 +152,7 @@
     }
     var tvEmpty = function () { return kind === 'tv' && boxes.length && !selected().length; };
     var label = function () { return tvEmpty() ? 'Cancel Request' : M ? 'Approve Request' : hasAny([P.REQUEST_ADVANCED]) || kind === 'tv' ? 'Edit Request' : 'Cancel Request'; };
-    m = K.modal({ title: 'Pending ' + (kind === 'tv' ? 'Series' : 'Movie') + ' Request', subTitle: name, body: body, okText: label(), cancelText: 'Close',
+    m = K.modal({ title: kind === 'tv' ? 'Pending Request' : 'Pending Movie Request', subTitle: name, body: body, okText: label(), cancelText: 'Close',
       okClass: label() === 'Approve Request' ? 'primary' : label() === 'Cancel Request' ? 'danger' : 'primary',
       onOk: function (mm) {
         var l = label(); mm.busy(true);
@@ -165,7 +168,12 @@
         });
       } });
     body.addEventListener('change', function () { m.okBtn.textContent = label(); m.okBtn.className = 'k-btn ' + (label() === 'Cancel Request' ? 'danger' : 'primary'); });
-    if (!M && owner) { var c = K.confirmButton({ text: 'Cancel Request', onConfirm: function () { m.busy(true); cancelReq(m); } }); if (label() !== 'Cancel Request') m.cancelBtn.parentNode.insertBefore(c, m.cancelBtn); }
+    // Seerr's movie dialog has a second, red Cancel Request button for the requester who may edit; the series dialog has none
+    if (kind === 'movie' && owner && (M || hasAny([P.REQUEST_ADVANCED]))) {
+      var c = h('button', { class: 'k-btn danger', type: 'button', text: 'Cancel Request' });
+      c.addEventListener('click', function () { m.busy(true); cancelReq(m); });
+      m.cancelBtn.parentNode.insertBefore(c, m.cancelBtn);
+    }
   }
 
   // opts: {userId, userName}
