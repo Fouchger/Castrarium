@@ -5,7 +5,7 @@ These are the buttons on titles in [Discover](Discover.md), and the **Requests**
 
 ## Important: requests are not fulfilled yet
 
-When you request a title, Castrarium records it. **Nothing is sent to Radarr, Sonarr or any downloader yet**, and
+When you request a title, Castrarium records it. **Castrarium does not use Radarr or Sonarr: it does that work itself**, and it has no downloader yet, so
 nothing is downloaded. Approving a request changes its status, and an approved movie or series request is also added to your Movies or Series library as Requested. There are also no 4K
 requests and no request limits (quotas). A movie request is marked **Failed** if TMDB no longer has the title. **Retry** puts it back to Approved, and it fails again at once if TMDB still lacks it.
 

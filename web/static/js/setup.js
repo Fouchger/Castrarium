@@ -1,6 +1,8 @@
 // First-run wizard, a port of Seerr's setup: 1 Choose Server Type, 2 Sign In, 3 Configure Media
-// Server, 4 Configure Services. The server decides how far setup got, so a reload resumes at the
-// right step. Text, order and behaviour follow Seerr.
+// Server (Finish Setup is on this step). The server decides how far setup got, so a reload resumes at the
+// right step. Text, order and behaviour follow Seerr. The one deliberate difference: there is no
+// "Configure Services" step (Castrarium never connects to Radarr, Sonarr or Seerr; it replaces them).
+// Note: Finish Setup ends the wizard.
 (function () {
   'use strict';
   var A = window.CastrariumAPI, UI = window.UI;
@@ -10,10 +12,10 @@
   function name() { return NAMES[serverType] || 'Media Server'; }
 
   // ---- steps bar ----
-  var PANES = { 1: 'step1', '2plex': 'step2plex', '2jf': 'step2jf', 3: 'step3', 4: 'step4' };
+  var PANES = { 1: 'step1', '2plex': 'step2plex', '2jf': 'step2jf', 3: 'step3' };
   function show(n, pane) {
     Object.keys(PANES).forEach(function (k) { $(PANES[k]).hidden = k !== pane; });
-    for (var i = 1; i <= 4; i++) {
+    for (var i = 1; i <= 3; i++) {
       var li = $('sn' + i), num = li.querySelector('.n');
       li.className = i < n ? 'done' : i === n ? 'on' : '';
       num.textContent = '';
@@ -23,7 +25,7 @@
   function toStart() { serverType = 0; show(1, '1'); }
 
   // ---- resume ----
-  A.state().then(function (s) {
+  A.state({ probe: true }).then(function (s) {
     if (s.pub.initialized) { location.replace(s.me ? '/' : '/login'); return; }
     if (s.me && s.pub.mediaServerType !== 4) { serverType = s.pub.mediaServerType; configure(); }
   }).catch(function () { UI.toast('Could not reach the server.', 'error'); });
@@ -35,10 +37,24 @@
       $('jf-sub').textContent = 'Enter your ' + name() + ' details';
       $('hostname-l').textContent = name() + ' URL';
       $('hostname').placeholder = name() + ' URL';
-      $('email-tip').title = 'Address does not need to be associated with your ' + name() + ' instance.';
-      $('urlBase').parentNode.previousElementSibling.querySelector('.label-tip').title =
+      $('tip-email').textContent = 'Address does not need to be associated with your ' + name() + ' instance.';
+      $('tip-urlbase').textContent =
         'If you set a Base URL in ' + name() + ' (Dashboard > Networking), enter it here (e.g. /' + name().toLowerCase() + '). Leave blank otherwise.';
+      hideTips();
       show(2, '2jf');
+    });
+  });
+  // The hints next to a field label: a button that shows or hides the text (keyboard, touch and mouse alike; Escape closes).
+  function hideTips() {
+    document.querySelectorAll('.tip-btn').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); $(b.getAttribute('aria-controls')).hidden = true; });
+  }
+  document.querySelectorAll('.tip-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = $(b.getAttribute('aria-controls')), open = t.hidden;
+      t.hidden = !open; b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    b.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { $(b.getAttribute('aria-controls')).hidden = true; b.setAttribute('aria-expanded', 'false'); }
     });
   });
   $('back-plex').addEventListener('click', toStart);
@@ -90,7 +106,12 @@
     $(k).addEventListener('input', function () { touched[k] = true; jfRender(); });
     $(k).addEventListener('blur', function () { touched[k] = true; jfRender(); });
   });
-  $('useSsl').addEventListener('change', function () { $('port').value = $('useSsl').checked ? 443 : 8096; touched.port = true; jfRender(); });
+  // The SSL switch moves the port between the two defaults (8096 and 443) but never overwrites a port the person typed.
+  $('useSsl').addEventListener('change', function () {
+    var on = $('useSsl').checked, cur = $('port').value.trim();
+    if (cur === '' || cur === String(on ? 8096 : 443)) { $('port').value = on ? 443 : 8096; touched.port = true; }
+    jfRender();
+  });
 
   $('jf-form').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -122,7 +143,7 @@
     $('s3jf-settings').hidden = plex;
     $('plex-libs-head').hidden = !plex;
     $('libs-block').hidden = false;
-    $('libs-next').disabled = true;
+    $('finish').disabled = true;
     $('scan-d').textContent = plex
       ? "Normally, this will only be run once every 24 hours. Castrarium will check your Plex server's recently added more aggressively. If this is your first time configuring Plex, a one-time full manual library scan is recommended!"
       : "Normally, this will only be run once every 24 hours. Castrarium will check your " + name() + " server's recently added more aggressively. If this is your first time configuring Castrarium, a one-time full manual library scan is recommended!";
@@ -149,7 +170,8 @@
     });
   }
 
-  function renderLibs() {
+  // focusAt: the index of the switch to give the focus back to, because the list is rebuilt on every change.
+  function renderLibs(focusAt) {
     var ul = $('libs');
     ul.textContent = '';
     libs.forEach(function (l) {
@@ -158,20 +180,25 @@
       var nm = document.createElement('div'); nm.className = 'name'; nm.textContent = l.name;
       var wrap = document.createElement('div'); wrap.className = 'sw-wrap';
       var sw = document.createElement('span'); sw.className = 'sw'; sw.tabIndex = 0; sw.setAttribute('role', 'checkbox'); sw.setAttribute('aria-checked', l.enabled ? 'true' : 'false');
+      sw.setAttribute('aria-label', l.name); // the switch is named after its library
       var k = document.createElement('span'); k.className = 'k';
       var x = UI.icon('x', 'x'), c = UI.icon('check', 'c'); k.appendChild(x); k.appendChild(c); sw.appendChild(k);
       function toggle() { toggleLib(l); }
       sw.addEventListener('click', toggle);
-      sw.addEventListener('keydown', function (e) { if (e.key === 'Enter') toggle(); });
+      // A checkbox toggles with Space (and, here, Enter); Space must not scroll the page.
+      sw.addEventListener('keydown', function (e) {
+        if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) toggle(); }
+      });
       wrap.appendChild(sw); inn.appendChild(nm); inn.appendChild(wrap); li.appendChild(inn); ul.appendChild(li);
     });
-    $('libs-next').disabled = !libs.some(function (l) { return l.enabled; });
+    $('finish').disabled = !libs.some(function (l) { return l.enabled; });
+    if (focusAt >= 0 && ul.children[focusAt]) ul.children[focusAt].querySelector('.sw').focus();
   }
   function toggleLib(l) {
     l.enabled = !l.enabled;
-    renderLibs();
+    renderLibs(libs.indexOf(l));
     A.call("PUT", base() + "/library/" + encodeURIComponent(l.id), { enabled: l.enabled }).then(function (r) {
-      if (!r.ok) { l.enabled = !l.enabled; renderLibs(); UI.toast('Failed to update library.', 'error'); }
+      if (!r.ok) { l.enabled = !l.enabled; renderLibs(libs.indexOf(l)); UI.toast('Failed to update library.', 'error'); }
     });
   }
   function syncLibraries() {
@@ -232,7 +259,6 @@
     lastLib = null; // a cancelled library did not finish, so do not show it as full
     A.call("POST", base() + "/sync", { cancel: true }).then(function (r) { if (r.ok) paintScan(r.data); });
   });
-  $('libs-next').addEventListener('click', function () { show(4, '4'); });
 
   // Plex settings form
   var pLoading = false;
@@ -342,7 +368,7 @@
     });
   });
 
-  // ---- 4 ----
+  // ---- Finish: the last step of the wizard (Finish Setup sits under the libraries) ----
   $('finish').addEventListener('click', function () {
     var b = $('finish');
     b.disabled = true; b.textContent = 'Finishing…';

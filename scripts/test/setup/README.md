@@ -30,4 +30,4 @@ docker run -d --name castrarium-setuptest --network castrarium -p 127.0.0.1:6979
 Windows Git Bash: `export MSYS_NO_PATHCONV=1` first.
 
 ## Known gaps (need a media server with a test admin)
-Jellyfin/Emby sign-in success, library sync, manual scan, step 4 Finish. Plex sign-in needs a person.
+Jellyfin/Emby sign-in success, library sync, manual scan, Finish Setup (the wizard has three steps). Plex sign-in needs a person.

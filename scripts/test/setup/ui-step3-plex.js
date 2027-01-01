@@ -14,7 +14,7 @@
   t('S3-03', 'Plex form shown, Jellyfin form hidden', shown('s3plex') && !shown('s3jf-settings'));
   t('S3-04', 'Save disabled while hostname empty', $('p-save').disabled === true);
   t('S3-05', 'Default port is 32400', $('p-port').value === '32400');
-  t('S3-06', 'Continue disabled until a library is enabled', $('libs-next').disabled === true || document.querySelectorAll('#libs [aria-checked="true"]').length > 0);
+  t('S3-06', 'Finish Setup disabled until a library is enabled', $('finish').disabled === true || document.querySelectorAll('#libs [aria-checked="true"]').length > 0);
 
   // hostname
   var h = $('p-host'), p = $('p-port'), w = $('p-web'), ssl = $('p-ssl');

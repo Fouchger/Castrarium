@@ -44,6 +44,9 @@ class Solution(BaseModel):
 class V1Response(BaseModel):
     status: str
     message: str = ""
+    # "challenge" when every tier ran and the site still shows its browser check, so a client can say so
+    # instead of "the solver is not available".
+    code: str = ""
     solution: Solution | None = None
     startTimestamp: int
     endTimestamp: int
@@ -70,7 +73,8 @@ async def v1(req: V1Request) -> V1Response:
     try:
         r = await solver.solve(params)
     except solver.SolveFailed as exc:
-        return V1Response(status="error", message=str(exc), startTimestamp=start, endTimestamp=_now())
+        return V1Response(status="error", code="challenge", message=str(exc), startTimestamp=start,
+                          endTimestamp=_now())
     except Exception as exc:  # noqa: BLE001 - reported as a solver failure, not a 500
         return V1Response(status="error", message=friendly_message(exc, req.url), startTimestamp=start,
                           endTimestamp=_now())

@@ -17,9 +17,12 @@ document.title='Login';document.body.innerHTML='<p id=real>real page</p>';},1500
 STUCK = b"<html><head><title>Just a moment...</title></head><body>cf-chl</body></html>"
 
 
+
 class Site(http.server.BaseHTTPRequestHandler):
     def _send(self, code, body, cookie=False):
         self.send_response(code)
+        if cookie:
+            self.send_header("Set-Cookie", "cf_clearance=refused; path=/")
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -28,6 +31,9 @@ class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/stuck":
             self._send(503, STUCK)
+        elif self.path == "/refused":
+            # a clearance cookie is set, yet the page is the challenge again (403): never a success (#295)
+            self._send(403, STUCK, cookie=True)
         else:
             self._send(200, CHALLENGE)
 
@@ -68,6 +74,9 @@ class BrowserTierTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_challenge_that_never_clears_returns_none(self):
         self.assertIsNone(await browser.run(self.base + "/stuck", 8))
+
+    async def test_a_clearance_cookie_does_not_make_a_challenge_page_a_success(self):
+        self.assertIsNone(await browser.run(self.base + "/refused", 8))
 
     async def test_post_after_the_challenge_sends_the_form_with_the_clearance(self):
         r = await browser.run(self.base + "/login", 60, method="POST", post_data="u=bob&p=x")
