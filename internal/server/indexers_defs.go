@@ -35,12 +35,13 @@ type definitionView struct {
 	Description string        `json:"description,omitempty"`
 	Language    string        `json:"language,omitempty"`
 	Type        string        `json:"type,omitempty"` // public, semi-private or private
+	Unverified  bool          `json:"unverified,omitempty"` // not checked against the live site or a sample
 	Links       []string      `json:"links"`
 	Settings    []settingView `json:"settings"`
 }
 
 func viewDefinition(d *cardigann.Definition) definitionView {
-	v := definitionView{ID: d.ID, Name: d.Name, Description: d.Description, Language: d.Language, Type: d.Type, Links: []string(d.Links), Settings: []settingView{}}
+	v := definitionView{ID: d.ID, Name: d.Name, Description: d.Description, Language: d.Language, Type: d.Type, Unverified: d.Unverified, Links: []string(d.Links), Settings: []settingView{}}
 	for _, s := range d.Settings {
 		v.Settings = append(v.Settings, settingView{Name: s.Name, Type: firstNonEmptyStr(s.Type, "text"), Label: firstNonEmptyStr(s.Label, s.Name), Default: s.DefaultValue(), Options: s.Options})
 	}
