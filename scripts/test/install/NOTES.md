@@ -216,3 +216,27 @@ Emby server http://<host>:8096 (Emby 4.10.3.0) was configured through its Startu
 Decision (Fouchger, 2027-01-02): J-02 non-admin Jellyfin user refused at first-run sign-in ("You must use an admin account to sign in.") is INTENDED; keep as is. Not a defect. The check should expect a 403 for a non-admin user.
 
 Finish step (2027-01-02): with an Emby server that has no library, both apps keep the last button disabled (Castrarium "Finish Setup", Seerr "Continue"). Adding an empty library (WizMovies on /media) to the Emby server, then Sync Libraries and switching one library on, enables it in both. Finish/Continue was not pressed; testing stopped at the user's request with both apps at step 3. Castrarium and the test Seerr were left mid-wizard. Check J-04/E-04: Finish disabled until one library is on.
+
+## Discover, Movies, Series (2027-01-02; Castrarium 0.0.4 with Plex, vs production Seerr 3.3.0 at <production Seerr>, read only, no requests made)
+MATCH: Discover row order (Recently Added, Recent Requests, Your Watchlist, Trending, Popular Movies, Movie Genres with same 19 genres, Upcoming Movies, Studios = same 11 ids, Popular Series, Series Genres with same 16 genres, Upcoming Series, Networks = same 22 ids); See More links; Movies and Series pages: same heading, same 8 sort options (Series uses First Air Date), "0 Active Filters" button, Filters panel fields and order (Movies: Release Date, Studio, Genres, Keywords, Exclude Keywords, Original Language, Content Rating NR..NC-17, Runtime, TMDB User Score, TMDB User Vote Count, Streaming Services by region; Series: First Air Date, Genres, Status, Keywords, Exclude Keywords, Original Language, Content Rating NR, TV-Y..TV-MA, Runtime, Score, Votes, Streaming Services); `?genre=28` gives "1 Active Filter"; sort from the URL sets the dropdown; infinite scroll adds more cards.
+DIFFERENCES:
+1. Castrarium Discover has no visible "Recent Requests" or "Your Watchlist" rows (links exist; Seerr shows both with my user's data; Castrarium has no requests yet, and the Plex watchlist was not checked).
+2. The Filters panel stays open when navigating from Movies to Series and then shows the Movies fields (Studio) until closed and reopened.
+3. Date fields are native browser date inputs (dd/mm/yyyy) vs Seerr text "YYYY-MM-DD" with calendar buttons.
+4. Page size: Series first load 54 cards vs Seerr 60; after scrolling 68 vs 80 (Seerr 20 per page; Castrarium shows fewer, maybe hiding duplicates or items). Movies first load 60 vs 60.
+5. Castrarium left nav carries the extra Library sections (by design); no Blocklist or Issues items in the nav (Seerr has both).
+6. Versions differ: reference is Seerr 3.3.0, the test Seerr is 3.5.2.
+Candidate checks: D-01 row order; D-02 studios/networks ids; M-01 sort options; M-02 filter panel fields; M-03 genre filter URL; S-01 Status filter; S-02 content ratings TV-*; X-01 panel closes on navigation; X-02 page size 20.
+Not done: card detail pages, request buttons, search, Upcoming pages, Studio/Network landing pages, light/dark theme.
+
+## Detail pages, request, search, Upcoming, studio/network (2027-01-02; Castrarium .102 vs production Seerr 3.3.0, read only on Seerr)
+MATCH: movie detail (title, certification, runtime, genres, Watch Trailer, tagline, Overview, crew, keywords, collection, ratings 39% / 79% / 6.7 / 65%, facts, studios, cast, Recommendations, Similar Titles); series detail facts (Status, First Air Date, Next Air Date, Network, Currently Streaming On, Cast); Upcoming Movies/Series (1 active filter, 60 cards); studio page (Marvel Studios logo + movies), network page, language page ("English Series"), keyword link (`?keywords=388`), Trending (All/Movies/Series and Daily/Weekly selects on both).
+DIFFERENCES:
+1. Search does nothing: the header box accepts text, Enter does not navigate, `#/search?query=dune` shows "Nothing here yet. This section is part of the plan and not built yet." Seerr returns Movies, Series and People results.
+2. Tab titles on studio/network/language pages are generic ("Studio · Castrarium") vs Seerr "Marvel Studios Movies - Seerr".
+3. Series detail: Castrarium status "Available" with no "Partially Available" and season rows with Request buttons shown open; Seerr "Partially Available" with a collapsed season "Expand". (Library state may differ; check with same library.)
+4. Request button: Castrarium opens a small confirm dialog ("Request Movie Avengers: Doomsday / Request Avengers: Doomsday?" Cancel, Request). Cancelled, nothing submitted. Seerr's request dialog was NOT opened (production, read only); the title I opened there was already Requested.
+5. Castrarium detail page has a visible "Information courtesy of IMDb" attribution line; Seerr does not.
+6. Movie page Request badge: Seerr "Requested" badge at top; Castrarium "Request" button there (state differs because nothing is requested in Castrarium).
+Candidate checks: P-01 movie detail sections; P-02 series detail facts; P-03 trending selects; P-04 studio page logo + cards; P-05 network/language pages; P-06 search returns results (fails today); P-07 request dialog opens and Cancel submits nothing.
+Not done: submitting a request, Report an Issue, Add To Watchlist, person pages, collection page, season episode lists, Seerr's request dialog.
