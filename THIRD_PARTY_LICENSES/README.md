@@ -77,7 +77,7 @@ requires its logo and an attribution line wherever its data is shown). Each file
 ## Go modules and container images
 
 - [go-modules.md](go-modules.md): every Go package in the binary with its licence. It is generated: run
-  `scripts/licence-report.sh` (Docker only) before each release and commit the result.
+  `scripts/licence-report.sh` (Docker only) and commit the result. The release's `propose` step fails when the committed file is out of date.
 - [container-images.md](container-images.md): the images `docker-compose.yml` runs, which of them Castrarium ships, and
   their licences.
   Redis 8 is used unmodified, as a separate container, under its AGPL-3.0 option (decision recorded there, with what would change it).
