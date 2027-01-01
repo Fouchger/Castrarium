@@ -215,3 +215,79 @@ func (ls *librarySeries) renameApply(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"renamed": renamed, "extrasRenamed": extrasRenamed, "extrasNotRenamed": extrasKept, "results": results})
 }
+
+// deleteFiles is POST /library/series/{id}/files/delete {fileIds}: Manage Episodes' Delete. It removes the episode
+// files the person ticked from disk (only regular files inside the series folder, never through a link) and from
+// the library. The episodes stay as they were (monitored or not); the next scan does not bring the files back
+// because they are gone. Nothing outside this series' folder is touched.
+func (ls *librarySeries) deleteFiles(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathInt(w, r, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		FileIDs []int64 `json:"fileIds"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if len(in.FileIDs) == 0 || len(in.FileIDs) > 5000 {
+		writeErr(w, http.StatusBadRequest, "fileIds must name between 1 and 5000 files.")
+		return
+	}
+	ctx := r.Context()
+	d := ls.d
+	var pathp *string
+	if err := d.db.QueryRow(ctx, `SELECT path FROM library_series WHERE id=$1`, id).Scan(&pathp); err != nil {
+		writeErr(w, http.StatusNotFound, "Series not found.")
+		return
+	}
+	if pathp == nil {
+		writeErr(w, http.StatusConflict, "This series has no folder yet.")
+		return
+	}
+	roots, err := d.tvRoots(ctx)
+	if err != nil {
+		d.dbFail(w, err, "read the root folders")
+		return
+	}
+	base, _, err := safeDirIn(roots, *pathp)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			writeErr(w, http.StatusConflict, "The series folder is not there.")
+			return
+		}
+		writeErr(w, http.StatusConflict, "The series folder is not inside a root folder.")
+		return
+	}
+	type result struct {
+		FileID int64  `json:"fileId"`
+		Status string `json:"status"` // deleted, or why not
+	}
+	results := []result{}
+	deleted := 0
+	for _, fid := range in.FileIDs {
+		var rel string
+		if err := d.db.QueryRow(ctx, `SELECT relative_path FROM library_episode_files WHERE id=$1 AND series_id=$2`, fid, id).Scan(&rel); err != nil {
+			results = append(results, result{fid, "unknown"})
+			continue
+		}
+		switch err := organize.Remove(base, rel); {
+		case err == nil, errors.Is(err, organize.ErrSourceGone):
+			// a file that is already gone only needs its row removed
+		default:
+			d.log.Warn("library: a series file was not deleted", "series", id, "file", fid, "err", err)
+			results = append(results, result{fid, "failed"})
+			continue
+		}
+		if _, err := d.db.Exec(ctx, `DELETE FROM library_episode_files WHERE id=$1 AND series_id=$2`, fid, id); err != nil {
+			d.log.Warn("library: a deleted file could not be removed from the database", "series", id, "file", fid, "err", err)
+			results = append(results, result{fid, "failed"})
+			continue
+		}
+		organize.PruneEmpty(base, rel)
+		deleted++
+		results = append(results, result{fid, "deleted"})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted, "results": results})
+}

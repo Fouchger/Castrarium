@@ -286,3 +286,36 @@ func TestMoveExtrasReportsWhatWasNotDone(t *testing.T) {
 		t.Fatal("the file that could not move stays where it is")
 	}
 }
+
+func TestRemove(t *testing.T) {
+	base := t.TempDir()
+	outside := t.TempDir()
+	os.MkdirAll(filepath.Join(base, "Season 1"), 0o755)
+	os.WriteFile(filepath.Join(base, "Season 1", "a.mkv"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(outside, "keep.mkv"), []byte("x"), 0o644)
+	if err := Remove(base, "Season 1/a.mkv"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(base, "Season 1", "a.mkv")); !os.IsNotExist(err) {
+		t.Fatal("not removed")
+	}
+	if err := Remove(base, "Season 1/a.mkv"); err != ErrSourceGone {
+		t.Fatalf("gone: %v", err)
+	}
+	for _, bad := range []string{"../x.mkv", "/etc/passwd", ""} {
+		if err := Remove(base, bad); err == nil {
+			t.Fatalf("%q must be refused", bad)
+		}
+	}
+	if os.Symlink(outside, filepath.Join(base, "link")) == nil {
+		if err := Remove(base, "link/keep.mkv"); err != ErrOutsideReal {
+			t.Fatalf("through a link: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(outside, "keep.mkv")); err != nil {
+			t.Fatal("outside file removed")
+		}
+	}
+	if err := Remove(base, "Season 1"); err != ErrNotRegular {
+		t.Fatalf("a folder: %v", err)
+	}
+}
