@@ -72,6 +72,7 @@ type seriesMeta struct {
 	Network     string
 	Cert        string
 	Genres      []string
+	AltTitles   []string
 	Language    string
 	Country     string
 	Rating      float64
@@ -114,6 +115,11 @@ type tmdbSeries struct {
 			Rating string `json:"rating"`
 		} `json:"results"`
 	} `json:"content_ratings"`
+	AlternativeTitles struct {
+		Results []struct {
+			Title string `json:"title"`
+		} `json:"results"`
+	} `json:"alternative_titles"`
 }
 
 func metaFromTMDBSeries(b []byte) (seriesMeta, error) {
@@ -141,6 +147,7 @@ func metaFromTMDBSeries(b []byte) (seriesMeta, error) {
 	for _, g := range t.Genres {
 		m.Genres = append(m.Genres, g.Name)
 	}
+	m.AltTitles = altTitles(t.Name, t.AlternativeTitles.Results)
 	if len(t.Networks) > 0 {
 		m.Network = t.Networks[0].Name
 	}
@@ -208,7 +215,7 @@ func (d *discoverAPI) seriesDetailsOrdered(ctx context.Context, tmdbID int64, la
 		return d.fetch(ctx, path, q, tmdbStaticTTL)
 	}
 	id := strconv.FormatInt(tmdbID, 10)
-	b, err := get("/tv/"+id, url.Values{"language": {lang}, "append_to_response": {"external_ids,content_ratings"}})
+	b, err := get("/tv/"+id, url.Values{"language": {lang}, "append_to_response": {"external_ids,content_ratings,alternative_titles"}})
 	if err != nil {
 		return seriesMeta{}, err
 	}
@@ -263,12 +270,12 @@ func (d *discoverAPI) insertSeries(ctx context.Context, m seriesMeta, source str
 		lang = "en"
 	}
 	err = d.db.QueryRow(ctx, `INSERT INTO library_series(tmdb_id, tvdb_id, imdb_id, title, sort_title, year, overview, runtime, status, network, certification,
-		genres, original_language, original_country, rating, first_aired, last_aired, poster_path, backdrop_path, monitored, language, root_folder_id, path, source, metadata_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24, CASE WHEN $25 THEN now() END)
+		genres, original_language, original_country, rating, first_aired, last_aired, poster_path, backdrop_path, monitored, language, root_folder_id, path, source, metadata_at, alt_titles)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24, CASE WHEN $25 THEN now() END, $26)
 		ON CONFLICT (tmdb_id) DO NOTHING RETURNING id`,
 		m.TmdbID, m.TvdbID, m.ImdbID, m.Title, sortTitle(m.Title), m.Year, m.Overview, m.Runtime, nonEmpty(m.Status, "continuing"), m.Network, m.Cert,
 		nzStrings(m.Genres), m.Language, m.Country, m.Rating, m.FirstAired, m.LastAired, m.Poster, m.Backdrop, monitored, lang, rootID, path, source,
-		m.Year > 0 || m.Overview != "" || m.Poster != "").Scan(&id)
+		m.Year > 0 || m.Overview != "" || m.Poster != "", nzStrings(m.AltTitles)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -289,9 +296,9 @@ func nonEmpty(s, def string) string {
 func (d *discoverAPI) updateSeriesMeta(ctx context.Context, id int64, m seriesMeta) error {
 	_, err := d.db.Exec(ctx, `UPDATE library_series SET tvdb_id=$2, imdb_id=$3, title=$4, sort_title=$5, year=$6, overview=$7, runtime=$8, status=$9,
 		network=$10, certification=$11, genres=$12, original_language=$13, original_country=$14, rating=$15, first_aired=$16, last_aired=$17,
-		poster_path=$18, backdrop_path=$19, metadata_at=now() WHERE id=$1`,
+		poster_path=$18, backdrop_path=$19, alt_titles=$20, metadata_at=now() WHERE id=$1`,
 		id, m.TvdbID, m.ImdbID, m.Title, sortTitle(m.Title), m.Year, m.Overview, m.Runtime, nonEmpty(m.Status, "continuing"), m.Network, m.Cert,
-		nzStrings(m.Genres), m.Language, m.Country, m.Rating, m.FirstAired, m.LastAired, m.Poster, m.Backdrop)
+		nzStrings(m.Genres), m.Language, m.Country, m.Rating, m.FirstAired, m.LastAired, m.Poster, m.Backdrop, nzStrings(m.AltTitles))
 	return err
 }
 
@@ -606,4 +613,21 @@ func (d *discoverAPI) scanSeries(ctx context.Context, id int64) error {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// altTitles keeps TMDB's other names of a series once each, without the main title.
+func altTitles(main string, in []struct {
+	Title string `json:"title"`
+}) []string {
+	seen := map[string]bool{strings.ToLower(main): true}
+	out := []string{}
+	for _, a := range in {
+		k := strings.ToLower(strings.TrimSpace(a.Title))
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, strings.TrimSpace(a.Title))
+	}
+	return out
 }
