@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted |
 | Owner | Fouchger |
-| Verified against | `81ebbd5` (`dev`) |
+| Verified against | `4f57e1f` (`dev`) |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 
 Castrarium is one self-hosted application (Go, shipped as a Docker image) that brings together the request, library
@@ -59,7 +59,7 @@ flowchart LR
 
 *Caption: ports and addresses are configuration, see `.env.example`. The hosts the server contacts, and what for, are listed in [configuration](../reference/configuration.md#outbound-connections).*
 
-How it reaches a server: a release publishes the images to `ghcr.io` and a `release/` package (`docker-compose.yml`, `.env.example`, `install.sh`, `scripts/setup-shared-drive.sh`) that is merged to `main` by the administrator. `release/install.sh` is the one-line Linux installer; what it does is in [Production deployment](../../wiki/Production-Deployment.md). `release/docker-compose.yml` must stay in step with the root `docker-compose.yml`, which builds from source instead. The steps of a release are in [Release process](release-process.md).
+How it reaches a server: a release publishes the images to `ghcr.io` and a `release/` package (`docker-compose.yml`, `.env.example`, `install.sh`, `scripts/setup-shared-drive.sh`) that is put on `main` by a release pull request the administrator merges, after which the release is published automatically. `release/install.sh` is the one-line Linux installer; what it does is in [Production deployment](../../wiki/Production-Deployment.md). `release/docker-compose.yml` must stay in step with the root `docker-compose.yml`, which builds from source instead. The steps of a release are in [Release process](release-process.md).
 
 | Container | Holds | Notes |
 |---|---|---|
@@ -76,17 +76,18 @@ How it reaches a server: a release publishes the images to `ghcr.io` and a `rele
 | `cmd/castrarium` | Entry point and command-line tools (`user create-owner`, `user set-password`, and `healthcheck`, which the container health check runs) |
 | `internal/server` | HTTP routing, middleware, API handlers |
 | `internal/auth` | Permissions, password hashing, sessions, rate limiting |
-| `internal/store` | Database access for users, settings, reset tokens, notification details, root folders and external mounts (requests, issues, watchlist, blocklist and library queries live in `internal/server`) |
+| `internal/store` | Database access for users, settings, reset tokens, notification details, root folders, external mounts and indexers (requests, issues, watchlist, blocklist and library queries live in `internal/server`) |
 | `internal/jellyfin`, `internal/plex` | Clients for Jellyfin and Emby, and for plex.tv and a Plex Media Server: sign-in, access checks, libraries, user import |
 | `internal/httpx` | The HTTP client used for those calls (short timeouts, no redirects, link-local addresses refused) |
 | `internal/scan` | Background scan that reads the titles in enabled libraries into the database, with progress and cancel |
 | `internal/secrets` | Encrypts media-server tokens and API keys before they are stored |
+| `internal/indexers` | Torznab and Newznab client (caps, search, health rules) and the merging search across indexers; the page is [Indexers](../features/indexers.md) |
 | `internal/db` | Migrations |
 | `internal/cache` | Redis helpers |
 | `internal/tmdb` | TMDB client, with the allow-list of paths the server may fetch |
 | `internal/dockerctl` | Runs the Docker CLI through the socket proxy to recreate the app with a new `docker-compose.override.yml` (External Folders) |
 | `internal/musicbrainz` | Client for the MusicBrainz and Cover Art Archive reads (rate limit, cache, retries) |
-| `internal/organize` | Episode and movie file and folder names (Sonarr's and Radarr's defaults) and the safe movers used by Preview Rename |
+| `internal/organize` | Episode, movie and track file and folder names (Sonarr's, Radarr's and Lidarr's defaults) and the safe movers used by Preview Rename |
 | `internal/solver` | Client for the solver sidecar (not used yet) |
 | `internal/modules` | The contract every feature module implements |
 | `internal/config` | Environment-driven configuration |

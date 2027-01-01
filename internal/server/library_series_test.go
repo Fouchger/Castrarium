@@ -763,6 +763,68 @@ func TestSeriesRenameFiles(t *testing.T) {
 	}
 }
 
+// Naming settings: saved per app, validated, and the rename uses them.
+func TestNamingSettings(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+	code, d := viewer.do("GET", "/api/v1/settings/naming", nil)
+	want(t, "anyone signed in reads", code, 200)
+	st := d["settings"].(map[string]any)["series"].(map[string]any)
+	if st["standardEpisodeFormat"] != "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}" || st["colonReplacement"] != "smart" || st["multiEpisodeStyle"] != "prefixedRange" {
+		t.Fatalf("defaults: %v", st)
+	}
+	code, _ = viewer.do("PUT", "/api/v1/settings/naming/series", st)
+	want(t, "saving needs ManageSettings", code, 403)
+	code, _ = o.do("PUT", "/api/v1/settings/naming/bogus", st)
+	want(t, "unknown media", code, 404)
+	bad := map[string]any{}
+	for k, v := range st {
+		bad[k] = v
+	}
+	bad["standardEpisodeFormat"] = "{Series Title}"
+	code, r := o.do("PUT", "/api/v1/settings/naming/series", bad)
+	want(t, "format that cannot be read back", code, 400)
+	if !strings.Contains(r["error"].(string), "season") {
+		t.Fatalf("message: %v", r)
+	}
+	code, ex := o.do("POST", "/api/v1/settings/naming/series/example", st)
+	want(t, "example", code, 200)
+	if len(ex["examples"].([]any)) != 5 {
+		t.Fatalf("examples: %v", ex)
+	}
+
+	root := t.TempDir()
+	e.addTVRoot(t, root)
+	show := filepath.Join(root, "Game Show (2011)")
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.mkv"), 100)
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E02-E03.1080p.WEB-DL.mkv"), 100)
+	code, res := o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399}})
+	want(t, "import", code, 200)
+	id := int64(res["results"].([]any)[0].(map[string]any)["id"].(float64))
+	st["standardEpisodeFormat"] = "{Series Title} {season}x{episode:00} {Episode Title}"
+	st["multiEpisodeStyle"] = "extend"
+	code, _ = o.do("PUT", "/api/v1/settings/naming/series", st)
+	want(t, "save", code, 200)
+	code, d = o.do("GET", fmt.Sprintf("/api/v1/library/series/%d/rename", id), nil)
+	want(t, "preview", code, 200)
+	got := map[string]string{}
+	for _, it := range d["items"].([]any) {
+		m := it.(map[string]any)
+		got[m["from"].(string)] = m["to"].(string)
+	}
+	if got["Season 1/Game.Show.S01E01.1080p.WEB-DL.mkv"] != "Season 1/Game Show 1x01 One.mkv" {
+		t.Fatalf("custom format: %v", got)
+	}
+	code, d = o.do("GET", "/api/v1/settings/naming", nil)
+	want(t, "read back", code, 200)
+	if d["settings"].(map[string]any)["series"].(map[string]any)["multiEpisodeStyle"] != "extend" {
+		t.Fatalf("saved: %v", d["settings"])
+	}
+}
+
 // Episode order: TMDB's episode groups can be chosen per series; the episodes are then numbered the way the group does,
 // files are matched by those numbers, and an order that cannot be read is not saved.
 func TestSeriesEpisodeOrder(t *testing.T) {

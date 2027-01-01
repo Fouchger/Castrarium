@@ -142,3 +142,73 @@ func TestTrackPath(t *testing.T) {
 		t.Errorf("artist folder: %q", ArtistFolder("Mot: ley"))
 	}
 }
+
+func TestNamingSettings(t *testing.T) {
+	s := Series{Title: "Show: Title"}
+	multi := Episode{Season: 1, Numbers: []int{2, 3, 4}, Titles: []string{"A", "B", "C"}}
+	for style, want := range map[string]string{
+		"prefixedRange": "Show - Title - S01E02-E04 - A + B + C.mkv",
+		"range":         "Show - Title - S01E02-04 - A + B + C.mkv",
+		"extend":        "Show - Title - S01E02-03-04 - A + B + C.mkv",
+		"repeat":        "Show - Title - S01E02E03E04 - A + B + C.mkv",
+		"scene":         "Show - Title - S01E02-E03-E04 - A + B + C.mkv",
+		"duplicate":     "Show - Title - S01E02.S01E03.S01E04 - A + B + C.mkv",
+	} {
+		n := Default("series")
+		n.MultiEpisodeStyle = style
+		n.StandardEpisode = "{Series Title} - S{season:00}E{episode:00} - {Episode Title}"
+		if got := n.EpisodeFile(s, multi, "", ".mkv", false, false); got != want {
+			t.Errorf("%s: %q, want %q", style, got, want)
+		}
+	}
+	// colon replacement, illegal characters
+	for mode, want := range map[string]string{"delete": "Show Title", "dash": "Show- Title", "spaceDash": "Show - Title", "spaceDashSpace": "Show - Title", "smart": "Show - Title"} {
+		n := Default("series")
+		n.Colon = mode
+		n.StandardEpisode = "{Series Title}"
+		if got := n.Format(n.StandardEpisode, s, Episode{}, ""); got != want && !(mode == "spaceDash" && got == "Show - Title") {
+			t.Errorf("colon %s: %q, want %q", mode, got, want)
+		}
+	}
+	n := Default("movie")
+	n.ReplaceIllegal = false
+	if got := n.MovieFile(Movie{Title: "A/B?: C", Year: 2000}, "", ".mkv"); got != "AB C (2000).mkv" {
+		t.Errorf("illegal characters dropped: %q", got)
+	}
+	// anime and custom movie/music formats
+	a := Default("series")
+	a.AnimeEpisode = "{Series Title} - {episode:000} - {Episode Title}"
+	if got := a.EpisodeFile(Series{Title: "Nar"}, Episode{Season: 1, Numbers: []int{7}, Titles: []string{"Seven"}, Anime: true}, "", ".mkv", false, false); got != "Nar - 007 - Seven.mkv" {
+		t.Errorf("anime: %q", got)
+	}
+	mu := Default("music")
+	mu.StandardTrack = "{Artist Name}/{Album Title}/{track:00} {Track Title}"
+	if got := mu.TrackPath(Track{Artist: "A", Album: "B", Title: "C", Number: 2}, ".mp3"); got != "A/B/02 C.mp3" {
+		t.Errorf("custom music format: %q", got)
+	}
+	// validation
+	for _, c := range []struct {
+		media string
+		edit  func(*Naming)
+		bad   bool
+	}{
+		{"series", func(n *Naming) {}, false},
+		{"series", func(n *Naming) { n.StandardEpisode = "{Series Title}" }, true},             // cannot be read back
+		{"series", func(n *Naming) { n.StandardEpisode = "{Nope} S{season}E{episode}" }, true}, // unknown token
+		{"series", func(n *Naming) { n.StandardEpisode = "a/S{season}E{episode}" }, true},      // slash in a file name
+		{"series", func(n *Naming) { n.Colon = "x" }, true},
+		{"series", func(n *Naming) { n.MultiEpisodeStyle = "x" }, true},
+		{"series", func(n *Naming) { n.DailyEpisode = "{Series Title} {Air-Date" }, true},
+		{"movie", func(n *Naming) { n.StandardMovie = "{Quality Full}" }, true},
+		{"movie", func(n *Naming) {}, false},
+		{"music", func(n *Naming) { n.StandardTrack = "../{Album Title}/{track:00}" }, true},
+		{"music", func(n *Naming) { n.StandardTrack = "{Album Title}/{track:00} {Track Title}" }, false},
+		{"music", func(n *Naming) { n.MultiDiscTrack = "{Album Title}/{track:00}" }, true}, // no {medium}
+	} {
+		n := Default(c.media)
+		c.edit(&n)
+		if got := n.Validate(c.media); (got != "") != c.bad {
+			t.Errorf("%s validate: %q (bad=%v)", c.media, got, c.bad)
+		}
+	}
+}

@@ -50,6 +50,7 @@ func (lm *libraryMusic) renamePlan(ctx context.Context, id int64) (base string, 
 		}
 		return "", nil, http.StatusConflict, "The artist folder is not inside a root folder."
 	}
+	naming := d.naming(ctx, "music")
 	rows, err := d.db.Query(ctx, `SELECT f.id, f.relative_path, f.disc, f.number, a.title, COALESCE(EXTRACT(year FROM a.release_date)::int, 0),
 		COALESCE(t.title, ''), (SELECT count(DISTINCT x.disc) > 1 FROM library_track_files x WHERE x.album_id=f.album_id)
 		FROM library_track_files f JOIN library_albums a ON a.id=f.album_id LEFT JOIN library_tracks t ON t.id=f.track_id
@@ -68,7 +69,7 @@ func (lm *libraryMusic) renamePlan(ctx context.Context, id int64) (base string, 
 			return "", nil, http.StatusInternalServerError, "Unable to read the files."
 		}
 		it := musicRenameItem{FileID: fid, Album: album, From: rel}
-		to := organize.TrackPath(organize.Track{Artist: artist, Album: album, Title: title, Year: year, Disc: disc, Number: number, MultiDisc: multi}, path.Ext(rel))
+		to := naming.TrackPath(organize.Track{Artist: artist, Album: album, Title: title, Year: year, Disc: disc, Number: number, MultiDisc: multi}, path.Ext(rel))
 		switch {
 		case to == "":
 			it.Status = "unknown" // the track's title is not known yet
