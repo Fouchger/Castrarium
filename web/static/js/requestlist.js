@@ -175,7 +175,7 @@
     var q = (location.hash.split('?')[1] || '').split('&').reduce(function (o, p) { if (p) { var kv = p.split('='); o[kv[0]] = decodeURIComponent(kv[1] || ''); } return o; }, {});
     if (FILTERS.some(function (f) { return f[0] === q.filter; })) st.filter = q.filter;
     var pageNo = Math.max(1, parseInt(q.page, 10) || 1);
-    document.title = (opts.userName ? 'Requests - ' + opts.userName : 'Requests') + ' - Castrarium';
+    K.setTitle(opts.userName ? 'Requests - ' + opts.userName : 'Requests');
 
     function sel(icon, id, options, val, onChange) {
       var s = h('select', { id: id }, options.map(function (o) { return h('option', { value: o[0], text: o[1], selected: String(o[0]) === String(val) }); }));
