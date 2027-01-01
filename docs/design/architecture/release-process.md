@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `a721ac3` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `6344e89` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -44,7 +44,7 @@ sequenceDiagram
    tip of `dev`.
 2. **Run the `release` workflow** from the Actions tab (it is only ever started by hand, `workflow_dispatch`) with
    `step=propose` and `version=X.Y.Z`. The version must be three plain numbers (no `v`, no pre-release).
-   It stops if the app image or the solver image for the `dev` tip does not exist yet (`dev-merge` tags both with `sha-<commit>` on every merge) or the tag `vX.Y.Z` already exists. Otherwise it cuts
+   It first checks that the licence reports are current (see section 4). It stops if the app image or the solver image for the `dev` tip does not exist yet (`dev-merge` tags both with `sha-<commit>` on every merge) or the tag `vX.Y.Z` already exists. Otherwise it cuts
    `release/vX.Y.Z` from `main`, deletes everything in it and copies in the package, sets the compose default image
    version to `X.Y.Z`, writes a `RELEASE` file (`version=` and `source=<dev commit>`), and pushes the branch. It prints a
    link to open the pull request but does not open it.
@@ -75,7 +75,7 @@ after a release. Releases `v0.0.1` and `v0.0.2` have been published.
   workflow files on the default branch.
 - No version number is kept in a file on `dev`: it lives in the compose default and in `RELEASE` on `main`.
 - The `dev-merge` workflow builds each image with `VERSION=dev-<first 7 characters of the commit>` (it becomes the app's `server.Version` and the `User-Agent` sent to MusicBrainz). A release only re-tags that image, so the image itself still says `dev-<commit>`. The release compose file passes `CASTRARIUM_VERSION` (the pinned release number) into the container, and `internal/server/version.go` uses it instead when the build name starts with `dev` and the value is a plain `X.Y.Z`; so a published release reports `X.Y.Z`. A value such as `latest` is ignored.
-- Before a release, run `scripts/licence-report.sh` (it needs only Docker) and commit the regenerated `THIRD_PARTY_LICENSES/go-modules.md`; `container-images.md` is kept by hand. The release workflow does not run it.
+- **The licence reports must be current.** The `propose` step runs `.github/scripts/check-licence-reports.sh` on the `dev` checkout before it builds the package (#178). It regenerates `THIRD_PARTY_LICENSES/go-modules.md` with `scripts/licence-report.sh` (Docker, go-licenses) and fails when the result differs from the committed file. `container-images.md` is written by hand, so it cannot be regenerated: the script checks that every `image:` in `docker-compose.yml` and `release/docker-compose.yml` is named in it. It commits nothing. On a failure the run names the file and the fix: regenerate (or add the image and its licence), merge a pull request into `dev`, wait for `dev-merge`, and run `propose` again. The check runs before the image and tag checks, so even a version that is already released fails here first if the reports are stale.
 - Running `publish` again for a version that is already released re-tags the images again and does nothing else; the GitHub release is created once.
 
 ## 5. Reference containers for development
