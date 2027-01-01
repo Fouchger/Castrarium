@@ -198,6 +198,16 @@ func TestSignInSessionAndCSRF(t *testing.T) {
 	code, _ = c.do("POST", "/api/v1/settings/initialize", nil)
 	want(t, "no csrf", code, 403)
 	c.csrf = tok
+	// a media server with one library on, so that setup may finish (#311)
+	st := store.NewSettings(e.pool)
+	m, _ := st.Main(context.Background())
+	m.MediaServerType = store.MediaServerJellyfin
+	if err := st.SaveMain(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveJellyfin(context.Background(), store.Jellyfin{Host: "jf.local", Port: 8096, Libraries: []store.JellyfinLibrary{{ID: "l1", Name: "Movies", Enabled: true}}}); err != nil {
+		t.Fatal(err)
+	}
 	code, _ = c.do("POST", "/api/v1/settings/initialize", nil)
 	want(t, "with csrf", code, 200)
 	_, pub = c.do("GET", "/api/v1/settings/public", nil)
@@ -346,7 +356,7 @@ func TestAPIKey(t *testing.T) {
 	code, _ = anon.do("GET", "/api/v1/auth/me", nil, "X-API-Key", key, "X-API-User", "999")
 	want(t, "unknown X-API-User", code, 401)
 	code, _ = anon.do("POST", "/api/v1/settings/initialize", nil, "X-API-Key", key)
-	want(t, "key may POST without csrf", code, 200)
+	want(t, "key may POST without csrf (refused for the setup state, not for the missing token)", code, 400)
 }
 
 func TestPasswordReset(t *testing.T) {
@@ -441,4 +451,57 @@ func TestSettingsValidation(t *testing.T) {
 	}
 	code, _ = o.do("POST", "/api/v1/settings/main", map[string]any{"localLogin": false})
 	want(t, "local sign-in stays on until a media server exists", code, 400)
+}
+
+// Finish Setup is refused until a media server is saved and one of its libraries is enabled, whatever the page did: the
+// API cannot end setup early (#311).
+func TestInitializeNeedsAServerAndALibrary(t *testing.T) {
+	e := setup(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "login", o.login("owner@example.com", "owner-password"), 200)
+
+	// nothing configured
+	code, out := o.do("POST", "/api/v1/settings/initialize", nil)
+	want(t, "no server", code, 400)
+	if errOf(out) != "SETUP_INCOMPLETE" {
+		t.Fatalf("out = %v", out)
+	}
+	_, pub := o.do("GET", "/api/v1/settings/public", nil)
+	if pub["initialized"] == true {
+		t.Fatalf("setup must still be open: %v", pub)
+	}
+
+	// a server is saved but no library is on
+	st := store.NewSettings(e.pool)
+	ctx := context.Background()
+	m, err := st.Main(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.MediaServerType = store.MediaServerJellyfin
+	if err := st.SaveMain(ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	libs := []store.JellyfinLibrary{{ID: "l1", Name: "Movies", Enabled: false}}
+	if err := st.SaveJellyfin(ctx, store.Jellyfin{Host: "jf.local", Port: 8096, Libraries: libs}); err != nil {
+		t.Fatal(err)
+	}
+	code, out = o.do("POST", "/api/v1/settings/initialize", nil)
+	want(t, "no library enabled", code, 400)
+	if errOf(out) != "SETUP_INCOMPLETE" {
+		t.Fatalf("out = %v", out)
+	}
+
+	// a library is on: now it may finish
+	libs[0].Enabled = true
+	if err := st.SaveJellyfin(ctx, store.Jellyfin{Host: "jf.local", Port: 8096, Libraries: libs}); err != nil {
+		t.Fatal(err)
+	}
+	code, _ = o.do("POST", "/api/v1/settings/initialize", nil)
+	want(t, "library enabled", code, 200)
+	_, pub = o.do("GET", "/api/v1/settings/public", nil)
+	if pub["initialized"] != true {
+		t.Fatalf("public = %v", pub)
+	}
 }

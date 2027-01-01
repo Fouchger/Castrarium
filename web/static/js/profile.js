@@ -102,7 +102,7 @@
       container.textContent = ''; container.appendChild(page);
       if (me.id !== 1 && t.id === 1) { page.appendChild(K.alert('error', "You do not have permission to modify this user's settings.")); return; }
 
-      var tabs = [['main', 'General'], ['password', 'Password'], ['linked-accounts', 'Linked Accounts'], ['notifications/pushbullet', 'Notifications'], ['permissions', 'Permissions']];
+      var tabs = [['main', 'General'], ['password', 'Password'], ['linked-accounts', 'Linked Accounts'], ['notifications/discord', 'Notifications'], ['permissions', 'Permissions']];
       var hidePw = (pub.localLogin === false && !isAdmin(me)) || (me.id !== 1 && me.id !== t.id && isAdmin(t));
       var hidePerm = !can(me, 8) || (me.id !== 1 && me.id === t.id);
       var bar = h('div', { class: 'u-tabs' });

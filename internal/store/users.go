@@ -370,6 +370,18 @@ func (s *Users) UpdatePlex(ctx context.Context, id, plexID int64, email, plexUse
 	return err
 }
 
+// RefreshPlex brings an existing user up to date from the Plex account list (the import dialog's Sync): email, Plex
+// username and avatar change; the Plex token is left alone, and a local account becomes a Plex account.
+func (s *Users) RefreshPlex(ctx context.Context, id, plexID int64, email, plexUsername, avatar string) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET email=$3, plex_username=NULLIF($4,''), avatar=CASE WHEN $5='' THEN avatar ELSE $5 END,
+		plex_id=CASE WHEN user_type=2 THEN $2 ELSE plex_id END, user_type=CASE WHEN user_type=2 THEN 1 ELSE user_type END,
+		updated_at=now() WHERE id=$1`, id, plexID, NormalizeEmail(email), plexUsername, avatar)
+	if isUnique(err) {
+		return ErrEmailTaken
+	}
+	return err
+}
+
 // BecomeOwner makes a signed-in media-server account the owner. It is the only way to create the
 // owner through a media server, and it only works while the system is still being set up: not
 // initialised and no media server configured. With no users it inserts id 1. If an earlier attempt

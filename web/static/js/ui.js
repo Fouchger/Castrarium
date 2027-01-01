@@ -68,7 +68,7 @@
     if (!host) { host = document.createElement('div'); host.id = 'toasts'; document.body.appendChild(host); }
     var t = document.createElement('div'); t.className = 'toast ' + (kind || 'info');
     var b = document.createElement('div'); b.className = 'b';
-    var i = icon(kind === 'error' ? 'warn' : kind === 'success' ? 'okcircle' : 'info', 'i');
+    var i = icon(kind === 'error' || kind === 'warning' ? 'warn' : kind === 'success' ? 'okcircle' : 'info', 'i');
     var m = document.createElement('div'); m.className = 'm'; m.textContent = message;
     var x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.appendChild(icon('x'));
     function close() { if (t.parentNode) t.parentNode.removeChild(t); }

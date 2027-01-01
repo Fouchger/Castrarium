@@ -299,8 +299,10 @@ func TestPlexImportUsers(t *testing.T) {
 
 	code, list := owner.doList("GET", "/api/v1/settings/plex/users")
 	want(t, "list", code, 200)
-	if len(list) != 1 || list[0]["username"] != "friendp" {
-		t.Fatalf("only users with access to the server are offered: %v", list)
+	// As in Seerr the dialog offers every Plex friend who is not here yet, with or without access to this server; the
+	// access is checked when someone is created.
+	if len(list) != 2 || list[0]["username"] != "friendp" || list[1]["username"] != "strangerp" {
+		t.Fatalf("every friend who is not here yet is offered: %v", list)
 	}
 	code, _ = s.signIn(e.client(), tokFriend)
 	want(t, "not yet imported", code, 403)
@@ -309,16 +311,44 @@ func TestPlexImportUsers(t *testing.T) {
 	req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/user/import-from-plex", strings.NewReader(string(b)))
 	req.Header.Set("X-CSRF-Token", owner.csrf)
 	resp, _ := owner.http.Do(req)
-	var imported []map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&imported)
+	var answer struct {
+		CreatedUsers   []map[string]any `json:"createdUsers"`
+		RefreshedUsers int              `json:"refreshedUsers"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&answer)
 	resp.Body.Close()
-	if resp.StatusCode != 201 || len(imported) != 1 || imported[0]["email"] != "friend@example.com" {
-		t.Fatalf("import = %d %v (users without access must be skipped)", resp.StatusCode, imported)
+	imported := answer.CreatedUsers
+	if resp.StatusCode != 201 || len(imported) != 1 || imported[0]["email"] != "friend@example.com" || answer.RefreshedUsers != 0 {
+		t.Fatalf("import = %d %v (users without access must be skipped)", resp.StatusCode, answer)
 	}
 	code, _ = s.signIn(e.client(), tokFriend)
 	want(t, "imported user signs in", code, 200)
 	if n, _ := e.users.Count(context.Background()); n != 2 {
 		t.Fatalf("%d users, want 2", n)
+	}
+
+	// Sync, as in Seerr: an empty list imports nobody and refreshes the Plex users that exist; the answer says how many
+	// were created and how many were refreshed.
+	// a local account with the email of a friend who has no access to this server is refreshed too (Seerr refreshes every
+	// friend) and becomes a Plex account; it is not created, only refreshed
+	if _, err := e.users.Create(context.Background(), store.User{Email: "stranger@example.com", UserType: store.UserTypeLocal, Permissions: 32}); err != nil {
+		t.Fatal(err)
+	}
+	bs, _ := json.Marshal(map[string]any{"plexIds": []int{}})
+	req2, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/user/import-from-plex", strings.NewReader(string(bs)))
+	req2.Header.Set("X-CSRF-Token", owner.csrf)
+	resp2, _ := owner.http.Do(req2)
+	var synced struct {
+		CreatedUsers   []map[string]any `json:"createdUsers"`
+		RefreshedUsers int              `json:"refreshedUsers"`
+	}
+	_ = json.NewDecoder(resp2.Body).Decode(&synced)
+	resp2.Body.Close()
+	if resp2.StatusCode != 201 || len(synced.CreatedUsers) != 0 || synced.RefreshedUsers != 2 {
+		t.Fatalf("sync = %d %+v, want nobody created and both friends refreshed", resp2.StatusCode, synced)
+	}
+	if st, err := e.users.ByPlexID(context.Background(), 300); err != nil || st.UserType != store.UserTypePlex {
+		t.Fatalf("the local account of a friend must become a Plex account: %+v %v", st, err)
 	}
 }
 
@@ -328,7 +358,10 @@ func TestPlexRefusedOnLocalSystemAndBeforeSetup(t *testing.T) {
 	e.owner("owner@example.com", "owner-password")
 	o := e.client()
 	want(t, "login", o.login("owner@example.com", "owner-password"), 200)
-	o.do("POST", "/api/v1/settings/initialize", nil)
+	// the API now refuses to finish setup without a server (#311), so a setup that ended without one is set up directly
+	if err := store.NewSettings(e.pool).SetInitialized(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
 	code, out := s.signIn(e.client(), tokOwner)
 	want(t, "initialised without a media server", code, 403)
 	if errOf(out) != "SETUP_CLOSED" {

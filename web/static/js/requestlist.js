@@ -233,5 +233,5 @@
     load();
   }
 
-  window.RequestList = { page: page };
+  window.RequestList = { page: page, statusBadge: statusBadge, userLink: userLink };
 })();
