@@ -36,8 +36,8 @@ A folder on your computer or NAS is not visible to Castrarium until you map it i
 appears in the app as `/data/<name>`, and Castrarium makes a root folder there for you.
 
 - **The app restarts** for a few seconds each time you add or remove an External Folder (changing only what it holds does
-  not restart it). The page shows a notice, checks every couple of seconds until the app is back and the folder is
-  readable, then says the folder is live and refreshes. It gives up after 90 seconds and tells you the folder did not
+  not restart it). The page shows a notice, checks every couple of seconds until the app has really restarted and the folder is
+  readable (it waits for the restart even when you reuse a name, because an old mount point may still be there), then says the folder is live and refreshes. If the change was saved but the app did not restart, it tells you at once instead of waiting. It gives up after 90 seconds and tells you the folder did not
   come up. While it waits, **Add Folder** is switched off.
 - **Accessible** means Docker mounted the path and the app can read it. A host path that Docker cannot see, for example
   a mapped network drive on Windows, can end up as an empty folder. Such a folder now reads **Accessible, but empty** in a warning colour. A new folder that really is empty shows the same warning, so treat it as a hint.

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `715f69f` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `a721ac3` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -75,6 +75,7 @@ after a release. Releases `v0.0.1` and `v0.0.2` have been published.
   workflow files on the default branch.
 - No version number is kept in a file on `dev`: it lives in the compose default and in `RELEASE` on `main`.
 - The `dev-merge` workflow builds each image with `VERSION=dev-<first 7 characters of the commit>` (it becomes the app's `server.Version` and the `User-Agent` sent to MusicBrainz). A release only re-tags that image, so the image itself still says `dev-<commit>`. The release compose file passes `CASTRARIUM_VERSION` (the pinned release number) into the container, and `internal/server/version.go` uses it instead when the build name starts with `dev` and the value is a plain `X.Y.Z`; so a published release reports `X.Y.Z`. A value such as `latest` is ignored.
+- Before a release, run `scripts/licence-report.sh` (it needs only Docker) and commit the regenerated `THIRD_PARTY_LICENSES/go-modules.md`; `container-images.md` is kept by hand. The release workflow does not run it.
 - Running `publish` again for a version that is already released re-tags the images again and does nothing else; the GitHub release is created once.
 
 ## 5. Reference containers for development
