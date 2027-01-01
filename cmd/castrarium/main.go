@@ -108,7 +108,7 @@ func run(boot *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("secrets: %w", err)
 	}
-	defs := cardigann.NewCatalog()
+	defs := cardigann.Builtin()
 	defs.LoadDir(filepath.Join(cfg.ConfigDir, "definitions")) // the user's own definitions
 	deps := modules.Deps{DB: pool, Redis: rdb, Blobs: cache.NewBlobs(rdb), TMDB: tmdb.New(tmdbKey, "")}
 	mods := modules.Build(deps)

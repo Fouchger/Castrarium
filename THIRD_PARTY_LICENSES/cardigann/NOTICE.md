@@ -36,3 +36,13 @@ from Prowlarr's definitions repository; see [../jackett/NOTICE.md](../jackett/NO
 - **Source of those names:** the author's general knowledge of the wider Cardigann-format ecosystem (the format Jackett and Prowlarr use). They were **not copied from a Jackett or Prowlarr file, and no such file was open while `definition.go` was written**, but the names are the ones that ecosystem uses, so they are **not an independent design**, and this entry does not claim they are. The meaning and the code behind each key are written here from scratch. Fouchger decides whether that is acceptable or whether the keys are to be renamed (a rename would make our definitions incompatible with the ecosystem's, which is what "replicate as close as possible" asks to avoid).
 
 **Decision: keep the names.** By Fouchger, 2027-01-01 (relayed by the Project Manager). The names stay, for compatibility with the Jackett and Prowlarr format. The risk, accepted, is that some names originate in Jackett's GPL-2.0-only schema. The code and the meaning are ours; names only, no text or definitions copied. Definitions are written fresh from each tracker's own pages: key names only, never a definition file or text from Jackett.
+
+## Shipped definitions
+
+`internal/cardigann/definitions/` holds the definitions Castrarium ships. Each is written for Castrarium from the tracker's own pages or service and checked against the live site (the date is in the file header; `TestLiveBuiltin` repeats the check). None is taken from Jackett, Prowlarr or the upstream `definitions/` folder.
+
+| Definition | Source of the facts | Checked |
+|---|---|---|
+| `thepiratebay` | The answers of apibay.org, the JSON service thepiratebay.org uses for search (a request is only answered when `q` comes before `cat`) | 2027-01-01 |
+| `nyaa` | nyaa.si's own search page and its category list | 2027-01-01 |
+| `internetarchive` | archive.org's advanced-search service and download addresses | 2027-01-01 |

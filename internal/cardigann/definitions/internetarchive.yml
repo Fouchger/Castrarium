@@ -1,0 +1,47 @@
+# The Internet Archive: free-to-download films, music, books and software. Written for Castrarium from the site's own
+# advanced-search service and download addresses; checked live on 2027-01-01. The Archive does not publish swarm counts,
+# so seeders are not shown.
+id: internetarchive
+name: Internet Archive
+description: Public archive of free films, audio, texts and software, with a generated torrent for each item
+language: en-US
+type: public
+links:
+  - https://archive.org/
+caps:
+  categorymappings:
+    - {id: movies, cat: Movies, desc: Movies}
+    - {id: audio, cat: Audio, desc: Audio}
+    - {id: texts, cat: Books, desc: Texts}
+    - {id: software, cat: PC, desc: Software}
+  modes:
+    search: [q]
+search:
+  path: /advancedsearch.php
+  response:
+    type: json
+  inputs:
+    q: "{{ if .Keywords }}({{ .Keywords }}) AND {{ end }}mediatype:(movies OR audio OR texts OR software)"
+    $raw: "fl[]=identifier&fl[]=title&fl[]=mediatype&fl[]=item_size&fl[]=publicdate&fl[]=downloads&rows=50&sort[]=downloads+desc&output=json"
+  rows:
+    selector: response.docs
+  fields:
+    id:
+      selector: identifier
+    title:
+      selector: title
+    details:
+      text: "https://archive.org/details/{{ .Result.id }}"
+    download:
+      text: "https://archive.org/download/{{ .Result.id }}/{{ .Result.id }}_archive.torrent"
+    category:
+      selector: mediatype
+    size:
+      selector: item_size
+    grabs:
+      selector: downloads
+    date:
+      selector: publicdate
+      filters:
+        - name: dateparse
+          args: "2006-01-02T15:04:05Z"
