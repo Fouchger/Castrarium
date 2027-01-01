@@ -58,7 +58,9 @@
     var okBtn = h('button', { class: 'k-btn ' + (o.okClass || 'primary'), type: 'button', text: o.okText || 'Ok', disabled: !!o.okDisabled });
     var cancelBtn = h('button', { class: 'k-btn', type: 'button', text: o.cancelText || 'Cancel' });
     var body = h('div', { class: 'k-modal-body' }, o.body);
-    var foot = h('div', { class: 'k-modal-foot' }, o.hideCancel ? null : cancelBtn, o.hideOk ? null : okBtn);
+    // As in Seerr, the confirm button comes first in the page (so it is first in the tab order and for a screen reader) and the
+    // footer is laid out in reverse, so on screen Cancel is on the left and the confirm button on the right.
+    var foot = h('div', { class: 'k-modal-foot' }, o.hideOk ? null : okBtn, o.hideCancel ? null : cancelBtn);
     var card = h('div', { class: 'k-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title || '' },
       h('h3', { class: 'k-modal-title', text: o.title || '' }),
       o.subTitle ? h('p', { class: 'k-modal-sub', text: o.subTitle }) : null, body, foot);
