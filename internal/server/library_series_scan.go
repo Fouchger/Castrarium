@@ -270,8 +270,9 @@ func (d *discoverAPI) insertSeries(ctx context.Context, m seriesMeta, source str
 		lang = "en"
 	}
 	err = d.db.QueryRow(ctx, `INSERT INTO library_series(tmdb_id, tvdb_id, imdb_id, title, sort_title, year, overview, runtime, status, network, certification,
-		genres, original_language, original_country, rating, first_aired, last_aired, poster_path, backdrop_path, monitored, language, root_folder_id, path, source, metadata_at, alt_titles)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24, CASE WHEN $25 THEN now() END, $26)
+		genres, original_language, original_country, rating, first_aired, last_aired, poster_path, backdrop_path, monitored, language, root_folder_id, path, source, metadata_at, alt_titles, profile_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24, CASE WHEN $25 THEN now() END, $26,
+		(SELECT id FROM quality_profiles WHERE media_type='tv' AND is_default))
 		ON CONFLICT (tmdb_id) DO NOTHING RETURNING id`,
 		m.TmdbID, m.TvdbID, m.ImdbID, m.Title, sortTitle(m.Title), m.Year, m.Overview, m.Runtime, nonEmpty(m.Status, "continuing"), m.Network, m.Cert,
 		nzStrings(m.Genres), m.Language, m.Country, m.Rating, m.FirstAired, m.LastAired, m.Poster, m.Backdrop, monitored, lang, rootID, path, source,

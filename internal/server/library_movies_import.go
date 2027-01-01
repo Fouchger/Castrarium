@@ -351,6 +351,8 @@ type importItem struct {
 	TmdbID    int64  `json:"tmdbId"`
 	Monitored *bool  `json:"monitored"` // older callers: true or false
 	Monitor   string `json:"monitor"`   // Radarr's choices: movieOnly, movieAndCollection or none; wins over monitored
+	// QualityProfileID is the profile to set; the kind's default when absent.
+	QualityProfileID int64 `json:"qualityProfileId"`
 }
 
 // Radarr's Monitor choices for a movie added by import (NzbDrone.Core/Movies/MonitoringOptions.cs, MonitorTypes).
@@ -412,6 +414,11 @@ func (lm *libraryMovies) importOne(ctx context.Context, roots []rootRow, it impo
 	if !movieMonitorModes[mode] {
 		return http.StatusBadRequest, "That is not a monitoring option.", 0
 	}
+	if msg, err := d.checkProfile(ctx, "movie", it.QualityProfileID); err != nil {
+		return http.StatusInternalServerError, "Unable to import the movie.", 0
+	} else if msg != "" {
+		return http.StatusBadRequest, msg, 0
+	}
 	real, root, err := safeDirIn(roots, it.Path)
 	switch {
 	case errors.Is(err, errOutsideRoot):
@@ -437,6 +444,9 @@ func (lm *libraryMovies) importOne(ctx context.Context, roots []rootRow, it impo
 		}
 		if err != nil || tag.RowsAffected() == 0 {
 			return http.StatusInternalServerError, "Unable to import the movie.", 0
+		}
+		if it.QualityProfileID > 0 {
+			_, _ = d.db.Exec(ctx, `UPDATE library_movies SET profile_id=$2 WHERE id=$1`, existing, it.QualityProfileID)
 		}
 		if err := d.scanMovie(ctx, existing); err != nil {
 			d.log.Warn("library: scan after import failed", "movie", existing, "err", err)
@@ -471,6 +481,9 @@ func (lm *libraryMovies) importOne(ctx context.Context, roots []rootRow, it impo
 		return http.StatusInternalServerError, "Unable to import the movie.", 0
 	case !created:
 		return http.StatusConflict, "This movie or folder is already in the library.", 0
+	}
+	if it.QualityProfileID > 0 {
+		_, _ = d.db.Exec(ctx, `UPDATE library_movies SET profile_id=$2 WHERE id=$1`, id, it.QualityProfileID)
 	}
 	if collection && m.CollID != nil {
 		if _, err := d.db.Exec(ctx, `UPDATE library_movies SET collection_monitored=true WHERE id=$1`, id); err != nil {

@@ -12,7 +12,7 @@
   var KEY = 'castrarium.seriesView';
   var VIEWS = [['table', 'Table'], ['posters', 'Posters'], ['overview', 'Overview']];
   var SORTS = [['status', 'Monitored/Status'], ['title', 'Title'], ['network', 'Network'], ['country', 'Original Country'], ['language', 'Original Language'],
-    ['quality', 'Quality'], ['next', 'Next Airing'], ['prev', 'Previous Airing'], ['added', 'Added'], ['seasons', 'Seasons'], ['episodes', 'Episodes'],
+    ['quality', 'Quality Profile'], ['next', 'Next Airing'], ['prev', 'Previous Airing'], ['added', 'Added'], ['seasons', 'Seasons'], ['episodes', 'Episodes'],
     ['count', 'Episode Count'], ['latest', 'Latest Season'], ['path', 'Path'], ['size', 'Size on Disk'], ['avg', 'Average Size per Episode'], ['tags', 'Tags'], ['rating', 'Rating']];
   function statusName(s) { return s.status === 'ended' ? 'Ended' : s.status === 'upcoming' ? 'Upcoming' : 'Continuing'; }
   function statusTip(s) {
@@ -44,7 +44,7 @@
   var TYPE_TIPS = { standard: 'Season and episode numbers (S01E05)', daily: 'Episodes released daily or less often that use year-month-day (2023-08-04)', anime: 'Episodes released using an absolute episode number' };
   // The columns of the Table view; the first group is shown by default, the rest are chosen in Table Options.
   var COLUMNS = [
-    ['network', 'Network', true], ['quality', 'Quality', true], ['next', 'Next Airing', true], ['seasons', 'Seasons', true], ['episodes', 'Episodes', true],
+    ['network', 'Network', true], ['quality', 'Quality Profile', true], ['next', 'Next Airing', true], ['seasons', 'Seasons', true], ['episodes', 'Episodes', true],
     ['prev', 'Previous Airing', false], ['language', 'Original Language', false], ['country', 'Original Country', false], ['added', 'Added', false], ['year', 'Year', false],
     ['path', 'Path', false], ['size', 'Size on Disk', false], ['genres', 'Genres', false], ['rating', 'Rating', false], ['tags', 'Tags', false],
     ['status', 'Status', false], ['type', 'Series Type', false], ['runtime', 'Runtime', false], ['cert', 'Certification', false], ['count', 'Episode Count', false],
@@ -94,7 +94,7 @@
       case 'network': return (s.network || '').toLowerCase() || null;
       case 'country': return (s.originalCountry || '').toLowerCase() || null;
       case 'language': return (s.originalLanguage || '').toLowerCase() || null;
-      case 'quality': return (s.quality || '').toLowerCase() || null;
+      case 'quality': return (s.qualityProfileName || '').toLowerCase() || null;
       case 'next': return s.nextAiring; case 'prev': return s.previousAiring;
       case 'added': return s.addedAt; case 'seasons': return s.seasonCount; case 'episodes': return s.episodeCount ? s.episodeFileCount / s.episodeCount : 0;
       case 'count': return s.episodeFileCount; case 'latest': return s.latestSeason; case 'path': return (s.path || '').toLowerCase() || null;
@@ -184,6 +184,13 @@
       if (!r.data.orders.some(function (o) { return o.id === curOrder; })) order.appendChild(h('option', { value: curOrder, text: 'Current order' }));
       order.value = curOrder;
     });
+    var profile = h('select', { class: 'lb-sel' }), profileRow = K.row('Quality Profile', profile, { tip: 'The quality profile of this series (Settings > Quality Profiles)' });
+    profileRow.hidden = true;
+    L.profileList('tv').then(function (list) {
+      if (!list.length) return;
+      profile.parentNode.replaceChild(L.profileSelect(list, s.qualityProfileId, function () {}, 'None'), profile);
+      profile = profileRow.querySelector('select'); profileRow.hidden = false;
+    });
     var root = rootOptions(s.rootFolderId, '—');
     var path = h('input', { type: 'text', value: s.path || '', class: 'lb-path-in' });
     var move = h('input', { type: 'checkbox' });
@@ -194,6 +201,7 @@
       body: h('div', { class: 'lb-form' },
         K.row('Monitored', monitored, { tip: 'Download monitored episodes in this series' }),
         K.row('Monitor New Seasons', newSeasons, { tip: 'Which new seasons should be monitored automatically' }),
+        profileRow,
         K.row('Use Season Folder', folder, { tip: 'Sort episodes into season folders' }),
         K.row('Series Type', h('div', {}, type, typeTip), { tip: 'Series type is used for renaming, parsing and searching' }),
         K.row('Language', lang, { tip: 'Language used for series and episode metadata' }),
@@ -206,6 +214,7 @@
         if (monitored.checked !== !!s.monitored) body.monitored = monitored.checked;
         if (newSeasons.value !== s.monitorNewSeasons) body.monitorNewSeasons = newSeasons.value;
         if (folder.checked !== !!s.seasonFolder) body.seasonFolder = folder.checked;
+        if (!profileRow.hidden && +profile.value !== (s.qualityProfileId || 0)) body.qualityProfileId = +profile.value;
         if (type.value !== s.seriesType) body.seriesType = type.value;
         if (lang.value !== s.language) body.language = lang.value;
         if (order.value !== curOrder) body.episodeOrder = order.value;
@@ -420,7 +429,7 @@
       pop.appendChild(check('Detailed Progress Bar', 'Show text on progress bar', 'progress'));
       pop.appendChild(check('Show Title', 'Show series title under poster', 'title'));
       pop.appendChild(check('Show Monitored', 'Show monitored status under poster', 'monitored'));
-      pop.appendChild(check('Show Quality', 'Show quality under poster', 'quality'));
+      pop.appendChild(check('Show Quality Profile', 'Show quality profile under poster', 'quality'));
       pop.appendChild(check('Show Tags', 'Show tags under poster', 'tags'));
     }
     function tableOptions(pop) {
@@ -481,7 +490,7 @@
       var o = st.opts;
       var line = [];
       if (o.monitored) line.push(s.monitored ? 'Monitored' : 'Unmonitored');
-      if (o.quality && s.quality) line.push(s.quality);
+      if (o.quality && s.qualityProfileName) line.push(s.qualityProfileName);
       return h('div', { class: 'sr-card' + (picked[s.id] ? ' picked' : ''), 'data-title': sortKey(s.title) },
         h('a', { class: 'sr-poster', href: '#/series/' + s.id, onclick: function (e) { onPick(s, e); } },
           h('img', { src: poster(s.posterPath), alt: s.title + ' poster', loading: 'lazy' }),
@@ -500,7 +509,7 @@
         h('div', { class: 'sr-ov-main' },
           h('div', { class: 'sr-ov-title' }, h('a', { href: '#/series/' + s.id, text: s.title, onclick: function (e) { onPick(s, e); } }),
             s.monitored ? null : h('span', { class: 'lb-pill off', text: 'Unmonitored' }), actions(s)),
-          h('div', { class: 'sr-ov-meta' }, [s.network, s.year || '', plural(s.seasonCount, 'Season', 'Seasons'), statusName(s), s.quality, s.sizeOnDisk ? size(s.sizeOnDisk) : '']
+          h('div', { class: 'sr-ov-meta' }, [s.network, s.year || '', plural(s.seasonCount, 'Season', 'Seasons'), statusName(s), s.qualityProfileName, s.sizeOnDisk ? size(s.sizeOnDisk) : '']
             .filter(Boolean).map(function (t) { return h('span', { text: String(t) }); })),
           progress(s, true),
           h('p', { class: 'sr-ov-text', text: s.overview || '' })));
@@ -509,7 +518,7 @@
     function cell(key, s) {
       switch (key) {
         case 'network': return s.network || '';
-        case 'quality': return s.quality || '';
+        case 'quality': return s.qualityProfileName || '';
         case 'next': return dateText(s.nextAiring);
         case 'prev': return dateText(s.previousAiring);
         case 'seasons': return plural(s.seasonCount, 'Season', 'Seasons');
@@ -774,6 +783,7 @@
               h('div', { class: 'sr-chips' },
                 chip('check', s.episodeFileCount + ' / ' + s.episodeCount, 'Episodes: ' + s.episodeFileCount + ' of ' + s.episodeCount + ' (Total: ' + s.totalEpisodeCount + ')'),
                 chip('stack', s.sizeOnDisk ? size(s.sizeOnDisk) : '0 B', 'Size on disk'),
+                s.qualityProfileName ? chip('star', s.qualityProfileName, 'Quality Profile') : null,
                 s.quality ? chip('star', s.quality, 'Best file quality') : null,
                 orderChip,
                 chip(null, { standard: 'Standard', daily: 'Daily', anime: 'Anime' }[s.seriesType] || 'Standard', 'Series Type'),

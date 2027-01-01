@@ -66,14 +66,15 @@ const seriesSelect = `SELECT s.id, s.tmdb_id, s.tvdb_id, s.imdb_id, s.title, s.y
 	s.original_language, s.original_country, s.rating::float8, s.first_aired, s.last_aired, s.poster_path, s.backdrop_path, s.monitored,
 	s.monitor_new_seasons, s.season_folder, s.series_type, s.language, s.episode_order, s.tags, s.root_folder_id, s.path, s.source, s.added_at,
 	COALESCE(st.total,0), COALESCE(st.files,0), COALESCE(st.eps,0), COALESCE(st.seasons,0), COALESCE(st.latest,0), st.next, st.prev,
-	COALESCE(fs.sz,0), ` + requestedSeriesSQL + `
+	COALESCE(fs.sz,0), ` + requestedSeriesSQL + `, COALESCE(s.profile_id,0), COALESCE(qp.name,'')
 	FROM library_series s
 	LEFT JOIN (SELECT e.series_id, count(*) total, count(*) FILTER (WHERE has) files,
 	    count(*) FILTER (WHERE (e.monitored AND e.air_date IS NOT NULL AND e.air_date <= current_date) OR has) eps,
 	    count(DISTINCT e.season_number) FILTER (WHERE e.season_number > 0) seasons, COALESCE(max(e.season_number),0) latest,
 	    min(e.air_date) FILTER (WHERE e.air_date >= current_date) next, max(e.air_date) FILTER (WHERE e.air_date < current_date) prev
 	  FROM (SELECT e.*, ` + hasFileSQL + ` AS has FROM library_episodes e) e GROUP BY e.series_id) st ON st.series_id = s.id
-	LEFT JOIN (SELECT series_id, sum(size) sz FROM library_episode_files GROUP BY series_id) fs ON fs.series_id = s.id`
+	LEFT JOIN (SELECT series_id, sum(size) sz FROM library_episode_files GROUP BY series_id) fs ON fs.series_id = s.id
+	LEFT JOIN quality_profiles qp ON qp.id = s.profile_id`
 
 type seriesRow struct {
 	ID, TMDB          int64
@@ -103,6 +104,8 @@ type seriesRow struct {
 	Next, Prev        *time.Time
 	Size              int64
 	Requested         bool
+	ProfileID         int64
+	ProfileName       string
 	Quality           string
 	FileList          []map[string]any
 	SeasonList        []map[string]any
@@ -114,7 +117,7 @@ func scanSeriesRow(r pgRows) (seriesRow, error) {
 	err := r.Scan(&s.ID, &s.TMDB, &s.TVDB, &s.Imdb, &s.Title, &s.Year, &s.Overview, &s.Runtime, &s.Status, &s.Network, &s.Cert, &s.Genres, &s.AltTitles,
 		&s.Lang, &s.Country, &s.Rating, &s.First, &s.Last, &s.Poster, &s.Backdrop, &s.Monitored, &s.NewSeasons, &s.SeasonFolder, &s.Type,
 		&s.Language, &s.Order, &s.Tags, &s.RootID, &s.Path, &s.Source, &s.Added, &s.Total, &s.Files, &s.Eps, &s.Seasons, &s.Latest,
-		&s.Next, &s.Prev, &s.Size, &s.Requested)
+		&s.Next, &s.Prev, &s.Size, &s.Requested, &s.ProfileID, &s.ProfileName)
 	return s, err
 }
 
@@ -137,7 +140,7 @@ func (s seriesRow) json() map[string]any {
 		"seasonFolder": s.SeasonFolder, "seriesType": s.Type, "language": s.Language, "episodeOrder": s.Order, "tags": nzStrings(s.Tags),
 		"rootFolderId": s.RootID, "path": s.Path, "source": s.Source, "addedAt": s.Added, "episodeCount": s.Eps, "episodeFileCount": s.Files,
 		"totalEpisodeCount": s.Total, "seasonCount": s.Seasons, "latestSeason": s.Latest, "nextAiring": day(s.Next), "previousAiring": day(s.Prev),
-		"sizeOnDisk": s.Size, "quality": quality, "requested": s.Requested}
+		"sizeOnDisk": s.Size, "quality": quality, "requested": s.Requested, "qualityProfileId": nilIfZero(s.ProfileID), "qualityProfileName": nilIfEmpty(s.ProfileName)}
 	if s.FileList != nil {
 		o["files"] = s.FileList
 	}
@@ -396,6 +399,8 @@ type seriesEdit struct {
 	RootFolderID      *int64    `json:"rootFolderId"`
 	Path              *string   `json:"path"`
 	MoveFiles         bool      `json:"moveFiles"` // move the folder to the new root folder or path
+	// QualityProfileID sets the quality profile; 0 clears it.
+	QualityProfileID *int64 `json:"qualityProfileId"`
 	Tags              *[]string `json:"tags"`
 }
 
@@ -534,6 +539,15 @@ func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit,
 			}
 		}
 	}
+	setProfile, profile := in.QualityProfileID != nil, any(nil)
+	if setProfile && *in.QualityProfileID > 0 {
+		if msg, err := ls.d.checkProfile(ctx, "tv", *in.QualityProfileID); err != nil {
+			return "", 0, err
+		} else if msg != "" {
+			return msg, http.StatusBadRequest, nil
+		}
+		profile = *in.QualityProfileID
+	}
 	var tags []string
 	if in.Tags != nil {
 		tags = cleanTags(*in.Tags)
@@ -544,8 +558,9 @@ func (ls *librarySeries) applyEdit(ctx context.Context, id int64, in seriesEdit,
 	}
 	if _, err := ls.d.db.Exec(ctx, `UPDATE library_series SET monitored = COALESCE($2, monitored), monitor_new_seasons = COALESCE($3, monitor_new_seasons),
 		season_folder = COALESCE($4, season_folder), series_type = COALESCE($5, series_type), language = COALESCE($6, language),
-		episode_order = COALESCE($7, episode_order), tags = CASE WHEN $8::text[] IS NULL THEN tags ELSE $8 END WHERE id=$1`,
-		id, in.Monitored, in.MonitorNewSeasons, in.SeasonFolder, in.SeriesType, in.Language, in.EpisodeOrder, nilIfNoTags(in.Tags, tags)); err != nil {
+		episode_order = COALESCE($7, episode_order), tags = CASE WHEN $8::text[] IS NULL THEN tags ELSE $8 END,
+		profile_id = CASE WHEN $9 THEN $10::bigint ELSE profile_id END WHERE id=$1`,
+		id, in.Monitored, in.MonitorNewSeasons, in.SeasonFolder, in.SeriesType, in.Language, in.EpisodeOrder, nilIfNoTags(in.Tags, tags), setProfile, profile); err != nil {
 		return "", 0, err
 	}
 	if newOrder != nil {
@@ -1109,6 +1124,7 @@ func (d *discoverAPI) ensureRequestedSeries(ctx context.Context) {
 			d.log.Warn("library: could not store the episodes of a requested series", "tmdbId", id, "err", err)
 			continue
 		}
+		d.copyRequestProfile(ctx, "library_series", "tv", id, sid)
 		if err := d.monitorRequestedSeasons(ctx, sid, id); err != nil {
 			d.log.Warn("library: could not apply the requested seasons", "tmdbId", id, "err", err)
 		}

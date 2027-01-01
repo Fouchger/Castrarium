@@ -63,8 +63,9 @@ const requestedSQL = `(m.source = 'request' OR EXISTS (SELECT 1 FROM media_reque
 
 const movieSelect = `SELECT m.id, m.tmdb_id, m.imdb_id, m.title, m.year, m.overview, m.runtime, m.certification, m.genres, m.studio,
 	m.original_language, m.collection_tmdb_id, m.collection_name, m.poster_path, m.backdrop_path, m.monitored, m.root_folder_id, m.path,
-	m.source, m.added_at, m.release_date, m.digital_release, m.physical_release, m.rating::float8, m.popularity, m.original_title, COALESCE(fs.n,0), COALESCE(fs.sz,0), ` + requestedSQL + `
-	FROM library_movies m LEFT JOIN (SELECT movie_id, count(*) n, sum(size) sz FROM library_movie_files GROUP BY movie_id) fs ON fs.movie_id = m.id`
+	m.source, m.added_at, m.release_date, m.digital_release, m.physical_release, m.rating::float8, m.popularity, m.original_title, COALESCE(fs.n,0), COALESCE(fs.sz,0), ` + requestedSQL + `, COALESCE(m.profile_id,0), COALESCE(qp.name,'')
+	FROM library_movies m LEFT JOIN (SELECT movie_id, count(*) n, sum(size) sz FROM library_movie_files GROUP BY movie_id) fs ON fs.movie_id = m.id
+	LEFT JOIN quality_profiles qp ON qp.id = m.profile_id`
 
 type movieRow struct {
 	ID, TMDB         int64
@@ -90,6 +91,8 @@ type movieRow struct {
 	Files            int64
 	Size             int64
 	Requested        bool
+	ProfileID        int64
+	ProfileName      string
 	Quality          string
 	RequestCount     int
 	RequestBy        []string
@@ -105,7 +108,7 @@ func scanMovieRow(r pgRows) (movieRow, error) {
 	var m movieRow
 	err := r.Scan(&m.ID, &m.TMDB, &m.Imdb, &m.Title, &m.Year, &m.Overview, &m.Runtime, &m.Cert, &m.Genres, &m.Studio, &m.Lang,
 		&m.CollID, &m.CollName, &m.Poster, &m.Backdrop, &m.Monitored, &m.RootID, &m.Path, &m.Source, &m.Added, &m.Release, &m.Digital, &m.Physical, &m.Rating, &m.Popularity, &m.OrigTitle,
-		&m.Files, &m.Size, &m.Requested)
+		&m.Files, &m.Size, &m.Requested, &m.ProfileID, &m.ProfileName)
 	return m, err
 }
 
@@ -140,7 +143,7 @@ func (m movieRow) json() map[string]any {
 		"runtime": m.Runtime, "certification": m.Cert, "genres": nzStrings(m.Genres), "studio": m.Studio, "originalLanguage": m.Lang,
 		"collection": coll, "posterPath": m.Poster, "backdropPath": m.Backdrop, "monitored": m.Monitored, "rootFolderId": m.RootID,
 		"path": m.Path, "source": m.Source, "status": m.status(), "sizeOnDisk": m.Size, "hasFile": m.Files > 0, "quality": quality,
-		"addedAt": m.Added, "releaseDate": rel, "digitalRelease": day(m.Digital), "physicalRelease": day(m.Physical), "rating": m.Rating, "popularity": m.Popularity, "originalTitle": m.OrigTitle, "requested": map[string]any{"count": m.RequestCount, "by": by}}
+		"addedAt": m.Added, "releaseDate": rel, "digitalRelease": day(m.Digital), "physicalRelease": day(m.Physical), "rating": m.Rating, "popularity": m.Popularity, "originalTitle": m.OrigTitle, "qualityProfileId": nilIfZero(m.ProfileID), "qualityProfileName": nilIfEmpty(m.ProfileName), "requested": map[string]any{"count": m.RequestCount, "by": by}}
 	if m.FileList != nil {
 		o["files"] = m.FileList
 	}
@@ -231,7 +234,7 @@ func (lm *libraryMovies) decorate(ctx context.Context, rows []*movieRow, detail 
 // ---- list ----
 
 var movieSortSQL = map[string]string{
-	"title": "m.sort_title", "added": "m.added_at", "year": "m.year", "size": "COALESCE(fs.sz,0)", "release": "m.release_date",
+	"title": "m.sort_title", "added": "m.added_at", "year": "m.year", "size": "COALESCE(fs.sz,0)", "release": "m.release_date", "qualityProfile": "lower(qp.name)",
 }
 
 func (lm *libraryMovies) list(w http.ResponseWriter, r *http.Request) {
@@ -368,6 +371,8 @@ type movieEdit struct {
 	RootFolderID *int64  `json:"rootFolderId"`
 	Path         *string `json:"path"`
 	MoveFiles    bool    `json:"moveFiles"` // move the folder to the new root folder or path
+	// QualityProfileID sets the quality profile; 0 clears it.
+	QualityProfileID *int64 `json:"qualityProfileId"`
 }
 
 func (lm *libraryMovies) update(w http.ResponseWriter, r *http.Request) {
@@ -442,6 +447,25 @@ func (lm *libraryMovies) update(w http.ResponseWriter, r *http.Request) {
 			if root, ok := containingRoot(roots, dest); ok {
 				wantRoot = &root
 			}
+		}
+	}
+	if in.QualityProfileID != nil {
+		var profile any
+		if *in.QualityProfileID > 0 {
+			msg, err := lm.d.checkProfile(ctx, "movie", *in.QualityProfileID)
+			if err != nil {
+				lm.d.dbFail(w, err, "update the movie")
+				return
+			}
+			if msg != "" {
+				writeErr(w, http.StatusBadRequest, msg)
+				return
+			}
+			profile = *in.QualityProfileID
+		}
+		if _, err := lm.d.db.Exec(ctx, `UPDATE library_movies SET profile_id=$2 WHERE id=$1`, id, profile); err != nil {
+			lm.d.dbFail(w, err, "update the movie")
+			return
 		}
 	}
 	if in.Monitored != nil {

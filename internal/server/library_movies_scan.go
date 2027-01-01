@@ -283,8 +283,9 @@ func isPathTaken(err error) bool {
 func (d *discoverAPI) insertMovie(ctx context.Context, m movieMeta, source string, rootID *int64, path *string, monitored bool) (id int64, created bool, err error) {
 	err = d.db.QueryRow(ctx, `INSERT INTO library_movies(tmdb_id, imdb_id, title, sort_title, year, overview, runtime, release_date, digital_release,
 		physical_release, certification, genres, studio, original_language, collection_tmdb_id, collection_name, poster_path, backdrop_path,
-		monitored, root_folder_id, path, source, metadata_at, rating, popularity, original_title)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22, CASE WHEN $23 THEN now() END, $24, $25, $26)
+		monitored, root_folder_id, path, source, metadata_at, rating, popularity, original_title, profile_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22, CASE WHEN $23 THEN now() END, $24, $25, $26,
+		(SELECT id FROM quality_profiles WHERE media_type='movie' AND is_default))
 		ON CONFLICT (tmdb_id) DO NOTHING RETURNING id`,
 		m.TmdbID, m.ImdbID, m.Title, sortTitle(m.Title), m.Year, m.Overview, m.Runtime, m.Release, m.Digital, m.Physical, m.Certification,
 		nzStrings(m.Genres), m.Studio, m.Language, m.CollID, m.CollName, m.Poster, m.Backdrop, monitored, rootID, path, source, m.Year > 0 || m.Overview != "" || m.Poster != "", m.Rating, m.Popularity, m.OrigTitle).Scan(&id)
