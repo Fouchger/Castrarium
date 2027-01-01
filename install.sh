@@ -5,11 +5,13 @@
 #   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/install.sh)"
 #
 # Installs Docker (if it isn't already present), downloads the production docker-compose.yml, pulls the published
-# images from GHCR, and starts the stack. No source checkout or build step is needed on the target host.
+# images from GHCR, and starts the stack. Locksmith, the Cloudflare solver, is part of the
+# stack (about 3.5 GB more to download, a browser inside: plan for 4 GB of RAM and 10 GB of free disk in all). No source checkout or build step is needed on the target host.
 # Modelled on the installer of Castrarium V1 (Fouchger/Castrarium_V1, branch V1_20261228).
 #
 # Safe to re-run: an existing .env keeps its values (only the paths the app depends on are refreshed), and
-# `docker compose up -d` only recreates what actually changed. Re-running is also how you upgrade.
+# `docker compose up -d` only recreates what actually changed. To upgrade an installed stack use ./upgrade.sh in the
+# install folder: it backs up the database first and rolls back if the new version does not become healthy.
 #
 # Override defaults via environment variables, e.g.:
 #   sudo CASTRARIUM_VERSION=0.1.0 bash -c "$(curl -fsSL .../install.sh)"
@@ -89,6 +91,25 @@ docker compose version >/dev/null 2>&1 \
   || fail "The 'docker compose' plugin isn't available. See https://docs.docker.com/compose/install/linux/ and re-run."
 ok "Docker Compose plugin present ($(docker compose version --short 2>/dev/null))"
 
+# Locksmith, the Cloudflare solver, is part of the stack. Its image is about 3.5 GB, so say so and check the disk
+# Docker keeps its images on before pulling. CASTRARIUM_SKIP_DISK_CHECK=1 skips the check.
+SOLVER_IMAGE_REPO="ghcr.io/fouchger/castrarium-solver"
+SOLVER_NEED_GB=4   # the solver image plus some room
+docker_root_free_gb() {
+  local d; d="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"
+  [[ -n "$d" && -d "$d" ]] || d=/var/lib/docker
+  [[ -d "$d" ]] || d="$PWD"
+  df -Pk "$d" 2>/dev/null | awk 'NR==2{printf "%d", $4/1048576}'
+}
+# ver_ge A B: A >= B for dotted versions.
+ver_ge() { [[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" == "$2" ]]; }
+require_compose_20() {
+  local v; v="$(docker compose version --short 2>/dev/null | sed 's/^v//')"
+  ver_ge "${v:-0}" 2.20.0 || fail "Docker Compose ${v:-unknown} is too old: 2.20 or newer is needed (Locksmith is an optional dependency of the app in docker-compose.yml). Update the compose plugin (https://docs.docker.com/compose/install/linux/) and re-run."
+}
+
+require_compose_20
+
 # --- Install files ---------------------------------------------------------
 mkdir -p "$INSTALL_DIR"
 cd "$INSTALL_DIR"
@@ -102,6 +123,14 @@ curl -fsSL "${REPO_RAW}/docker-compose.yml" -o docker-compose.yml.new
 mv docker-compose.yml.new docker-compose.yml
 chmod 644 docker-compose.yml
 ok "Wrote ${INSTALL_DIR}/docker-compose.yml"
+
+# upgrade.sh upgrades this install in place (database backup first, rollback if the new version is not healthy).
+info "Downloading upgrade.sh ..."
+if curl -fsSL "${REPO_RAW}/upgrade.sh" -o upgrade.sh.new; then
+  mv upgrade.sh.new upgrade.sh; chmod 755 upgrade.sh
+else
+  rm -f upgrade.sh.new; warn "Could not download upgrade.sh (not needed to run Castrarium; re-running this installer also upgrades)."
+fi
 
 info "Downloading scripts/setup-shared-drive.sh (optional NAS helper, not run) ..."
 if curl -fsSL "${REPO_RAW}/scripts/setup-shared-drive.sh" -o scripts/setup-shared-drive.sh.new; then
@@ -161,6 +190,17 @@ chown "${APP_UID}:${APP_UID}" appdata/castrarium
 [[ -f docker-compose.override.yml ]] && chown "${REAL_USER}:${APP_UID}" docker-compose.override.yml || true
 
 # --- Start -----------------------------------------------------------------
+# Locksmith is about 3.5 GB: say so before the pull, and stop here (nothing started yet) when the disk is too small.
+SOLVER_PRESENT=0; docker image inspect "${SOLVER_IMAGE_REPO}:${VERSION}" >/dev/null 2>&1 && SOLVER_PRESENT=1
+if [[ "$SOLVER_PRESENT" -eq 0 ]]; then
+  NEED_GB=$((SOLVER_NEED_GB + 2))
+  FREE_GB="$(docker_root_free_gb)"
+  info "Castrarium includes Locksmith (the Cloudflare solver): the images are about ${NEED_GB} GB in all, ${FREE_GB:-?} GB are free where Docker keeps them."
+  if [[ "${CASTRARIUM_SKIP_DISK_CHECK:-0}" != 1 && -n "$FREE_GB" ]] && (( FREE_GB < NEED_GB )); then
+    fail "Not enough free disk space for the images: ${NEED_GB} GB are needed, ${FREE_GB} GB are free. Free some space (docker system prune removes unused images) and re-run, or CASTRARIUM_SKIP_DISK_CHECK=1 to try anyway. Nothing was started."
+  fi
+fi
+
 info "Pulling the ${VERSION} images ..."
 if ! docker compose pull; then
   fail "Pulling failed. If it says 'denied' or 'unauthorized', the image ghcr.io/fouchger/castrarium is not public yet (GitHub > Packages > Package settings > Change visibility), or sign in with: docker login ghcr.io"
@@ -182,14 +222,24 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 
+# Locksmith takes longer (it starts a browser); it is not needed for the app to be healthy, so do not wait long.
+SOLVER_STATE=""
+for _ in $(seq 1 20); do
+  SOLVER_STATE="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' castrarium-solver 2>/dev/null || true)"
+  [[ "$SOLVER_STATE" == "healthy" ]] && break
+  sleep 3
+done
+
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
 if [[ "$STATE" == "healthy" ]]; then ok "Castrarium is running."; else warn "Castrarium has not reported healthy yet (state: ${STATE:-unknown}). Check the logs below."; fi
+if [[ "$SOLVER_STATE" == "healthy" ]]; then ok "Locksmith (the Cloudflare solver) is running."; else warn "Locksmith has not reported healthy yet (state: ${SOLVER_STATE:-unknown}). Castrarium works without it; only sites behind a Cloudflare check need it. Check: docker compose logs solver"; fi
 echo
 echo "  URL:      http://${IP:-<this-host>}:${PORT}"
 echo "  Files:    ${INSTALL_DIR}"
 echo "  Logs:     docker compose -f ${INSTALL_DIR}/docker-compose.yml logs -f castrarium"
-echo "  Upgrade:  re-run this installer, or: cd ${INSTALL_DIR} && docker compose pull && docker compose up -d"
+echo "  Solver:   Locksmith runs as castrarium-solver (docker compose -f ${INSTALL_DIR}/docker-compose.yml logs -f solver); the app works without it"
+echo "  Upgrade:  cd ${INSTALL_DIR} && sudo ./upgrade.sh   (backs up the database first, rolls back if the new version is not healthy)"
 echo
 warn "The first run opens the Setup wizard: complete it now, before this port is reachable from anywhere you do not trust."
 echo
