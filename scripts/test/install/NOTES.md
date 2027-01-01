@@ -214,3 +214,5 @@ Emby server http://<host>:8096 (Emby 4.10.3.0) was configured through its Startu
 - Not tested: non-admin Emby user, wrong address/password messages, real libraries. Candidate checks: E-01..E-03 same as J-01..J-03.
 
 Decision (Fouchger, 2027-01-02): J-02 non-admin Jellyfin user refused at first-run sign-in ("You must use an admin account to sign in.") is INTENDED; keep as is. Not a defect. The check should expect a 403 for a non-admin user.
+
+Finish step (2027-01-02): with an Emby server that has no library, both apps keep the last button disabled (Castrarium "Finish Setup", Seerr "Continue"). Adding an empty library (WizMovies on /media) to the Emby server, then Sync Libraries and switching one library on, enables it in both. Finish/Continue was not pressed; testing stopped at the user's request with both apps at step 3. Castrarium and the test Seerr were left mid-wizard. Check J-04/E-04: Finish disabled until one library is on.
