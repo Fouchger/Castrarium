@@ -62,6 +62,31 @@
       return '<a class="' + cls + '" href="#' + n.path + '">' + esc(n.title) + '</a>';
     }).join('');
     pendingBadge();
+    versionBadge();
+  }
+
+  // The version badge at the end of the sidebar, as Seerr's VersionStatus (for people who manage settings): an icon, a
+  // bold line saying which stream runs, then the version or "Out of Date"; grey when up to date, yellow with an arrow
+  // when the newer-version check (#271) finds a newer release. It links to System > About and is refreshed every 60 s.
+  var verInfo = null, verTimer = null;
+  function versionBadge() {
+    var old = sidebar.querySelector('.ver-badge'); if (old) old.remove();
+    var me = window.App && window.App.me;
+    if (!verInfo || !me || !window.Users.hasAny(me, [4])) return;
+    var K = window.K, h = K.h, update = !!verInfo.available;
+    sidebar.appendChild(h('a', { class: 'ver-badge' + (update ? ' update' : ''), href: '#/system', role: 'button', title: 'Castrarium ' + verInfo.current + (update ? ' (newer version available)' : '') },
+      K.icon(verInfo.dev ? 'beaker' : 'server', 'ver-i'),
+      h('div', { class: 'ver-t' }, h('span', { class: 'b', text: verInfo.dev ? 'Castrarium Develop' : 'Castrarium Stable' }),
+        update ? h('span', { text: 'Out of Date' }) : h('span', {}, h('code', { text: verInfo.current }))),
+      update ? K.icon('arrowupcircle', 'ver-i') : null));
+  }
+  function pollVersion() {
+    clearTimeout(verTimer);
+    var me = window.App && window.App.me;
+    if (!me || !window.Users.hasAny(me, [4])) return;
+    window.CastrariumAPI.call('GET', '/system/update').then(function (r) {
+      if (r.ok) { verInfo = r.data; versionBadge(); }
+    }).catch(function () { /* keep the last answer */ }).then(function () { verTimer = setTimeout(pollVersion, 60 * 1000); });
   }
 
   // Count of pending requests next to the Requests link, as in Seerr's sidebar.
@@ -175,12 +200,32 @@
     }
   }
 
+  // The version cell of System > About, as Seerr's: the version in code, then "Out of Date" (a link to the releases),
+  // "Up to Date" or "Version Check Disabled".
+  var RELEASES = 'https://github.com/Fouchger/Castrarium/releases';
+  function versionCell(d) {
+    var h = window.K.h, cell = h('span', { class: 'about-ver' }, h('code', { text: d.current }));
+    var kind = null, text = '';
+    if (!d.enabled) { kind = 'primary'; text = 'Version Check Disabled'; }
+    else if (!d.dev && d.latest) { kind = d.available ? 'warning' : 'success'; text = d.available ? 'Out of Date' : 'Up to Date'; }
+    if (kind) cell.appendChild(h('a', { href: RELEASES, target: '_blank', rel: 'noopener noreferrer' }, window.K.badge(kind, text)));
+    if (d.dev) cell.appendChild(document.createTextNode(' (development build)'));
+    return cell;
+  }
+
+  function linkRow(title, href) {
+    var h = window.K.h;
+    return h('tr', {}, h('td', { text: title }), h('td', {}, h('a', { href: href, target: '_blank', rel: 'noopener noreferrer', text: href })));
+  }
+
   function updateAbout(box, refresh) {
     var K = window.K, h = K.h;
     box.textContent = '';
-    window.CastrariumAPI.call('GET', '/system/update' + (refresh ? '?refresh=1' : '')).then(function (r) {
+    Promise.all([window.CastrariumAPI.call('GET', '/system/update' + (refresh ? '?refresh=1' : '')), window.CastrariumAPI.call('GET', '/settings/about').catch(function () { return { ok: false }; })]).then(function (rs) {
+      var r = rs[0], ab = rs[1] && rs[1].ok ? rs[1].data : null;
       if (!r.ok) { return; }
-      var d = r.data, rows = [['Version', d.current + (d.dev ? ' (development build)' : '')]];
+      var d = r.data, rows = [['Version', versionCell(d)]];
+      if (ab) { rows.push(['Total Media', Number(ab.totalMediaItems).toLocaleString()]); rows.push(['Total Requests', Number(ab.totalRequests).toLocaleString()]); rows.push(['Data Directory', h('code', { text: ab.appDataPath })]); if (ab.tz) rows.push(['Time Zone', h('code', { text: ab.tz })]); }
       if (!d.enabled) rows.push(['Newest version', d.forcedOff ? 'Not checked (turned off with CASTRARIUM_UPDATE_CHECK)' : 'Not checked (turned off)']);
       else if (d.dev) rows.push(['Newest version', 'Not checked (development build)']);
       else if (d.latest) {
@@ -191,9 +236,18 @@
         window.CastrariumAPI.call('PUT', '/system/update', { enabled: cb.checked }).then(function (x) { if (x.ok) { updateBanner(x.data); updateAbout(box, false); } });
       } });
       box.appendChild(h('h2', { style: 'margin-top:28px', text: 'About' }));
-      box.appendChild(h('table', { class: 'table about-table' }, h('tbody', {}, rows.map(function (x) { return h('tr', {}, h('td', { text: x[0] }), h('td', { text: x[1] })); }))));
+      box.appendChild(h('table', { class: 'table about-table' }, h('tbody', {}, rows.map(function (x) { return h('tr', {}, h('td', { text: x[0] }), typeof x[1] === 'string' ? h('td', { text: x[1] }) : h('td', {}, x[1])); }))));
       box.appendChild(h('label', { class: 'about-opt' }, cb, ' Look for a newer version once a day (one request to github.com that sends only this version number)'));
       if (d.enabled && !d.dev) box.appendChild(h('p', {}, h('button', { class: 'k-btn', type: 'button', text: 'Check now', onclick: function () { updateAbout(box, true); } })));
+      // Seerr's two link lists, with Castrarium's own addresses
+      box.appendChild(h('h2', { style: 'margin-top:28px', text: 'Getting Support' }));
+      box.appendChild(h('table', { class: 'table about-table' }, h('tbody', {},
+        linkRow('Documentation', 'https://github.com/Fouchger/Castrarium/wiki'),
+        linkRow('GitHub Discussions', 'https://github.com/Fouchger/Castrarium/discussions'),
+        linkRow('Report a Problem', 'https://github.com/Fouchger/Castrarium/issues'))));
+      box.appendChild(h('h2', { style: 'margin-top:28px', text: 'Support Castrarium' }));
+      box.appendChild(h('table', { class: 'table about-table' }, h('tbody', {},
+        linkRow('Make a Contribution', 'https://github.com/Fouchger/Castrarium/blob/main/CONTRIBUTING.md'))));
       updateBanner(d);
     });
   }
@@ -360,6 +414,7 @@
     if (!s.pub.initialized) { location.replace("/setup"); return; }
     if (!s.me) { location.replace("/login"); return; }
     window.App = { me: s.me, pub: s.pub, refreshMenu: userMenu };
+    pollVersion();
     userMenu();
     document.body.style.visibility = "";
     route();
