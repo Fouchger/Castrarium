@@ -8,15 +8,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode/utf8"
-)
-
-// Lidarr's default formats (NamingConfig.Default). The album folder and the file name are cleaned one path segment at a time.
-const (
-	AlbumFolderFormat     = "{Album Title} ({Release Year})"
-	TrackFileFormat       = "{Artist Name} - {Album Title} - {track:00} - {Track Title}"
-	MultiDiscFolderFormat = "{Medium Format} {medium:00}"
-	ArtistFolderFormat    = "{Artist Name}"
 )
 
 // Track is what the music names need to know about one audio file.
@@ -31,8 +22,8 @@ type Track struct {
 // not read that, so it is "Disc", which its scan also reads back as a disc folder.
 const mediumFormat = "Disc"
 
-func musicName(format string, t Track) string {
-	out := expand(format, func(tok string) string {
+func (n Naming) musicName(format string, t Track) string {
+	out := expand(format, n.opts(), func(tok string) string {
 		name, spec, _ := strings.Cut(tok, ":")
 		switch strings.ToLower(name) {
 		case "artist name":
@@ -61,7 +52,7 @@ func musicName(format string, t Track) string {
 		}
 		return "{" + tok + "}"
 	})
-	return Clean(strings.ReplaceAll(out, "()", ""))
+	return cleanWith(strings.ReplaceAll(out, "()", ""), n.opts())
 }
 
 func pad(n int, spec string) string {
@@ -70,27 +61,3 @@ func pad(n int, spec string) string {
 	}
 	return fmt.Sprintf("%0*d", len(spec), n)
 }
-
-// TrackPath is where a track goes inside the artist's folder: "Album (2019)/[Disc 01/]Artist - Album - 01 - Title.flac".
-// ext includes the dot. It is empty when the track has no title or the album no name.
-func TrackPath(t Track, ext string) string {
-	if strings.TrimSpace(t.Title) == "" || strings.TrimSpace(t.Album) == "" || t.Number <= 0 {
-		return ""
-	}
-	dir := musicName(AlbumFolderFormat, t)
-	if t.MultiDisc {
-		dir += "/" + musicName(MultiDiscFolderFormat, t)
-	}
-	name := musicName(TrackFileFormat, t)
-	for len(name)+len(ext) > maxName && utf8.RuneCountInString(name) > 1 {
-		r := []rune(name)
-		name = strings.TrimRight(string(r[:len(r)-1]), " ")
-	}
-	if dir == "" || name == "" {
-		return ""
-	}
-	return dir + "/" + name + ext
-}
-
-// ArtistFolder is the name of an artist's folder: "Artist".
-func ArtistFolder(name string) string { return musicName(ArtistFolderFormat, Track{Artist: name}) }

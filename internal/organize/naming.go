@@ -1,26 +1,19 @@
 // Parts of this file are a translation of Sonarr (GPL-3.0), https://github.com/Sonarr/Sonarr:
 // src/NzbDrone.Core/Organizer/FileNameBuilder.cs (the tokens, CleanFileName, the season folder and the
-// multi-episode ranges) and NamingConfig.cs (the default formats), and of Radarr (GPL-3.0),
+// multi-episode styles) and NamingConfig.cs (the default formats, the colon replacement), and of Radarr (GPL-3.0),
 // https://github.com/Radarr/Radarr: src/NzbDrone.Core/Organizer/FileNameBuilder.cs and NamingConfig.cs (the movie
 // formats and tokens). See THIRD_PARTY_LICENSES/sonarr/NOTICE.md and THIRD_PARTY_LICENSES/radarr/NOTICE.md.
 
-// Package organize names episode files the way Sonarr does and moves them safely inside a series folder.
+// Package organize names episode, movie and track files the way Sonarr, Radarr and Lidarr do and moves them safely
+// inside a folder.
 package organize
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
-)
-
-// Sonarr's default formats (NamingConfig.Default).
-const (
-	StandardEpisodeFormat = "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}"
-	DailyEpisodeFormat    = "{Series Title} - {Air-Date} - {Episode Title} {Quality Full}"
-	AnimeEpisodeFormat    = "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}"
-	SeasonFolderFormat    = "Season {season}"
-	SpecialsFolderFormat  = "Specials"
 )
 
 // Episode is what a file holds: one season and one or more episodes.
@@ -29,6 +22,7 @@ type Episode struct {
 	Numbers []int    // episode numbers, ascending
 	Titles  []string // the title of each episode, same order (may be shorter)
 	AirDate string   // YYYY-MM-DD, for daily shows
+	Anime   bool     // the series is anime: the anime format is used
 }
 
 // Series is what the names need to know about a series.
@@ -37,15 +31,29 @@ type Series struct {
 	Year  int
 }
 
-// Tokens expands a format. Supported: {Series Title}, {Series TitleYear}, {season}, {season:00}, {episode}, {episode:00},
-// {Episode Title}, {Air-Date}, {Quality Full}, {Quality Title}. A multi-episode file uses Sonarr's prefixed range
-// (S01E02-E03) and joins the titles with " + ".
-func Format(format string, s Series, e Episode, quality string) string {
-	return expand(format, func(tok string) string { return token(tok, s, e, quality) })
+// Movie is what the movie names need to know.
+type Movie struct {
+	Title string
+	Year  int
 }
 
+// Options are the two switches of CleanFileName: whether illegal characters are replaced (or just dropped) and what a
+// colon becomes.
+type Options struct {
+	ReplaceIllegal bool
+	Colon          string // one of ColonModes
+}
+
+// ColonModes are Sonarr's colon replacement formats.
+var ColonModes = []string{"delete", "dash", "spaceDash", "spaceDashSpace", "smart"}
+
+// MultiEpisodeStyles are Sonarr's multi-episode styles.
+var MultiEpisodeStyles = []string{"extend", "duplicate", "repeat", "scene", "range", "prefixedRange"}
+
+var defaultOptions = Options{ReplaceIllegal: true, Colon: "smart"}
+
 // expand replaces each {token} of a format by what handler returns for it, then cleans the result.
-func expand(format string, handler func(tok string) string) string {
+func expand(format string, o Options, handler func(tok string) string) string {
 	var b strings.Builder
 	for i := 0; i < len(format); i++ {
 		if format[i] != '{' {
@@ -61,71 +69,82 @@ func expand(format string, handler func(tok string) string) string {
 		i += end
 		b.WriteString(handler(tok))
 	}
-	return Clean(b.String())
+	return cleanWith(b.String(), o)
 }
 
-// Radarr's default formats (NamingConfig.Default) and the movie tokens ({Movie Title}, {Movie CleanTitle},
-// {Release Year}, {Quality Full}, {Quality Title}).
-const (
-	StandardMovieFormat = "{Movie Title} ({Release Year}) {Quality Full}"
-	MovieFolderFormat   = "{Movie Title} ({Release Year})"
+// Tokens of a format: the names between braces, with any ":00" padding removed and lower-cased.
+func Tokens(format string) []string {
+	var out []string
+	for i := 0; i < len(format); i++ {
+		if format[i] != '{' {
+			continue
+		}
+		end := strings.IndexByte(format[i:], '}')
+		if end < 0 {
+			break
+		}
+		name, _, _ := strings.Cut(format[i+1:i+end], ":")
+		out = append(out, strings.ToLower(name))
+		i += end
+	}
+	return out
+}
+
+var (
+	seasonEpisodePattern = regexp.MustCompile(`(?i)s?\{season(?::(0+))?\}([-._ ]?[ex])\{episode(?::(0+))?\}`)
 )
 
-// Movie is what the movie names need to know.
-type Movie struct {
-	Title string
-	Year  int
-}
-
-// MovieName expands a movie format. A movie without a year drops the " ()" the empty year token leaves behind.
-func MovieName(format string, m Movie, quality string) string {
-	out := expand(format, func(tok string) string {
-		switch strings.ToLower(tok) {
-		case "movie title":
-			return m.Title
-		case "movie cleantitle":
-			return cleanTitle(m.Title)
-		case "release year":
-			if m.Year > 0 {
-				return strconv.Itoa(m.Year)
-			}
-			return ""
-		case "quality full", "quality title":
-			if quality == "" || quality == "Unknown" {
-				return ""
-			}
-			return quality
+// episodeFormat turns the season-episode part of a format ("S{season:00}E{episode:00}") into the literal for these
+// episodes in the given multi-episode style, like Sonarr does; the rest of the format is expanded normally.
+func episodeFormat(format string, e Episode, style string) string {
+	if len(e.Numbers) == 0 {
+		return format
+	}
+	return seasonEpisodePattern.ReplaceAllStringFunc(format, func(m string) string {
+		sub := seasonEpisodePattern.FindStringSubmatch(m)
+		prefixS := ""
+		if strings.HasPrefix(strings.ToLower(m), "s") {
+			prefixS = m[:1]
 		}
-		return "{" + tok + "}"
+		pad := func(n int, z string) string {
+			if z != "" {
+				return fmt.Sprintf("%0*d", len(z), n)
+			}
+			return strconv.Itoa(n)
+		}
+		sep := sub[2]
+		ep := func(n int) string { return pad(n, sub[3]) }
+		one := func(n int) string { return prefixS + pad(e.Season, sub[1]) + sep + ep(n) }
+		first, last := e.Numbers[0], e.Numbers[len(e.Numbers)-1]
+		out := one(first)
+		if len(e.Numbers) == 1 {
+			return out
+		}
+		switch style {
+		case "duplicate":
+			for _, n := range e.Numbers[1:] {
+				out += "." + one(n)
+			}
+		case "repeat":
+			for _, n := range e.Numbers[1:] {
+				out += sep + ep(n)
+			}
+		case "scene":
+			for _, n := range e.Numbers[1:] {
+				out += "-" + sep + ep(n)
+			}
+		case "range":
+			out += "-" + ep(last)
+		case "extend":
+			for _, n := range e.Numbers[1:] {
+				out += "-" + ep(n)
+			}
+		default: // prefixedRange
+			out += "-" + sep + ep(last)
+		}
+		return out
 	})
-	return Clean(strings.ReplaceAll(out, "()", ""))
 }
-
-// cleanTitle is Radarr's CleanTitle: the title without the characters a name cannot hold.
-func cleanTitle(t string) string {
-	return strings.Map(func(r rune) rune {
-		if strings.ContainsRune(`<>:"/\|?*`, r) || r < 32 {
-			return -1
-		}
-		return r
-	}, t)
-}
-
-// MovieFile is the name of a movie's file inside its folder: "Title (2010) Bluray-1080p.mkv". ext includes the dot.
-func MovieFile(m Movie, quality, ext string) string {
-	name := MovieName(StandardMovieFormat, m, quality)
-	for len(name)+len(ext) > maxName && utf8.RuneCountInString(name) > 1 {
-		r := []rune(name)
-		name = strings.TrimRight(string(r[:len(r)-1]), " ")
-	}
-	if name == "" {
-		return ""
-	}
-	return name + ext
-}
-
-// MovieFolder is the name of a movie's folder: "Title (2010)".
-func MovieFolder(m Movie) string { return MovieName(MovieFolderFormat, m, "") }
 
 func token(tok string, s Series, e Episode, quality string) string {
 	name, pad := tok, ""
@@ -141,6 +160,8 @@ func token(tok string, s Series, e Episode, quality string) string {
 	switch strings.ToLower(name) {
 	case "series title":
 		return s.Title
+	case "series cleantitle":
+		return cleanTitle(s.Title)
 	case "series titleyear":
 		if s.Year > 0 {
 			return fmt.Sprintf("%s (%d)", s.Title, s.Year)
@@ -148,16 +169,11 @@ func token(tok string, s Series, e Episode, quality string) string {
 		return s.Title
 	case "season":
 		return num(e.Season)
-	case "episode":
+	case "episode": // a format with no season-episode pattern: the first episode
 		if len(e.Numbers) == 0 {
 			return ""
 		}
-		out := num(e.Numbers[0])
-		if len(e.Numbers) > 1 {
-			// PrefixedRange: the first and the last, the last with its own "E" (S01E02-E03)
-			out += "-E" + num(e.Numbers[len(e.Numbers)-1])
-		}
-		return out
+		return num(e.Numbers[0])
 	case "episode title":
 		return strings.Join(nonEmpty(e.Titles), " + ")
 	case "air-date":
@@ -185,13 +201,28 @@ func nonEmpty(in []string) []string {
 var badChars = []string{`\`, `/`, `<`, `>`, `?`, `*`, `|`, `"`}
 var goodChars = []string{"+", "+", "", "", "!", "-", "", ""}
 
-// Clean makes a string fit for one path segment (Sonarr's CleanFileName with smart colon replacement) and drops
-// the double spaces an empty token leaves behind.
-func Clean(name string) string {
-	name = strings.ReplaceAll(name, ": ", " - ")
-	name = strings.ReplaceAll(name, ":", "-")
+// cleanWith makes a string fit for one path segment (Sonarr's CleanFileName) and drops the double spaces an empty
+// token leaves behind.
+func cleanWith(name string, o Options) string {
+	switch {
+	case !o.ReplaceIllegal || o.Colon == "delete":
+		name = strings.ReplaceAll(name, ":", "")
+	case o.Colon == "dash":
+		name = strings.ReplaceAll(name, ":", "-")
+	case o.Colon == "spaceDash":
+		name = strings.ReplaceAll(name, ":", " -")
+	case o.Colon == "spaceDashSpace":
+		name = strings.ReplaceAll(name, ":", " - ")
+	default: // smart
+		name = strings.ReplaceAll(name, ": ", " - ")
+		name = strings.ReplaceAll(name, ":", "-")
+	}
 	for i, bad := range badChars {
-		name = strings.ReplaceAll(name, bad, goodChars[i])
+		if o.ReplaceIllegal {
+			name = strings.ReplaceAll(name, bad, goodChars[i])
+		} else {
+			name = strings.ReplaceAll(name, bad, "")
+		}
 	}
 	name = strings.Join(strings.Fields(name), " ")
 	name = strings.ReplaceAll(name, " - -", " -")
@@ -201,35 +232,26 @@ func Clean(name string) string {
 	return name
 }
 
-// SeasonFolder is the folder of a season: "Season 1", and "Specials" for season 0.
-func SeasonFolder(season int) string {
-	if season == 0 {
-		return SpecialsFolderFormat
-	}
-	return Format(SeasonFolderFormat, Series{}, Episode{Season: season}, "")
+// Clean makes a string fit for one path segment with Sonarr's default settings (smart colon replacement).
+func Clean(name string) string { return cleanWith(name, defaultOptions) }
+
+// cleanTitle is Radarr's CleanTitle: the title without the characters a name cannot hold.
+func cleanTitle(t string) string {
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`<>:"/\|?*`, r) || r < 32 {
+			return -1
+		}
+		return r
+	}, t)
 }
 
 // maxName is the most bytes a file name may have on common file systems, with room for the extension.
 const maxName = 240
 
-// EpisodeFile is the path of an episode file relative to the series folder: "Season 1/Show - S01E02 - Title WEBDL-1080p.mkv",
-// or just the file name when useSeasonFolder is false. ext includes the dot. daily picks the daily format when the
-// episode has an air date.
-func EpisodeFile(s Series, e Episode, quality, ext string, useSeasonFolder, daily bool) string {
-	format := StandardEpisodeFormat
-	if daily && e.AirDate != "" {
-		format = DailyEpisodeFormat
-	}
-	name := Format(format, s, e, quality)
+func shorten(name, ext string) string {
 	for len(name)+len(ext) > maxName && utf8.RuneCountInString(name) > 1 {
 		r := []rune(name)
 		name = strings.TrimRight(string(r[:len(r)-1]), " ")
 	}
-	if name == "" {
-		return ""
-	}
-	if useSeasonFolder {
-		return SeasonFolder(e.Season) + "/" + name + ext
-	}
-	return name + ext
+	return name
 }
