@@ -13,8 +13,10 @@
   var MONITOR_MODES = [['all', 'All Episodes'], ['future', 'Future Episodes'], ['missing', 'Missing Episodes'], ['existing', 'Existing Episodes'], ['recent', 'Recent Episodes'],
     ['pilot', 'Pilot Episode'], ['firstSeason', 'First Season'], ['lastSeason', 'Last Season'], ['monitorSpecials', 'Monitor Specials'], ['unmonitorSpecials', 'Unmonitor Specials'], ['none', 'None']];
   var SERIES_TYPES = [['standard', 'Standard'], ['daily', 'Daily'], ['anime', 'Anime']];
+  // Radarr's choices for a movie (MonitorTypes): the movie, the movie and its collection, or nothing.
+  var MOVIE_MODES = [['movieOnly', 'Movie Only'], ['movieAndCollection', 'Movie and Collection'], ['none', 'None']];
   var IMPORT_MOVIE = {
-    tv: false, mediaType: 'movie', one: 'Movie', many: 'Movies', lower: 'movie', lowerMany: 'movies', base: '#/movies', importBase: '#/movies/import', tmdb: 'movie', find: 'Find Movie', chunk: 100,
+    tv: false, mediaType: 'movie', modes: MOVIE_MODES, one: 'Movie', many: 'Movies', lower: 'movie', lowerMany: 'movies', base: '#/movies', importBase: '#/movies/import', tmdb: 'movie', find: 'Find Movie', chunk: 100,
     folders: '/libraryimport/folders?mediaType=movie', search: '/libraryimport/lookup', post: '/libraryimport/movies',
     list: function (id) { return '/libraryimport/folders/' + id + '/movies?lookup=false'; }, lookup: function (id) { return '/libraryimport/folders/' + id + '/lookup'; }
   };
@@ -446,7 +448,7 @@
         h('li', {}, 'Point Castrarium to the folder containing all of your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ', not a specific one. e.g. ', h('code', { text: cfg.music ? cfg.rootEg : (cfg.tv ? '/tv' : '/movies') }), ' and not ',
           h('code', { text: cfg.music ? cfg.oneEg : (cfg.tv ? '/tv/show name' : '/movies/the matrix') }), '. Additionally, each ' + cfg.lower + ' must be in its own folder within the root/library folder.'),
         h('li', {}, 'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.'),
-        h('li', {}, 'Files are never moved or renamed.'))));
+        h('li', {}, 'Importing never moves or renames files. You can rename them afterwards with Preview Rename, which shows the new names first and changes nothing until you confirm.'))));
     wrap.appendChild(h('h2', { class: 'lb-h2', text: 'Folders' }));
     var box = h('div', {}, K.spinner());
     wrap.appendChild(box);
@@ -458,8 +460,8 @@
       A.call('GET', cfg.folders).then(function (r) {
         box.textContent = '';
         var rows = r.ok ? (r.data || []) : [];
-        allBtn.hidden = !rows.length;
-        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'No folders yet. Add the folder that holds your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ' in ', h('a', { href: '#/settings/folders', text: 'Settings > Folders' }), '.'))); return; }
+        allBtn.hidden = !rows.length; allBtn.style.display = rows.length ? '' : 'none'; // .k-btn would show a hidden button
+        if (!rows.length) { box.appendChild(h('div', { class: 'lb-empty' }, K.icon('folder'), h('p', {}, 'No folder is set for your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ' yet. Add the folder that holds them in ', h('a', { href: '#/settings/folders', text: 'Settings > Folders' }), ', then come back to import.'))); return; }
         var t = h('table', { class: 'lb-table' }, h('thead', {}, h('tr', {}, h('th', { text: 'Path' }), h('th', { text: 'Free Space' }), h('th', { text: 'Unmapped Folders' }))));
         var tb = h('tbody');
         rows.forEach(function (f) {
@@ -484,7 +486,7 @@
     var listEl = h('div', { class: 'lb-imp-list' });
     wrap.appendChild(sub); wrap.appendChild(listEl);
 
-    var items = [], lang = store('importLang') || 'en', defMonitor = cfg.modes || cfg.tv ? 'all' : true, defType = 'standard', defFolder = true, compact = store('importCompact') === '1';
+    var items = [], lang = store('importLang') || 'en', defMonitor = cfg.music ? 'all' : (cfg.tv ? 'all' : 'movieOnly'), defType = 'standard', defFolder = true, compact = store('importCompact') === '1';
     var searching = false, stopFlag = false, importing = false;
     if (compact) listEl.classList.add('compact');
     var dismiss = null;
@@ -497,9 +499,7 @@
     var compactCb = h('input', { type: 'checkbox', checked: compact, onchange: function () {
       compact = compactCb.checked; store('importCompact', compact ? '1' : '0'); listEl.classList.toggle('compact', compact); } });
     function monSelect(val, on) {
-      var opts = cfg.modes || (cfg.tv ? MONITOR_MODES : [['1', 'Monitored'], ['0', 'Unmonitored']]);
-      var multi = !!(cfg.modes || cfg.tv);
-      return selectOf(opts, typeof val === 'boolean' ? (val ? '1' : '0') : val, function (v) { on(multi ? v : v === '1'); });
+      return selectOf(cfg.modes || MONITOR_MODES, val, on);
     }
     var monSel = monSelect(defMonitor, function (v) { defMonitor = v; });
     var typeSel = selectOf(SERIES_TYPES, defType, function (v) { defType = v; });
@@ -690,7 +690,7 @@
         A.call('POST', cfg.post, part.map(function (it) {
           return cfg.music ? { path: it.path, mbid: it.selected.mbid, monitor: it.monitored }
             : cfg.tv ? { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, seriesType: it.seriesType, seasonFolder: it.seasonFolder, language: it.language || lang }
-            : { path: it.path, tmdbId: it.selected.tmdbId, monitored: it.monitored };
+            : { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored };
         })).then(function (r) {
           if (!r.ok) { part.forEach(function (it) { it.error = msg(r, 'Import failed.'); it.picked = false; failed++; }); chunk(); return; }
           var res = Array.isArray(r.data) ? r.data : (r.data.results || []);
@@ -724,10 +724,10 @@
       items = [];
       rs.forEach(function (r) {
         (r.data.results || []).forEach(function (x) {
-          items.push({ rootId: r.rootId, name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.modes || cfg.tv ? 'all' : true, seriesType: 'standard', seasonFolder: true });
+          items.push({ rootId: r.rootId, name: x.folderName, path: x.path, parsed: x.parsed, state: 'pending', candidates: [], selected: null, picked: false, monitored: cfg.music || cfg.tv ? 'all' : 'movieOnly', seriesType: 'standard', seasonFolder: true });
         });
       });
-      sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Files are never moved or renamed.' : '';
+      sub.textContent = items.length ? 'Find the ' + cfg.lower + ' for each folder, tick the ones to import, then press Import. Importing never moves or renames files.' : '';
       items.forEach(paintRow); bar(); empty();
     });
   }

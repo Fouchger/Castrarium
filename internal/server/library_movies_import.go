@@ -349,7 +349,22 @@ func (lm *libraryMovies) importList(w http.ResponseWriter, r *http.Request) {
 type importItem struct {
 	Path      string `json:"path"`
 	TmdbID    int64  `json:"tmdbId"`
-	Monitored *bool  `json:"monitored"`
+	Monitored *bool  `json:"monitored"` // older callers: true or false
+	Monitor   string `json:"monitor"`   // Radarr's choices: movieOnly, movieAndCollection or none; wins over monitored
+}
+
+// Radarr's Monitor choices for a movie added by import (NzbDrone.Core/Movies/MonitoringOptions.cs, MonitorTypes).
+var movieMonitorModes = map[string]bool{"movieOnly": true, "movieAndCollection": true, "none": true}
+
+// monitorMode is the Monitor choice of an item; without one, monitored decides (absent or true is Movie Only).
+func (it importItem) monitorMode() string {
+	switch {
+	case it.Monitor != "":
+		return it.Monitor
+	case it.Monitored != nil && !*it.Monitored:
+		return "none"
+	}
+	return "movieOnly"
 }
 
 const maxImportItems = 200
@@ -393,6 +408,10 @@ func (lm *libraryMovies) importOne(ctx context.Context, roots []rootRow, it impo
 	if it.TmdbID <= 0 {
 		return http.StatusBadRequest, "A TMDB id is required.", 0
 	}
+	mode := it.monitorMode()
+	if !movieMonitorModes[mode] {
+		return http.StatusBadRequest, "That is not a monitoring option.", 0
+	}
 	real, root, err := safeDirIn(roots, it.Path)
 	switch {
 	case errors.Is(err, errOutsideRoot):
@@ -404,13 +423,15 @@ func (lm *libraryMovies) importOne(ctx context.Context, roots []rootRow, it impo
 	}
 	_ = real
 	path := filepath.Clean(it.Path)
-	monitored := it.Monitored == nil || *it.Monitored
+	monitored := mode != "none"
+	collection := mode == "movieAndCollection" // kept for a movie that belongs to a collection
 	// A movie that was requested is already in the library without a folder: the import gives it the folder it found.
 	var existing int64
 	var existingPath *string
 	switch err := d.db.QueryRow(ctx, `SELECT id, path FROM library_movies WHERE tmdb_id=$1`, it.TmdbID).Scan(&existing, &existingPath); {
 	case err == nil && existingPath == nil:
-		tag, err := d.db.Exec(ctx, `UPDATE library_movies SET root_folder_id=$2, path=$3, monitored=$4 WHERE id=$1 AND path IS NULL`, existing, root.ID, path, monitored)
+		tag, err := d.db.Exec(ctx, `UPDATE library_movies SET root_folder_id=$2, path=$3, monitored=$4,
+			collection_monitored = ($5 AND collection_tmdb_id IS NOT NULL) WHERE id=$1 AND path IS NULL`, existing, root.ID, path, monitored, collection)
 		if isPathTaken(err) {
 			return http.StatusConflict, "Another movie already uses this folder.", 0
 		}
@@ -450,6 +471,11 @@ func (lm *libraryMovies) importOne(ctx context.Context, roots []rootRow, it impo
 		return http.StatusInternalServerError, "Unable to import the movie.", 0
 	case !created:
 		return http.StatusConflict, "This movie or folder is already in the library.", 0
+	}
+	if collection && m.CollID != nil {
+		if _, err := d.db.Exec(ctx, `UPDATE library_movies SET collection_monitored=true WHERE id=$1`, id); err != nil {
+			d.log.Warn("library: collection monitoring after import failed", "movie", id, "err", err)
+		}
 	}
 	if err := d.scanMovie(ctx, id); err != nil {
 		d.log.Warn("library: scan after import failed", "movie", id, "err", err)
