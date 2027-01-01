@@ -177,6 +177,61 @@
   }
 
   // opts: {userId, userName}
+  // The buttons of Seerr's RequestCard (the Discover "Recent Requests" row), who sees which: Retry (failed, manage),
+  // Approve and Decline (pending, manage), Edit (pending, the owner without manage, series or advanced request) and
+  // Cancel (pending, the owner without manage). Same calls and the same edit window as the Requests page.
+  // done(removed) is called after a change; removed is true when the request is gone.
+  function cardActions(r, t, done) {
+    var me = window.App.me, M = hasAny([P.MANAGE_REQUESTS]), owner = r.requestedBy && r.requestedBy.id === me.id;
+    var box = h('div', { class: 'rc-acts' });
+    function changed(removed) { window.dispatchEvent(new Event('requests:changed')); done(removed); }
+    function call(btns, method, path, fail, removed) {
+      btns.forEach(function (b) { b.disabled = true; });
+      return A.call(method, path).then(function (x) {
+        if (x.ok) changed(removed); else { btns.forEach(function (b) { b.disabled = false; }); toast('error', msg(x, fail)); }
+      });
+    }
+    function btn(cls, icon, text, tip) {
+      var b = h('button', { type: 'button', class: 'rc-btn ' + cls, title: tip || text }, K.icon(icon), h('span', { text: text }));
+      return b;
+    }
+    if (r.status === 4 && M) {
+      var retry = btn('primary', 'clock', 'Retry');
+      retry.addEventListener('click', function () { retry.lastChild.textContent = 'Retrying…'; call([retry], 'POST', '/request/' + r.id + '/retry', 'Something went wrong while retrying the request.', false); });
+      box.appendChild(retry);
+    }
+    if (r.status === 1 && M) {
+      var ap = btn('ok', 'check', 'Approve', 'Approve Request'), de = btn('bad', 'x', 'Decline', 'Decline Request');
+      ap.addEventListener('click', function () { call([ap, de], 'POST', '/request/' + r.id + '/approve', 'Something went wrong while modifying the request.', false); });
+      de.addEventListener('click', function () { call([ap, de], 'POST', '/request/' + r.id + '/decline', 'Something went wrong while modifying the request.', false); });
+      box.appendChild(ap); box.appendChild(de);
+    }
+    if (r.status === 1 && !M && owner && (r.type === 'tv' || hasAny([P.REQUEST_ADVANCED]))) {
+      var ed = btn('primary', 'pencil', 'Edit', 'Edit Request');
+      ed.addEventListener('click', function () { editModal(r, t, function () { changed(false); }); });
+      box.appendChild(ed);
+    }
+    if (r.status === 1 && !M && owner) {
+      var cn = btn('bad', 'x', 'Cancel', 'Cancel Request');
+      cn.addEventListener('click', function () { call([cn], 'DELETE', '/request/' + r.id, 'The request could not be canceled.', true); });
+      box.appendChild(cn);
+    }
+    return box;
+  }
+
+  // Seerr's card for a request whose title could not be read ("Movie Not Found"): managers may delete it.
+  function deleteAction(r, done) {
+    if (!hasAny([P.MANAGE_REQUESTS]) || !r.media || !r.media.id) return null;
+    var b = h('button', { type: 'button', class: 'rc-btn bad', title: 'Delete Request' }, K.icon('trash'), h('span', { text: 'Delete' }));
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      A.call('DELETE', '/request/' + r.id).then(function (x) {
+        if (x.ok) { window.dispatchEvent(new Event('requests:changed')); done(true); } else { b.disabled = false; toast('error', msg(x, 'The request could not be deleted.')); }
+      });
+    });
+    return b;
+  }
+
   function page(container, opts) {
     opts = opts || {};
     var st = stored(); st.mediaType = 'all';
@@ -241,5 +296,5 @@
     load();
   }
 
-  window.RequestList = { page: page, statusBadge: statusBadge, userLink: userLink };
+  window.RequestList = { page: page, statusBadge: statusBadge, userLink: userLink, cardActions: cardActions, deleteAction: deleteAction };
 })();
