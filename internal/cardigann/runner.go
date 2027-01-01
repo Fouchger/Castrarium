@@ -24,48 +24,23 @@ import (
 // maxPage caps what is read from one response.
 const maxPage = 16 << 20
 
-// ErrChallenge means the site answered with a bot check (for example Cloudflare's "Just a moment") that this runner cannot
-// pass by itself. With a Solver set, the runner hands the request over instead of returning it.
+// ErrChallenge means the site answered with a bot check (for example Cloudflare's "Just a moment") that was not passed.
+// Passing one is not the engine's job: build the client in Runner.HTTP with a transport that does it (internal/solver
+// wraps the client's transport). When that transport passes the check, the engine never sees the challenge.
 var ErrChallenge = errors.New("the site asked for a browser check that was not passed")
-
-// Solver passes a browser check for one request. internal/solver's client is the intended implementation: the runner
-// detects the challenge (see isChallenge) and calls Solve with the request; the reply carries the page, and the cookies and
-// user agent that the run keeps using so later requests are not challenged again.
-type Solver interface {
-	Solve(ctx context.Context, req SolveRequest) (*SolveResult, error)
-}
-
-// SolveRequest is a request the runner could not complete.
-type SolveRequest struct {
-	Method, URL string
-	Form        url.Values
-	UserAgent   string
-	Cookies     []*http.Cookie
-}
-
-// SolveResult is the solved page.
-type SolveResult struct {
-	Status    int
-	URL       string
-	Body      []byte
-	UserAgent string
-	Cookies   []*http.Cookie
-}
 
 // Runner logs in to one tracker and searches it.
 type Runner struct {
 	Def    *Definition
 	Config map[string]string // the user's settings (username, password, cookie, ...)
-	HTTP   *http.Client      // optional; a client with a cookie jar is made when nil
-	Solver Solver            // optional
-	// UserAgent is sent with every request.
+	HTTP   *http.Client      // optional: the one client every request goes through; made with a cookie jar when nil
+	// UserAgent is sent with every request (a solver transport may replace it for hosts it has cleared).
 	UserAgent string
 
 	mu       sync.Mutex
 	base     *url.URL
 	loggedIn bool
 	lastReq  time.Time
-	jar      http.CookieJar
 }
 
 // New makes a runner.
@@ -75,8 +50,8 @@ func New(def *Definition, config map[string]string) *Runner {
 
 func (r *Runner) client() *http.Client {
 	if r.HTTP == nil {
-		r.jar, _ = cookiejar.New(nil)
-		r.HTTP = &http.Client{Timeout: 30 * time.Second, Jar: r.jar, CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+		jar, _ := cookiejar.New(nil)
+		r.HTTP = &http.Client{Timeout: 30 * time.Second, Jar: jar, CheckRedirect: func(_ *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("too many redirects")
 			}
@@ -160,28 +135,7 @@ func (r *Runner) do(ctx context.Context, method, target string, form url.Values,
 	}
 	p := &page{status: resp.StatusCode, url: resp.Request.URL, header: resp.Header, body: b}
 	if isChallenge(p) {
-		if r.Solver == nil {
-			return nil, ErrChallenge
-		}
-		var cookies []*http.Cookie
-		if r.jar != nil {
-			cookies = r.jar.Cookies(resp.Request.URL)
-		}
-		res, err := r.Solver.Solve(ctx, SolveRequest{Method: method, URL: target, Form: form, UserAgent: r.UserAgent, Cookies: cookies})
-		if err != nil {
-			return nil, fmt.Errorf("the browser check could not be passed: %w", err)
-		}
-		if res.UserAgent != "" {
-			r.UserAgent = res.UserAgent
-		}
-		if r.jar != nil {
-			r.jar.SetCookies(resp.Request.URL, res.Cookies)
-		}
-		u, _ := url.Parse(res.URL)
-		if u == nil {
-			u = resp.Request.URL
-		}
-		p = &page{status: res.Status, url: u, header: http.Header{}, body: res.Body}
+		return nil, ErrChallenge
 	}
 	return p, nil
 }
@@ -398,11 +352,11 @@ func (r *Runner) setCookies(target, header string) error {
 	if len(cookies) == 0 {
 		return errors.New("the cookie setting is empty or not in the form name=value; name2=value2")
 	}
-	r.client()
-	if r.jar == nil {
+	jar := r.client().Jar
+	if jar == nil {
 		return errors.New("a custom HTTP client without a cookie jar cannot hold a login cookie")
 	}
-	r.jar.SetCookies(u, cookies)
+	jar.SetCookies(u, cookies)
 	return nil
 }
 

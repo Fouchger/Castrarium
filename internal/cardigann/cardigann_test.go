@@ -249,14 +249,7 @@ func TestJSONSearch(t *testing.T) {
 	}
 }
 
-type fakeSolver struct{ calls int }
-
-func (f *fakeSolver) Solve(_ context.Context, req SolveRequest) (*SolveResult, error) {
-	f.calls++
-	return &SolveResult{Status: 200, URL: req.URL, Body: []byte(`{"data":{"torrents":[{"name":"Solved","hash":"","size":1,"seeds":1,"cat":5,"added":1700000000}]}}`), UserAgent: "solver-ua"}, nil
-}
-
-func TestChallengeGoesToSolver(t *testing.T) {
+func TestChallengeIsReported(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api" {
 			w.Header().Set("Cf-Mitigated", "challenge")
@@ -268,15 +261,8 @@ func TestChallengeGoesToSolver(t *testing.T) {
 	}))
 	defer srv.Close()
 	r := New(def(t, jsonDef, srv.URL), nil)
-	if _, err := r.Search(context.Background(), indexers.Query{Text: "a"}); err == nil || err != ErrChallenge {
-		t.Fatalf("without a solver want ErrChallenge, got %v", err)
-	}
-	s := &fakeSolver{}
-	r = New(def(t, jsonDef, srv.URL), nil)
-	r.Solver = s
-	res, err := r.Search(context.Background(), indexers.Query{Text: "a"})
-	if err != nil || len(res) != 1 || res[0].Title != "Solved" || s.calls != 1 || r.UserAgent != "solver-ua" {
-		t.Fatalf("%v %v calls=%d", err, res, s.calls)
+	if _, err := r.Search(context.Background(), indexers.Query{Text: "a"}); err != ErrChallenge {
+		t.Fatalf("want ErrChallenge, got %v", err)
 	}
 }
 
