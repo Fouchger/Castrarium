@@ -4,10 +4,6 @@
   'use strict';
   var h = K.h, A = CastrariumAPI;
 
-  var KEY = 'library-view-settings';
-  var SORTS = [['title', 'Title'], ['added', 'Added'], ['year', 'Year'], ['release', 'Release Date'], ['size', 'Size on Disk']];
-  var FILTERS = [['all', 'All'], ['monitored', 'Monitored Only'], ['unmonitored', 'Unmonitored Only'], ['missing', 'Missing'], ['downloaded', 'Downloaded'], ['requested', 'Requested']];
-  var VIEWS = [['posters', 'Posters'], ['table', 'Table']];
 
   // The two kinds of Library Import share their pages; the words, the endpoints and the options of a folder differ.
   var MONITOR_MODES = [['all', 'All Episodes'], ['future', 'Future Episodes'], ['missing', 'Missing Episodes'], ['existing', 'Existing Episodes'], ['recent', 'Recent Episodes'],
@@ -54,16 +50,6 @@
     while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
     return (i > 1 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i];
   }
-  function stored() {
-    var s = {}; try { s = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { /* ignore */ }
-    return {
-      view: s.view === 'table' ? 'table' : 'posters',
-      sort: SORTS.some(function (x) { return x[0] === s.sort; }) ? s.sort : 'title',
-      dir: s.dir === 'desc' ? 'desc' : 'asc',
-      filter: FILTERS.some(function (x) { return x[0] === s.filter; }) ? s.filter : 'all'
-    };
-  }
-  function save(st) { localStorage.setItem(KEY, JSON.stringify({ view: st.view, sort: st.sort, dir: st.dir, filter: st.filter })); }
 
   // ---- shared pieces ----
   function tbtn(iconName, text, onclick, o) {
@@ -143,109 +129,6 @@
     if (m.status === 'requested' || (m.requested && m.requested.count)) return { cls: 'info', text: 'Requested' };
     if (!m.monitored) return { cls: 'off', text: 'Unmonitored' };
     return { cls: 'bad', text: 'Missing' };
-  }
-
-  // ---- Movies list ----
-  function movies(container) {
-    var st = stored(), page = 1, pages = 1, total = 0, loading = false, rows = [], q = '';
-    container.textContent = '';
-    var bar = h('div', { class: 'toolbar lb-bar' });
-    var body = h('div', { class: 'lb-body' });
-    var empty = h('div', { class: 'lb-empty', hidden: true });
-    var grid = h('div', { class: 'lb-grid' });
-    var tbl = h('div', { class: 'lb-table-wrap', hidden: true });
-    var more = h('button', { class: 'k-btn lb-more', type: 'button', hidden: true, text: 'Load more', onclick: function () { load(page + 1); } });
-    var letters = h('div', { class: 'lb-letters' });
-    var info = h('div', { class: 'lb-info dc-sub' });
-    var search = h('input', { class: 'lb-search', type: 'search', placeholder: 'Filter movies' });
-    search.addEventListener('input', K.debounce(function () { q = search.value.trim(); load(1); }, 250));
-
-    if (can()) {
-      bar.appendChild(updateAll('/library/movies', function () { load(1); }));
-      bar.appendChild(tbtn('folder', 'Library Import', function () { location.hash = '#/movies/import'; }));
-      bar.appendChild(sep());
-    }
-    bar.appendChild(search);
-    bar.appendChild(h('span', { class: 'lb-grow' }));
-    bar.appendChild(menuButton('eye', 'View', VIEWS, function () { return st.view; }, function (v) { st.view = v; save(st); paintAll(); }));
-    bar.appendChild(menuButton('sortup', 'Sort', SORTS, function () { return st.sort; }, function (v) { st.sort = v; save(st); load(1); },
-      { dirToggle: function () { st.dir = st.dir === 'asc' ? 'desc' : 'asc'; save(st); load(1); }, dirIcon: function () { return st.dir === 'asc' ? 'up' : 'down'; }, dirText: function () { return st.dir === 'asc' ? 'Ascending' : 'Descending'; } }));
-    bar.appendChild(menuButton('funnel', 'Filter', FILTERS, function () { return st.filter; }, function (v) { st.filter = v; save(st); load(1); }));
-
-    body.appendChild(info); body.appendChild(empty); body.appendChild(grid); body.appendChild(tbl); body.appendChild(more);
-    container.appendChild(bar);
-    container.appendChild(h('div', { class: 'lb-wrap' }, body, letters));
-
-    function paintLetters() {
-      letters.textContent = '';
-      if (st.sort !== 'title') return;
-      '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach(function (c) {
-        letters.appendChild(h('button', { type: 'button', onclick: function () {
-          var target = Array.prototype.filter.call(grid.children, function (el) {
-            var t = (el.getAttribute('data-title') || '').toUpperCase().replace(/^THE /, '').charAt(0);
-            return c === '#' ? !/[A-Z]/.test(t) : t === c;
-          })[0];
-          if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        } }, c));
-      });
-    }
-
-    function card(m) {
-      var s = statusOf(m);
-      return h('a', { class: 'lb-card', href: '#/movies/' + m.id, 'data-title': m.title },
-        h('div', { class: 'lb-poster' }, h('img', { src: poster(m.posterPath), alt: m.title + ' poster', loading: 'lazy' }),
-          m.monitored ? null : h('span', { class: 'lb-unmon', title: 'Unmonitored' }, K.icon('eyeoff'))),
-        h('div', { class: 'lb-status ' + s.cls, text: s.text }),
-        h('div', { class: 'lb-sub', text: m.title + (m.year ? ' (' + m.year + ')' : '') }));
-    }
-
-    function table() {
-      var t = h('table', { class: 'lb-table' }, h('thead', {}, h('tr', {},
-        h('th', { text: 'Title' }), h('th', { text: 'Year' }), h('th', { text: 'Status' }), h('th', { text: 'Quality' }), h('th', { text: 'Size' }), h('th', { text: 'Path' }))));
-      var tb = h('tbody');
-      rows.forEach(function (m) {
-        var s = statusOf(m);
-        tb.appendChild(h('tr', {},
-          h('td', {}, h('a', { href: '#/movies/' + m.id, text: m.title })),
-          h('td', { text: m.year || '' }),
-          h('td', {}, h('span', { class: 'lb-pill ' + s.cls, text: m.hasFile ? 'Downloaded' : s.text })),
-          h('td', { text: m.quality || '' }),
-          h('td', { text: m.sizeOnDisk ? size(m.sizeOnDisk) : '' }),
-          h('td', { class: 'lb-path', text: m.path || '' })));
-      });
-      t.appendChild(tb); tbl.textContent = ''; tbl.appendChild(t);
-    }
-
-    function paintAll() {
-      empty.hidden = rows.length > 0; grid.hidden = st.view !== 'posters' || !rows.length; tbl.hidden = st.view !== 'table' || !rows.length;
-      grid.textContent = '';
-      rows.forEach(function (m) { grid.appendChild(card(m)); });
-      if (st.view === 'table') table();
-      more.hidden = page >= pages;
-      info.textContent = total ? total + (total === 1 ? ' movie' : ' movies') : '';
-      paintLetters();
-    }
-
-    function load(p) {
-      if (loading) return;
-      loading = true;
-      var qs = 'page=' + p + '&pageSize=200&sort=' + st.sort + '&dir=' + st.dir + '&filter=' + st.filter + (q ? '&q=' + encodeURIComponent(q) : '');
-      A.call('GET', '/library/movies?' + qs).then(function (r) {
-        loading = false;
-        if (!r.ok) { empty.hidden = false; empty.textContent = msg(r, 'Could not load the library.'); return; }
-        var d = r.data;
-        page = p; pages = (d.pageInfo && d.pageInfo.pages) || 1; total = (d.pageInfo && d.pageInfo.results) || (d.results || []).length;
-        rows = p === 1 ? (d.results || []) : rows.concat(d.results || []);
-        empty.textContent = '';
-        empty.appendChild(h('h3', { text: q || st.filter !== 'all' ? 'No movies match.' : 'No movies yet' }));
-        if (!q && st.filter === 'all') {
-          empty.appendChild(h('p', { text: 'Approved requests appear here. To bring in movies you already have, use Library Import.' }));
-          if (can()) empty.appendChild(h('a', { class: 'btn primary', href: '#/movies/import', text: 'Library Import' }));
-        }
-        paintAll();
-      });
-    }
-    load(1);
   }
 
   // ---- A movie ----
@@ -818,7 +701,7 @@
   }
 
   window.Library = {
-    movies: movies, movie: movie, importFolders: importFolders, importScan: importScan, IMPORT_TV: IMPORT_TV, IMPORT_MUSIC: IMPORT_MUSIC,
+    movie: movie, editModal: editModal, importFolders: importFolders, importScan: importScan, IMPORT_TV: IMPORT_TV, IMPORT_MUSIC: IMPORT_MUSIC,
     // pieces the Series pages use
     kit: { updateAll: updateAll, tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
   };
