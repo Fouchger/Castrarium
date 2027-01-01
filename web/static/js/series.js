@@ -605,6 +605,15 @@
         function chip(icon, text, title, cls) {
           return h('span', { class: 'sr-chip' + (cls ? ' ' + cls : ''), title: title || '' }, icon ? K.icon(icon) : null, h('span', { text: text }));
         }
+        // the name of the stored episode order: "Aired Order", or the name of the TMDB group (read from TMDB)
+        var orderChip = chip('sortup', s.episodeOrder && s.episodeOrder !== 'aired' ? 'Custom Order' : 'Aired Order', 'Episode Order');
+        if (s.episodeOrder && s.episodeOrder !== 'aired') {
+          A.call('GET', '/library/series/' + s.id + '/episode-orders').then(function (r) {
+            if (!r.ok || !r.data.orders) return;
+            var o = r.data.orders.filter(function (x) { return x.id === s.episodeOrder; })[0];
+            if (o) orderChip.lastChild.textContent = o.name;
+          });
+        }
         var country = s.originalCountry;
         try { if (country) country = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) || country; } catch (e) { /* keep the code */ }
         var years = s.year ? s.year + (s.status === 'ended' && s.lastAired ? '-' + s.lastAired.slice(0, 4) : '-') : '';
@@ -628,7 +637,7 @@
                 chip('check', s.episodeFileCount + ' / ' + s.episodeCount, 'Episodes: ' + s.episodeFileCount + ' of ' + s.episodeCount + ' (Total: ' + s.totalEpisodeCount + ')'),
                 chip('stack', s.sizeOnDisk ? size(s.sizeOnDisk) : '0 B', 'Size on disk'),
                 s.quality ? chip('star', s.quality, 'Best file quality') : null,
-                chip('sortup', 'Aired Order', 'Episode Order'),
+                orderChip,
                 chip(null, langName(s.language), 'Language'),
                 chip(s.status === 'ended' ? 'stop' : 'clock', statusName(s), statusTip(s)),
                 s.originalLanguage ? chip(null, langName(s.originalLanguage), 'Original Language') : null,
