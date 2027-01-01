@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft. Phases 1 to 3 (local, Jellyfin and Emby, and Plex sign-in, users, library selection and scan) are built and described here as built. Later phases are design only |
 | Owner | Fouchger |
-| Verified against | `7fddde6` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
+| Verified against | `7a462aa` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
 
@@ -93,7 +93,7 @@ Castrarium choices (implementation details that do not change the process):
 1. Sessions in Redis with a native TTL. Durable data in PostgreSQL.
 2. Local passwords use argon2id instead of bcrypt.
 3. Gaps found in Seerr are closed (section 9).
-4. Seerr's wizard step 4 configures Radarr and Sonarr. **Castrarium has no such step**: it never connects to them (ADR 0004), so the wizard ends after step 3. The code still shows a step 4 with a note and **Finish Setup** until [#327](https://github.com/Fouchger/Castrarium/issues/327) removes it.
+4. Seerr's wizard step 4 configures Radarr and Sonarr. **Castrarium has no such step**: it never connects to them (ADR 0004), so the wizard ends after step 3. The code change was made in #327 (merged in #328): the wizard has three steps and finishes after step 3.
 5. The Plex sign-in PIN is created and checked on the server, not in the browser, so the browser never holds a Plex token. A PIN is tied to an opaque handle, works once, and expires after 15 minutes.
 6. Device ids use `BOT_castrarium` for the owner and `base64("BOT_castrarium_" + username)` for other users, instead of `BOT_seerr`. A user who already has a stored device id keeps it.
 7. Owner creation does not require an empty user table. It is allowed while the system is not initialised and no media server is set, which also lets the same account finish a half-finished first run (section 4.1).
@@ -127,7 +127,7 @@ flowchart TD
 ### 4.1 First run
 
 1. `/settings/public` returns `initialized: false`. Every route except `/setup` redirects to `/setup`.
-2. The wizard has four steps: choose the media server (Plex, Jellyfin or Emby), sign in, libraries, finish. The choice is held in the browser until sign-in succeeds.
+2. The wizard has three steps: choose the media server (Plex, Jellyfin or Emby), sign in, libraries; **Finish Setup** sits under the libraries (step 4 was removed in #328). The choice is held in the browser until sign-in succeeds.
 3. Sign in with that server:
    - Jellyfin or Emby: host, port, URL base, SSL, username, password and an optional email. The account must be a server administrator. Castrarium creates an API key on the server and stores the server's details. If no email is given, the owner's email is the server username.
    - Plex: Castrarium creates a PIN, the browser opens the plex.tv page for it in a popup and polls Castrarium until the PIN is approved. The browser never holds a Plex token. The first Plex account on an uninitialised system becomes the owner.
@@ -309,7 +309,8 @@ Rule: the application UI that is already built stays as it is. That is the Sonar
 
 Screens that follow Seerr (reference: `src/components/Setup`, `src/components/Login`, `src/pages/resetpassword`):
 
-- First-run wizard (`/setup`): a step indicator with four steps (choose server, sign in, libraries, finish), a language picker, a centred card on a faded backdrop, and a Finish button that calls initialize. The libraries step lists the libraries, lets the owner enable them, and has a scan with progress, Start and Cancel. Seerr's fourth step (Radarr and Sonarr) is replaced by the optional indexer and download-client pages described in section 3, which are not built.
+- First-run wizard (`/setup`): a step indicator with three steps (choose server, sign in, libraries), a language picker, a centred card on a faded backdrop, and a **Finish Setup** button under the libraries that calls initialize (disabled until a library is enabled). The libraries step lists the libraries, lets the owner enable them, and has a scan with progress, Start and Cancel. Seerr's fourth step (Radarr and Sonarr) does not exist here: Castrarium never connects to them (ADR 0004), and #328 removed the step.
+- **Setup page details (#328).** Each library switch has the library name as its accessible name; Space and Enter toggle it and the keyboard focus goes back to the same switch after the list is rebuilt. The "i" beside URL Base and Email Address is a `<button>` that shows or hides its hint (`aria-expanded`, `aria-controls`, `aria-describedby`; Escape closes it). Each step has one `h1` (step 3 has a visually hidden one, "Configure Media Server") and the section titles are `h2`. The SSL switch moves the port between the two defaults (8096 and 443) only when the field is empty or still holds the default it is leaving. **No first-visit 401:** the setup and sign-in pages skip `GET /auth/me` when this browser has never signed in here, tracked by a flag in `localStorage` (set whenever a response carries the session token, cleared on logout or on a 401), because a browser always logs a 401 in its console and the session cookie is HttpOnly so the page cannot see it. **Effect to know about:** a browser that holds a valid session cookie but lost its `localStorage` sees the sign-in form instead of being sent on; signing in once restores the flag. Every other page still asks as before. The notification text that implied a connection now says "fail to be processed". The developer's checks: the Tester's `scripts/test/setup/ui-step1-2.js` 35 of 35 on a fresh instance, and by hand through a fake Jellyfin with two libraries (switches announced as checkboxes, Space toggles, first load makes no `/auth/me` request, the wizard finishes end to end). Plex step 3 was checked through Jellyfin, not with a real Plex server.
 - Login (`/login`): the same card layout, the heading "Sign in to continue", the media-server button or form on top and "Or sign in with" the local form below, the language picker, the Jellyfin/Emby email prompt (`AddEmailModal`) and the Quick Connect modal.
 - Reset password: the request form reached from the login card, and the new-password page at `/resetpassword/{token}`.
 
