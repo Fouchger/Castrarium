@@ -4,6 +4,12 @@ This branch holds only what you need to **run** Castrarium. There is no source c
 on the `dev` branch and in feature branches. Do not commit to this branch directly. It is updated only when a
 release is approved by the administrator.
 
+## What you need
+
+- A 64-bit machine with **4 GB of RAM or more** (Locksmith runs a real browser and takes about 2 GB), 2 CPU cores, and **10 GB of free disk** (the images are about 5 GB, Locksmith's alone about 3.5 GB). Docker Engine with the Compose plugin **2.20 or newer**.
+- Locksmith gets 1 GB of shared memory (`shm_size`); its data folder is `appdata/solver`.
+- The app starts without waiting for Locksmith. If Locksmith is stopped or still starting, the library, requests and Torznab indexers work; only sites behind a Cloudflare check say the solver is not available.
+
 ## Quick install (Linux)
 
 ```bash
@@ -49,8 +55,7 @@ docker compose up -d
 ```
 
 The app is at http://localhost:6969. Every container keeps its data in `${CASTRARIUM_APPDATA}/<application>`.
-Pin a release with `CASTRARIUM_VERSION=<tag>` in `.env` (default: the release this package was built for). The anti-bot sidecar is optional:
-`docker compose --profile solver up -d`. Mapping folders in Settings > Folders needs `CASTRARIUM_HOST_DIR` (the
+Pin a release with `CASTRARIUM_VERSION=<tag>` in `.env` (default: the release this package was built for). Locksmith (the Cloudflare solver sidecar) is part of the stack and starts with it; no flag is needed, and Castrarium keeps working while it is down. Mapping folders in Settings > Folders needs `CASTRARIUM_HOST_DIR` (the
 absolute path of this folder) and a folder the app (uid 65532) can write to. On Windows, Docker cannot see mapped
 network drives (`X:`): use a Linux host for a NAS library.
 
