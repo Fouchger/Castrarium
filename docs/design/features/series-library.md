@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `d9bf55b` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `cf6cc8c` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -75,8 +75,21 @@ series monitored. A **new season** found on refresh is monitored only if the ser
 and "Monitor New Seasons" is `all`; existing episodes keep their flags on refresh. Setting a series to unmonitored clears
 every episode and season; setting it monitored again re-monitors every season and episode **except Specials**, whatever they were before. Only a real change of the series' monitored flag does this: saving the Edit window with the switch unchanged leaves episodes alone.
 
-`seriesType` (standard, daily, anime) decides how files are numbered when they have no `S01E02` (see section 3). "Season folder" decides whether renamed files sit in season folders (section 5a) and has no other effect. `episodeOrder` (only `aired`) is stored and has no effect. A scan or refresh never creates, moves or renames a file.
+`seriesType` (standard, daily, anime) decides how files are numbered when they have no `S01E02` (see section 3). "Season folder" decides whether renamed files sit in season folders (section 5a) and has no other effect. `episodeOrder` chooses how seasons and episodes are numbered (section 4a). A scan or refresh never creates, moves or renames a file.
 Tags are free text kept on the series (lower-cased, trimmed, 50 characters at most, de-duplicated, sorted).
+
+## 4a. Episode order (#86)
+
+A series is numbered in **aired order** by default. TMDB also keeps **episode groups** for some series (types: Original Air Date, Absolute, DVD, Digital, Story Arc, Production, TV), and a series can be switched to one of them. The choice is stored in `library_series.episode_order` as `aired` or `group:<TMDB group id>`; any other value is refused.
+
+- **Listing.** `GET /library/series/{id}/episode-orders` returns the aired order and the series' TMDB groups (name, type, number of seasons and episodes), read from TMDB (cached as static data). Groups are sorted by type, and a name gets its type added when it does not already contain it. If TMDB cannot be reached, only the aired order is listed and the answer says `unavailable: true`.
+- **Changing.** `PUT /library/series/{id}` with `episodeOrder` reads the chosen group from TMDB **first**; an order that cannot be read is not saved (502 "That episode order could not be read from TMDB.", the old order stays). It then renumbers the series: each group becomes a season by its order number (a group called Specials is season 0; two groups with one number keep the first), and the episodes are numbered 1 to n in the group's order, with their titles, overviews, air dates and runtimes from the group. Finale marks come from the group's episode types. The folder is then rescanned. Choosing the order already stored does nothing.
+- **Files follow the order.** The scan matches files by the `S01E01` numbers in their names (section 3), so a series whose files are numbered in DVD order matches once DVD order is chosen, and a file named for another order stops matching. Nothing is renamed by the change. Preview Rename then names files with the chosen order's numbers and titles.
+- **Monitoring.** An episode whose season and episode number stays the same keeps its monitored flag; an episode that moves is a new row, monitored like its season.
+- **Refresh keeps the order.** A single refresh and Refresh All read the stored order.
+- **Screens.** The Edit dialog's Episode Order select lists the orders (name, seasons and episodes) with a note that the episodes are renumbered and the files must follow the new order. The series page's Episode Order chip shows the group's name, or Custom Order until the name is read.
+- **Limits.** Only TMDB groups are offered (Sonarr reads these orders from its own metadata service instead). If TMDB is unreachable while the dialog opens, only Aired Order shows. The dialog was checked for syntax only, not clicked in a browser (developer's PR note).
+- **Licence.** The header of `library_series_order.go` names Sonarr's `Tv/SeasonType.cs`; the ledger has a row for it.
 
 ## 5. Library Import for TV
 
@@ -154,7 +167,7 @@ refresh routes.
 
 ## 12. Known gaps
 
-- Monitoring has no effect yet, and there is no downloading or search. Episode order does nothing. Preview Rename does not rename the series folder yet, and sidecar files are not renamed with the video.
+- Monitoring has no effect yet, and there is no downloading or search. Preview Rename does not rename the series folder yet, and sidecar files are not renamed with the video.
 - Changing the root folder (bulk or single) never moves files or the path. Changing only the root is refused (400) when the series' folder is not inside it; the bulk editor checks every series first and changes nothing if any does not fit. Send a path inside the new root too.
 - Update Monitoring on several series sends one request per series (Music now has a single bulk route).
 - The Series page loads the whole library at once (the route supports `limit` and `offset`, the page does not use them).
