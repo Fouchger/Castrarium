@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `0bfc9de` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
+| Verified against | `0db656f` (`dev`), migrations `0001` to `0014`, `internal/auth/session.go`, `internal/store`, `internal/server` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [configuration](configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -232,6 +232,10 @@ erDiagram
         bigint root_folder_id FK
         text path "unique when set"
         text source "import (request and manual are never written)"
+        text match_state "ready, matching, busy, blocked, timeout or notfound (0019)"
+        text match_note
+        int match_attempts
+        timestamptz match_next_at
     }
     library_albums {
         bigserial id PK
@@ -311,6 +315,7 @@ Notes:
 - `naming_config` (migration `0016`) holds the [naming settings](../features/naming-settings.md), one JSON row per app; no row means the defaults. It has no relation to the other tables.
 - `indexers` holds the Torznab, Newznab and definition-based indexers (migration `0015`; `0017` adds protocol `cardigann`, `definition_id` and the sealed `settings_enc`): the address, the sealed API key, priority, the caps the indexer reported (`caps`, `caps_at`) and its health (`failures`, `disabled_until`, `last_error`, `last_ok`). It has no relation to the other tables yet. See [Indexers](../features/indexers.md).
 - `library_artists` is the music library, keyed by the MusicBrainz id; `library_albums` (one per MusicBrainz release group, an Album, EP or Single), `library_tracks` (read from MusicBrainz when an album is first opened) and `library_track_files` (one row per audio file found, linked to its track when disc and number match). Only `source = import` is ever written. Everything cascades from the artist; a root folder cannot be deleted while an artist uses it. See [the Music library](../features/music-library.md).
+- `library_match_queue` (migration `0019`) holds music folders waiting to be matched with an artist by the background worker: `root_folder_id` (cascade delete), `path` (unique), `name`, `monitor`, `monitor_new_albums`, `state` (`matching`, `busy`, `nomatch`, `blocked`, `timeout`), `attempts`, `next_try_at`, `last_reason` and `added_at`. `library_artists` gained `match_state` (default `ready`, so existing artists are unaffected), `match_note`, `match_attempts` and `match_next_at`.
 - `library_series` is the series library, keyed by TMDB id (`language` is the per-series metadata language, default `en`; `episode_order` is `aired` or `group:<TMDB episode group id>`, and the seasons and episodes are numbered that way); `library_seasons` and `library_episodes` hold the seasons and episodes read from TMDB with their monitored flags; `library_episode_files` holds one row per video file found on disk (a file with several episodes lists them all in `episode_numbers`). Tags are a text array on the series, not a table. Everything cascades from the series; a root folder cannot be deleted while a series uses it. See [the Series library](../features/series-library.md).
 - `library_movies` is the movie library, keyed by TMDB id (about 25 columns of TMDB metadata, plus the release dates, collection, monitored flag, `collection_monitored` (migration `0018_movie_collection_monitored`; set by Movie and Collection at import, read by nothing yet), folder and path). `source` is `request` or `import`; nothing writes `manual`. `library_movie_files` holds one row per video file found on disk. A movie with at least one file row is Available on title pages and the request filters, independently of `media_items`.
 - `media_item_seasons` holds, for each scanned series, the seasons the library has (written by the scan, one extra call per series, replaced on every scan of that series). `tv_season_totals` caches TMDB's season list for a series, refreshed lazily when older than 7 days. Together they decide Partially Available. A series scanned before migration 0008 has no seasons and stays Available until it is scanned again.
