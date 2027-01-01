@@ -260,12 +260,29 @@
     A.call("POST", base() + "/sync", { cancel: true }).then(function (r) { if (r.ok) paintScan(r.data); });
   });
 
+  // A host name or IP address only: a scheme, path, port or space in it is a typo, and the message says so.
+  function hostError(v) {
+    if (!v) return 'You must provide a valid hostname or IP address';
+    if (/:\/\/|\//.test(v)) return 'Enter the host name or IP address only, without http:// or a path';
+    if (/\s/.test(v)) return 'The hostname must not contain spaces';
+    if (/^[0-9a-fA-F:.]*:[0-9a-fA-F:.]*$/.test(v) || /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(v)) return '';
+    return 'You must provide a valid hostname or IP address';
+  }
+  // What went wrong saving the Plex server, by the code the server gives: a typo, an unreachable server and a server
+  // the signed-in account does not own are different problems.
+  function plexSaveError(code) {
+    if (code === 'INVALID_URL' || code === 'INVALID_PORT') return 'The server address is not valid. Check the hostname and the port.';
+    if (code === 'CONNECTION_ERROR') return 'Could not reach a Plex server at that address. Check the hostname, the port and the SSL setting.';
+    if (code === 'NOT_OWNED') return 'That server is not owned by the Plex account you signed in with.';
+    return 'Failed to connect to Plex.';
+  }
+
   // Plex settings form
   var pLoading = false;
   function pErrors() {
     var e = {};
-    if (!$('p-host').value.trim()) e.phost = 'You must provide a valid hostname or IP address';
-    if (!/^\d+$/.test($('p-port').value.trim())) e.pport = 'You must provide a valid port number';
+    var phe = hostError($('p-host').value.trim()); if (phe) e.phost = phe;
+    if (!/^\d+$/.test($('p-port').value.trim()) || +$('p-port').value < 1 || +$('p-port').value > 65535) e.pport = 'You must provide a valid port number';
     var w = $('p-web').value.trim();
     if (w && !/^https?:\/\/[^\s/]+/.test(w)) e.pweb = 'You must provide a valid URL';
     else if (w && /\/$/.test(w) && false) e.pweb = 'URL must not end in a trailing slash';
@@ -329,7 +346,7 @@
     var close = UI.toast('Attempting to connect to Plex…', 'info', false);
     A.call('POST', '/settings/plex', { ip: $('p-host').value.trim(), port: +$('p-port').value, useSsl: $('p-ssl').checked, webAppUrl: $('p-web').value.trim() }).then(function (r) {
       pLoading = false; $('p-save-t').textContent = 'Save Changes'; pRender(); close();
-      if (!r.ok) { UI.toast('Failed to connect to Plex.', 'error'); return; }
+      if (!r.ok) { UI.toast(plexSaveError(r.data && r.data.error), 'error'); return; }
       $('sync').disabled = false;
       syncLibraries();
       UI.toast('Plex connection established successfully!', 'success');
@@ -339,8 +356,8 @@
   // Jellyfin / Emby settings form
   function jsErrors() {
     var e = {}, base = $('j-base').value.trim();
-    if (!$('j-host').value.trim()) e.jhost = 'You must provide a valid hostname or IP address';
-    if (!/^\d+$/.test($('j-port').value.trim())) e.jport = 'You must provide a valid port number';
+    var jhe = hostError($('j-host').value.trim()); if (jhe) e.jhost = jhe;
+    if (!/^\d+$/.test($('j-port').value.trim()) || +$('j-port').value < 1 || +$('j-port').value > 65535) e.jport = 'You must provide a valid port number';
     if (base && base.charAt(0) !== '/') e.jbase = 'URL base must have a leading slash';
     else if (base && base.slice(-1) === '/') e.jbase = 'URL base must not end in a trailing slash';
     return e;
@@ -364,7 +381,7 @@
     A.call('POST', '/settings/jellyfin', { hostname: $('j-host').value.trim(), port: +$('j-port').value, useSsl: $('j-ssl').checked, urlBase: $('j-base').value.trim(), serverType: serverType }).then(function (r) {
       $('j-save-t').textContent = 'Save Changes'; jsRender();
       if (r.ok) { UI.toast(name() + ' settings saved successfully!', 'success'); syncLibraries(); }
-      else UI.toast(r.data && (r.data.error === 'INVALID_URL' || r.data.error === 'CONNECTION_ERROR') ? 'Unable to connect to ' + name() + ' server.' : 'Something went wrong while saving ' + name() + ' settings.', 'error');
+      else UI.toast(r.data && r.data.error === 'INVALID_PORT' ? 'The port must be a number from 1 to 65535.' : r.data && (r.data.error === 'INVALID_URL' || r.data.error === 'CONNECTION_ERROR') ? 'Unable to connect to ' + name() + ' server.' : 'Something went wrong while saving ' + name() + ' settings.', 'error');
     });
   });
 
@@ -373,7 +390,7 @@
     var b = $('finish');
     b.disabled = true; b.textContent = 'Finishing…';
     A.call('POST', '/settings/initialize').then(function (r) {
-      if (r.ok) location.replace('/'); else { b.disabled = false; b.textContent = 'Finish Setup'; UI.toast('Something went wrong.', 'error'); }
+      if (r.ok) location.replace('/'); else { b.disabled = false; b.textContent = 'Finish Setup'; UI.toast(r.data && r.data.error === 'SETUP_INCOMPLETE' ? 'Save a media server and enable at least one library before finishing setup.' : 'Something went wrong.', 'error'); }
     });
   });
   jfRender(); pRender(); jsRender();

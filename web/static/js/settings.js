@@ -1,7 +1,7 @@
 // Settings > General and Settings > Media Server. Setup is forward-only (no Back button), so every choice made
 // there can be changed here: the application's own settings, and the media server's address, sign-in, libraries and
 // scan. The pages follow Seerr's (MIT, https://github.com/seerr-team/seerr) Settings > General, Plex, Jellyfin and
-// Tautulli pages in src/components/Settings: their fields, texts and messages, not their code. See
+// Tautulli pages (and Settings > Users, SettingsUsers) in src/components/Settings: their fields, texts and messages, not their code. See
 // THIRD_PARTY_LICENSES/seerr/NOTICE.md. Keys and tokens are only written here; the server never sends them back.
 (function () {
   'use strict';
@@ -34,46 +34,71 @@
   function errBox(box) { var e = h('div', { class: 'k-error', hidden: true }); box.appendChild(e); return function (m) { e.hidden = !m; e.textContent = m || ''; }; }
 
   // ---------------------------------------------------------------- General
+  // The lists Seerr offers: 37 display languages, TMDB's countries (with a search box) and TMDB's languages.
+  function lists() {
+    return Promise.all([A.call('GET', '/watchproviders/regions'), A.call('GET', '/languages'), A.call('GET', '/regions')]).catch(function () { return [{}, {}, {}]; }).then(function (x) {
+      return { regions: x[0] && x[0].ok ? x[0].data : [], langs: x[1] && x[1].ok ? x[1].data : [], countries: x[2] && x[2].ok ? x[2].data : [] };
+    });
+  }
+  // A drop-down list; a search box above it narrows the options when searchable. A saved value the list lacks is kept.
+  function pickList(items, value, noneText, searchable) {
+    var sel = h('select', { class: 'k-select', id: null }), box = h('div', { class: 'st-pick' });
+    var seen = {}, cur = value || '';
+    items.forEach(function (x) { seen[x[0]] = 1; });
+    if (value && !seen[value]) items = items.concat([[value, value]]);
+    function fill(q) {
+      sel.textContent = '';
+      if (noneText !== null) sel.appendChild(h('option', { value: '', text: noneText }));
+      items.forEach(function (x) {
+        if (q && x[1].toLowerCase().indexOf(q) < 0 && x[0] !== cur) return;
+        sel.appendChild(h('option', { value: x[0], text: x[1] }));
+      });
+      sel.value = cur;
+    }
+    fill('');
+    sel.addEventListener('change', function () { cur = sel.value; });
+    if (searchable) {
+      var q = h('input', { class: 'k-input', type: 'search', placeholder: 'Search', 'aria-label': 'Search the list' });
+      q.addEventListener('input', function () { fill(q.value.trim().toLowerCase()); });
+      box.appendChild(q);
+    }
+    box.appendChild(sel);
+    box.select = sel;
+    return box;
+  }
   function general(container) {
     var wrap = pageShell(container, 'General', 'The settings of the application itself.');
     wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
-    A.call('GET', '/settings/main').then(function (r) {
+    Promise.all([A.call('GET', '/settings/main'), lists()]).then(function (both) {
+      var r = both[0], L = both[1];
       wrap.removeChild(wrap.lastChild);
       if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the settings.')); return; }
       var m = r.data, server = NAMES[m.mediaServerType] || 'Media Server';
       var box = section(wrap, 'Application');
       var title = field('text', m.applicationTitle, { maxlength: 60 });
       var url = field('text', m.applicationUrl, { placeholder: 'https://castrarium.example.com' });
-      var local = h('input', { type: 'checkbox', checked: !!m.localLogin });
-      var ms = h('input', { type: 'checkbox', checked: !!m.mediaServerLogin });
-      var newms = h('input', { type: 'checkbox', checked: !!m.newMediaServerLogin });
-      var locale = field('text', m.locale, { placeholder: 'en', maxlength: 12 });
-      var region = field('text', m.discoverRegion, { placeholder: 'US', maxlength: 2 });
-      var stream = field('text', m.streamingRegion, { placeholder: 'US', maxlength: 2 });
-      var lang = field('text', m.originalLanguage, { placeholder: 'all, or a language such as en', maxlength: 12 });
+      var regionItems = L.regions.map(function (x) { return [x.iso_3166_1, x.english_name]; });
+      var locale = pickList(window.Profile.LOCALES, m.locale || 'en', null, false);
+      var region = pickList(L.countries.map(function (x) { return [x.iso_3166_1, x.english_name]; }), m.discoverRegion, 'Default (US)', true);
+      var stream = pickList(regionItems, m.streamingRegion, 'Default (US)', true);
+      var lang = pickList(L.langs.map(function (x) { return [x.iso_639_1, x.english_name]; }), m.originalLanguage === 'all' ? '' : m.originalLanguage, 'Default (All Languages)', false);
       box.appendChild(K.row('Application Title', title));
       box.appendChild(K.row('Application URL', h('div', {}, url, h('div', { class: 'dc-sub', text: 'Set this if Castrarium is reached through a reverse proxy; it is used in links in emails.' }))));
-      box.appendChild(K.row('Enable Local Sign-In', h('div', {}, local, h('div', { class: 'dc-sub', text: 'Allow users to sign in with an email address and password.' }))));
-      var msRow = K.row('Enable ' + server + ' Sign-In', h('div', {}, ms, h('div', { class: 'dc-sub', text: 'Allow users to sign in with their ' + server + ' account.' })));
-      if (m.mediaServerType !== 4) box.appendChild(msRow);
-      if (m.mediaServerType !== 4) box.appendChild(K.row('Enable New ' + server + ' Sign-In', h('div', {}, newms, h('div', { class: 'dc-sub', text: 'Allow ' + server + ' users who have not been imported to sign in.' }))));
-      box.appendChild(K.row('Display Language', h('div', {}, locale, h('div', { class: 'dc-sub', text: 'TMDB language for users who have not chosen their own. Empty means English.' }))));
-      box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Two-letter country code. Empty means US.' }))));
-      box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Two-letter country code for streaming availability. Empty means US.' }))));
-      box.appendChild(K.row('Original Language', lang));
-      var perms = PermEdit.render({ value: m.defaultPermissions, acting: window.App.me, target: null, serverName: server });
-      box.appendChild(K.row('Default Permissions', h('div', {}, h('div', { class: 'dc-sub', text: 'What users created by an import or a first sign-in may do. New users are never administrators.' }), perms.el)));
+      box.appendChild(K.row('Display Language', h('div', {}, locale, h('div', { class: 'dc-sub', text: 'TMDB language for users who have not chosen their own.' }))));
+      box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Filter content by regional availability' }))));
+      box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Where streaming services are shown' }))));
+      box.appendChild(K.row('Discover Language', h('div', {}, lang, h('div', { class: 'dc-sub', text: 'Filter content by original language' }))));
       var err = errBox(box), acts = actions(box);
       var save = btn('Save Changes', 'primary', function () {
         save.disabled = true; err('');
         A.call('POST', '/settings/main', {
-          applicationTitle: title.value, applicationUrl: url.value.trim(), localLogin: local.checked,
-          mediaServerLogin: ms.checked, newMediaServerLogin: newms.checked, defaultPermissions: perms.get(),
-          locale: locale.value.trim(), discoverRegion: region.value.trim().toUpperCase(), streamingRegion: stream.value.trim().toUpperCase(),
-          originalLanguage: lang.value.trim()
+          applicationTitle: title.value, applicationUrl: url.value.trim(),
+          locale: locale.select.value, discoverRegion: region.select.value, streamingRegion: stream.select.value,
+          originalLanguage: lang.select.value
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) || 'Could not save.'); return; }
+          window.App.pub.applicationTitle = title.value.trim() || 'Castrarium'; K.setTitle(); // the tab follows the new name at once
           toast('success', 'General settings saved successfully!');
         });
       });
@@ -103,6 +128,45 @@
       });
       kb.appendChild(K.row('API Key', h('div', {}, status, shown)));
       kb.appendChild(regen);
+    });
+  }
+
+  // ---------------------------------------------------------------- Users
+  // Seerr's Settings > Users: who can sign in, what new users may do, and the global request limits.
+  function users(container) {
+    var wrap = pageShell(container, 'Users', 'Who can sign in, what new users may do, and how many requests they may make.');
+    wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
+    A.call('GET', '/settings/main').then(function (r) {
+      wrap.removeChild(wrap.lastChild);
+      if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the settings.')); return; }
+      var m = r.data, server = NAMES[m.mediaServerType] || 'Media Server', box = section(wrap, 'Users');
+      var local = h('input', { type: 'checkbox', checked: !!m.localLogin });
+      var ms = h('input', { type: 'checkbox', checked: !!m.mediaServerLogin });
+      var newms = h('input', { type: 'checkbox', checked: !!m.newMediaServerLogin });
+      box.appendChild(K.row('Enable Local Sign-In', h('div', {}, local, h('div', { class: 'dc-sub', text: 'Allow users to sign in with an email address and password.' }))));
+      if (m.mediaServerType !== 4) {
+        box.appendChild(K.row('Enable ' + server + ' Sign-In', h('div', {}, ms, h('div', { class: 'dc-sub', text: 'Allow users to sign in with their ' + server + ' account.' }))));
+        box.appendChild(K.row('Enable New ' + server + ' Sign-In', h('div', {}, newms, h('div', { class: 'dc-sub', text: 'Allow ' + server + ' users who have not been imported to sign in.' }))));
+      }
+      var dq = m.defaultQuotas || { movie: { limit: 0, days: 7 }, tv: { limit: 0, days: 7 } };
+      var mq = K.quotaSelector('movie', dq.movie.limit, dq.movie.days), tq = K.quotaSelector('tv', dq.tv.limit, dq.tv.days);
+      box.appendChild(K.row('Global Movie Request Limit', mq.el));
+      box.appendChild(K.row('Global Series Request Limit', tq.el));
+      var perms = PermEdit.render({ value: m.defaultPermissions, acting: window.App.me, target: null, serverName: server });
+      box.appendChild(K.row('Default Permissions', h('div', {}, h('div', { class: 'dc-sub', text: 'What users created by an import or a first sign-in may do. New users are never administrators.' }), perms.el)));
+      var err = errBox(box), acts = actions(box);
+      var save = btn('Save Changes', 'primary', function () {
+        save.disabled = true; err('');
+        A.call('POST', '/settings/main', {
+          localLogin: local.checked, mediaServerLogin: ms.checked, newMediaServerLogin: newms.checked, defaultPermissions: perms.get(),
+          defaultQuotas: { movie: { limit: mq.get().limit, days: mq.get().days }, tv: { limit: tq.get().limit, days: tq.get().days } }
+        }).then(function (r2) {
+          save.disabled = false;
+          if (!r2.ok) { err(code(r2) || 'Could not save.'); return; }
+          toast('success', 'User settings saved successfully!');
+        });
+      });
+      acts.appendChild(save);
     });
   }
 
@@ -382,5 +446,5 @@
     });
   }
 
-  window.Settings = { general: general, mediaServer: mediaServer };
+  window.Settings = { general: general, users: users, mediaServer: mediaServer };
 })();

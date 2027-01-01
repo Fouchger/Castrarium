@@ -64,12 +64,15 @@ func (d *discoverAPI) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/genres/{kind}", h(d.genres))
 	mux.Handle("GET /api/v1/languages", h(d.languages))
 	mux.Handle("GET /api/v1/discover/preferences", h(d.preferences))
+	mux.Handle("GET /api/v1/search", h(d.search))
 	mux.Handle("GET /api/v1/search/keyword", h(d.searchNamed("keyword")))
 	mux.Handle("GET /api/v1/search/company", h(d.searchNamed("company")))
 	mux.Handle("GET /api/v1/watchproviders/regions", h(d.providerRegions))
+	mux.Handle("GET /api/v1/regions", h(d.regions))
 	mux.Handle("GET /api/v1/watchproviders/{kind}", h(d.providers))
 	d.titleRoutes(mux)
 	d.libraryRoutes(mux)
+	d.qualityRoutes(mux)
 	_ = auth.Admin
 }
 
@@ -614,6 +617,22 @@ func (d *discoverAPI) searchNamed(what string) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, out)
 	}
+}
+
+// regions is Seerr's GET /regions: every country TMDB knows, by English name (the Discover Region list).
+func (d *discoverAPI) regions(w http.ResponseWriter, r *http.Request) {
+	b, err := d.fetch(r.Context(), "/configuration/countries", url.Values{}, tmdbStaticTTL)
+	if err != nil {
+		d.fail(w, err, "regions")
+		return
+	}
+	var res []struct {
+		ISO         string `json:"iso_3166_1"`
+		EnglishName string `json:"english_name"`
+	}
+	_ = json.Unmarshal(b, &res)
+	sort.Slice(res, func(i, j int) bool { return res[i].EnglishName < res[j].EnglishName })
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (d *discoverAPI) providerRegions(w http.ResponseWriter, r *http.Request) {

@@ -451,7 +451,7 @@
         h('li', {}, 'Point Castrarium to the folder containing all of your ' + (cfg.music ? 'music' : (cfg.tv ? 'TV shows' : 'movies')) + ', not a specific one. e.g. ', h('code', { text: cfg.music ? cfg.rootEg : (cfg.tv ? '/tv' : '/movies') }), ' and not ',
           h('code', { text: cfg.music ? cfg.oneEg : (cfg.tv ? '/tv/show name' : '/movies/the matrix') }), '. Additionally, each ' + cfg.lower + ' must be in its own folder within the root/library folder.'),
         h('li', {}, 'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.'),
-        h('li', {}, 'Importing adds the artists to Castrarium and reads your files; it does not change them. Use Preview Rename afterwards if you want them renamed, which shows the new names first and changes nothing until you confirm.'))));
+        h('li', {}, 'Importing adds the ' + cfg.lowerMany + ' to Castrarium and reads your files; it does not change them. Use Preview Rename afterwards if you want them renamed, which shows the new names first and changes nothing until you confirm.'))));
     wrap.appendChild(h('h2', { class: 'lb-h2', text: 'Folders' }));
     var box = h('div', {}, K.spinner());
     wrap.appendChild(box);

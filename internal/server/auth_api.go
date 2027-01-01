@@ -307,7 +307,51 @@ func (a *authAPI) completeReset(w http.ResponseWriter, r *http.Request) {
 
 // ---- settings --------------------------------------------------------------------------
 
+// setupComplete says whether the wizard has what it needs to finish: a media server saved and at least one of its
+// libraries enabled. The page only enables Finish Setup then; the server checks it too, so the API cannot end setup early.
+func (a *authAPI) setupComplete(ctx context.Context) (bool, error) {
+	m, err := a.settings.Main(ctx)
+	if err != nil {
+		return false, err
+	}
+	var libs []store.JellyfinLibrary
+	switch m.MediaServerType {
+	case store.MediaServerPlex:
+		p, err := a.settings.Plex(ctx)
+		if err != nil {
+			return false, err
+		}
+		libs = p.Libraries
+	case store.MediaServerJellyfin, store.MediaServerEmby:
+		j, err := a.settings.Jellyfin(ctx)
+		if err != nil {
+			return false, err
+		}
+		if j.Host == "" {
+			return false, nil
+		}
+		libs = j.Libraries
+	default:
+		return false, nil
+	}
+	for _, l := range libs {
+		if l.Enabled {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (a *authAPI) initialize(w http.ResponseWriter, r *http.Request) {
+	ok, err := a.setupComplete(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "unable to read settings")
+		return
+	}
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "SETUP_INCOMPLETE") // no media server saved, or none of its libraries is enabled
+		return
+	}
 	if err := a.settings.SetInitialized(r.Context(), true); err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to save")
 		return
@@ -322,6 +366,7 @@ func mainView(m store.Main) map[string]any {
 		"newMediaServerLogin": m.NewMediaServerLogin, "defaultPermissions": m.DefaultPermissions,
 		"mediaServerType": m.MediaServerType, "apiKeySet": m.APIKeyHash != "",
 		"locale": m.Locale, "discoverRegion": m.DiscoverRegion, "streamingRegion": m.StreamingRegion, "originalLanguage": m.OriginalLanguage,
+		"defaultQuotas": m.DefaultQuotas,
 	}
 }
 
@@ -346,9 +391,18 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 		DiscoverRegion      *string `json:"discoverRegion"`
 		StreamingRegion     *string `json:"streamingRegion"`
 		OriginalLanguage    *string `json:"originalLanguage"`
+		DefaultQuotas       *store.DefaultQuotas `json:"defaultQuotas"`
 	}
 	if !decode(w, r, &body) {
 		return
+	}
+	if q := body.DefaultQuotas; q != nil {
+		for _, v := range []int{q.Movie.Limit, q.Movie.Days, q.TV.Limit, q.TV.Days} {
+			if v < 0 || v > 100 {
+				writeErr(w, http.StatusBadRequest, "request limits must be between 0 and 100")
+				return
+			}
+		}
 	}
 	for _, f := range []struct {
 		v  *string
@@ -383,6 +437,9 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		m.ApplicationURL = u
+	}
+	if body.DefaultQuotas != nil {
+		m.DefaultQuotas = *body.DefaultQuotas
 	}
 	if body.Locale != nil {
 		m.Locale = *body.Locale

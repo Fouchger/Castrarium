@@ -69,7 +69,7 @@
 .k-modal-title { margin: 0 0 4px; font-size: 20px; font-weight: 600; color: var(--accentDeep); }
 .k-modal-sub { margin: 0 0 12px; color: var(--helpTextColor); }
 .k-modal-body { margin: 14px 0; }
-.k-modal-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.k-modal-foot { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 8px; }
 .k-modal .k-row { grid-template-columns: 170px 1fr; padding: 10px 0; }
 
 /* ---- page chrome ---- */
@@ -137,3 +137,19 @@
 .um-menu a, .um-menu button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 10px 16px; color: var(--textColor); background: none; border: 0; font: inherit; cursor: pointer; text-align: left; }
 .um-menu a:hover, .um-menu button:hover { background: var(--menuItemHoverBackgroundColor); }
 .um-menu svg { width: 18px; height: 18px; color: var(--inkMuted); }
+
+/* Request limits: the quota selector, the profile cards and the request-modal card. */
+.k-quota { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; } .k-quota.off { opacity: .5; } .k-quota select.short { width: auto; min-width: 96px; } .k-q-units[hidden] { display: none; }
+.k-q-ov { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--ink); }
+.k-ring { flex: none; }
+.u-stat.over { border-color: #ef4444; background: linear-gradient(to top, rgba(127, 29, 29, .6), transparent); } .u-stat.over .t, .u-stat.over .u-quota { color: #ef4444; }
+.u-quota { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 13px; } .u-quota .v { font-size: 28px; font-weight: 600; margin: 0; }
+.rq-quota { border: 1px solid var(--hairline); border-radius: 6px; padding: 12px 14px; margin: 0 0 14px; cursor: pointer; } .rq-quota.red { color: #ef4444; }
+.rq-q-head { display: flex; align-items: center; gap: 10px; } .rq-q-t { font-size: 17px; } .rq-q-d { margin-top: 10px; color: var(--ink); } .rq-q-d a { color: var(--ink); }
+/* Discord user IDs: one input per ID with a remove button, and an Add User ID button (Seerr) */
+.n-ids { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.n-idrow { display: flex; gap: 8px; width: 100%; align-items: flex-start; }
+.n-idf { flex: 1; }
+.k-btn.sm { padding: 3px 8px; font-size: .85em; }
+.toast.warning { border-left-color: var(--warningColor); } .toast.warning .i { color: var(--warningColor); }
+.st-pick { display: flex; flex-direction: column; gap: 6px; }

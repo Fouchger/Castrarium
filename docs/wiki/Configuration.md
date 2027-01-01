@@ -9,7 +9,7 @@ The file `.env.example` lists the main settings. The table below and the [config
 |---|---|
 | `CASTRARIUM_APPDATA` | Host folder that holds every container's settings and data. |
 | `CASTRARIUM_PORT` | Host port Castrarium is published on. Default 6969. The installer can set it. |
-| `CASTRARIUM_VERSION` | Image version to run. Default: the release you installed (for example `0.0.3`). The installer can set it. In the source tree's compose file it is the build name shown in outgoing requests (default `dev`). |
+| `CASTRARIUM_VERSION` | Image version to run. Default: the release you installed (for example `0.0.4`). The installer can set it. In the source tree's compose file it is the build name shown in outgoing requests (default `dev`). |
 | `CASTRARIUM_UPDATE_CHECK=false` | Never look for a newer version of Castrarium (by default it asks github.com once a day and shows a notice to people who manage settings). The checkbox on System > About cannot turn it back on. |
 | `CASTRARIUM_SOLVER_URL` | Where the Cloudflare helper (Locksmith) is. The default, `http://solver:6970`, is already set in the compose file, so you normally do nothing. Set it empty to turn the helper off for indexers. |
 | `CASTRARIUM_TRUST_PROXY=true` | Believe `X-Forwarded-For`. Set this only behind a reverse proxy you control. It drives the per-IP sign-in limits. |

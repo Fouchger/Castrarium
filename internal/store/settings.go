@@ -34,6 +34,19 @@ type Main struct {
 	StreamingRegion     string `json:"streamingRegion"`  // "" means US
 	OriginalLanguage    string `json:"originalLanguage"` // default original-language filter of Discover; "" or all for none
 	APIKeyHash          string `json:"apiKeyHash,omitempty"`
+	DefaultQuotas       DefaultQuotas `json:"defaultQuotas"`
+}
+
+// Quota is a request limit: Limit requests (movies) or seasons (series) per Days days. 0 means unlimited.
+type Quota struct {
+	Limit int `json:"limit"`
+	Days  int `json:"days"`
+}
+
+// DefaultQuotas is the global request limit (Seerr: Settings > Users, Global Movie/Series Request Limit).
+type DefaultQuotas struct {
+	Movie Quota `json:"movie"`
+	TV    Quota `json:"tv"`
 }
 
 func DefaultMain() Main {
@@ -44,6 +57,7 @@ func DefaultMain() Main {
 		NewMediaServerLogin: true,
 		DefaultPermissions:  int64(auth.Request),
 		MediaServerType:     MediaServerNotConfigured,
+		DefaultQuotas:       DefaultQuotas{Movie: Quota{Days: 7}, TV: Quota{Days: 7}},
 	}
 }
 

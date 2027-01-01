@@ -562,6 +562,10 @@ func (a *authAPI) saveJellyfin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
+	if body.Port < 0 || body.Port > 65535 { // 0 means the default, 8096
+		writeErr(w, http.StatusBadRequest, "INVALID_PORT")
+		return
+	}
 	_, jf, ok := a.apiClient(w, r)
 	if !ok {
 		return

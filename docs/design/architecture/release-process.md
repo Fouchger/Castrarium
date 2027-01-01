@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `3b60b67` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `ef9d060` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -61,7 +61,7 @@ builds from source). The installer and what it does on a host are in
 [Production deployment](../../wiki/Production-Deployment.md).
 
 Image tags on `ghcr.io/fouchger/castrarium`: `dev`, `sha-<commit>`, `X.Y.Z` and `latest`. `latest` and `X.Y.Z` exist only
-after a release. Releases `v0.0.1`, `v0.0.2` and `v0.0.3` have been published.
+after a release. Releases `v0.0.1`, `v0.0.2`, `v0.0.3` and `v0.0.4` have been published.
 
 ## 4. Things to know
 
@@ -99,7 +99,8 @@ The notice says a newer version exists; the upgrade is `./upgrade.sh` (section 4
 
 - **What it reads.** The `version=X.Y.Z` line of the `RELEASE` file on `main` (`https://raw.githubusercontent.com/Fouchger/Castrarium/main/RELEASE`), first at start of use, then when someone opens System or at most once a day. One GET with `User-Agent: Castrarium/<version>` and no personal data; the body is cut at 4 KB. At most one request every **5 minutes** whoever asks; the answer is cached in memory (a restart asks again).
 - **What it accepts.** Only a plain `X.Y.Z` (each part at most six digits). The text is shown as text and never used to build a command, an address to fetch or an image tag; the release notes link is built from the same checked version. `0.0.10` counts as newer than `0.0.9`. A dev build (a version that is not `X.Y.Z`) is never compared and never asks.
-- **Who sees it.** Only people who may manage settings (`GET` and `PUT /system/update`, see the [API](../reference/api.md)). They get a banner under the header: "Castrarium X is available (you run Y)", the words `./upgrade.sh`, a link to the release notes, and a dismiss that is remembered **in that browser** (`localStorage`) for that version only, so the next release shows it again. System also has an **About** part: version, newest version, last checked, a checkbox to stop looking (settings group `updates`, on by default) and **Check now**.
+- **Who sees it.** Only people who may manage settings (`GET` and `PUT /system/update`, see the [API](../reference/api.md)). They get a banner under the header: "Castrarium X is available (you run Y)", the words `./upgrade.sh`, a link to the release notes, and a dismiss that is remembered **in that browser** (`localStorage`) for that version only, so the next release shows it again. System also has an **About** part, as Seerr's Settings > About (#363): the version with an **Out of Date**, **Up to Date** or **Version Check Disabled** badge (a link to the releases page), Total Media, Total Requests, Data Directory (the `/config` volume) and Time Zone (`GET /api/v1/settings/about`, `MANAGE_SETTINGS`), then the newest version, last checked, a checkbox to stop looking (settings group `updates`, on by default) and **Check now**, and two link lists, Getting Support (Documentation, which is the wiki, GitHub Discussions, Report a Problem, which is the issues page) and Support Castrarium (Make a Contribution). Seerr's Discord row is left out (Castrarium has none).
+- **The sidebar version badge (#363).** As Seerr's `VersionStatus`: an icon, bold "Castrarium Stable" or "Castrarium Develop", then the version or "Out of Date". It is grey when up to date, and yellow with white text and an arrow-up-circle icon when the check above finds a newer release; it links to System, is shown only to people who may manage settings, and refreshes every 60 seconds. Seerr also shows "N commits behind" for develop builds; Castrarium has release versions only, so it shows the version or "Out of Date". Checked in a browser with the API stubbed, not against a live stack.
 - **When nothing is shown and nothing breaks.** A dev build, the setting off, `CASTRARIUM_UPDATE_CHECK=false` (the setting cannot override it), GitHub unreachable or a bad answer (logged as a warning; About says the check failed). `CASTRARIUM_UPDATE_URL` (not in the manual; for tests and a faked newer version) points the check at another `RELEASE` file.
 - **Timing to know about.** `RELEASE` on `main` changes when the release pull request merges, and the images and the GitHub release appear a few minutes later (the 10-minute schedule), while `upgrade.sh` reads the GitHub latest release. In that window the banner can name a version that `upgrade.sh` does not offer yet. That follows from the two sources; the developer did not mention it.
 - **Tested** with unit tests (version parsing and comparison, permission: a member gets 403 and GitHub is not asked, cache, setting on and off, dev build, environment off, GitHub down) and in a browser on a throwaway stack at version 0.0.1 with a faked `RELEASE` naming 0.0.9. **Not tested:** a real answer from GitHub.

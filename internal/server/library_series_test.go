@@ -62,8 +62,9 @@ func setupSeriesLibrary(t *testing.T) *env {
 			fmt.Fprintf(w, `{"id":%d,"name":%q,"overview":"About %s","status":%q,"first_air_date":%q,"last_air_date":"2019-05-19","episode_run_time":[60],
 				"original_language":"en","origin_country":["US"],"vote_average":8.4,"poster_path":"/p%d.jpg","backdrop_path":null,
 				"genres":[{"name":"Drama"}],"networks":[{"name":"HBO"}],"seasons":%s,
-				"external_ids":{"imdb_id":%q,"tvdb_id":121361},"content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-MA"}]}}`,
-				id, name, name, status, first, id, seasons, imdb)
+				"external_ids":{"imdb_id":%q,"tvdb_id":121361},"content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-MA"}]},
+				"alternative_titles":{"results":[{"title":%q},{"title":"Throne Games"},{"title":"throne games"},{"title":""}]}}`,
+				id, name, name, status, first, id, seasons, imdb, name)
 		}
 		switch r.URL.Path {
 		case "/tv/1399":
@@ -1062,5 +1063,29 @@ func TestSeriesRenameExtras(t *testing.T) {
 	}
 	if !said {
 		t.Fatalf("the result must name the subtitle file that kept its name: %v", res["results"])
+	}
+}
+
+// A series keeps TMDB's other names (once each, without its own title) so the Series page search can find it by them.
+func TestSeriesAlternateTitles(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	root := t.TempDir()
+	e.addTVRoot(t, root)
+	show := filepath.Join(root, "Game Show (2011)")
+	writeFile(t, filepath.Join(show, "Season 1", "Game.Show.S01E01.1080p.WEB-DL.mkv"), 1000)
+	code, _ := o.do("POST", "/api/v1/libraryimport/series", []map[string]any{{"path": show, "tmdbId": 1399}})
+	want(t, "import", code, 200)
+	code, body := o.do("GET", "/api/v1/library/series", nil)
+	want(t, "list", code, 200)
+	list, _ := body["results"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("list: %v", body)
+	}
+	alt, _ := list[0].(map[string]any)["alternateTitles"].([]any)
+	if len(alt) != 1 || alt[0] != "Throne Games" {
+		t.Fatalf("alternateTitles = %v, want [Throne Games]", alt)
 	}
 }

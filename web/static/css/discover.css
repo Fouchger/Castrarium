@@ -547,3 +547,31 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .st-key code { padding: 6px 10px; border-radius: 6px; background: var(--hairline); word-break: break-all; }
 .rn-extra { font-size: 12px; opacity: .8; padding-left: 12px; }
 .lb-pill svg { width: 12px; height: 12px; vertical-align: -2px; color: inherit; }
+
+/* Recent Requests row: Seerr's request card */
+.rc { position: relative; display: flex; width: 24rem; max-width: 86vw; border-radius: .75rem; overflow: hidden; padding: 1rem; background: #1f2937 center/cover; box-shadow: 0 0 0 1px #374151; color: #9ca3af; }
+.rc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-right: 1rem; }
+.rc-kind { font-size: .75rem; font-weight: 500; color: #fff; }
+.rc-title { font-size: 1.125rem; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.rc-title:hover { text-decoration: underline; }
+.rc-f { display: flex; align-items: center; gap: .5rem; margin-top: .35rem; font-size: .875rem; }
+.rc-f .l { font-weight: 700; }
+.rc-seasons { display: flex; gap: .5rem; overflow-x: auto; }
+.rc-pw { width: 7rem; flex: none; align-self: flex-start; }
+.rc-poster { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: .5rem; display: block; background: #374151; }
+.rc-none { display: flex; align-items: center; justify-content: center; color: #6b7280; }
+@media (max-width: 639px) { .rc { width: 18rem; } .rc-pw { width: 5rem; } .rc-f .l { display: none; } }
+.rc-ph { height: 11.5rem; background: #374151; animation: rcp 1.5s ease-in-out infinite; } @keyframes rcp { 50% { opacity: .5; } }
+.rc .rl-user, .rc .rl-user span { color: #fff; font-weight: 600; text-decoration: none; }
+.rq-row .rq-st-h, .rq-row .rq-st-c { min-width: 120px; text-align: right; } .rq-row.head .rq-st-h { font-weight: 700; }
+/* Request card buttons (Seerr's RequestCard) */
+.rc-acts { display: flex; gap: .5rem; margin-top: auto; padding-top: .75rem; }
+.rc-btn { display: inline-flex; align-items: center; gap: .375rem; padding: .25rem .75rem; border-radius: .375rem; border: 1px solid transparent; font: inherit; font-size: .875rem; font-weight: 500; color: #fff; cursor: pointer; }
+.rc-btn svg { width: 1rem; height: 1rem; } .rc-btn:disabled { opacity: .5; cursor: default; }
+.rc-btn.primary { background: var(--accentDeep); } .rc-btn.ok { background: #16a34a; } .rc-btn.bad { background: #b91c1c; }
+@media (max-width: 639px) { .rc-btn span { display: none; } }
+/* Custom Filters dialog */
+.cf-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--hairlineStrong, #374151); } .cf-name { flex: 1; font-weight: 600; }
+.cf-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; } .cf-row .lb-sel { flex: 1; min-width: 0; }
+.cf-l { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 13px; } .cf-none { opacity: .7; }
+.sr-mv { display: inline-flex; align-items: center; gap: 4px; } .sr-mv .lb-ic:disabled { opacity: .3; }

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Discover, title pages, requests and the Requests page, issues, watchlist and blocklist; see section 3 for what is not built) |
 | Owner | Fouchger |
-| Verified against | `7fddde6` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
+| Verified against | `ef9d060` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
 
@@ -27,14 +27,15 @@ Non-goals today: 4K requests, quotas, notifications. **Requests are never sent t
 
 | Area | Seerr | Castrarium today |
 |---|---|---|
-| Fulfilling a request | Sends it to Radarr or Sonarr | **Not ported, by decision** ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)): Castrarium never connects to Radarr or Sonarr. A request is a row; approving it only changes its status (and adds the title to the library as Requested). No download happens yet. There is no Remove from Radarr or Sonarr and no profile or folder choice. `serviceErrors` is always empty |
+| Fulfilling a request | Sends it to Radarr or Sonarr | **Not ported, by decision** ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)): Castrarium never connects to Radarr or Sonarr. A request is a row; approving it only changes its status (and adds the title to the library as Requested). No download happens yet. There is no Remove from Radarr or Sonarr and no folder choice. Quality profiles are Castrarium's own (see section 5): a request can name one, but nothing uses it until the downloader exists. `serviceErrors` is always empty |
 | Failed requests | Set when the download service fails | An approved **movie** request is set to status 4 (failed) when TMDB answers 404 for the title (checked whenever approved movie requests are picked up into the Movies library: on approval, on the library list and at startup). A TMDB outage leaves it alone. TV requests are never marked failed. Nothing is sent to a download service |
 | 4K | Separate requests and servers | `is4k: true` is refused (400). The `is_4k` column exists and is always false |
-| Quotas | Per user | None |
+| Quotas | Per user | Built (#121, #389): global limits in Settings > Users, a per-user override, enforced when a request is made. Changing the owner or seasons of an existing request is not checked. See [auth and first run](auth-and-first-run.md) section 7 |
 | Partial availability | Computed from seasons | Built, season level only: see 4.2. Existing libraries stay Available until they are scanned again |
 | TMDB language and region | From the user's settings | Built: user setting, then the global setting, then `en` and `US`. Some lookups still use `en` (season totals, request edits). Title pages format dates and the budget in the caller's locale and the discover filter drawer starts from the caller's regions (`GET /discover/preferences`); the Series and Music pages still use en-GB dates |
 | Library state | Radarr and Sonarr availability | Titles found by the [library scan](auth-and-first-run.md) (`media_items`, with their seasons), movies with a file in the [Movies library](folders-and-movies.md), or titles marked by hand (`media_overrides`) |
-| Slider editor, hide-available and hide-requested settings, header search | Yes | Not built |
+| Slider editor, hide-available and hide-requested settings | Yes | Not built |
+| Header search | Search Results page | Built (#406): see section 6. The Movies and Music pages' own library search is not built; the Series page has one (#419) |
 | Issues list page, issue thread page, blocklist page | Yes | Not built. The API exists for all of them |
 | Profile and user watchlist pages | Yes | Placeholders (`#/profile/watchlist`, `#/users/{id}/watchlist`). The watchlist list page `#/discover/watchlist` works |
 | "Deleted" request filter | Titles removed from the library | Always empty: nothing produces the status behind it |
@@ -184,8 +185,9 @@ available, and `processing` as approved requests whose title is not.
 removing needs only sign-in. The title text is sent by the browser and stored as given (300 characters at most); TMDB
 is not asked.
 
-**Recently Added and Recent Requests.** Recently Added needs `RECENT_VIEW` (403 without; the Discover home only asks for it when the user has the permission). Recent Requests (the 20 newest
-requests) is shown to callers with `MANAGE_REQUESTS` or `REQUEST_VIEW`.
+**Recently Added and Recent Requests.** Recently Added needs `RECENT_VIEW` (403 without; the Discover home only asks for it when the user has the permission). Recent Requests is shown to everyone (#403): the Discover row asks for the 10 newest requests of `GET /request`, which gives a plain user only their own. It draws Seerr's request card (below), and "Requested by" shows only to callers with `MANAGE_REQUESTS` or `REQUEST_VIEW`.
+
+**Quality profiles (#415).** Seerr takes profiles from a Radarr or Sonarr server; Castrarium never connects to them, so the profiles are its own, in `quality_profiles`, managed in Settings > Quality Profiles (`MANAGE_SETTINGS`), separately for movies and series. The first profile of a kind is its default; deleting the default hands it to another. A request with no `profileId` gets its kind's default (or none if the kind has no profiles). `profileId` on `POST /request` and `PUT /request/{id}` needs `REQUEST_ADVANCED` or `MANAGE_REQUESTS` (else 403). The request modal and Edit Request / Approve Request show a Quality Profile picker to those callers (`AdvancedRequester`), and the request card shows "Profile <name>" under Modified. The quick Approve buttons approve with the profile already on the request. **What a profile asks of a download (qualities, sizes, cut-offs) and the Processing, progress and episode chips follow the downloader (#281); today a profile is only a name.** The series-detail and Series Library Import profile selectors are #426.
 
 **Blocklist.** `MANAGE_BLOCKLIST` adds and removes; `MANAGE_BLOCKLIST` or `VIEW_BLOCKLIST` lists. Blocklisting stops
 new requests (412) and shows status 6 unless the title is available. Existing requests, issues and watchlist rows are
@@ -216,8 +218,12 @@ compiled into the program.
   `MANAGE_REQUESTS` or `REQUEST_VIEW` may open). Filters: media type, the filters above, sort (most recent or last
   modified) and direction, page size 5, 10, 25, 50 or 100. The choices are remembered in the browser
   (`rl-filter-settings`); a first visit shows pending requests. Row actions: Approve and Decline (`MANAGE_REQUESTS`,
-  pending), Edit Request (a season picker for series; no server or profile fields), Retry (failed), Delete (not
+  pending), Edit Request (a season picker for series; no server field; a Quality Profile picker for `REQUEST_ADVANCED` and `MANAGE_REQUESTS`), Retry (failed), Delete (not
   pending, two clicks), Cancel Request (the requester, pending, two clicks).
+- **The request dialogs (#414).** The series dialog has Seerr's columns (Season, # of Episodes, Status) with a badge per season (Not Requested, Pending, Requested, Partially Available, Available); seasons already requested by anyone or in the library are ticked and locked. Its button is off and reads **Select Season(s)** with nothing ticked, then **Request 1 Season** / **Request N Seasons**, and **Already Requested** when every season is taken. The request limit card (remaining, expandable details; for a series what the chosen seasons leave) is at the top, and **Request** is off when they do not fit. The edit dialog is titled **Pending Movie Request** or **Pending Request** (series); only the movie dialog has the red **Cancel Request** button (the requester who may edit; no confirm step, as Seerr). The first visit to the Requests page shows Pending and saves the filter you pick, as Seerr (an auto-approved request is not pending, so it can look empty until All is chosen). A request whose title was deleted shows Deleted (or Pending); Failed and Pending-deleted badges link to the title's Manage panel, and a manager's badge links to `?manage=1`, which opens the panel on the title page (the mark is removed when it closes). Not checked against a running Seerr: the movie edit dialog as a requester with Request Advanced, and Seerr's Plex "Play on" badge link (managers go to Manage).
+- **Header search and Search Results (#406).** The header box (placeholder "Search Movies & Series") goes to `#/search?query=...` 300 ms after typing: a new history entry the first time, a replaced one while already on the page. **Enter** only leaves the box, **clear** empties it and goes back to the page you came from (home when you arrived by a link). The page shows the same cards as the discover lists (movie, series and person), endless scrolling and "No results." `GET /api/v1/search` is in the [API reference](../reference/api.md#discover-and-metadata). Not compared live with Seerr: the look of the box (colours and rounding follow the source), and real TMDB results (a stub was used).
+- **Discover request card (#409).** The Recent Requests card has Seerr's buttons through `RequestList.cardActions`, the same calls and edit dialog as the Requests page: **Retry** (failed, `MANAGE_REQUESTS`), **Approve** and **Decline** (pending, `MANAGE_REQUESTS`), **Edit** (pending, its owner without manage, for a series or with `REQUEST_ADVANCED`) and **Cancel** (pending, its owner without manage, no confirm). After a change the card repaints, a cancelled or deleted request leaves the row and the pending badge updates. A request whose title cannot be read shows the **Movie Not Found** / **Series Not Found** card (Seerr's `RequestCardError`) with its status and **Delete** for `MANAGE_REQUESTS`. Unlike Seerr, the card shows no download progress and is refreshed only after its own actions.
+- **Watchlist and Filters (#403, #404).** Your Watchlist stays hidden while empty unless the person syncs their watchlist (movies or series), then shows "Media added to your Plex Watchlist will appear here." The Filters drawer closes when the address changes to another page (changing a filter uses `replaceState`, so it stays open).
 - **Sidebar badge.** Callers with `MANAGE_REQUESTS` or `REQUEST_VIEW` see the number of pending requests (all users')
   beside Requests, refreshed whenever a request action succeeds. There is no polling.
 - **Discover home sliders:** Recently Added, Recent Requests, Your Watchlist, Trending, Popular, Genres, Upcoming,
@@ -263,6 +269,7 @@ stubs, never against live TMDB, Rotten Tomatoes, IMDb, Plex or Jellyfin.
 
 - The `deleted` filter is always empty (requests are deleted outright), and only movie requests can fail.
 - The Series and Music pages still show dates in en-GB, whatever the caller's locale.
+- TMDB's own lists repeat some series on later pages (60 rows, 54 distinct on discover/tv); like Seerr, Castrarium keeps each once (#405).
 - A TMDB outage during a genre or language lookup shows as a TMDB error (502 or 503). This is deliberate: a 404 would wrongly say the genre does not exist.
 
 ## 13. Open questions

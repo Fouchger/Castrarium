@@ -267,6 +267,13 @@ func (s *Users) SetUsername(ctx context.Context, id int64, username string) erro
 	return err
 }
 
+// SetQuotas stores a user's own request limits; nil means "use the global limit".
+func (s *Users) SetQuotas(ctx context.Context, id int64, movieLimit, movieDays, tvLimit, tvDays *int) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET movie_quota_limit=$2, movie_quota_days=$3, tv_quota_limit=$4, tv_quota_days=$5, updated_at=now() WHERE id=$1`,
+		id, movieLimit, movieDays, tvLimit, tvDays)
+	return err
+}
+
 func (s *Users) SetPasswordHash(ctx context.Context, id int64, hash string) error {
 	_, err := s.db.Exec(ctx, `UPDATE users SET password_hash=NULLIF($2,''), updated_at=now() WHERE id=$1`, id, hash)
 	return err
@@ -357,6 +364,18 @@ func (s *Users) ByPlexID(ctx context.Context, plexID int64) (User, error) {
 func (s *Users) UpdatePlex(ctx context.Context, id, plexID int64, email, plexUsername, avatar, tokenEnc string) error {
 	_, err := s.db.Exec(ctx, `UPDATE users SET plex_id=$2, email=$3, plex_username=NULLIF($4,''), avatar=$5,
 		plex_token=NULLIF($6,''), user_type=1, updated_at=now() WHERE id=$1`, id, plexID, NormalizeEmail(email), plexUsername, avatar, tokenEnc)
+	if isUnique(err) {
+		return ErrEmailTaken
+	}
+	return err
+}
+
+// RefreshPlex brings an existing user up to date from the Plex account list (the import dialog's Sync): email, Plex
+// username and avatar change; the Plex token is left alone, and a local account becomes a Plex account.
+func (s *Users) RefreshPlex(ctx context.Context, id, plexID int64, email, plexUsername, avatar string) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET email=$3, plex_username=NULLIF($4,''), avatar=CASE WHEN $5='' THEN avatar ELSE $5 END,
+		plex_id=CASE WHEN user_type=2 THEN $2 ELSE plex_id END, user_type=CASE WHEN user_type=2 THEN 1 ELSE user_type END,
+		updated_at=now() WHERE id=$1`, id, plexID, NormalizeEmail(email), plexUsername, avatar)
 	if isUnique(err) {
 		return ErrEmailTaken
 	}

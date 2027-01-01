@@ -341,11 +341,20 @@ func (a *authAPI) getUserSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "unable to read settings")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"username": u.Username, "email": u.Email, "locale": us.Locale, "discoverRegion": us.DiscoverRegion,
 		"streamingRegion": us.StreamingRegion, "originalLanguage": us.OriginalLanguage,
 		"watchlistSyncMovies": us.WatchlistSyncMovies, "watchlistSyncTv": us.WatchlistSyncTV,
-	})
+		"movieQuotaLimit": u.MovieQuotaLimit, "movieQuotaDays": u.MovieQuotaDays, "tvQuotaLimit": u.TVQuotaLimit, "tvQuotaDays": u.TVQuotaDays,
+	}
+	// The global limits are shown beside an unset override, as in Seerr.
+	def := store.DefaultMain().DefaultQuotas
+	if m, err := a.settings.Main(r.Context()); err == nil {
+		def = m.DefaultQuotas
+	}
+	out["globalMovieQuotaLimit"], out["globalMovieQuotaDays"] = def.Movie.Limit, def.Movie.Days
+	out["globalTvQuotaLimit"], out["globalTvQuotaDays"] = def.TV.Limit, def.TV.Days
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (a *authAPI) saveUserSettings(w http.ResponseWriter, r *http.Request) {
@@ -362,9 +371,19 @@ func (a *authAPI) saveUserSettings(w http.ResponseWriter, r *http.Request) {
 		OriginalLanguage    string  `json:"originalLanguage"`
 		WatchlistSyncMovies bool    `json:"watchlistSyncMovies"`
 		WatchlistSyncTV     bool    `json:"watchlistSyncTv"`
+		MovieQuotaLimit     *int    `json:"movieQuotaLimit"`
+		MovieQuotaDays      *int    `json:"movieQuotaDays"`
+		TVQuotaLimit        *int    `json:"tvQuotaLimit"`
+		TVQuotaDays         *int    `json:"tvQuotaDays"`
 	}
 	if !decode(w, r, &body) {
 		return
+	}
+	for _, v := range []*int{body.MovieQuotaLimit, body.MovieQuotaDays, body.TVQuotaLimit, body.TVQuotaDays} {
+		if v != nil && (*v < 0 || *v > 100) {
+			writeErr(w, http.StatusBadRequest, "request limits must be between 0 and 100")
+			return
+		}
 	}
 	bad := func(v string, re *regexp.Regexp) bool { return v != "" && !re.MatchString(v) }
 	if bad(body.Locale, reLocale) || bad(body.DiscoverRegion, reRegion) ||
@@ -408,6 +427,13 @@ func (a *authAPI) saveUserSettings(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to save")
 		return
+	}
+	// Seerr: a user's own limits are changed only by someone else, and only for a user who is not exempt from limits.
+	if who := identityOf(r).User; who.ID != u.ID && auth.HasAny(who.Permissions, auth.ManageUsers) && !auth.HasAny(u.Permissions, auth.ManageUsers) {
+		if err := a.users.SetQuotas(ctx, u.ID, body.MovieQuotaLimit, body.MovieQuotaDays, body.TVQuotaLimit, body.TVQuotaDays); err != nil {
+			writeErr(w, http.StatusInternalServerError, "unable to save")
+			return
+		}
 	}
 	a.getUserSettings(w, r)
 }
