@@ -465,6 +465,9 @@ func (a *authAPI) savePlex(w http.ResponseWriter, r *http.Request) {
 	if cur.MachineID == id.MachineID {
 		p.Libraries = cur.Libraries // same server: keep the library choices
 	}
+	if in.WebAppURL != "" {
+		p.WebAppURL = strings.TrimRight(p.WebAppURL, "/")
+	}
 	if err := a.settings.SavePlex(ctx, p); err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to save")
 		return

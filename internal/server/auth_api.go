@@ -67,6 +67,7 @@ func (a *authAPI) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/settings/main", need(a.saveMain, auth.ManageSettings))
 	mux.Handle("POST /api/v1/settings/main/regenerate", need(a.regenerateKey, auth.Admin))
 
+	a.mediaSettingsRoutes(mux)
 	a.jellyfinRoutes(mux)
 	a.plexRoutes(mux)
 	a.scanAPIRoutes(mux)

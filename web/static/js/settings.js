@@ -1,0 +1,386 @@
+// Settings > General and Settings > Media Server. Setup is forward-only (no Back button), so every choice made
+// there can be changed here: the application's own settings, and the media server's address, sign-in, libraries and
+// scan. The pages follow Seerr's (MIT, https://github.com/seerr-team/seerr) Settings > General, Plex, Jellyfin and
+// Tautulli pages in src/components/Settings: their fields, texts and messages, not their code. See
+// THIRD_PARTY_LICENSES/seerr/NOTICE.md. Keys and tokens are only written here; the server never sends them back.
+(function () {
+  'use strict';
+  var h = K.h, A = CastrariumAPI;
+  var NAMES = { 1: 'Plex', 2: 'Jellyfin', 3: 'Emby' };
+  function toast(kind, text) { UI.toast(text, kind); }
+  function code(r) { return (r && r.data && (r.data.error || r.data.message)) || ''; }
+  function pageShell(container, title, intro) {
+    container.textContent = '';
+    var wrap = h('div', { class: 'dc-page fd-page' });
+    container.appendChild(wrap);
+    wrap.appendChild(h('h1', { class: 'dc-h1', text: title }));
+    if (intro) wrap.appendChild(h('p', { class: 'dc-sub fd-intro', text: intro }));
+    return wrap;
+  }
+  function section(wrap, title, desc) {
+    wrap.appendChild(h('h2', { class: 'st-h2', text: title }));
+    if (desc) wrap.appendChild(h('p', { class: 'dc-sub', text: desc }));
+    var box = h('div', { class: 'fd-form' });
+    wrap.appendChild(box);
+    return box;
+  }
+  function field(type, value, extra) {
+    var o = { type: type, value: value == null ? '' : String(value), spellcheck: 'false', class: 'k-input' };
+    for (var k in extra) o[k] = extra[k];
+    return h('input', o);
+  }
+  function actions(box) { var d = h('div', { class: 'fd-formacts' }); box.appendChild(d); return d; }
+  function btn(text, cls, fn) { return h('button', { class: 'k-btn' + (cls ? ' ' + cls : ''), type: 'button', text: text, onclick: fn }); }
+  function errBox(box) { var e = h('div', { class: 'k-error', hidden: true }); box.appendChild(e); return function (m) { e.hidden = !m; e.textContent = m || ''; }; }
+
+  // ---------------------------------------------------------------- General
+  function general(container) {
+    var wrap = pageShell(container, 'General', 'The settings of the application itself.');
+    wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
+    A.call('GET', '/settings/main').then(function (r) {
+      wrap.removeChild(wrap.lastChild);
+      if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the settings.')); return; }
+      var m = r.data, server = NAMES[m.mediaServerType] || 'Media Server';
+      var box = section(wrap, 'Application');
+      var title = field('text', m.applicationTitle, { maxlength: 60 });
+      var url = field('text', m.applicationUrl, { placeholder: 'https://castrarium.example.com' });
+      var local = h('input', { type: 'checkbox', checked: !!m.localLogin });
+      var ms = h('input', { type: 'checkbox', checked: !!m.mediaServerLogin });
+      var newms = h('input', { type: 'checkbox', checked: !!m.newMediaServerLogin });
+      var locale = field('text', m.locale, { placeholder: 'en', maxlength: 12 });
+      var region = field('text', m.discoverRegion, { placeholder: 'US', maxlength: 2 });
+      var stream = field('text', m.streamingRegion, { placeholder: 'US', maxlength: 2 });
+      var lang = field('text', m.originalLanguage, { placeholder: 'all, or a language such as en', maxlength: 12 });
+      box.appendChild(K.row('Application Title', title));
+      box.appendChild(K.row('Application URL', h('div', {}, url, h('div', { class: 'dc-sub', text: 'Set this if Castrarium is reached through a reverse proxy; it is used in links in emails.' }))));
+      box.appendChild(K.row('Enable Local Sign-In', h('div', {}, local, h('div', { class: 'dc-sub', text: 'Allow users to sign in with an email address and password.' }))));
+      var msRow = K.row('Enable ' + server + ' Sign-In', h('div', {}, ms, h('div', { class: 'dc-sub', text: 'Allow users to sign in with their ' + server + ' account.' })));
+      if (m.mediaServerType !== 4) box.appendChild(msRow);
+      if (m.mediaServerType !== 4) box.appendChild(K.row('Enable New ' + server + ' Sign-In', h('div', {}, newms, h('div', { class: 'dc-sub', text: 'Allow ' + server + ' users who have not been imported to sign in.' }))));
+      box.appendChild(K.row('Display Language', h('div', {}, locale, h('div', { class: 'dc-sub', text: 'TMDB language for users who have not chosen their own. Empty means English.' }))));
+      box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Two-letter country code. Empty means US.' }))));
+      box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Two-letter country code for streaming availability. Empty means US.' }))));
+      box.appendChild(K.row('Original Language', lang));
+      var perms = PermEdit.render({ value: m.defaultPermissions, acting: window.App.me, target: null, serverName: server });
+      box.appendChild(K.row('Default Permissions', h('div', {}, h('div', { class: 'dc-sub', text: 'What users created by an import or a first sign-in may do. New users are never administrators.' }), perms.el)));
+      var err = errBox(box), acts = actions(box);
+      var save = btn('Save Changes', 'primary', function () {
+        save.disabled = true; err('');
+        A.call('POST', '/settings/main', {
+          applicationTitle: title.value, applicationUrl: url.value.trim(), localLogin: local.checked,
+          mediaServerLogin: ms.checked, newMediaServerLogin: newms.checked, defaultPermissions: perms.get(),
+          locale: locale.value.trim(), discoverRegion: region.value.trim().toUpperCase(), streamingRegion: stream.value.trim().toUpperCase(),
+          originalLanguage: lang.value.trim()
+        }).then(function (r) {
+          save.disabled = false;
+          if (!r.ok) { err(code(r) || 'Could not save.'); return; }
+          toast('success', 'General settings saved successfully!');
+        });
+      });
+      acts.appendChild(save);
+
+      var kb = section(wrap, 'API Key', 'Other programs use this key to talk to Castrarium. It is shown once, when it is created.');
+      var status = h('div', { class: 'dc-sub', text: m.apiKeySet ? 'An API key is set.' : 'There is no API key.' });
+      var shown = h('div', { class: 'st-key', hidden: true });
+      var kerr = errBox(kb), armed = false;
+      var regen = btn(m.apiKeySet ? 'Generate a New Key' : 'Generate a Key', 'warning', function () {
+        if (m.apiKeySet && !armed) {
+          armed = true; regen.textContent = 'Click again: the current key stops working';
+          setTimeout(function () { armed = false; regen.textContent = 'Generate a New Key'; }, 5000);
+          return;
+        }
+        armed = false; regen.disabled = true; kerr('');
+        A.call('POST', '/settings/main/regenerate').then(function (r2) {
+          regen.disabled = false;
+          if (!r2.ok) { kerr(code(r2) || 'Could not create a key.'); return; }
+          m.apiKeySet = true; regen.textContent = 'Generate a New Key';
+          status.textContent = 'An API key is set. This is the only time it is shown:';
+          shown.hidden = false; shown.textContent = '';
+          var c = h('code', { text: r2.data.apiKey });
+          shown.appendChild(c);
+          shown.appendChild(btn('Copy', '', function () { if (navigator.clipboard) navigator.clipboard.writeText(r2.data.apiKey).then(function () { toast('success', 'Copied.'); }); }));
+        });
+      });
+      kb.appendChild(K.row('API Key', h('div', {}, status, shown)));
+      kb.appendChild(regen);
+    });
+  }
+
+  // ---------------------------------------------------------------- Media Server
+  function mediaServer(container) {
+    var wrap = pageShell(container, 'Media Server', 'Where Castrarium finds your libraries and who may sign in. What you chose in setup can be changed here.');
+    wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
+    A.call('GET', '/settings/main').then(function (r) {
+      wrap.removeChild(wrap.lastChild);
+      if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the settings.')); return; }
+      var type = r.data.mediaServerType;
+      if (!NAMES[type]) { wrap.appendChild(K.alert('info', 'No media server is configured.')); return; }
+      var head = h('div', { class: 'dc-sub' }, 'Media server type: ', h('strong', { text: NAMES[type] }));
+      wrap.appendChild(head);
+      if (type === 1) plexSettings(wrap); else jellyfinSettings(wrap, type);
+    });
+  }
+
+  function portOK(v) { return /^\d+$/.test(v) && +v >= 1 && +v <= 65535; }
+  function baseErr(v) { return v && v.charAt(0) !== '/' ? 'URL base must have a leading slash' : v && v.slice(-1) === '/' ? 'URL base must not end in a trailing slash' : ''; }
+  function urlErr(v) { return v && !/^https?:\/\/[^\s/]+/.test(v) ? 'You must provide a valid URL' : ''; }
+
+  // Libraries, Sync Libraries and the manual scan: the same calls setup step 3 makes.
+  function libraries(wrap, base, name, libs) {
+    var box = section(wrap, name + ' Libraries', 'Turn on the libraries Castrarium should use. Press Sync Libraries if a library you added on the server is not listed.');
+    var list = h('div', { class: 'st-libs' });
+    box.appendChild(list);
+    function paint() {
+      list.textContent = '';
+      if (!libs.length) list.appendChild(h('div', { class: 'dc-sub', text: 'There are no libraries. Press Sync Libraries.' }));
+      libs.forEach(function (l) {
+        var cb = h('input', { type: 'checkbox', checked: !!l.enabled });
+        cb.addEventListener('change', function () {
+          cb.disabled = true;
+          A.call('PUT', base + '/library/' + encodeURIComponent(l.id), { enabled: cb.checked }).then(function (r) {
+            cb.disabled = false;
+            if (!r.ok) { cb.checked = !cb.checked; toast('error', 'Failed to update library.'); return; }
+            l.enabled = cb.checked;
+          });
+        });
+        list.appendChild(h('label', { class: 'st-lib' }, cb, h('span', { text: l.name }), h('span', { class: 'dc-sub', text: l.type === 'movie' ? 'Movies' : 'Series' })));
+      });
+    }
+    paint();
+    var acts = actions(box);
+    var sync = btn('Sync Libraries', '', function () { doSync(); });
+    acts.appendChild(sync);
+    function doSync() {
+      sync.disabled = true; sync.textContent = 'Syncing…';
+      return A.call('POST', base + '/library/sync').then(function (r) {
+        sync.disabled = false; sync.textContent = 'Sync Libraries';
+        if (r.ok) { libs = r.data; paint(); return; }
+        toast('error', code(r) === 'CONNECTION_ERROR' ? 'Unable to connect to ' + name + ' server.' : 'Something went wrong while syncing libraries.');
+      });
+    }
+
+    var sb = section(wrap, 'Manual Library Scan', 'Normally this runs by itself. Start it when you want new titles found now.');
+    var line = h('div', { class: 'dc-sub', text: 'Not running' });
+    var bar = h('div', { class: 'st-bar' }, h('div', {}));
+    var badges = h('div', { class: 'st-badges' });
+    sb.appendChild(line); sb.appendChild(bar); sb.appendChild(badges);
+    var sacts = actions(sb), start = btn('Start Scan', 'primary', function () { control({ start: true }); }), stop = btn('Cancel Scan', 'danger', function () { control({ cancel: true }); });
+    sacts.appendChild(start); sacts.appendChild(stop); stop.hidden = true;
+    var timer = null;
+    function paintScan(s) {
+      var running = !!s.running;
+      line.textContent = running ? s.progress + ' of ' + s.total : 'Not running';
+      bar.firstChild.style.width = running && s.total ? Math.round(s.progress / s.total * 100) + '%' : '0';
+      badges.textContent = '';
+      if (running && s.currentLibrary) badges.appendChild(h('span', { class: 'k-badge default', text: 'Current Library: ' + s.currentLibrary.name }));
+      start.hidden = running; stop.hidden = !running;
+      return running;
+    }
+    function poll() {
+      if (timer) return;
+      timer = setInterval(function () {
+        if (!document.body.contains(line)) { clearInterval(timer); timer = null; return; }
+        A.call('GET', base + '/sync').then(function (r) { if (r.ok && !paintScan(r.data)) { clearInterval(timer); timer = null; } });
+      }, 1000);
+    }
+    function control(body) {
+      A.call('POST', base + '/sync', body).then(function (r) { if (r.ok) { if (paintScan(r.data)) poll(); } else toast('error', 'Something went wrong.'); });
+    }
+    A.call('GET', base + '/sync').then(function (r) { if (r.ok && paintScan(r.data)) poll(); });
+    return { sync: doSync };
+  }
+
+  function plexSettings(wrap) {
+    A.call('GET', '/settings/plex').then(function (r) {
+      if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the Plex settings.')); return; }
+      var p = r.data;
+      var box = section(wrap, 'Plex Settings', 'The address Castrarium uses to reach your Plex server.');
+      var host = field('text', p.ip, { placeholder: 'Hostname or IP address' });
+      var port = field('text', p.port || 32400, { class: 'k-input st-port' });
+      var ssl = h('input', { type: 'checkbox', checked: !!p.useSsl });
+      var web = field('text', p.webAppUrl, { placeholder: 'https://app.plex.tv/desktop' });
+      var preset = h('select', { class: 'k-input' }, h('option', { value: 'manual', text: 'Manual configuration' }));
+      var presets = [];
+      var load = btn('Retrieve Servers from Plex', '', function () {
+        load.disabled = true;
+        A.call('GET', '/settings/plex/devices/servers').then(function (r2) {
+          load.disabled = false;
+          if (!r2.ok) { toast('error', 'Failed to retrieve Plex server list.'); return; }
+          presets = [];
+          (r2.data || []).forEach(function (dev) { (dev.connection || []).forEach(function (c) { if (c.status === 200) presets.push({ name: dev.name, ssl: c.protocol === 'https', address: c.address, port: c.port, local: !!c.local }); }); });
+          presets.sort(function (a, b) { return (b.ssl - a.ssl); });
+          preset.textContent = '';
+          preset.appendChild(h('option', { value: 'manual', text: 'Manual configuration' }));
+          presets.forEach(function (x, i) { preset.appendChild(h('option', { value: String(i), text: x.name + ' (' + x.address + ') [' + (x.local ? 'local' : 'remote') + ']' + (x.ssl ? ' [secure]' : '') })); });
+          toast('success', 'Plex server list retrieved successfully!');
+        });
+      });
+      preset.addEventListener('change', function () {
+        var x = presets[Number(preset.value)];
+        if (x) { host.value = x.address; port.value = x.port; ssl.checked = x.ssl; }
+      });
+      box.appendChild(K.row('Server', h('div', {}, preset, load)));
+      var hostRow = K.row('Hostname or IP Address', host), portRow = K.row('Port', port), webRow = K.row('Web App URL', h('div', {}, web, h('div', { class: 'dc-sub', text: 'Optional. Where "Play on Plex" links open. Leave empty for Plex’s own web app.' })));
+      box.appendChild(hostRow); box.appendChild(portRow);
+      box.appendChild(K.row('Use SSL', ssl)); box.appendChild(webRow);
+      var err = errBox(box), acts = actions(box), libsApi = null;
+      var save = btn('Save Changes', 'primary', function () {
+        hostRow.setError(host.value.trim() ? '' : 'You must provide a valid hostname or IP address');
+        portRow.setError(portOK(port.value.trim()) ? '' : 'You must provide a valid port number');
+        webRow.setError(urlErr(web.value.trim()));
+        if (!host.value.trim() || !portOK(port.value.trim()) || urlErr(web.value.trim())) return;
+        save.disabled = true; err('');
+        A.call('POST', '/settings/plex', { ip: host.value.trim(), port: +port.value, useSsl: ssl.checked, webAppUrl: web.value.trim() }).then(function (r2) {
+          save.disabled = false;
+          if (!r2.ok) {
+            var c = code(r2);
+            err(c === 'NOT_OWNED' ? 'Your Plex account does not own this server.' : c === 'INVALID_URL' ? 'You must provide a valid address.' : c === 'the owner has no Plex account linked' ? 'Sign in with Plex again first (below).' : 'Failed to connect to Plex.');
+            return;
+          }
+          toast('success', 'Plex connection established successfully!');
+          if (libsApi) libsApi.sync();
+        });
+      });
+      acts.appendChild(save);
+
+      var sb = section(wrap, 'Plex Sign-In', 'Castrarium uses the Plex account of the owner to read the server. If that sign-in has expired or the account changed, sign in again with the owner’s Plex account.');
+      var sacts = actions(sb);
+      var again = btn('Sign In with Plex Again', '', function () {
+        again.disabled = true;
+        var run = A.plexLogin();
+        run.promise.then(function (r2) {
+          again.disabled = false;
+          if (r2.ok) { toast('success', 'Plex sign-in renewed.'); setTimeout(function () { location.reload(); }, 800); return; }
+          if (r2.data && r2.data.error === 'POPUP_BLOCKED') toast('error', 'Unable to open the Plex login window. Please allow popups for this site and try again.');
+          else if (!r2.data || r2.data.error !== 'CANCELLED') toast('error', 'Plex sign-in failed.');
+        });
+      });
+      sacts.appendChild(again);
+      libsApi = libraries(wrap, '/settings/plex', 'Plex', p.libraries || []);
+      tautulli(wrap);
+    });
+  }
+
+  function tautulli(wrap) {
+    A.call('GET', '/settings/tautulli').then(function (r) {
+      if (!r.ok) return;
+      var t = r.data;
+      var box = section(wrap, 'Tautulli', 'Optional. Tautulli gives Castrarium Plex watch statistics.');
+      var host = field('text', t.hostname, { placeholder: 'Hostname or IP address' });
+      var port = field('text', t.port || 8181, { class: 'k-input st-port' });
+      var ssl = h('input', { type: 'checkbox', checked: !!t.useSsl });
+      var base = field('text', t.urlBase, { placeholder: '/tautulli' });
+      var ext = field('text', t.externalUrl, { placeholder: 'https://tautulli.example.com' });
+      var key = K.secret({ name: 'tautulli-key' });
+      key.input.placeholder = t.apiKeySet ? 'Leave empty to keep the current key' : 'API key';
+      var rows = { host: K.row('Hostname or IP Address', host), port: K.row('Port', port), base: K.row('URL Base', base), ext: K.row('External URL', ext), key: K.row('API Key', key.el) };
+      box.appendChild(rows.host); box.appendChild(rows.port); box.appendChild(K.row('Use SSL', ssl));
+      box.appendChild(rows.base); box.appendChild(rows.ext); box.appendChild(rows.key);
+      var err = errBox(box), acts = actions(box);
+      var save = btn('Save Changes', 'primary', function () {
+        var bad = false;
+        function chk(row, m) { row.setError(m); if (m) bad = true; }
+        chk(rows.host, host.value.trim() ? '' : 'You must provide a valid hostname or IP address');
+        chk(rows.port, portOK(port.value.trim()) ? '' : 'You must provide a valid port number');
+        chk(rows.base, baseErr(base.value.trim()));
+        chk(rows.ext, urlErr(ext.value.trim()));
+        chk(rows.key, !t.apiKeySet && !key.input.value.trim() ? 'You must provide an API key' : '');
+        if (bad) return;
+        save.disabled = true; err('');
+        A.call('POST', '/settings/tautulli', { hostname: host.value.trim(), port: +port.value, useSsl: ssl.checked, urlBase: base.value.trim(), externalUrl: ext.value.trim(), apiKey: key.input.value.trim() }).then(function (r2) {
+          save.disabled = false;
+          if (!r2.ok) { var c = code(r2); err(c === 'INVALID_AUTH_TOKEN' ? 'The API key was not accepted by Tautulli.' : c === 'CONNECTION_ERROR' ? 'Unable to connect to Tautulli.' : 'Could not save the Tautulli settings.'); return; }
+          t.apiKeySet = true; key.input.value = ''; key.input.placeholder = 'Leave empty to keep the current key';
+          toast('success', 'Tautulli settings saved successfully!');
+        });
+      });
+      acts.appendChild(save);
+      acts.appendChild(btn('Remove', '', function () {
+        A.call('DELETE', '/settings/tautulli').then(function (r2) {
+          if (!r2.ok) { toast('error', 'Could not remove the Tautulli settings.'); return; }
+          t.apiKeySet = false; host.value = ''; base.value = ''; ext.value = ''; port.value = 8181; ssl.checked = false; key.input.value = ''; key.input.placeholder = 'API key';
+          toast('success', 'Tautulli settings removed.');
+        });
+      }));
+    });
+  }
+
+  function jellyfinSettings(wrap, type) {
+    var name = NAMES[type];
+    A.call('GET', '/settings/jellyfin').then(function (r) {
+      if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the ' + name + ' settings.')); return; }
+      var j = r.data;
+      var box = section(wrap, name + ' Settings', 'The address Castrarium uses to reach your ' + name + ' server.');
+      var host = field('text', j.hostname, { placeholder: name + ' URL' });
+      var port = field('text', j.port || 8096, { class: 'k-input st-port' });
+      var ssl = h('input', { type: 'checkbox', checked: !!j.useSsl });
+      var base = field('text', j.urlBase, { placeholder: '/' + name.toLowerCase() });
+      var ext = field('text', j.externalUrl, { placeholder: 'https://' + name.toLowerCase() + '.example.com' });
+      var forgot = field('text', j.forgotPasswordUrl, { placeholder: 'https://' + name.toLowerCase() + '.example.com/web/#/forgotpassword' });
+      var key = K.secret({ name: 'jellyfin-key' });
+      key.input.placeholder = j.apiKeySet ? 'Leave empty to keep the current key' : 'API key';
+      var rows = { host: K.row(name + ' URL', host), port: K.row('Port', port), base: K.row('URL Base', h('div', {}, base, h('div', { class: 'dc-sub', text: 'If you set a Base URL in ' + name + ' (Dashboard > Networking), enter it here. Leave empty otherwise.' }))),
+        ext: K.row('External URL', h('div', {}, ext, h('div', { class: 'dc-sub', text: 'The address people use from outside your network, for links to ' + name + '.' }))),
+        forgot: K.row('Forgot Password URL', h('div', {}, forgot, h('div', { class: 'dc-sub', text: 'Where the sign-in page sends someone who forgot their ' + name + ' password.' }))),
+        key: K.row('API Key', h('div', {}, key.el, h('div', { class: 'dc-sub', text: 'Replaces the key Castrarium uses. It is checked against the server before it is kept, and never shown again.' }))) };
+      ['host', 'port'].forEach(function (k) { box.appendChild(rows[k]); });
+      box.appendChild(K.row('Use SSL', ssl));
+      ['base', 'ext', 'forgot', 'key'].forEach(function (k) { box.appendChild(rows[k]); });
+      var err = errBox(box), acts = actions(box), libsApi = null;
+      var save = btn('Save Changes', 'primary', function () {
+        var bad = false;
+        function chk(row, m) { row.setError(m); if (m) bad = true; }
+        chk(rows.host, host.value.trim() ? '' : name + ' URL required');
+        chk(rows.port, portOK(port.value.trim()) ? '' : 'You must provide a valid port number');
+        chk(rows.base, baseErr(base.value.trim()));
+        chk(rows.ext, urlErr(ext.value.trim()));
+        chk(rows.forgot, urlErr(forgot.value.trim()));
+        if (bad) return;
+        save.disabled = true; err('');
+        A.call('POST', '/settings/jellyfin', { hostname: host.value.trim(), port: +port.value, useSsl: ssl.checked, urlBase: base.value.trim(), serverType: type,
+          externalUrl: ext.value.trim(), forgotPasswordUrl: forgot.value.trim(), apiKey: key.input.value.trim() }).then(function (r2) {
+          save.disabled = false;
+          if (!r2.ok) {
+            var c = code(r2);
+            err(c === 'SERVER_MISMATCH' ? 'That address answers as a different ' + name + ' server than the one Castrarium was set up with.' :
+              c === 'INVALID_AUTH_TOKEN' || c === 'INVALID_AUTH_TOKEN ' ? 'The API key was not accepted by ' + name + '.' :
+              c === 'INVALID_URL' && !host.value.trim() ? name + ' URL required' : c === 'INVALID_URL' || c === 'CONNECTION_ERROR' ? 'Unable to connect to ' + name + ' server.' :
+              'Something went wrong while saving ' + name + ' settings.');
+            return;
+          }
+          key.input.value = ''; key.input.placeholder = 'Leave empty to keep the current key';
+          toast('success', name + ' settings saved successfully!');
+          if (libsApi) libsApi.sync();
+        });
+      });
+      acts.appendChild(save);
+
+      var sb = section(wrap, name + ' Sign-In', 'Castrarium reads your server with an API key that it created when you signed in during setup. If that key no longer works, sign in again as a ' + name + ' administrator and a new key is created.');
+      var user = field('text', '', { placeholder: 'Administrator username', autocomplete: 'off' });
+      var pass = K.secret({ name: 'jellyfin-admin-pass', autocomplete: 'off' });
+      var urow = K.row('Username', user), prow = K.row('Password', pass.el);
+      sb.appendChild(urow); sb.appendChild(prow);
+      var serr = errBox(sb), sacts = actions(sb);
+      var again = btn('Sign In Again', '', function () {
+        urow.setError(user.value.trim() ? '' : 'Username required');
+        if (!user.value.trim()) return;
+        again.disabled = true; serr('');
+        A.call('POST', '/settings/jellyfin/signin', { username: user.value.trim(), password: pass.input.value }).then(function (r2) {
+          again.disabled = false; pass.input.value = '';
+          if (!r2.ok) {
+            var c = code(r2);
+            serr(c === 'INVALID_CREDENTIALS' ? 'The username or password is incorrect.' : c === 'NOT_ADMIN' ? 'You must use an admin account to sign in.' : c === 'SERVER_MISMATCH' ? 'That is a different server than the one Castrarium was set up with.' :
+              c === 'CONNECTION_ERROR' || c === 'INVALID_URL' ? 'Unable to connect to ' + name + ' server.' : 'Something went wrong while trying to sign in.');
+            return;
+          }
+          j.apiKeySet = true; toast('success', name + ' sign-in renewed.');
+          if (libsApi) libsApi.sync();
+        });
+      });
+      sacts.appendChild(again);
+      libsApi = libraries(wrap, '/settings/jellyfin', name, j.libraries || []);
+    });
+  }
+
+  window.Settings = { general: general, mediaServer: mediaServer };
+})();
