@@ -100,7 +100,7 @@ type answer struct {
 }
 
 // Solve passes the browser check for req and returns the page. A GET uses request.get, a POST request.post with the
-// form as postData (Locksmith answers POST once its POST support is in; until then it reports that as an error).
+// form as postData (Locksmith sends the form from inside the page that passed the check).
 func (c *Client) Solve(ctx context.Context, req cardigann.SolveRequest) (*cardigann.SolveResult, error) {
 	body := request{
 		Cmd:          "request.get",

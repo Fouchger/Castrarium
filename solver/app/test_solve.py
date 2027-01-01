@@ -2,6 +2,7 @@ import asyncio
 import http.server
 import threading
 import unittest
+from urllib.parse import parse_qs
 
 from app import fastpath, solve as solver
 from app.main import V1Request, v1
@@ -11,17 +12,32 @@ def ok(html="<title>ok</title>"):
     return {"html": html, "user_agent": "UA", "cookies": [{"name": "a", "value": "b"}], "status": 200, "url": "u"}
 
 
+def reset():
+    solver._remembered.clear()
+    solver._locks.clear()
+
+
 class Site(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        if self.path == "/clean":
-            body, code = b"<html><title>Torrents</title>hello</html>", 200
-        else:
-            body, code = b"<html><head><title>Just a moment...</title></head>cf-chl</html>", 503
+    def _send(self, code, body):
         self.send_response(code)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/clean":
+            self._send(200, b"<html><title>Torrents</title>hello</html>")
+        else:
+            self._send(503, b"<html><head><title>Just a moment...</title></head>cf-chl</html>")
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        form = parse_qs(self.rfile.read(n).decode())
+        if self.path == "/login" and self.headers.get("Content-Type", "").startswith("application/x-www-form-urlencoded"):
+            self._send(200, f"<html><title>in</title>user={form.get('u', [''])[0]}</html>".encode())
+        else:
+            self._send(503, b"<html><head><title>Just a moment...</title></head>cf-chl</html>")
 
     def log_message(self, *a):
         pass
@@ -30,23 +46,25 @@ class Site(http.server.BaseHTTPRequestHandler):
 class SolveTests(unittest.TestCase):
     def setUp(self):
         self._tiers = solver.TIERS
+        reset()
 
     def tearDown(self):
         solver.TIERS = self._tiers
+        reset()
 
-    def run_solve(self, tiers, **kw):
+    def run_solve(self, tiers, url="http://x.test/", **kw):
         calls = []
 
         def wrap(name, result):
-            async def t(url, timeout, proxy, insecure, headers):
+            async def t(p, budget, insecure):
                 calls.append(name)
                 if isinstance(result, Exception):
                     raise result
-                return result
+                return dict(result) if result else result
             return (name, t)
 
         solver.TIERS = [wrap(n, r) for n, r in tiers]
-        return asyncio.run(solver.solve(solver.Params(url="http://x.test/", **kw))), calls
+        return asyncio.run(solver.solve(solver.Params(url=url, **kw))), calls
 
     def test_cheapest_tier_wins_and_later_tiers_do_not_run(self):
         r, calls = self.run_solve([("impersonate", ok()), ("camoucat", ok())])
@@ -72,6 +90,73 @@ class SolveTests(unittest.TestCase):
         with self.assertRaises(solver.SolveFailed):
             self.run_solve([("impersonate", ok())], timeout_s=0)
 
+    def test_the_tier_that_worked_is_tried_first_next_time(self):
+        tiers = [("impersonate", None), ("camoucat", ok())]
+        _, first = self.run_solve(tiers)
+        _, second = self.run_solve(tiers)
+        self.assertEqual(first, ["impersonate", "camoucat"])
+        self.assertEqual(second, ["camoucat"])
+
+    def test_memory_is_per_host(self):
+        tiers = [("impersonate", None), ("camoucat", ok())]
+        self.run_solve(tiers, url="http://a.test/")
+        _, other = self.run_solve(tiers, url="http://b.test/")
+        self.assertEqual(other, ["impersonate", "camoucat"])
+
+    def test_a_remembered_tier_that_now_fails_falls_back_and_memory_moves(self):
+        self.run_solve([("impersonate", None), ("camoucat", ok())])
+        calls = []
+
+        async def cam(p, b, i):
+            calls.append("camoucat")
+            return None
+
+        async def imp(p, b, i):
+            calls.append("impersonate")
+            return ok()
+
+        solver.TIERS = [("impersonate", imp), ("camoucat", cam)]
+        r = asyncio.run(solver.solve(solver.Params(url="http://x.test/")))
+        self.assertEqual((calls, r["tier"]), (["camoucat", "impersonate"], "impersonate"))
+
+    def test_memory_expires(self):
+        tiers = [("impersonate", None), ("camoucat", ok())]
+        self.run_solve(tiers)
+        solver._remembered["x.test"] = ("camoucat", solver._remembered["x.test"][1] - solver.MEMORY_TTL_S - 1)
+        _, again = self.run_solve(tiers)
+        self.assertEqual(again, ["impersonate", "camoucat"])
+
+    def test_failure_forgets_the_host(self):
+        self.run_solve([("impersonate", None), ("camoucat", ok())])
+        with self.assertRaises(solver.SolveFailed):
+            self.run_solve([("impersonate", None), ("camoucat", None)])
+        self.assertNotIn("x.test", solver._remembered)
+
+    def test_one_solve_per_host_at_a_time_but_hosts_run_together(self):
+        running = {"now": 0, "max": 0, "hosts": 0, "hmax": 0}
+
+        async def slow(p, budget, insecure):
+            running["now"] += 1
+            running["max"] = max(running["max"], running["now"])
+            await asyncio.sleep(0.05)
+            running["now"] -= 1
+            return ok()
+
+        solver.TIERS = [("impersonate", slow)]
+
+        async def go():
+            same = [solver.solve(solver.Params(url="http://same.test/")) for _ in range(4)]
+            await asyncio.gather(*same)
+            same_max = running["max"]
+            running["max"] = 0
+            await asyncio.gather(*[solver.solve(solver.Params(url=f"http://h{i}.test/")) for i in range(3)])
+            return same_max, running["max"]
+
+        same_max, many_max = asyncio.run(go())
+        self.assertEqual(same_max, 1)
+        self.assertEqual(many_max, 3)
+        self.assertEqual(solver._locks, {})
+
 
 class FastPathTests(unittest.TestCase):
     @classmethod
@@ -96,6 +181,14 @@ class FastPathTests(unittest.TestCase):
     def test_unreachable_returns_none(self):
         self.assertIsNone(asyncio.run(fastpath.try_fast_path("http://127.0.0.1:9/", 2)))
 
+    def test_post_sends_the_form(self):
+        r = asyncio.run(fastpath.try_fast_path(self.base + "/login", 5, method="POST", post_data="u=bob&p=x"))
+        self.assertEqual(r["status"], 200)
+        self.assertIn("user=bob", r["html"])
+
+    def test_post_challenge_returns_none(self):
+        self.assertIsNone(asyncio.run(fastpath.try_fast_path(self.base + "/other", 5, method="POST", post_data="a=b")))
+
     def test_proxy_url(self):
         self.assertIsNone(fastpath.proxy_url(None))
         self.assertEqual(fastpath.proxy_url({"server": "http://p:3128"}), "http://p:3128")
@@ -106,33 +199,47 @@ class FastPathTests(unittest.TestCase):
 class ApiTests(unittest.TestCase):
     def setUp(self):
         self._tiers = solver.TIERS
+        reset()
 
     def tearDown(self):
         solver.TIERS = self._tiers
+        reset()
 
     def call(self, result, **kw):
-        async def t(url, timeout, proxy, insecure, headers):
+        seen = {}
+
+        async def t(p, budget, insecure):
+            seen["p"] = p
             if isinstance(result, Exception):
                 raise result
             return result
         solver.TIERS = [("impersonate", t)]
-        return asyncio.run(v1(V1Request(url="http://x.test/", **kw)))
+        return asyncio.run(v1(V1Request(url="http://x.test/", **kw))), seen
 
     def test_ok_has_solution_and_tier(self):
-        r = self.call(ok())
+        r, _ = self.call(ok())
         self.assertEqual((r.status, r.solution.tier, r.solution.userAgent), ("ok", "impersonate", "UA"))
 
     def test_still_challenged_is_an_error_not_a_500(self):
-        r = self.call(None)
+        r, _ = self.call(None)
         self.assertEqual(r.status, "error")
         self.assertIn("challenge", r.message)
 
     def test_other_errors_are_reported(self):
-        r = self.call(RuntimeError("bad"))
+        r, _ = self.call(RuntimeError("bad"))
         self.assertEqual((r.status, r.message), ("error", "bad"))
 
-    def test_only_request_get(self):
-        r = self.call(ok(), cmd="request.post")
+    def test_post_passes_method_and_form(self):
+        r, seen = self.call(ok(), cmd="request.post", postData="u=bob")
+        self.assertEqual(r.status, "ok")
+        self.assertEqual((seen["p"].method, seen["p"].post_data), ("POST", "u=bob"))
+
+    def test_get_is_the_default(self):
+        _, seen = self.call(ok())
+        self.assertEqual(seen["p"].method, "GET")
+
+    def test_other_commands_are_refused(self):
+        r, _ = self.call(ok(), cmd="sessions.create")
         self.assertEqual(r.status, "error")
 
 

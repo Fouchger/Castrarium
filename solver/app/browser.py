@@ -7,10 +7,12 @@ the cookies, user agent and page. One browser per solve for now; a warm pool com
 import asyncio
 import random
 import time
+import weakref
 
 from camoucat.async_api import AsyncCamoucat
 from playwright.async_api import BrowserContext, Page
 
+from app.pool import BrowserPool
 from app.detect import CLEARANCE_COOKIE, interstitial_title, is_challenge, loads_verification_script
 
 POLL_INTERVAL_S = 0.5
@@ -84,18 +86,47 @@ async def _wait_for_clearance(context: BrowserContext, page: Page, url: str, tim
         await asyncio.sleep(POLL_INTERVAL_S)
 
 
+MAX_BROWSER_SOLVES = 2
+
+POOL = BrowserPool(lambda: AsyncCamoucat(headless=True, humanize=True, os="linux"))
+_semaphores: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
+
+_POST_JS = """async ([url, body, headers]) => {
+  const r = await fetch(url, {method: 'POST', body, headers, credentials: 'include', redirect: 'follow'});
+  return {status: r.status, url: r.url, text: await r.text()};
+}"""
+
+
+def _semaphore() -> asyncio.Semaphore:
+    """At most MAX_BROWSER_SOLVES browser solves at once: each context costs a few hundred MB."""
+    loop = asyncio.get_running_loop()
+    if loop not in _semaphores:
+        _semaphores[loop] = asyncio.Semaphore(MAX_BROWSER_SOLVES)
+    return _semaphores[loop]
+
+
 async def run(
     url: str,
     timeout_s: float,
     proxy: dict | None = None,
     insecure: bool = False,
     headers: dict[str, str] | None = None,
+    method: str = "GET",
+    post_data: str = "",
+    pool: BrowserPool | None = None,
 ) -> dict | None:
-    """Solve with Camoucat. Returns a result dict, or None when the page is still a challenge."""
+    """Solve with Camoucat. Returns a result dict, or None when the page is still a challenge.
+
+    A POST first opens the address as a normal page so the challenge is passed, then sends the form from inside
+    that page (same cookies, same fingerprint), because a browser cannot navigate with a POST.
+    """
+    pool = pool or POOL
     deadline = time.monotonic() + timeout_s
-    async with AsyncCamoucat(headless=True, humanize=True, os="linux", proxy=proxy or None) as browser:
-        context = await browser.new_context(viewport={"width": 1920, "height": 1080}, ignore_https_errors=insecure)
-        try:
+    options: dict = {"viewport": {"width": 1920, "height": 1080}, "ignore_https_errors": insecure}
+    if proxy:
+        options["proxy"] = proxy
+    async with _semaphore():
+        async with pool.context(**options) as context:
             if headers:
                 await context.set_extra_http_headers(headers)
             page = await context.new_page()
@@ -108,18 +139,20 @@ async def run(
 
             page.on("response", _on_response)
             await page.goto(url, timeout=int(timeout_s * 1000), wait_until="domcontentloaded")
-            left = max(deadline - time.monotonic(), 1.0)
-            await _wait_for_challenge(page, left)
+            await _wait_for_challenge(page, max(deadline - time.monotonic(), 1.0))
             await _wait_for_clearance(context, page, url, max(deadline - time.monotonic(), 1.0))
 
-            html = await page.content()
+            status, final_url = last_status["v"], url
+            if method == "POST":
+                sent = {"Content-Type": "application/x-www-form-urlencoded"}
+                out = await page.evaluate(_POST_JS, [url, post_data, sent])
+                html, status, final_url = out["text"], out["status"], out["url"]
+            else:
+                html = await page.content()
             cookies = await context.cookies(url)
             user_agent = await page.evaluate("() => navigator.userAgent")
-            status = last_status["v"]
-        finally:
-            await context.close()
 
     cleared = any(c.get("name") == CLEARANCE_COOKIE for c in cookies)
     if not cleared and (is_challenge(status, None, html) or interstitial_title(html)):
         return None
-    return {"html": html, "user_agent": user_agent, "cookies": cookies, "status": status, "url": url}
+    return {"html": html, "user_agent": user_agent, "cookies": cookies, "status": status, "url": final_url}
