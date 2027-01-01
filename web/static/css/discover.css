@@ -534,3 +534,4 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 /* the folder icon of an empty state is a small icon above the message, not the width of the box */
 .lb-empty > svg { display: block; width: 40px; height: 40px; margin: 0 auto 12px; opacity: .6; }
 .lb-empty > p { margin: 0; }
+.lb-pill svg { width: 12px; height: 12px; vertical-align: -2px; color: inherit; }
