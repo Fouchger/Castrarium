@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -34,6 +35,15 @@ func (e *BlockedError) Error() string { return "blocked by a challenge: " + e.Re
 func (e *BlockedError) Is(target error) bool {
 	return target == ErrUnavailable || target == cardigann.ErrChallenge
 }
+
+// UnreachableError means the sidecar could not be reached at all (connection refused, no such host, not started yet),
+// as opposed to answering badly or running out of time. It is an ErrUnavailable; the app tells it apart so that a
+// solver that is down does not count against the indexers.
+type UnreachableError struct{ Reason string }
+
+func (e *UnreachableError) Error() string { return ErrUnavailable.Error() + ": " + e.Reason }
+
+func (e *UnreachableError) Is(target error) bool { return target == ErrUnavailable }
 
 const (
 	// solveTimeout is what Locksmith is given for one solve (its tiers share it).
@@ -158,6 +168,10 @@ func (c *Client) Solve(ctx context.Context, req cardigann.SolveRequest) (*cardig
 	if err != nil {
 		if ctx.Err() != nil && errors.Is(ctx.Err(), context.Canceled) {
 			return nil, ctx.Err() // the caller gave up; that is not a solver fault
+		}
+		var ne net.Error
+		if !errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &ne) && ne.Timeout()) {
+			return nil, &UnreachableError{Reason: reason(err)} // refused, no such host: Locksmith is down or starting
 		}
 		return nil, fmt.Errorf("%w: %s", ErrUnavailable, reason(err))
 	}

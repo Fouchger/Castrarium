@@ -331,3 +331,49 @@ search:
 		time.Sleep(100 * time.Millisecond)
 	}
 }
+
+// downSolver answers as the client does when Locksmith cannot be reached at all.
+type downSolver struct{ err error }
+
+func (s downSolver) Solve(context.Context, cardigann.SolveRequest) (*cardigann.SolveResult, error) {
+	return nil, s.err
+}
+
+// Locksmith not running (or still starting) is said plainly and does not count against the indexer: several searches in
+// a row must leave it healthy, while a solver that answers badly is still an ordinary failure.
+func TestSolverDownIsNotAnIndexerFailure(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cf-Mitigated", "challenge")
+		w.WriteHeader(403)
+		_, _ = w.Write([]byte("<html><title>Just a moment...</title></html>"))
+	}))
+	t.Cleanup(site.Close)
+	src := strings.ReplaceAll("id: guarded\nname: Guarded\ntype: public\nlinks: [SITE]\ncaps: {categorymappings: [{id: \"1\", cat: Movies}]}\nsearch:\n  path: /browse\n  rows: {selector: tr.r}\n  fields:\n    title: {selector: td.n}\n    download: {selector: a.d, attribute: href}\n    category: {text: \"1\"}\n", "SITE", site.URL)
+	cat := cardigann.NewCatalog()
+	if err := cat.Add("guarded.yml", []byte(src)); err != nil {
+		t.Fatal(err)
+	}
+	down := fmt.Errorf("%w", &solver.UnreachableError{Reason: "dial tcp 10.0.0.9:6970: connect: connection refused"})
+	e := setupWith(t, func(o *Options) { o.Definitions = cat; o.Solver = downSolver{err: down} })
+	o := e.admin(t)
+	code, ix := o.do("POST", "/api/v1/indexers", map[string]any{"name": "G", "protocol": "cardigann", "definitionId": "guarded"})
+	want(t, "add", code, 201)
+	id := int64(ix["id"].(float64))
+
+	_, out := o.do("POST", fmt.Sprintf("/api/v1/indexers/%d/test", id), nil)
+	msg := fmt.Sprint(out["error"])
+	if out["ok"] != false || !strings.HasPrefix(msg, "The solver (Locksmith) did not answer") || !strings.Contains(msg, "connection refused") || !strings.Contains(msg, "try again in a minute") || strings.Contains(msg, "not available") {
+		t.Fatalf("test: %v", out)
+	}
+	for i := 0; i < 6; i++ { // more than enough failures to pause an indexer
+		_, res := o.do("GET", "/api/v1/indexers/search?q=film", nil)
+		outs := res["indexers"].([]any)
+		if len(outs) != 1 || !strings.Contains(fmt.Sprint(outs[0].(map[string]any)["error"]), "did not answer") {
+			t.Fatalf("search %d: %v", i, res)
+		}
+	}
+	_, list := o.do("GET", "/api/v1/indexers", nil)
+	if s := fmt.Sprint(list); strings.Contains(s, "failing") || strings.Contains(s, "paused") || strings.Contains(s, "backoff") {
+		t.Fatalf("a solver that is down must not count as a failure of the indexer: %v", list)
+	}
+}
