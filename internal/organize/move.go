@@ -93,3 +93,46 @@ func PruneEmpty(base, rel string) {
 		dir = filepath.Dir(dir)
 	}
 }
+
+// MoveDir renames the folder at base/from to base/to (both relative, slash-separated), like Move does for a file:
+// never over an existing folder, never outside base, and the parent of the new name must resolve inside base.
+func MoveDir(base, from, to string) error {
+	f, err := clean(from)
+	if err != nil {
+		return err
+	}
+	t, err := clean(to)
+	if err != nil {
+		return err
+	}
+	src, dst := filepath.Join(base, f), filepath.Join(base, t)
+	info, err := os.Lstat(src)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return ErrSourceGone
+		}
+		return err
+	}
+	if !info.IsDir() {
+		return ErrNotRegular
+	}
+	if src == dst {
+		return nil
+	}
+	if inside(src, dst) {
+		return ErrUnsafePath // a folder cannot go inside itself
+	}
+	if _, err := os.Lstat(dst); err == nil {
+		return ErrExists
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	realParent, err := filepath.EvalSymlinks(filepath.Dir(dst))
+	if err != nil {
+		return err
+	}
+	if !inside(base, realParent) {
+		return ErrOutsideReal
+	}
+	return os.Rename(src, dst)
+}

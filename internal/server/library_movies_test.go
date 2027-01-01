@@ -695,3 +695,68 @@ func TestMovieRequestPickupMarksFailed(t *testing.T) {
 		t.Fatalf("preferences: %v", pf)
 	}
 }
+
+// Rename movie files: preview shows the new names and the folder, apply renames the ticked files, the folder
+// only when asked; nothing is overwritten and a refresh keeps the quality and codec.
+func TestMovieRenameFiles(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+	root := t.TempDir()
+	e.addRoot(t, root)
+	dir := filepath.Join(root, "Movie.8.messy")
+	writeFile(t, filepath.Join(dir, "Movie.8.2026.1080p.WEB-DL.x264-GRP.mkv"), 100)
+	writeFile(t, filepath.Join(dir, "Movie.8.2026.1080p.WEB-DL.x264-GRP.srt"), 10)
+	code, out := o.do("POST", "/api/v1/libraryimport/movies", []map[string]any{{"path": dir, "tmdbId": 8}})
+	want(t, "import", code, 200)
+	id := int64(out["results"].([]any)[0].(map[string]any)["id"].(float64))
+	base := fmt.Sprintf("/api/v1/library/movies/%d/rename", id)
+
+	code, _ = viewer.do("POST", base, map[string]any{"fileIds": []int64{1}})
+	want(t, "apply needs ManageSettings", code, 403)
+	code, d := o.do("GET", base, nil)
+	want(t, "preview", code, 200)
+	items := d["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("preview: %v", d)
+	}
+	it := items[0].(map[string]any)
+	title := it["to"].(string)
+	if !strings.HasPrefix(title, "Movie 8 (2026) ") || !strings.HasSuffix(title, ".mkv") || it["status"] != "rename" {
+		t.Fatalf("new name: %v", it)
+	}
+	folder := d["folder"].(map[string]any)
+	if folder["to"] != "Movie 8 (2026)" || folder["status"] != "rename" {
+		t.Fatalf("folder: %v", folder)
+	}
+	fid := int64(it["fileId"].(float64))
+
+	code, res := o.do("POST", base, map[string]any{"fileIds": []int64{fid}, "renameFolder": true})
+	want(t, "apply", code, 200)
+	if res["renamed"].(float64) != 1 || res["folder"] != "renamed" {
+		t.Fatalf("apply: %v", res)
+	}
+	newDir := filepath.Join(root, "Movie 8 (2026)")
+	if _, err := os.Stat(filepath.Join(newDir, title)); err != nil {
+		t.Fatalf("renamed file: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(newDir, "Movie.8.2026.1080p.WEB-DL.x264-GRP.srt")); err != nil {
+		t.Fatalf("other files move with the folder: %v", err)
+	}
+	var path, codec string
+	if err := e.pool.QueryRow(context.Background(), `SELECT m.path, f.video_codec FROM library_movies m JOIN library_movie_files f ON f.movie_id=m.id WHERE m.id=$1`, id).Scan(&path, &codec); err != nil || path != newDir {
+		t.Fatalf("path after rename: %q %v", path, err)
+	}
+	code, _ = o.do("POST", fmt.Sprintf("/api/v1/library/movies/%d/refresh", id), nil)
+	want(t, "refresh", code, 200)
+	if err := e.pool.QueryRow(context.Background(), `SELECT video_codec FROM library_movie_files WHERE movie_id=$1`, id).Scan(&codec); err != nil || codec != "x264" {
+		t.Fatalf("codec after rename and refresh: %q %v", codec, err)
+	}
+	code, d = o.do("GET", base, nil)
+	want(t, "preview after", code, 200)
+	if len(d["items"].([]any)) != 0 || d["folder"] != nil {
+		t.Fatalf("nothing left to rename: %v", d)
+	}
+}
