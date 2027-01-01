@@ -1,6 +1,6 @@
 # Ported from Jackett (https://github.com/Jackett/Jackett): src/Jackett.Common/Definitions/kickasstorrents-ws.yml at commit 615c744175e0b17acdf06f94ddd75e4e03b63fe4, fetched 2027-01-01.
 # Licence relied on: GPL-2.0 with no version stated, section 9 chosen as version 3 (decision by Fouchger, 2027-01-01; see THIRD_PARTY_LICENSES/jackett/NOTICE.md).
-# Castrarium change: `unverified: true` added. Not yet checked against the site or a sample.
+# Castrarium change: checked live on 2027-01-01 with a search for "ubuntu" (85 results, complete first row); `unverified` removed.
 ---
 id: kickasstorrents-ws
 replaces:
@@ -9,7 +9,6 @@ name: kickasstorrents.ws
 description: "kickasstorrents.ws is a Public KickAssTorrent clone for MOVIES / TV / GENERAL"
 language: en-US
 type: public
-unverified: true
 encoding: UTF-8
 links:
   - https://kickasst.net/

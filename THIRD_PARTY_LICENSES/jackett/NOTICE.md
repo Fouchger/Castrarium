@@ -49,6 +49,8 @@ Each ported file's header names the upstream file and the commit. All were fetch
 |---|---|---|---|
 | 2027-01-01 | 576 definition files, `internal/cardigann/definitions/*.yml` (0-9 and A-Z by first letter) | `src/Jackett.Common/Definitions/` | Not ported: `tormac` (a YAML escape this parser rejects), and the nine ids that already have a definition written fresh for Castrarium (`bangumi-moe`, `dmhy`, `filemood`, `internetarchive`, `limetorrents`, `linuxtracker`, `rutor`, `thepiratebay`, `torrentkitty`); those stay as they are. |
 
+Verification, 2027-01-01 (#273): 12 of the public definitions passed a slow live search (one request at a time, a pause between sites, no retry after a 403, 429 or browser check) and lost `unverified`; their headers say so.
+
 ## What Castrarium takes from it
 
 Nothing copied yet. This entry exists so the licence is checked before any code is ported. Its Cardigann-format indexer definitions are the likely source for an indexer catalogue, which is why the question above matters.

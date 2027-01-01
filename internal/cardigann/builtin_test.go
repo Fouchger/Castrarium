@@ -213,3 +213,22 @@ func TestLiveReport(t *testing.T) {
 		time.Sleep(3 * time.Second)
 	}
 }
+
+func TestTemplateHyphenConfigAndJoin(t *testing.T) {
+	vars := map[string]any{"Config": map[string]any{"filter-id": "2", "on": true}, "Categories": []string{"1", "2"}}
+	for tpl, want := range map[string]string{
+		"{{ .Config.filter-id }}":                         "2",
+		"{{ if .Config.filter-id }}y{{ else }}n{{ end }}": "y",
+		"{{ .Config.missing-key }}":                       "",
+		`{{ join .Categories "," }}`:                      "1,2",
+		`{{ join "," .Categories }}`:                      "1,2",
+	} {
+		got, err := apply(tpl, vars)
+		if err != nil || got != want {
+			t.Errorf("%s: got %q %v want %q", tpl, got, err, want)
+		}
+	}
+	if got, err := apply(`{{ join .Categories "," }}`, map[string]any{}); err != nil || got != "" {
+		t.Errorf("empty: %q %v", got, err)
+	}
+}
