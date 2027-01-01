@@ -195,6 +195,44 @@
     });
   }
 
+  // Sonarr's "Preview Rename": the files whose name would change, old and new, and the ones to rename. Nothing is
+  // renamed until the person presses Rename; the server works the names out again and never overwrites a file.
+  function renameModal(s, done) {
+    var body = h('div', { class: 'lb-form' }, K.spinner());
+    var ticks = [];
+    var mo = K.modal({
+      title: 'Preview Rename - ' + s.title, okText: 'Rename',
+      body: body,
+      onOk: function () {
+        var ids = ticks.filter(function (t) { return t.cb.checked; }).map(function (t) { return t.id; });
+        if (!ids.length) { mo.close(); return; }
+        mo.busy(true);
+        A.call('POST', '/library/series/' + s.id + '/rename', { fileIds: ids }).then(function (r) {
+          mo.busy(false);
+          if (!r.ok) { toast('error', msg(r, 'Could not rename.')); return; }
+          var skipped = r.data.results.length - r.data.renamed;
+          toast(skipped ? 'warning' : 'success', r.data.renamed + (r.data.renamed === 1 ? ' file' : ' files') + ' renamed' + (skipped ? ', ' + skipped + ' skipped.' : '.'));
+          mo.close(); if (done) done();
+        });
+      }
+    });
+    A.call('GET', '/library/series/' + s.id + '/rename').then(function (r) {
+      body.textContent = '';
+      if (!r.ok) { body.appendChild(K.alert('error', msg(r, 'Could not read the files.'))); return; }
+      var items = r.data.items;
+      if (!items.length) { body.appendChild(h('p', { text: 'Nothing to rename: every file already has the name Castrarium would give it.' })); return; }
+      body.appendChild(h('p', { class: 'dc-sub', text: 'Files stay in the series folder. Whether they sit in season folders follows the Season Folder setting of the series.' }));
+      var why = { exists: 'A file with the new name is already there', conflict: 'Two files would get the same name', missing: 'The file is not on disk' };
+      items.forEach(function (it) {
+        var ok = it.status === 'rename';
+        var cb = h('input', { type: 'checkbox', checked: ok, disabled: !ok });
+        ticks.push({ id: it.fileId, cb: cb });
+        body.appendChild(h('label', { class: 'rn-row' + (ok ? '' : ' bad') }, cb,
+          h('span', {}, h('div', { class: 'rn-from', text: it.from }), h('div', { class: 'rn-to', text: '→ ' + it.to }), ok ? null : h('div', { class: 'lb-rowerr', text: why[it.status] || it.status }))));
+      });
+    });
+  }
+
   // Sonarr's "Monitor Episodes" dialog.
   function monitoringModal(title, ids, done) {
     var sel = L.selectOf(MONITOR_API, 'noChange', function () {});
@@ -531,6 +569,8 @@
               toast(x.ok ? 'success' : 'error', x.ok ? 'Series refreshed.' : msg(x, 'Refresh failed.')); if (x.ok) show(x.data);
             });
           }, { title: 'Refresh information and scan disk' }));
+          bar.appendChild(tbtn('folder', 'Preview Rename', function () { renameModal(s, function () { A.call('GET', '/library/series/' + id).then(function (x) { if (x.ok) show(x.data); }); }); },
+            { title: 'Show the new names of the episode files before renaming them' }));
           bar.appendChild(sep());
           bar.appendChild(tbtn('bookmark', 'Episode Monitoring', function () {
             monitoringModal('Monitor Episodes', [id], function (d) { if (d) show(d); });

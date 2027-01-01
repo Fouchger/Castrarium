@@ -40,6 +40,8 @@ func (ls *librarySeries) routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/library/series/{id}", write(ls.update))
 	mux.Handle("DELETE /api/v1/library/series/{id}", write(ls.remove))
 	mux.Handle("POST /api/v1/library/series/{id}/refresh", write(ls.refreshOne))
+	mux.Handle("GET /api/v1/library/series/{id}/rename", read(ls.renamePreview))
+	mux.Handle("POST /api/v1/library/series/{id}/rename", write(ls.renameApply))
 	mux.Handle("PUT /api/v1/library/series/{id}/monitoring", write(ls.monitoring))
 	mux.Handle("PUT /api/v1/library/series/{id}/episodes/monitor", write(ls.monitorEpisodes))
 	mux.Handle("PUT /api/v1/library/series/{id}/seasons/{season}/monitor", write(ls.monitorSeason))
