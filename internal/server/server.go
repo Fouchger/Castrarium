@@ -114,8 +114,11 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	ix.routes(s.mux)
 	dl.routes(s.mux)
 	newActivityAPI(dl).routes(s.mux)
+	as := newAutoSearch(deps.DB, store.NewSettings(deps.DB), ix, dl, log)
+	as.routes(s.mux)
 	if deps.DB != nil {
 		go dl.run(context.Background())
+		go as.start(context.Background())
 		go newDownloadImporter(dl, da).run(context.Background())
 	}
 	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))

@@ -143,54 +143,57 @@ func (a *downloadsAPI) grab(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "A grab needs indexerId, guid and mediaType (movie, tv or music).")
 		return
 	}
-	if a.box == nil {
-		writeErr(w, http.StatusServiceUnavailable, "secret storage is not available")
+	user := identityOf(r).User.ID
+	out, code, msg := a.grabRelease(r.Context(), in, &user)
+	if out == nil {
+		writeErr(w, code, msg)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	writeJSON(w, code, out)
+}
+
+// grabRelease adds a release of a recent search to the downloader. user is who asked (nil: Castrarium itself, for an
+// automatic search). It returns the answer and HTTP status, or nil and the status and the message of a refusal.
+func (a *downloadsAPI) grabRelease(ctx context.Context, in grabRequest, user *int64) (map[string]any, int, string) {
+	if a.box == nil {
+		return nil, http.StatusServiceUnavailable, "secret storage is not available"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	d, err := a.set.Downloaders(ctx)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "unable to read settings")
-		return
+		return nil, http.StatusInternalServerError, "unable to read settings"
 	}
 	if d.QBT.PassEnc == "" {
-		writeErr(w, http.StatusConflict, "Set up the downloader first (Settings > Downloaders).")
-		return
+		return nil, http.StatusConflict, "Set up the downloader first (Settings > Downloaders)."
 	}
 	// A tracker with categories of its own files its downloads there; an indexer that is gone, or has none, uses the plain ones.
 	var definitionID string
 	_ = a.db.QueryRow(ctx, `SELECT definition_id FROM indexers WHERE id=$1`, in.IndexerID).Scan(&definitionID)
 	category := categoryFor(d, in.MediaType, definitionID)
 	if category == "" {
-		writeErr(w, http.StatusConflict, "There is no download category for this kind in Settings > Downloaders.")
-		return
+		return nil, http.StatusConflict, "There is no download category for this kind in Settings > Downloaders."
 	}
 	var raw []byte
 	var enc string
 	err = a.db.QueryRow(ctx, `SELECT result, download_enc FROM recent_releases WHERE indexer_id=$1 AND guid=$2`, in.IndexerID, in.GUID).Scan(&raw, &enc)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeErr(w, http.StatusNotFound, "That release is not in a recent search any more. Search again, then grab it.")
-		return
+		return nil, http.StatusNotFound, "That release is not in a recent search any more. Search again, then grab it."
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "unable to read the release")
-		return
+		return nil, http.StatusInternalServerError, "unable to read the release"
 	}
 	var rel indexers.Result
 	if err := json.Unmarshal(raw, &rel); err != nil {
-		writeErr(w, http.StatusInternalServerError, "unable to read the release")
-		return
+		return nil, http.StatusInternalServerError, "unable to read the release"
 	}
 	if rel.Protocol != "" && rel.Protocol != "torrent" && rel.Protocol != indexers.Torznab {
-		writeErr(w, http.StatusConflict, "Only torrents can be downloaded for now (usenet is not supported yet).")
-		return
+		return nil, http.StatusConflict, "Only torrents can be downloaded for now (usenet is not supported yet)."
 	}
 	var link string
 	if enc != "" {
 		if link, err = a.box.Open(enc); err != nil {
-			writeErr(w, http.StatusInternalServerError, "unable to read the release")
-			return
+			return nil, http.StatusInternalServerError, "unable to read the release"
 		}
 	}
 	// What to add, and its hash: a magnet as it is, otherwise the torrent file fetched here (the indexer's key never goes to qBittorrent).
@@ -208,34 +211,27 @@ func (a *downloadsAPI) grab(w http.ResponseWriter, r *http.Request) {
 			hash = h
 		}
 	case link != "" && a.client == nil:
-		writeErr(w, http.StatusServiceUnavailable, "indexer downloads are not available")
-		return
+		return nil, http.StatusServiceUnavailable, "indexer downloads are not available"
 	case link != "":
 		file, err := a.client.FetchTorrent(ctx, link)
 		if err != nil {
-			writeErr(w, http.StatusBadGateway, "Could not get the torrent from the indexer: "+err.Error())
-			return
+			return nil, http.StatusBadGateway, "Could not get the torrent from the indexer: "+err.Error()
 		}
 		add.Torrent = file
 		if hash, err = indexers.TorrentInfoHash(file); err != nil {
-			writeErr(w, http.StatusBadGateway, "The indexer's file is not a torrent.")
-			return
+			return nil, http.StatusBadGateway, "The indexer's file is not a torrent."
 		}
 	case hash != "":
 		add.Magnet = "magnet:?xt=urn:btih:" + hash + "&dn=" + rel.Title
 	default:
-		writeErr(w, http.StatusConflict, "This release has no link Castrarium can download from.")
-		return
+		return nil, http.StatusConflict, "This release has no link Castrarium can download from."
 	}
 	if len(hash) != 40 {
-		writeErr(w, http.StatusBadGateway, "The release has no usable info hash.")
-		return
+		return nil, http.StatusBadGateway, "The release has no usable info hash."
 	}
 	if blockedHash(ctx, a.db, hash) {
-		writeErr(w, http.StatusConflict, "This release was blocked. Remove it from the Blocklist to grab it.")
-		return
+		return nil, http.StatusConflict, "This release was blocked. Remove it from the Blocklist to grab it."
 	}
-	user := identityOf(r).User.ID
 	var tmdb *int64
 	if in.TmdbID > 0 {
 		tmdb = &in.TmdbID
@@ -249,22 +245,19 @@ func (a *downloadsAPI) grab(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var ex interface{ SQLState() string }
 		if errors.As(err, &ex) && ex.SQLState() == "23505" {
-			writeErr(w, http.StatusConflict, "That torrent is already being downloaded.")
-			return
+			return nil, http.StatusConflict, "That torrent is already being downloaded."
 		}
-		writeErr(w, http.StatusInternalServerError, "unable to save the download")
-		return
+		return nil, http.StatusInternalServerError, "unable to save the download"
 	}
-	fail := func(code int, msg string) {
+	fail := func(code int, msg string) (map[string]any, int, string) {
 		_, _ = a.db.Exec(context.WithoutCancel(ctx), `UPDATE downloads SET state='failed', error=$2, updated_at=now() WHERE id=$1`, id, msg)
 		a.history(ctx, id, "failed", msg)
-		writeErr(w, code, msg)
+		return nil, code, msg
 	}
 	c := a.client2(d)
 	if err := c.Login(ctx); err != nil {
 		a.setHealth(err)
-		fail(http.StatusBadGateway, downloaderMessage(err))
-		return
+		return fail(http.StatusBadGateway, downloaderMessage(err))
 	}
 	want := make([]qbittorrent.Category, 0, len(d.Categories))
 	for _, cat := range d.Categories {
@@ -274,18 +267,16 @@ func (a *downloadsAPI) grab(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, _, err := c.EnsureCategories(ctx, want); err != nil {
 		a.setHealth(err)
-		fail(http.StatusBadGateway, downloaderMessage(err))
-		return
+		return fail(http.StatusBadGateway, downloaderMessage(err))
 	}
 	add.Tags = []string{downloadTag, downloadTag + ":" + strconv.FormatInt(id, 10)}
 	if err := c.Add(ctx, add); err != nil {
 		a.setHealth(err)
-		fail(http.StatusBadGateway, downloaderMessage(err))
-		return
+		return fail(http.StatusBadGateway, downloaderMessage(err))
 	}
 	a.setHealth(nil)
 	a.history(ctx, id, "grabbed", "")
-	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "infoHash": hash, "category": category})
+	return map[string]any{"id": id, "infoHash": hash, "category": category}, http.StatusCreated, ""
 }
 
 func downloaderMessage(err error) string {
