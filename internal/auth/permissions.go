@@ -35,6 +35,7 @@ const (
 	RecentView         Permission = 67108864
 	WatchlistView      Permission = 134217728
 	ManageBlocklist    Permission = 268435456
+	ManageDownloads    Permission = 536870912 // Castrarium's own: the downloader setup (VPN, qBittorrent) and, later, what is downloaded
 	ViewBlocklist      Permission = 1073741824
 )
 
@@ -43,7 +44,7 @@ const allKnown = Admin | ManageSettings | ManageUsers | ManageRequests | Request
 	AutoApprove | AutoApproveMovie | AutoApproveTV | Request4K | Request4KMovie | Request4KTV |
 	RequestAdvanced | RequestView | AutoApprove4K | AutoApprove4KMovie | AutoApprove4KTV |
 	RequestMovie | RequestTV | ManageIssues | ViewIssues | CreateIssues | AutoRequest |
-	AutoRequestMovie | AutoRequestTV | RecentView | WatchlistView | ManageBlocklist | ViewBlocklist
+	AutoRequestMovie | AutoRequestTV | RecentView | WatchlistView | ManageBlocklist | ViewBlocklist | ManageDownloads
 
 // Sanitize removes bits that are not defined permissions.
 func Sanitize(p int64) int64 { return p & int64(allKnown) }
