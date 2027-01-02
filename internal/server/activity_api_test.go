@@ -20,6 +20,7 @@ type deleteQBT struct {
 	mu      sync.Mutex
 	deleted []string
 	files   map[string]string
+	forced  []string
 }
 
 func (f *deleteQBT) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -29,6 +30,9 @@ func (f *deleteQBT) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/v2/auth/login":
 		http.SetCookie(w, &http.Cookie{Name: "SID", Value: "x", Path: "/"})
 		w.WriteHeader(http.StatusNoContent)
+	case "/api/v2/torrents/setForceStart":
+		r.ParseForm()
+		f.forced = append(f.forced, r.Form.Get("hashes")+"="+r.Form.Get("value"))
 	case "/api/v2/torrents/delete":
 		r.ParseForm()
 		for _, h := range strings.Split(r.Form.Get("hashes"), "|") {
@@ -150,6 +154,18 @@ func TestActivityPages(t *testing.T) {
 	}
 	code, _ = dl.do("POST", "/api/v1/activity/queue/remove", map[string]any{"ids": []int64{m}})
 	want(t, "remove again", code, 404)
+
+	// Grab Selected force-starts what is still waiting or running
+	g := ins("movie", 603, "Wait.2002", strings.Repeat("e", 40), "queued", 0)
+	code, _ = dl.do("POST", "/api/v1/activity/queue/grab", map[string]any{"ids": []int64{g}})
+	want(t, "grab selected", code, 200)
+	q.mu.Lock()
+	if len(q.forced) != 1 || q.forced[0] != strings.Repeat("e", 40)+"=true" {
+		t.Fatalf("force start: %v", q.forced)
+	}
+	q.mu.Unlock()
+	code, _ = dl.do("POST", "/api/v1/activity/queue/grab", map[string]any{"ids": []int64{c}})
+	want(t, "grab a removed download", code, 409)
 
 	// Import Selected only takes finished downloads
 	f := ins("movie", 603, "Done.2001", strings.Repeat("d", 40), "failed", 1)

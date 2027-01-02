@@ -31,6 +31,7 @@ func (a *activityAPI) routes(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/v1/activity/blocklist/{id}", need(a.unblock, p))
 	mux.Handle("POST /api/v1/activity/queue/remove", need(a.removeDownloads, p))
 	mux.Handle("POST /api/v1/activity/queue/import", need(a.importDownloads, p))
+	mux.Handle("POST /api/v1/activity/queue/grab", need(a.grabDownloads, p))
 }
 
 var (
@@ -121,7 +122,7 @@ func (a *activityAPI) history(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		items = append(items, map[string]any{"id": id, "downloadId": dl, "event": ev, "sourceTitle": title, "mediaType": mt, "tmdbId": tmdb, "indexer": indexer,
-			"details": details, "date": at, "title": name, "episodes": episodesOf(title), "quality": qualityOf(title), "category": cat, "size": size})
+			"details": details, "date": at, "title": name, "episodes": episodesOf(title), "quality": qualityOf(title), "category": cat, "size": size, "languages": parseQuality(title).Languages})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "page": offset/limit + 1, "pageSize": limit})
 }
@@ -156,7 +157,7 @@ func (a *activityAPI) blocklist(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		items = append(items, map[string]any{"id": id, "infoHash": hash, "sourceTitle": title, "mediaType": mt, "tmdbId": tmdb, "indexer": indexer, "reason": reason,
-			"date": at, "title": name, "quality": qualityOf(title)})
+			"date": at, "title": name, "quality": qualityOf(title), "languages": parseQuality(title).Languages})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "page": offset/limit + 1, "pageSize": limit})
 }
@@ -361,4 +362,55 @@ func blockedHash(ctx context.Context, q interface {
 }, hash string) bool {
 	var one int
 	return q.QueryRow(ctx, `SELECT 1 FROM release_blocklist WHERE info_hash=$1`, strings.ToLower(hash)).Scan(&one) == nil
+}
+
+// grabDownloads is "Grab Selected": the selected downloads start now, whatever qBittorrent's queue limits say (force start).
+// Castrarium sends a release to qBittorrent as soon as it is chosen, so there is no delayed release to grab; a queued, paused
+// or stalled download is the one that can be pushed.
+func (a *activityAPI) grabDownloads(w http.ResponseWriter, r *http.Request) {
+	var in idsRequest
+	if !decode(w, r, &in) {
+		return
+	}
+	if !in.valid() {
+		writeErr(w, http.StatusBadRequest, "ids needs 1 to 500 download ids.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	rows, err := a.dl.db.Query(ctx, `SELECT info_hash FROM downloads WHERE id = ANY($1) AND state IN ('queued', 'paused', 'stalled', 'downloading')`, in.IDs)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "unable to read the downloads")
+		return
+	}
+	var hashes []string
+	for rows.Next() {
+		var h string
+		if rows.Scan(&h) == nil {
+			hashes = append(hashes, h)
+		}
+	}
+	rows.Close()
+	if len(hashes) == 0 {
+		writeErr(w, http.StatusConflict, "Only downloads that are still waiting or running can be started now.")
+		return
+	}
+	d, err := a.dl.set.Downloaders(ctx)
+	if err != nil || d.QBT.PassEnc == "" {
+		writeErr(w, http.StatusConflict, "Set up the downloader first (Settings > Downloaders).")
+		return
+	}
+	c := a.dl.client2(d)
+	if err := c.Login(ctx); err != nil {
+		a.dl.setHealth(err)
+		writeErr(w, http.StatusBadGateway, downloaderMessage(err))
+		return
+	}
+	if err := c.ForceStart(ctx, hashes, true); err != nil {
+		a.dl.setHealth(err)
+		writeErr(w, http.StatusBadGateway, downloaderMessage(err))
+		return
+	}
+	a.dl.setHealth(nil)
+	writeJSON(w, http.StatusOK, map[string]any{"started": len(hashes)})
 }

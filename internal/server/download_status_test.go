@@ -47,6 +47,17 @@ func TestRequestDownloadStatus(t *testing.T) {
 		t.Fatalf("a movie has no episode: %v", d)
 	}
 
+	if _, err := e.pool.Exec(ctx, `UPDATE downloads SET eta=90, speed=500 WHERE info_hash=$1`, strings.Repeat("1", 40)); err != nil {
+		t.Fatal(err)
+	}
+	if d := status()[0].(map[string]any); d["timeLeft"] != "0:01:30" || d["estimatedCompletionTime"] == nil {
+		t.Fatalf("time left: %v", d)
+	}
+	_, qd := o.do("GET", "/api/v1/download", nil)
+	if it := qd["items"].([]any)[0].(map[string]any); it["eta"] == nil || it["languages"] == nil {
+		t.Fatalf("queue item: %v", it)
+	}
+
 	// the title page carries the same list
 	code, title := o.do("GET", "/api/v1/movie/8", nil)
 	want(t, "title", code, 200)

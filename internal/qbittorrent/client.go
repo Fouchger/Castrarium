@@ -263,6 +263,8 @@ type Torrent struct {
 	SavePath string  `json:"save_path"`
 	Category string  `json:"category"`
 	Tags     string  `json:"tags"`
+	ETA      int64   `json:"eta"`     // seconds left; 8640000 means never
+	DLSpeed  int64   `json:"dlspeed"` // bytes per second
 }
 
 // Torrents lists the torrents that carry tag. Castrarium only ever asks for its own tag.
@@ -277,4 +279,9 @@ func (c *Client) Torrents(ctx context.Context, tag string) ([]Torrent, error) {
 // Delete removes torrents by hash, with their files when deleteFiles is set.
 func (c *Client) Delete(ctx context.Context, hashes []string, deleteFiles bool) error {
 	return c.post(ctx, "/torrents/delete", url.Values{"hashes": {strings.Join(hashes, "|")}, "deleteFiles": {strconv.FormatBool(deleteFiles)}})
+}
+
+// ForceStart starts (or stops forcing) torrents by hash, whatever the queue limits say: the "grab now" of the Queue page.
+func (c *Client) ForceStart(ctx context.Context, hashes []string, on bool) error {
+	return c.post(ctx, "/torrents/setForceStart", url.Values{"hashes": {strings.Join(hashes, "|")}, "value": {strconv.FormatBool(on)}})
 }
