@@ -60,7 +60,12 @@ type Scanner struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	err    error
+	// resolve finds the TMDB id of a title the server holds without one (Seerr looks it up by IMDb or TVDB id); nil: no lookup.
+	resolve func(ctx context.Context, it Item, mediaType string) int64
 }
+
+// SetResolver sets the lookup used for titles whose provider ids hold no TMDB id.
+func (s *Scanner) SetResolver(f func(ctx context.Context, it Item, mediaType string) int64) { s.resolve = f }
 
 func New(db *pgxpool.Pool) *Scanner { return &Scanner{db: db, st: Status{Libraries: []Library{}}} }
 
@@ -137,6 +142,7 @@ func (s *Scanner) library(ctx context.Context, source string, src Source, lib Li
 		s.st.Total = total
 		s.mu.Unlock()
 		sized()
+		s.fillTMDB(ctx, lib, items)
 		if err := s.save(ctx, source, lib, items); err != nil {
 			return err
 		}
@@ -145,6 +151,22 @@ func (s *Scanner) library(ctx context.Context, source string, src Source, lib Li
 		s.mu.Unlock()
 		if len(items) == 0 || start+len(items) >= total {
 			return nil
+		}
+	}
+}
+
+// fillTMDB gives titles that have an IMDb or TVDB id but no TMDB id the TMDB id that goes with them.
+func (s *Scanner) fillTMDB(ctx context.Context, lib Library, items []Item) {
+	if s.resolve == nil {
+		return
+	}
+	mediaType := "movie"
+	if lib.Type == "show" {
+		mediaType = "tv"
+	}
+	for i := range items {
+		if items[i].TMDB == 0 && (items[i].IMDB != "" || items[i].TVDB != 0) && ctx.Err() == nil {
+			items[i].TMDB = s.resolve(ctx, items[i], mediaType)
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -27,12 +28,16 @@ type stubJellyfin struct {
 
 const stubAPIKey = "apikey1234567890"
 
+// avatarUserID is a user id as Jellyfin writes them (32 hex characters); only this user has a picture on the stub.
+const avatarUserID = "0123456789abcdef0123456789abcdef"
+
 func newStub(t *testing.T) *stubJellyfin {
 	s := &stubJellyfin{}
 	users := map[string][3]string{ // name -> password, id, admin(yes/no)
 		"admin": {"adminpw", "u-admin", "yes"},
 		"bob":   {"bobpw1234", "u-bob", "no"},
 		"carol": {"carolpw12", "u-carol", "no"},
+		"dave":  {"davepw123", avatarUserID, "no"},
 	}
 	login := func(name string) map[string]any {
 		u := users[name]
@@ -46,6 +51,14 @@ func newStub(t *testing.T) *stubJellyfin {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(v)
 	}
+	mux.HandleFunc("GET /UserImage", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("UserId") != avatarUserID {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("\x89PNG-dave"))
+	})
 	mux.HandleFunc("GET /System/Info/Public", func(w http.ResponseWriter, r *http.Request) {
 		js(w, map[string]string{"ServerName": "Stub Server", "Id": "srv1", "Version": "10.9.0"})
 	})
@@ -587,5 +600,77 @@ func TestSettingsRefuseAPortOutOfRange(t *testing.T) {
 		if errOf(out) != "INVALID_PORT" {
 			t.Fatalf("plex port %d: %v", port, out)
 		}
+	}
+}
+
+// Media-server users show their server's picture through /avatarproxy/<id>; without a picture, or for an id nobody
+// here has, the answer is 404 and the page keeps the initials.
+func TestJellyfinAvatarProxy(t *testing.T) {
+	e := setup(t)
+	jf := newStub(t)
+	firstRun(t, e, jf)
+
+	dave := e.client()
+	code, out := dave.do("POST", "/api/v1/auth/jellyfin", map[string]any{"username": "dave", "password": "davepw123"})
+	want(t, "dave signs in", code, 200)
+	if out["avatar"] != "/avatarproxy/"+avatarUserID {
+		t.Fatalf("avatar = %v", out["avatar"])
+	}
+	bob := e.client()
+	code, out = bob.do("POST", "/api/v1/auth/jellyfin", map[string]any{"username": "bob", "password": "bobpw1234"})
+	want(t, "bob signs in", code, 200)
+
+	anon := e.client()
+	res, err := anon.http.Get(e.srv.URL + "/avatarproxy/" + avatarUserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || string(b) != "\x89PNG-dave" || res.Header.Get("ETag") == "" {
+		t.Fatalf("avatar: %d %s %q", res.StatusCode, res.Header.Get("Content-Type"), b)
+	}
+	for _, id := range []string{"u-bob", "ffffffffffffffffffffffffffffffff", "..%2F..%2Fetc"} {
+		res, err = anon.http.Get(e.srv.URL + "/avatarproxy/" + id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 404 {
+			t.Errorf("%s: %d, want 404", id, res.StatusCode)
+		}
+	}
+}
+
+// The sign-in page's Forgot Password link: shown only when an outside address is set; the custom address wins.
+func TestJellyfinForgotLink(t *testing.T) {
+	e := setup(t)
+	jf := newStub(t)
+	owner := firstRun(t, e, jf)
+	get := func() string {
+		_, out := e.client().do("GET", "/api/v1/auth/jellyfin/links", nil)
+		s, _ := out["forgotPasswordUrl"].(string)
+		return s
+	}
+	if u := get(); u != "" {
+		t.Fatalf("no outside address, no link: %q", u)
+	}
+	save := func(extra map[string]any) int {
+		b := jf.addr()
+		for k, v := range extra {
+			b[k] = v
+		}
+		code, _ := owner.do("POST", "/api/v1/settings/jellyfin", b)
+		return code
+	}
+	code := save(map[string]any{"externalUrl": "https://jf.example.com/"})
+	want(t, "external url", code, 200)
+	if u := get(); u != "https://jf.example.com/web/index.html#!/forgotpassword.html" {
+		t.Fatalf("link = %q", u)
+	}
+	code = save(map[string]any{"externalUrl": "https://jf.example.com/", "forgotPasswordUrl": "https://id.example.com/reset"})
+	want(t, "custom url", code, 200)
+	if u := get(); u != "https://id.example.com/reset" {
+		t.Fatalf("custom link = %q", u)
 	}
 }
