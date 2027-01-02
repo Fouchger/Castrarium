@@ -22,6 +22,8 @@ the network, so they are not part of a combined work with Castrarium's code.
 | `tecnativa/docker-socket-proxy` (pinned by digest) | limits what Castrarium may ask the Docker socket | Apache-2.0 for the project. It is an HAProxy image; HAProxy's own licence was **not checked** | github.com/tecnativa/docker-socket-proxy (LICENSE.txt) |
 | `postgres:19-alpine` | the database | PostgreSQL License (BSD/MIT-like) | postgresql.org/about/licence |
 | `redis:8-alpine` | sessions and caches | Redis 8.x: RSALv2, SSPLv1 or AGPLv3, at the user's option (Castrarium uses the **AGPLv3** option, see below). 7.4 to 7.8 were RSALv2 or SSPLv1; 7.2 and earlier BSD-3-Clause. Confirmed against Redis's `LICENSE.txt` and README on 2027-01-01 | github.com/redis/redis (`LICENSE.txt`, `README.md`), redis.io/legal/licenses |
+| `qmcgaw/gluetun` (the downloaders profile; off until started in Settings > Downloaders) | the VPN container the downloader's traffic goes through | MIT | github.com/qdm12/gluetun (`LICENSE`), read 2027-01-02 |
+| `lscr.io/linuxserver/qbittorrent` (the downloaders profile; off until started in Settings > Downloaders) | the torrent client, run behind gluetun | The image's packaging (linuxserver.io) is GPL-3.0. qBittorrent itself: source GPL-2.0-or-later, binary distribution GPL-3.0-or-later, both with an exception for linking OpenSSL. Not modified | github.com/linuxserver/docker-qbittorrent (`LICENSE`), github.com/qbittorrent/qBittorrent (`COPYING`), read 2027-01-02 |
 
 ## Redis 8: the licence option in use
 
