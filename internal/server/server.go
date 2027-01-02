@@ -44,6 +44,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	api.routes(s.mux)
 	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB), coverDir: opts.CoverDir}
 	api.onTags = da.startTagBlocklist
+	api.scanner.SetResolver(da.resolveScanTMDB)
 	if deps.DB != nil {
 		go da.tagBlocklistDaily()
 	}
@@ -105,6 +106,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	}
 	newFoldersAPI(deps.DB, ctl, log).routes(s.mux)
 	newIndexersAPI(deps.Redis, deps.DB, opts.Secrets, opts.Indexers, opts.Definitions, opts.Solver, log).routes(s.mux)
+	newDownloadersAPI(store.NewSettings(deps.DB), opts.Secrets, ctl, log).routes(s.mux)
 	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))
 	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandlerWith(tmdbImageBase, deps.Blobs, nil, log, imgDisk))
 	s.mux.HandleFunc("GET /imageproxy/flags/{size}/{file}", flagProxyHandler(deps.Blobs, nil, log))

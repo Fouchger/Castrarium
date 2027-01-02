@@ -274,7 +274,8 @@
     }
 
     // report an issue
-    if (mi && status !== 6 && canAny([P.CREATE_ISSUES, P.MANAGE_ISSUES])) out.push(btn('warning icon', 'warn', '', function () { issueModal(t, mt, refresh); }, 'Report an Issue'));
+    // As in Seerr, only a title that is in the library can be reported: Available, or a series that is partly available.
+    if (mi && (status === 5 || (isTv && status === 4)) && canAny([P.CREATE_ISSUES, P.MANAGE_ISSUES])) out.push(btn('warning icon', 'warn', '', function () { issueModal(t, mt, refresh); }, 'Report an Issue'));
 
     // manage
     if (can([P.MANAGE_REQUESTS]) || canAny([P.MANAGE_ISSUES]) || can([P.MANAGE_BLOCKLIST])) out.push(btn('icon', 'cog', '', function () { slideOver(t, mt, refresh); }, 'Manage ' + (isTv ? 'Series' : 'Movie')));
