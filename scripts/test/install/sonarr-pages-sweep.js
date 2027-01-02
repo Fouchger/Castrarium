@@ -1,7 +1,7 @@
 // Castrarium "not built yet" pages sweep (C-, W-, T-, Q-, H-, B- checks). Paste into the browser pane tab of a
 // SIGNED-IN OWNER on an initialised install, AFTER recorder.js. Needs no library data.
 // READ ONLY: it only opens pages and reads their text; it clicks nothing and fails if any POST/PUT/DELETE is sent (Z-01).
-// Reference: Fouchger's live Sonarr 4 (read only), 2027-01-02. Every *-DIFF-* check encodes what Sonarr shows and
+// Reference: Fouchger's live Sonarr 5.0.0.3250 (read only), 2027-01-02. Every *-DIFF-* check encodes what Sonarr shows and
 // fails until the page is built: Calendar #427, Wanted #428, Statistics #429, Queue/History/Blocklist #137
 // (interactive/automatic search #204/#136, downloader #281).
 // On 0.0.4 Calendar, Wanted and Activity are stubs ("not built yet") and the Statistics, Queue, History and Blocklist
