@@ -13,7 +13,7 @@ import (
 // ---- the filter on GET /request (Seerr's table) ----
 
 // Castrarium works out a title's media status from the library, the manual overrides, the blocklist and the
-// requests (see titleState.status); this is the same rule in SQL for the request alias r. DELETED never occurs.
+// requests (see titleState.status); this is the same rule in SQL for the request alias r. A title with a completed request that is no longer in the library is DELETED (7).
 const mediaStatusSQL = `(CASE
 	WHEN EXISTS (SELECT 1 FROM media_overrides mo WHERE mo.media_type=r.media_type AND mo.tmdb_id=r.tmdb_id) THEN 5
 	WHEN r.media_type='tv' AND EXISTS (SELECT 1 FROM media_items mi WHERE mi.media_type='tv' AND mi.tmdb_id=r.tmdb_id)
@@ -23,6 +23,7 @@ const mediaStatusSQL = `(CASE
 	WHEN EXISTS (SELECT 1 FROM media_blocklist mb WHERE mb.media_type=r.media_type AND mb.tmdb_id=r.tmdb_id) THEN 6
 	WHEN EXISTS (SELECT 1 FROM media_requests q WHERE q.media_type=r.media_type AND q.tmdb_id=r.tmdb_id AND q.status=2) THEN 3
 	WHEN EXISTS (SELECT 1 FROM media_requests q WHERE q.media_type=r.media_type AND q.tmdb_id=r.tmdb_id AND q.status=1) THEN 2
+	WHEN EXISTS (SELECT 1 FROM media_requests q WHERE q.media_type=r.media_type AND q.tmdb_id=r.tmdb_id AND q.status=5) THEN 7
 	ELSE 1 END)`
 
 // requestFilter is the WHERE condition for a filter name. Blocklisted titles are left out of every filter.

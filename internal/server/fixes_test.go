@@ -355,7 +355,8 @@ func TestPartialAvailability(t *testing.T) {
 	if st, _ := status(ann); st != 5 {
 		t.Fatalf("unknown seasons keep the stored ones: %d", st)
 	}
-	runScan(t, e, []scan.Item{{ExternalID: "jf2", Title: "Other", TMDB: 21}})
+	// (a title the server no longer lists is dropped with its seasons, so the scan lists both)
+	runScan(t, e, []scan.Item{{ExternalID: "jf1", Title: "Show", TMDB: 20}, {ExternalID: "jf2", Title: "Other", TMDB: 21}})
 	var n int
 	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM media_item_seasons`).Scan(&n); err != nil || n != 3 {
 		t.Fatalf("stored seasons: %d %v", n, err)
