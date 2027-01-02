@@ -640,7 +640,7 @@ func (r *Runner) search(ctx context.Context, q indexers.Query) ([]indexers.Resul
 
 func (r *Runner) searchPath(ctx context.Context, sp SearchPath, vars map[string]any) ([]indexers.Result, error) {
 	s := r.Def.Search
-	path, err := apply(sp.Path, vars)
+	path, err := apply(sp.Path, pathVars(sp.Path, vars))
 	if err != nil {
 		return nil, err
 	}
@@ -908,4 +908,21 @@ func (r *Runner) SeedCookies(target, header string) error {
 	}
 	jar.SetCookies(u, cookies)
 	return nil
+}
+
+// pathVars is vars with the search text made safe to put in a URL, for a path template. A definition writes
+// "search?q={{ .Keywords }}" and expects "one piece" to arrive as "one%20piece"; left as it is the space goes out raw and
+// the site answers 400. A template that already encodes the text itself (the urlencode filter) is left alone, so it is
+// not encoded twice. "%20" rather than "+" because the text may land in a path segment as well as in a query.
+func pathVars(path string, vars map[string]any) map[string]any {
+	kw, ok := vars["Keywords"].(string)
+	if !ok || kw == "" || strings.Contains(path, "urlencode") {
+		return vars
+	}
+	out := make(map[string]any, len(vars))
+	for k, v := range vars {
+		out[k] = v
+	}
+	out["Keywords"] = strings.ReplaceAll(url.QueryEscape(kw), "+", "%20")
+	return out
 }

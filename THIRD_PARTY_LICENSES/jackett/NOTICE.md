@@ -53,6 +53,8 @@ Verification, 2027-01-01 (#273): 12 of the public definitions passed a slow live
 
 Second check, 2027-01-01 (#287), after the engine fixes in #284: 11 more passed and lost `unverified` (0magnet, 52bt, anirena, ehentai, mactorrentsdownload, magnetcat, sukebeinyaasi, torrentsome, torrenttip, u3c3, vsthouse). 23 public definitions in total are now verified.
 
+Third check, 2027-01-02 (#206 batch 1), after the search text was URL-encoded in paths: pctorrent passed (search "one piece") and lost `unverified`. mikan and sosulki answer but find nothing; they stay unverified.
+
 ## What Castrarium takes from it
 
 Nothing copied yet. This entry exists so the licence is checked before any code is ported. Its Cardigann-format indexer definitions are the likely source for an indexer catalogue, which is why the question above matters.
