@@ -876,3 +876,50 @@ func TestMovieBackfillFillsNewerDetails(t *testing.T) {
 	}
 	t.Fatal("the backfill did not fill in the movie's details")
 }
+
+// Minimum Availability and tags: a movie starts Announced without tags, Library Import can set the availability, the edit
+// (one movie, as Select Movies sends it) sets both, and a value Radarr does not have is refused. #433
+func TestMovieMinimumAvailabilityAndTags(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	root := t.TempDir()
+	e.addRoot(t, root)
+	a, b := filepath.Join(root, "Movie 603 (2026)"), filepath.Join(root, "Movie 949 (2026)")
+	writeFile(t, filepath.Join(a, "Movie.2026.1080p.WEB-DL.mkv"), 100)
+	writeFile(t, filepath.Join(b, "Movie.2026.1080p.WEB-DL.mkv"), 100)
+	code, out := o.do("POST", "/api/v1/libraryimport/movies", []map[string]any{
+		{"path": a, "tmdbId": 603, "monitor": "movieOnly", "minimumAvailability": "released"},
+		{"path": b, "tmdbId": 949, "monitor": "movieOnly"},
+		{"path": filepath.Join(root, "x"), "tmdbId": 7, "minimumAvailability": "soon"},
+	})
+	want(t, "import", code, 200)
+	got := []int{}
+	for _, x := range out["results"].([]any) {
+		got = append(got, int(x.(map[string]any)["status"].(float64)))
+	}
+	if fmt.Sprint(got) != "[201 201 400]" {
+		t.Fatalf("import statuses: %v", got)
+	}
+	var idA, idB int64
+	e.pool.QueryRow(context.Background(), `SELECT id FROM library_movies WHERE tmdb_id=603`).Scan(&idA)
+	e.pool.QueryRow(context.Background(), `SELECT id FROM library_movies WHERE tmdb_id=949`).Scan(&idB)
+	_, ma := o.do("GET", fmt.Sprintf("/api/v1/library/movies/%d", idA), nil)
+	_, mb := o.do("GET", fmt.Sprintf("/api/v1/library/movies/%d", idB), nil)
+	if ma["minimumAvailability"] != "released" || mb["minimumAvailability"] != "announced" || len(mb["tags"].([]any)) != 0 {
+		t.Fatalf("after import: %v / %v", ma["minimumAvailability"], mb["minimumAvailability"])
+	}
+	code, mb = o.do("PUT", fmt.Sprintf("/api/v1/library/movies/%d", idB), map[string]any{"minimumAvailability": "inCinemas", "tags": []string{" Kids ", "4k", "kids", ""}})
+	want(t, "edit", code, 200)
+	if mb["minimumAvailability"] != "inCinemas" || fmt.Sprint(mb["tags"]) != "[4k kids]" {
+		t.Fatalf("after edit: %v %v", mb["minimumAvailability"], mb["tags"])
+	}
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/movies/%d", idB), map[string]any{"minimumAvailability": "tba"})
+	want(t, "unknown availability", code, 400)
+	code, mb = o.do("PUT", fmt.Sprintf("/api/v1/library/movies/%d", idB), map[string]any{"monitored": false})
+	want(t, "other edit keeps them", code, 200)
+	if mb["minimumAvailability"] != "inCinemas" || fmt.Sprint(mb["tags"]) != "[4k kids]" {
+		t.Fatalf("kept: %v %v", mb["minimumAvailability"], mb["tags"])
+	}
+}

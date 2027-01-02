@@ -92,13 +92,14 @@ type reqRow struct {
 	Modifier  userRef
 	// ProfileID and ProfileName are the quality profile the request asked for; 0 and "" when none.
 	ProfileID   int64
+	IsAuto      bool // made by the Plex watchlist sync (Auto-Request)
 	ProfileName string
 }
 
 // reqSQL is the select list and joins shared by every request query.
 const reqSQL = `SELECT r.id, r.media_type, r.tmdb_id, COALESCE(r.tvdb_id,0), r.status, r.seasons, r.created_at, r.updated_at,
 	r.requested_by, ` + "REQDISP_U" + `, u.email, u.avatar,
-	COALESCE(r.modified_by,0), COALESCE(` + "REQDISP_M" + `,''), COALESCE(m.email,''), COALESCE(m.avatar,''), COALESCE(r.profile_id,0), COALESCE(qp.name,'')
+	COALESCE(r.modified_by,0), COALESCE(` + "REQDISP_M" + `,''), COALESCE(m.email,''), COALESCE(m.avatar,''), COALESCE(r.profile_id,0), COALESCE(qp.name,''), r.is_auto
 	FROM media_requests r JOIN users u ON u.id = r.requested_by LEFT JOIN users m ON m.id = r.modified_by LEFT JOIN quality_profiles qp ON qp.id = r.profile_id`
 
 func requestSQL() string {
@@ -110,7 +111,7 @@ func scanReq(rows pgx.Rows) (reqRow, error) {
 	var r reqRow
 	err := rows.Scan(&r.ID, &r.Kind, &r.TMDB, &r.TVDB, &r.Status, &r.Seasons, &r.Created, &r.Updated,
 		&r.Requester.ID, &r.Requester.Name, &r.Requester.Email, &r.Requester.Avatar,
-		&r.Modifier.ID, &r.Modifier.Name, &r.Modifier.Email, &r.Modifier.Avatar, &r.ProfileID, &r.ProfileName)
+		&r.Modifier.ID, &r.Modifier.Name, &r.Modifier.Email, &r.Modifier.Avatar, &r.ProfileID, &r.ProfileName, &r.IsAuto)
 	return r, err
 }
 
@@ -546,7 +547,7 @@ func (r reqRow) json(withEmail bool) map[string]any {
 	for _, n := range r.Seasons {
 		seasons = append(seasons, map[string]any{"id": r.ID*1000 + int64(n), "seasonNumber": n, "status": r.Status})
 	}
-	o := map[string]any{"id": r.ID, "status": r.Status, "type": r.Kind, "is4k": false, "isAutoRequest": false, "seasons": seasons,
+	o := map[string]any{"id": r.ID, "status": r.Status, "type": r.Kind, "is4k": false, "isAutoRequest": r.IsAuto, "seasons": seasons,
 		"requestedBy": r.Requester.json(withEmail), "modifiedBy": userJSON(r.Modifier, withEmail),
 		"createdAt": r.Created, "updatedAt": r.Updated, "profileId": nil, "profileName": nil}
 	if r.ProfileID > 0 {

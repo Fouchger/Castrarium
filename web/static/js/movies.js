@@ -350,6 +350,34 @@
         reload();
       });
     }
+    // Radarr's Set Tags: the tags are added to each movie, removed from it or replace its own; the result is shown first.
+    function setTags(sel) {
+      var tags = h('input', { type: 'text', placeholder: 'Comma separated tags' });
+      var result = h('div', { class: 'dc-sub' });
+      function clean(list) { return list.map(function (t) { return t.toLowerCase(); }).filter(function (t, i, a) { return a.indexOf(t) === i; }).sort(); }
+      function apply(have, given) {
+        var out = how.value === 'replace' ? given : how.value === 'add' ? have.concat(given) : have.filter(function (t) { return given.indexOf(t.toLowerCase()) < 0; });
+        return clean(out);
+      }
+      function paintResult() {
+        var have = [];
+        all.forEach(function (m) { if (sel.indexOf(m.id) >= 0) (m.tags || []).forEach(function (t) { if (have.indexOf(t) < 0) have.push(t); }); });
+        var out = apply(have, clean(L.tagsOf(tags.value)));
+        result.textContent = out.length ? out.join(', ') : 'No tags';
+      }
+      var how = L.selectOf([['add', 'Add'], ['remove', 'Remove'], ['replace', 'Replace']], 'add', paintResult);
+      tags.addEventListener('input', paintResult); paintResult();
+      var mo = K.modal({ title: 'Set Tags', okText: 'Apply',
+        body: h('div', { class: 'lb-form' }, K.row('Tags', tags), K.row('Apply Tags', how, { tip: 'How to apply tags to the selected movies: Add adds them, Remove takes them away, Replace uses only these' }), K.row('Result', result)),
+        onOk: function () {
+          var given = clean(L.tagsOf(tags.value));
+          mo.close();
+          eachMovie(sel, function (id) {
+            var cur = all.filter(function (x) { return x.id === id; })[0];
+            return A.call('PUT', '/library/movies/' + id, { tags: apply((cur && cur.tags) || [], given) });
+          }, sel.length + (sel.length === 1 ? ' movie' : ' movies') + ' updated.');
+        } });
+    }
     // Radarr's Edit Selected: Monitored, Quality Profile and Root Folder, each "No Change" until chosen.
     function bulkEdit(sel) {
       var NC = ['', 'No Change'];
@@ -361,18 +389,20 @@
         list.forEach(function (p) { prof.appendChild(h('option', { value: String(p.id), text: p.name + (p.isDefault ? ' (Default)' : '') })); });
         profRow.hidden = false;
       });
+      var avail = L.selectOf([NC].concat(L.MIN_AVAIL), '', function () {});
       var root = h('select', { class: 'lb-sel' }, h('option', { value: '', text: 'No Change' }));
       A.call('GET', '/rootfolder?mediaType=movie').then(function (r) {
         (r.ok ? r.data : []).forEach(function (f) { root.appendChild(h('option', { value: String(f.id), text: f.path + (f.label ? ' (' + f.label + ')' : '') })); });
       });
       var move = h('input', { type: 'checkbox' });
       var mo = K.modal({ title: 'Edit Selected Movies', okText: 'Apply Changes',
-        body: h('div', { class: 'lb-form' }, K.row('Monitored', mon), profRow, K.row('Root Folder', root),
+        body: h('div', { class: 'lb-form' }, K.row('Monitored', mon), K.row('Minimum Availability', avail), profRow, K.row('Root Folder', root),
           K.row('Move Files', move, { tip: 'Move the folders (and the files in them) to the new root folder. Without it only the saved location changes. Files are moved within one drive.' })),
         onOk: function () {
           var body = {};
           if (mon.value) body.monitored = mon.value === '1';
           if (prof.value) body.qualityProfileId = +prof.value;
+          if (avail.value) body.minimumAvailability = avail.value;
           if (root.value) { body.rootFolderId = +root.value; if (move.checked) body.moveFiles = true; }
           if (!Object.keys(body).length) { mo.close(); return; }
           mo.close();
@@ -399,6 +429,7 @@
       selBar.textContent = '';
       selBar.appendChild(h('div', { class: 'sr-selbtns' },
         h('button', { class: 'k-btn', type: 'button', text: 'Edit', disabled: none, onclick: function () { bulkEdit(ids()); } }),
+        h('button', { class: 'k-btn', type: 'button', text: 'Set Tags', disabled: none, onclick: function () { setTags(ids()); } }),
         h('button', { class: 'k-btn', type: 'button', text: 'Rename Files', disabled: none, onclick: function () { organize(ids()); } }),
         h('button', { class: 'k-btn danger', type: 'button', text: 'Delete', disabled: none, onclick: function () { bulkDelete(ids()); } })));
       selBar.appendChild(h('div', { class: 'sr-selcount', text: n + (n === 1 ? ' movie selected' : ' movies selected') }));

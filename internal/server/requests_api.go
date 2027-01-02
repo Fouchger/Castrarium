@@ -329,8 +329,8 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 	if profile > 0 {
 		profileArg = profile
 	}
-	if err := tx.QueryRow(ctx, `INSERT INTO media_requests(media_type, tmdb_id, tvdb_id, requested_by, modified_by, status, seasons, ignore_quota, profile_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, in.MediaType, in.MediaID, tvdb, who.ID, modBy, status, seasons, ignoreQuota, profileArg).Scan(&newID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO media_requests(media_type, tmdb_id, tvdb_id, requested_by, modified_by, status, seasons, ignore_quota, profile_id, is_auto)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, in.MediaType, in.MediaID, tvdb, who.ID, modBy, status, seasons, ignoreQuota, profileArg, isAutoRequest(r.Context())).Scan(&newID); err != nil {
 		d.dbFail(w, err, "create the request")
 		return
 	}
