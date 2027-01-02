@@ -88,6 +88,10 @@
       box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Filter content by regional availability' }))));
       box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Where streaming services are shown' }))));
       box.appendChild(K.row('Discover Language', h('div', {}, lang, h('div', { class: 'dc-sub', text: 'Filter content by original language' }))));
+      var gdq = m.defaultQuotas || { movie: { limit: 0, days: 7 }, tv: { limit: 0, days: 7 } };
+      var gmq = K.quotaSelector('movie', gdq.movie.limit, gdq.movie.days), gtq = K.quotaSelector('tv', gdq.tv.limit, gdq.tv.days);
+      box.appendChild(K.row('Global Movie Request Limit', gmq.el));
+      box.appendChild(K.row('Global Series Request Limit', gtq.el));
       var btags = []; var btagsBox = h('div', {});
       var blimit = field('number', String(m.blocklistedTagsLimit || 50), {});
       box.appendChild(K.row('Blocklisted Tags', h('div', {}, btagsBox, h('div', { class: 'dc-sub', text: 'Movies and series filed under these keywords are blocklisted, and new ones are added while the job runs. Titles you blocklisted by hand are not touched.' }))));
@@ -125,7 +129,7 @@
         A.call('POST', '/settings/main', {
           applicationTitle: title.value, applicationUrl: url.value.trim(),
           locale: locale.select.value, discoverRegion: region.select.value, streamingRegion: stream.select.value,
-          originalLanguage: lang.select.value, blocklistedTags: btags.map(function (k) { return k.id; }).join(','), blocklistedTagsLimit: parseInt(blimit.value, 10) || 50, cacheImages: cacheImg.checked, hideAvailable: hideA.checked, hideBlocklisted: hideB.checked, hideRequested: hideR.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
+          originalLanguage: lang.select.value, defaultQuotas: { movie: { limit: gmq.get().limit, days: gmq.get().days }, tv: { limit: gtq.get().limit, days: gtq.get().days } }, blocklistedTags: btags.map(function (k) { return k.id; }).join(','), blocklistedTagsLimit: parseInt(blimit.value, 10) || 50, cacheImages: cacheImg.checked, hideAvailable: hideA.checked, hideBlocklisted: hideB.checked, hideRequested: hideR.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) === 'INVALID_URL' ? 'You must provide a valid URL' : (code(r) || 'Could not save.')); return; }
