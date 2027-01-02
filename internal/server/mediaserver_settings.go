@@ -67,7 +67,7 @@ func (a *authAPI) jellyfinResignin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "a username is required")
 		return
 	}
-	ip, ident := "ip:"+clientIP(r, a.trust), idKey("jf:"+body.Username)
+	ip, ident := "ip:"+clientIP(r, a.trustProxy()), idKey("jf:"+body.Username)
 	if wait, blocked := a.login.Blocked(ctx, ip, ident); blocked {
 		a.tooMany(w, wait)
 		return
@@ -78,7 +78,7 @@ func (a *authAPI) jellyfinResignin(w http.ResponseWriter, r *http.Request) {
 		jfErr(w, err)
 		return
 	}
-	acct, err := c.Login(ctx, body.Username, body.Password, clientIP(r, a.trust))
+	acct, err := c.Login(ctx, body.Username, body.Password, clientIP(r, a.trustProxy()))
 	if err != nil {
 		if jellyfin.ErrorCode(err) == jellyfin.CodeInvalidCredentials {
 			a.login.Fail(ctx, ip, ident)

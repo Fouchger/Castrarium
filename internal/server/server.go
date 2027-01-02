@@ -40,6 +40,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 			imgDisk.on.Store(m.CacheImages)
 		}
 	}
+	api.loadNetwork(context.Background())
 	api.routes(s.mux)
 	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB), coverDir: opts.CoverDir}
 	api.onTags = da.startTagBlocklist

@@ -138,6 +138,10 @@ func (a *authAPI) identify(next http.Handler) http.Handler {
 				writeErr(w, http.StatusUnauthorized, "invalid API key")
 				return
 			}
+			if a.csrfOn.Load() && isUnsafe(r.Method) {
+				writeErr(w, http.StatusForbidden, "CSRF protection is on: API-key access is read-only")
+				return
+			}
 			r = r.WithContext(context.WithValue(ctx, ctxKey{}, &identity{User: u, ViaKey: true}))
 		} else if c, err := r.Cookie(auth.CookieName); err == nil {
 			if sess, ok := a.sessions.Get(ctx, c.Value); ok {

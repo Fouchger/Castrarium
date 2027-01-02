@@ -8,11 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+
+	"castrarium/internal/netcfg"
 )
 
 const DefaultBaseURL = "https://api.themoviedb.org/3"
@@ -39,7 +42,11 @@ func New(apiKey, baseURL string) *Client {
 		base: strings.TrimRight(baseURL, "/"),
 		key:  strings.TrimSpace(apiKey),
 		hc: &http.Client{
-			Timeout: 10 * time.Second,
+			// The limit is the API request timeout of Settings > Network (10 seconds unless changed).
+			Transport: netcfg.WithTimeout(&http.Transport{
+				Proxy: netcfg.ProxyFunc, DialContext: netcfg.Dial(&net.Dialer{Timeout: 5 * time.Second}), ForceAttemptHTTP2: true,
+				MaxIdleConnsPerHost: 10, IdleConnTimeout: 60 * time.Second, TLSHandshakeTimeout: 5 * time.Second,
+			}),
 			// Never follow redirects: the host is fixed by configuration.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
