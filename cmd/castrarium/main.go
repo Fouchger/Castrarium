@@ -114,7 +114,13 @@ func run(boot *slog.Logger) error {
 	}
 	defs := cardigann.Builtin()
 	defs.LoadDir(filepath.Join(cfg.ConfigDir, "definitions")) // the user's own definitions
-	deps := modules.Deps{DB: pool, Redis: rdb, Blobs: cache.NewBlobs(rdb), TMDB: tmdb.New(tmdbKey, "")}
+	blobs := cache.NewCounted(cache.NewBlobs(rdb), []cache.Group{
+		{ID: "tmdb", Name: "TMDB API", Prefix: "tmdb:"},
+		{ID: "ratings", Name: "Ratings", Prefix: "ratings:"},
+		{ID: "images", Name: "Poster and backdrop images", Prefix: "img:tmdb:"},
+		{ID: "flags", Name: "Flag images", Prefix: "img:flag:"},
+	})
+	deps := modules.Deps{DB: pool, Redis: rdb, Blobs: blobs, TMDB: tmdb.New(tmdbKey, "")}
 	mods := modules.Build(deps)
 	var wg sync.WaitGroup
 	for _, m := range mods {
@@ -135,7 +141,7 @@ func run(boot *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy, Secrets: box, Definitions: defs, Solver: solver.Configured(cfg.SolverURL), ConfigDir: cfg.ConfigDir, CoverDir: filepath.Join(cfg.ConfigDir, "covers"), ImageCacheDir: filepath.Join(cfg.ConfigDir, "cache", "images"), UpdateURL: os.Getenv("CASTRARIUM_UPDATE_URL"), UpdateCheckOff: updateCheckOff(os.Getenv("CASTRARIUM_UPDATE_CHECK")), SeedProfiles: true}).Handler(),
+		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy, Secrets: box, Definitions: defs, Solver: solver.Configured(cfg.SolverURL), ConfigDir: cfg.ConfigDir, CoverDir: filepath.Join(cfg.ConfigDir, "covers"), ImageCacheDir: filepath.Join(cfg.ConfigDir, "cache", "images"), UpdateURL: os.Getenv("CASTRARIUM_UPDATE_URL"), UpdateCheckOff: updateCheckOff(os.Getenv("CASTRARIUM_UPDATE_CHECK")), SeedProfiles: true, Caches: blobs}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
