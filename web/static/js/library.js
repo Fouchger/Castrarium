@@ -330,8 +330,14 @@
   // Start page: tips, the folders that can be imported (path, free space, unmapped folders) and Import All Folders. Folders are added and removed in Settings > Folders.
   // Scan page: every folder of the chosen root on one page; Find Movie looks one up, Search N Folders looks them all up,
   // a bar at the bottom holds the defaults, the counters, Compact rows, Metadata Settings and Import N Movies.
-  var LANGS = [['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'],
-    ['sv', 'Swedish'], ['ru', 'Russian'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh', 'Chinese']];
+  // The languages TMDB can answer in (the same 53 as Sonarr's Metadata Language), ISO 639-1 codes.
+  var LANGS = [['en', 'English'], ['ar', 'Arabic'], ['bg', 'Bulgarian'], ['ca', 'Catalan'], ['zh', 'Chinese'], ['hr', 'Croatian'], ['cs', 'Czech'], ['da', 'Danish'],
+    ['nl', 'Dutch'], ['et', 'Estonian'], ['fi', 'Finnish'], ['fr', 'French'], ['de', 'German'], ['el', 'Greek'], ['he', 'Hebrew'], ['hi', 'Hindi'], ['hu', 'Hungarian'],
+    ['is', 'Icelandic'], ['id', 'Indonesian'], ['it', 'Italian'], ['ja', 'Japanese'], ['ko', 'Korean'], ['lv', 'Latvian'], ['lt', 'Lithuanian'], ['ms', 'Malay'],
+    ['no', 'Norwegian'], ['fa', 'Persian'], ['pl', 'Polish'], ['pt', 'Portuguese'], ['ro', 'Romanian'], ['ru', 'Russian'], ['sr', 'Serbian'], ['sk', 'Slovak'],
+    ['sl', 'Slovenian'], ['es', 'Spanish'], ['sv', 'Swedish'], ['ta', 'Tamil'], ['te', 'Telugu'], ['th', 'Thai'], ['tr', 'Turkish'], ['uk', 'Ukrainian'],
+    ['vi', 'Vietnamese'], ['af', 'Afrikaans'], ['sq', 'Albanian'], ['az', 'Azerbaijani'], ['bn', 'Bengali'], ['bs', 'Bosnian'], ['ka', 'Georgian'], ['kn', 'Kannada'],
+    ['ml', 'Malayalam'], ['mr', 'Marathi'], ['ur', 'Urdu'], ['eu', 'Basque']];
   function store(key, val) {
     try { if (val === undefined) return localStorage.getItem('castrarium.' + key); localStorage.setItem('castrarium.' + key, val); } catch (e) { /* private mode */ }
     return null;
@@ -514,6 +520,9 @@
         if (c.network) facts.push(c.network);
         if (c.fromTags) facts.push('from the file tags');
         if (it.scanned) facts.push(it.quality, (it.size ? size(it.size) : '0 B') + ' · ' + it.fileCount + (it.fileCount === 1 ? ' file' : ' files') + (cfg.tv && it.seasonCount ? ' · ' + it.seasonCount + (it.seasonCount === 1 ? ' season' : ' seasons') : '') + (cfg.music && it.albumCount ? ' · ' + it.albumCount + (it.albumCount === 1 ? ' album' : ' albums') : ''));
+        main.appendChild(h('div', { class: 'lb-imp-links' },
+          h('button', { class: 'k-btn', type: 'button', text: 'Change match', disabled: importing, onclick: function () { it.editing = true; paintRow(it); } }),
+          h('a', { class: 'lb-imp-view', href: cfg.music ? 'https://musicbrainz.org/artist/' + c.mbid : 'https://www.themoviedb.org/' + cfg.tmdb + '/' + c.tmdbId, target: '_blank', rel: 'noopener noreferrer', text: 'View on ' + (cfg.music ? 'MusicBrainz' : 'TMDB') })));
         main.appendChild(h('div', { class: 'p' }, h('span', { text: it.name }), facts.filter(Boolean).length ? h('span', { class: 'lb-imp-facts', text: ' · ' + facts.filter(Boolean).join(' · ') }) : null));
         var opts = h('div', { class: 'lb-imp-opts' }, fieldLabel('Monitor', monSelect(it.monitored, function (v) { it.monitored = v; })));
         if (profiles.length) opts.appendChild(fieldLabel('Quality Profile', profileSelect(profiles, it.profile || defProfile, function (v) { it.profile = v; })));
