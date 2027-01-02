@@ -21,5 +21,14 @@ verify)
   n=$(find "$OUT/dl" -type f -name '*.mkv' | wc -l | tr -d ' ')
   [ "$n" -ge 2 ] && ok "H-03 the downloaded files are still in the download folder (copy, not move)" || bad "H-03 source kept" "$n files left"
   echo "passed $pass, failed $fail"; [ "$fail" = 0 ] ;;
-*) echo "usage: downloads-checks.sh setup|verify"; exit 2 ;;
+tracker)
+  # after downloads-sweep.js DL-11: what the stub tracker saw. STUBC = the stub container name (default tester-stub).
+  pass=0; fail=0; ok() { pass=$((pass+1)); echo "PASS $1"; }; bad() { fail=$((fail+1)); echo "FAIL $1 :: $2"; }
+  H=$(docker exec "${STUBC:-tester-stub}" node -e "fetch('http://127.0.0.1:9000/__hits').then(r=>r.text()).then(console.log)")
+  echo "$H" | grep -q '"path":"/browse.php[^"]*","cookie":true' && ok "H-04 the search reached the tracker with the session cookie" || bad "H-04 search with cookie" "$H"
+  echo "$H" | grep -q '"path":"/download.php?id=7","cookie":true' && ok "H-05 the torrent file was fetched from download.php WITH the session cookie (#583)" || bad "H-05 torrent fetched with cookie" "$H"
+  echo "$H" | grep -q '"path":"/download.php?id=7","cookie":false' && bad "H-06 no torrent request without the cookie" "$H" || ok "H-06 no torrent request went out without the cookie"
+  echo "$H" | grep -q '"path":"/details.php[^"]*","cookie":true' && ok "H-07 the detail page was read (with the cookie) to find the torrent link" || bad "H-07 detail page read" "$H"
+  echo "passed $pass, failed $fail"; [ "$fail" = 0 ] ;;
+*) echo "usage: downloads-checks.sh setup|verify|tracker"; exit 2 ;;
 esac

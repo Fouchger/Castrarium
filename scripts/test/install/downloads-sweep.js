@@ -1,4 +1,4 @@
-// Castrarium download sweep (DL-01 .. DL-10): search, grab, queue, request card "Processing", import, history. NO real account:
+// Castrarium download sweep (DL-01 .. DL-11; DL-11 is the definition-based indexer, #583): search, grab, queue, request card "Processing", import, history. NO real account:
 // it uses the stub Torznab indexer + qBittorrent in stubs/downloader-stub.js. DISPOSABLE install only (0.0.5 or later, dev with #527/#529).
 // Host setup first: `bash downloads-checks.sh setup` (root folders are made here; the host script seeds the library rows and the files folder).
 // Stub container alias must be `stub`, and the app and the stub must mount the SAME host folder at /data/downloads (see the stub's header).
@@ -51,6 +51,23 @@
     for (let i = 0; i < 9; i++) { await sleep(5000); const h = ((await api('/activity/history')).j.items || []).filter(x => x.event === 'imported'); if (h.length >= 2) break; }
     const hist = ((await api('/activity/history')).j.items || []).filter(x => x.event === 'imported');
     check('DL-10 both downloads were imported and the history says so (copied into the library)', hist.length >= 2 && hist.every(x => /copied into the library/.test(x.details)), JSON.stringify(hist.map(x => x.title + ':' + x.details)));
+    // DL-11 (#583, #580): a grab through a DEFINITION-based indexer whose result link is a DETAIL page behind a login cookie. Needs stubs/stubtracker.yml in
+    // the app's definitions folder (app restarted). FAILS on v0.0.5 (the detail page is handed to qBittorrent as if it were the torrent): that is expected.
+    const defs = ((await api('/indexers/definitions')).j || []); const hasDef = (Array.isArray(defs) ? defs : defs.results || []).some(x => x.id === 'stubtracker');
+    check('DL-11a the definition stubtracker is known (copy stubs/stubtracker.yml to the definitions folder and restart the app)', hasDef, 'definitions: ' + JSON.stringify(defs).slice(0, 120));
+    if (hasDef) {
+      const dx = await api('/indexers', 'POST', { name: 'Stub Tracker', definitionId: 'stubtracker', settings: { cookie: 'sess=ok' } });
+      const dxId = dx.j && dx.j.id; check('DL-11b the definition-based indexer is added with its cookie', dx.status < 300 && dxId, 'status ' + dx.status + ' ' + JSON.stringify(dx.j).slice(0, 200));
+      const ds = await api('/indexers/search?type=movie&q=reloaded&refresh=1'); const dres = ((ds.j && ds.j.results) || []).filter(r => r.indexerId === dxId || /Reloaded/.test(r.title || ''));
+      check('DL-11c a search through the definition returns the release (row read from the tracker page)', dres.length >= 1, JSON.stringify(((ds.j && ds.j.results) || []).map(r => r.title)).slice(0, 200));
+      const rel = dres[0];
+      const g3 = rel && await api('/download/grab', 'POST', { indexerId: dxId, guid: rel.guid, mediaType: 'movie', tmdbId: 604 });
+      check('DL-11d the grab is accepted', g3 && g3.status === 201, g3 && (g3.status + ' ' + JSON.stringify(g3.j)));
+      await sleep(3000);
+      const q3 = ((await api('/download')).j || {}); const row = (q3.items || []).find(i => /Reloaded/.test(i.title || i.name || ''));
+      check('DL-11e the queue has the row for the release (a real torrent file reached qBittorrent, not the detail page)', !!row, 'queue: ' + JSON.stringify((q3.items || []).map(i => i.title || i.name)).slice(0, 200));
+      window.__stubHitsNote = 'Host check: curl http://127.0.0.1:<stub port>/__hits must show download.php with cookie:true and no details.php hit after the torrent (see downloads-checks.sh tracker).';
+    }
     await api('/request/' + (rq.j && rq.j.id), 'DELETE');
   } catch (err) {
     check('SWEEP-ERROR', false, String(err && err.message || err));

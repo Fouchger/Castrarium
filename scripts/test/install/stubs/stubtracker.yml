@@ -1,0 +1,70 @@
+# Test definition for the stub private tracker in stubs/downloader-stub.js (routes /index.php /browse.php /details.php /download.php, cookie sess=ok).
+# It is a Cardigann definition like the 62 shipped ones that have a download: block: the search row links to a DETAIL page, the torrent is behind a
+# link on that page, and everything needs the session cookie. Copy it into the app's definitions folder and RESTART the app:
+#   package install: $DIR/appdata/castrarium/definitions/stubtracker.yml      (docker compose restart castrarium)
+# Then add an indexer of this definition with the setting cookie = sess=ok (downloads-sweep.js DL-11 does that). Disposable install only.
+---
+id: stubtracker
+name: Stub Tracker
+description: "Test tracker served by the download stub"
+language: en-US
+type: private
+encoding: UTF-8
+links:
+  - http://stub:9000/
+
+caps:
+  categorymappings:
+    - {id: 1, cat: Movies, desc: "Movies"}
+    - {id: 2, cat: TV, desc: "TV"}
+  modes:
+    search: [q]
+    movie-search: [q]
+    tv-search: [q, season, ep]
+
+settings:
+  - name: cookie
+    type: text
+    label: Cookie
+
+login:
+  method: cookie
+  inputs:
+    cookie: "{{ .Config.cookie }}"
+  test:
+    path: index.php
+    selector: a[href="logout.php"]
+
+download:
+  selectors:
+    - selector: a.dl
+      attribute: href
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+  rows:
+    selector: tr.row
+  fields:
+    category:
+      selector: td.cat
+    title:
+      selector: a.t
+    details:
+      selector: a.t
+      attribute: href
+    download:
+      selector: a.t
+      attribute: href
+    seeders:
+      selector: td.s
+    leechers:
+      text: 0
+    size:
+      selector: td.z
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
