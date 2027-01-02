@@ -505,7 +505,7 @@ func TestMovieLibraryRequestPickup(t *testing.T) {
 		t.Fatalf("mediaStatusSQL without a file: %d %v", other, err)
 	}
 	_, reqs := mgr.do("GET", "/api/v1/request?filter=available", nil)
-	if len(reqs["results"].([]any)) != 0 { // status 2 (approved) is not completed; "available" needs a completed request
+	if len(reqs["results"].([]any)) != 1 { // the approved request of a movie that now has a file is completed by the sweep (#94)
 		t.Fatalf("available filter: %v", reqs["results"])
 	}
 	_, cnt := mgr.do("GET", "/api/v1/request/count", nil)

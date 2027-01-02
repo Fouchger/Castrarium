@@ -46,7 +46,7 @@
       year ? h('div', { class: 'y', text: year }) : null, h('h1', { text: title }), it.overview ? h('p', { text: it.overview }) : null);
     var over = h('div', { class: 'tc-over' }, link);
     var st = it.mediaInfo ? it.mediaInfo.status : 0;
-    if ((mt === 'movie' || mt === 'tv') && window.Requests && window.Requests.canRequest(mt) && (!it.mediaInfo || st === 1)) {
+    if ((mt === 'movie' || mt === 'tv') && window.Requests && window.Requests.canRequest(mt) && (!it.mediaInfo || st === 1 || st === 7)) {
       var rb = h('button', { type: 'button', class: 'tc-req' }, K.icon('plus'), h('span', { text: 'Request' }));
       rb.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
