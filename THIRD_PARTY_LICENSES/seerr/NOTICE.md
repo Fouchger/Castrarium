@@ -39,6 +39,7 @@ on the audit date.
 | `internal/tmdb/defaultkey.go` | The TMDB API key published in Seerr's source | Used only when `CASTRARIUM_TMDB_API_KEY` is empty. See the note below |
 | `docs/design/upstream/seerr-*.md` | Analyses of Seerr's pages, quoting its English strings | Documentation of Seerr, not shipped in the program |
 | `web/static/js/app.js` (`versionBadge`, `updateAbout`), `internal/server/about_api.go`, `web/static/css/app.css` (`.ver-badge`) | Seerr's `VersionStatus` sidebar badge and Settings > About page (`src/components/Layout/VersionStatus`, `src/components/Settings/SettingsAbout`, `server/routes/settings/index.ts` about route) | Re-implemented from the source: the same fields, wording, colours and 60-second refresh; no code copied. Upstream baseline `40978f217a84`. Added 2027-01-02 (#363) |
+| `web/static/js/settings.js` (`email`), `internal/server/smtp_settings.go` | Seerr's `SettingsNotifications` Email page (`src/components/Settings/Notifications/NotificationsEmail`) and its `/settings/notifications/email` routes | Field names and texts follow Seerr; written fresh (Seerr sends through nodemailer, here Go's net/smtp). #111 |
 
 ## Open points
 

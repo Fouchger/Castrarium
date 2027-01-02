@@ -1,10 +1,12 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"castrarium/internal/auth"
 	"castrarium/internal/store"
@@ -85,17 +87,16 @@ func (a *authAPI) listUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *authAPI) createUser(w http.ResponseWriter, r *http.Request) {
-	var body struct{ Email, Username, Password string }
+	var body struct {
+		Email, Username, Password string
+		Generate                  bool // Automatically Generate Password: the server picks one and e-mails it
+	}
 	if !decode(w, r, &body) {
 		return
 	}
 	body.Email = store.NormalizeEmail(body.Email)
 	if !validEmail(body.Email) {
 		writeErr(w, http.StatusBadRequest, "a valid email address is required")
-		return
-	}
-	if err := auth.CheckPolicy(body.Password); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	body.Username = strings.TrimSpace(body.Username)
@@ -106,6 +107,25 @@ func (a *authAPI) createUser(w http.ResponseWriter, r *http.Request) {
 	m, err := a.settings.Main(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to read settings")
+		return
+	}
+	var notify accountMailer
+	if body.Generate {
+		am, ok := a.mailer.(accountMailer)
+		if !ok || !a.mailer.Configured() || m.ApplicationURL == "" {
+			writeErr(w, http.StatusBadRequest, "set the application URL and switch on e-mail notifications to generate passwords")
+			return
+		}
+		notify = am
+		pw, err := auth.RandomToken(12)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "unable to create the user")
+			return
+		}
+		body.Password = pw
+	}
+	if err := auth.CheckPolicy(body.Password); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	hash, err := auth.HashPassword(body.Password)
@@ -124,6 +144,17 @@ func (a *authAPI) createUser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to create the user")
 		return
+	}
+	if notify != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := notify.SendNewAccount(ctx, u.Email, u.Email, body.Password, strings.TrimRight(m.ApplicationURL, "/")); err != nil {
+			// nobody knows the generated password, so an account that could not be told of it is not kept
+			_ = a.users.Delete(r.Context(), u.ID)
+			a.log.Error("sending the new account e-mail", "err", err)
+			writeErr(w, http.StatusBadGateway, "the e-mail with the password could not be sent; the user was not created")
+			return
+		}
 	}
 	writeJSON(w, http.StatusCreated, view(u))
 }
