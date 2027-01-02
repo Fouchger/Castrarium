@@ -68,7 +68,7 @@ func runFilter(f Filter, v string, vars map[string]any) (string, error) {
 		if err := need(1); err != nil {
 			return "", err
 		}
-		re, err := regexp.Compile(args[0])
+		re, err := compileRegexp(args[0])
 		if err != nil {
 			return "", err
 		}
@@ -84,7 +84,7 @@ func runFilter(f Filter, v string, vars map[string]any) (string, error) {
 		if err := need(2); err != nil {
 			return "", err
 		}
-		re, err := regexp.Compile(args[0])
+		re, err := compileRegexp(args[0])
 		if err != nil {
 			return "", err
 		}
@@ -190,7 +190,14 @@ func filterDate(layouts []string, v string, now time.Time) (string, error) {
 		layouts = dateLayouts
 	}
 	for _, l := range layouts {
-		if t, err := time.Parse(goLayout(l), v); err == nil {
+		t, err := time.Parse(goLayout(l), v)
+		if err != nil && strings.Contains(goLayout(l), "-07:00") { // "zzz" also takes a zone written without the colon (+0800)
+			t, err = time.Parse(strings.Replace(goLayout(l), "-07:00", "-0700", 1), v)
+		}
+		if err != nil && strings.Contains(goLayout(l), "Jan") && !strings.Contains(goLayout(l), "January") { // MMM also takes a full month name
+			t, err = time.Parse(strings.Replace(goLayout(l), "Jan", "January", 1), v)
+		}
+		if err == nil {
 			if t.Year() == 0 { // a layout without a year
 				t = t.AddDate(now.Year(), 0, 0)
 			}

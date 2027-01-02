@@ -22,6 +22,7 @@ import (
 	"castrarium/internal/indexers"
 
 	"github.com/PuerkitoBio/goquery"
+	"golang.org/x/text/encoding"
 )
 
 // maxPage caps what is read from one response.
@@ -128,6 +129,7 @@ func (r *Runner) do(ctx context.Context, method, target string, form url.Values,
 	}
 	r.lastReq = time.Now()
 
+	enc := siteEncoding("", r.Def.Encoding) // the character set the site reads what is sent in
 	var body io.Reader
 	raw, hasRaw := "", false
 	if v, ok := form[rawKey]; ok && len(v) == 1 {
@@ -138,7 +140,7 @@ func (r *Runner) do(ctx context.Context, method, target string, form url.Values,
 		if hasRaw {
 			body = strings.NewReader(raw)
 		} else {
-			body = strings.NewReader(form.Encode())
+			body = strings.NewReader(formEncode(form, enc))
 		}
 	} else if len(form) > 0 || hasRaw {
 		u, err := url.Parse(target)
@@ -154,7 +156,7 @@ func (r *Runner) do(ctx context.Context, method, target string, form url.Values,
 					q.Add(k, v)
 				}
 			}
-			u.RawQuery = q.Encode()
+			u.RawQuery = formEncode(q, enc)
 		}
 		target = u.String()
 	}
@@ -179,6 +181,7 @@ func (r *Runner) do(ctx context.Context, method, target string, form url.Values,
 	if err != nil {
 		return nil, err
 	}
+	b = toUTF8(b, siteEncoding(resp.Header.Get("Content-Type"), r.Def.Encoding))
 	p := &page{status: resp.StatusCode, url: resp.Request.URL, header: resp.Header, body: b}
 	if isChallenge(p) {
 		if r.Solver == nil {
@@ -640,7 +643,7 @@ func (r *Runner) search(ctx context.Context, q indexers.Query) ([]indexers.Resul
 
 func (r *Runner) searchPath(ctx context.Context, sp SearchPath, vars map[string]any) ([]indexers.Result, error) {
 	s := r.Def.Search
-	path, err := apply(sp.Path, pathVars(sp.Path, vars))
+	path, err := apply(sp.Path, pathVars(sp.Path, vars, siteEncoding("", r.Def.Encoding)))
 	if err != nil {
 		return nil, err
 	}
@@ -732,13 +735,24 @@ func (r *Runner) readResults(p *page, kind string, vars map[string]any) ([]index
 		}
 		root = jsonNode{v}
 	default:
-		doc, err := goquery.NewDocumentFromReader(bytes.NewReader(p.body))
+		var doc *goquery.Document
+		var err error
+		if kind == "xml" {
+			doc, err = xmlDocument(p.body)
+		}
+		if doc == nil { // html, or an answer that is not well formed XML: read it as HTML as before
+			doc, err = goquery.NewDocumentFromReader(bytes.NewReader(p.body))
+		}
 		if err != nil {
 			return nil, err
 		}
 		root = htmlNode{doc.Selection}
 	}
-	rows := root.find(r.Def.Search.Rows.Selector.Selector)
+	rowSel, err := apply(r.Def.Search.Rows.Selector.Selector, vars)
+	if err != nil {
+		return nil, err
+	}
+	rows := root.find(rowSel)
 	if n := r.Def.Search.Rows.After; n > 0 && len(rows) > n {
 		rows = rows[n:]
 	} else if n > 0 {
@@ -853,7 +867,9 @@ func toResult(f map[string]any, def *Definition, base *url.URL, p *page) indexer
 	res.Seeders = atoi(str(f, "seeders"))
 	res.Peers = atoi(str(f, "leechers")) + res.Seeders
 	res.Grabs = atoi(str(f, "grabs"))
-	if d := str(f, "date"); d != "" {
+	if d := str(f, "date"); d == "now" { // a default of "now" for a page that shows no date
+		res.PublishDate = time.Now().UTC()
+	} else if d != "" {
 		if t, err := time.Parse(outputTime, d); err == nil {
 			res.PublishDate = t
 		} else if t, err := time.Parse(time.RFC3339, d); err == nil {
@@ -914,7 +930,7 @@ func (r *Runner) SeedCookies(target, header string) error {
 // "search?q={{ .Keywords }}" and expects "one piece" to arrive as "one%20piece"; left as it is the space goes out raw and
 // the site answers 400. A template that already encodes the text itself (the urlencode filter) is left alone, so it is
 // not encoded twice. "%20" rather than "+" because the text may land in a path segment as well as in a query.
-func pathVars(path string, vars map[string]any) map[string]any {
+func pathVars(path string, vars map[string]any, enc encoding.Encoding) map[string]any {
 	kw, ok := vars["Keywords"].(string)
 	if !ok || kw == "" || strings.Contains(path, "urlencode") {
 		return vars
@@ -923,6 +939,6 @@ func pathVars(path string, vars map[string]any) map[string]any {
 	for k, v := range vars {
 		out[k] = v
 	}
-	out["Keywords"] = strings.ReplaceAll(url.QueryEscape(kw), "+", "%20")
+	out["Keywords"] = escapeIn(kw, enc)
 	return out
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"text/template"
 	"time"
+	"unicode"
 )
 
 // Templates: values in a definition may contain Go template actions, such as {{ .Config.username }}, {{ .Keywords }} or
@@ -25,7 +26,7 @@ var templateFuncs = template.FuncMap{
 }
 
 func reReplace(s, pattern, repl string) string {
-	re, err := regexp.Compile(pattern)
+	re, err := compileRegexp(pattern)
 	if err != nil {
 		return s
 	}
@@ -161,4 +162,23 @@ func prepareTemplate(tpl string, vars map[string]any) (string, error) {
 		}
 	}
 	return out.String(), nil
+}
+
+// blockRe finds a .NET Unicode block in a class: \p{IsCyrillic}, \P{IsGreek}.
+var blockRe = regexp.MustCompile(`\\([pP])\{Is([A-Za-z]+)\}`)
+
+// compileRegexp compiles a pattern written for .NET. The one difference the definitions rely on is the block class
+// \p{IsCyrillic}, which Go spells \p{Cyrillic}; a block that Go has as a script (Cyrillic, Greek, Arabic, Hebrew, Thai,
+// Hiragana, Katakana...) is translated, any other is left as it is and fails as before.
+func compileRegexp(pattern string) (*regexp.Regexp, error) {
+	if strings.Contains(pattern, `\p{Is`) || strings.Contains(pattern, `\P{Is`) {
+		pattern = blockRe.ReplaceAllStringFunc(pattern, func(m string) string {
+			sub := blockRe.FindStringSubmatch(m)
+			if _, ok := unicode.Scripts[sub[2]]; ok {
+				return `\` + sub[1] + `{` + sub[2] + `}`
+			}
+			return m
+		})
+	}
+	return regexp.Compile(pattern)
 }

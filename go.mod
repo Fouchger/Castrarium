@@ -21,6 +21,6 @@ require (
 	github.com/kr/text v0.2.0 // indirect
 	github.com/rogpeppe/go-internal v1.16.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
-	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0 // indirect
 )
