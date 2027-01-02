@@ -189,3 +189,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .ac-prog { position: relative; min-width: 110px; height: 18px; background: rgba(127,127,127,.25); border-radius: 3px; overflow: hidden; }
 .ac-progbar { position: absolute; inset: 0 auto 0 0; background: var(--primaryColor, #5d9cec); }
 .ac-prog span { position: relative; padding-left: 6px; font-size: 12px; }
+
+/* System > Logs */
+.sl-msg { word-break: break-word; }
+.sl-data { max-height: 16em; overflow: auto; padding: 8px; background: rgba(127,127,127,.12); border-radius: 4px; white-space: pre-wrap; }

@@ -13,6 +13,7 @@ import (
 	"castrarium/internal/auth"
 	"castrarium/internal/dockerctl"
 	"castrarium/internal/indexers"
+	"castrarium/internal/logbuf"
 	"castrarium/internal/musicbrainz"
 	"castrarium/internal/secrets"
 	"castrarium/internal/store"
@@ -49,6 +50,7 @@ type Options struct {
 	SeedProfiles   bool                  // a real start (not a test): give a fresh install the stock quality profiles
 	CurrentVersion string                // the version the notice compares with; empty means Version
 	ConfigDir      string                // the data directory shown under System > About (the /config volume)
+	Logs           *logbuf.Buffer        // the recent log entries System > Logs shows; nil means an empty page
 }
 
 type identity struct {

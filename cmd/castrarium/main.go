@@ -20,6 +20,7 @@ import (
 	"castrarium/internal/cardigann"
 	"castrarium/internal/config"
 	"castrarium/internal/db"
+	"castrarium/internal/logbuf"
 	"castrarium/internal/modules"
 	"castrarium/internal/secrets"
 	"castrarium/internal/server"
@@ -70,12 +71,12 @@ func healthcheck() int {
 	return 0
 }
 
-func newLogger(level string) *slog.Logger {
+func newLogger(level string, buf *logbuf.Buffer) *slog.Logger {
 	var lv slog.Level
 	if err := lv.UnmarshalText([]byte(strings.ToUpper(level))); err != nil {
 		lv = slog.LevelInfo
 	}
-	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lv}))
+	return slog.New(buf.Handler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lv})))
 }
 
 func run(boot *slog.Logger) error {
@@ -83,7 +84,8 @@ func run(boot *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	log := newLogger(cfg.LogLevel)
+	logs := logbuf.New(5000)
+	log := newLogger(cfg.LogLevel, logs)
 	slog.SetDefault(log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -135,7 +137,7 @@ func run(boot *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy, Secrets: box, Definitions: defs, Solver: solver.Configured(cfg.SolverURL), ConfigDir: cfg.ConfigDir, CoverDir: filepath.Join(cfg.ConfigDir, "covers"), ImageCacheDir: filepath.Join(cfg.ConfigDir, "cache", "images"), UpdateURL: os.Getenv("CASTRARIUM_UPDATE_URL"), UpdateCheckOff: updateCheckOff(os.Getenv("CASTRARIUM_UPDATE_CHECK")), SeedProfiles: true}).Handler(),
+		Handler:           server.New(deps, mods, ui, log, server.Options{TrustProxy: cfg.TrustProxy, Secrets: box, Definitions: defs, Solver: solver.Configured(cfg.SolverURL), ConfigDir: cfg.ConfigDir, CoverDir: filepath.Join(cfg.ConfigDir, "covers"), ImageCacheDir: filepath.Join(cfg.ConfigDir, "cache", "images"), UpdateURL: os.Getenv("CASTRARIUM_UPDATE_URL"), UpdateCheckOff: updateCheckOff(os.Getenv("CASTRARIUM_UPDATE_CHECK")), SeedProfiles: true, Logs: logs}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
