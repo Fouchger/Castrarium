@@ -328,7 +328,7 @@ func (a *downloadsAPI) queue(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "type is movie, tv or music.")
 		return
 	}
-	rows, err := a.db.Query(r.Context(), `SELECT id, media_type, tmdb_id, title, indexer, info_hash, category, state, progress, size, save_path, error, added_at, completed_at
+	rows, err := a.db.Query(r.Context(), `SELECT id, media_type, tmdb_id, title, indexer, info_hash, category, state, progress, size, save_path, error, added_at, completed_at, eta, speed
 		FROM downloads WHERE state NOT IN ('removed', 'imported') AND ($1='' OR media_type=$1) ORDER BY added_at DESC, id DESC LIMIT 500`, kind)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to read the queue")
@@ -343,12 +343,15 @@ func (a *downloadsAPI) queue(w http.ResponseWriter, r *http.Request) {
 		var progress float32
 		var added time.Time
 		var done *time.Time
-		if err := rows.Scan(&id, &mt, &tmdb, &title, &indexer, &hash, &cat, &state, &progress, &size, &save, &errText, &added, &done); err != nil {
+		var eta int
+		var speed int64
+		if err := rows.Scan(&id, &mt, &tmdb, &title, &indexer, &hash, &cat, &state, &progress, &size, &save, &errText, &added, &done, &eta, &speed); err != nil {
 			writeErr(w, http.StatusInternalServerError, "unable to read the queue")
 			return
 		}
 		items = append(items, map[string]any{"id": id, "mediaType": mt, "tmdbId": tmdb, "title": title, "indexer": indexer, "infoHash": hash, "category": cat,
-			"state": state, "progress": progress, "size": size, "savePath": save, "error": errText, "added": added, "completed": done})
+			"state": state, "progress": progress, "size": size, "savePath": save, "error": errText, "added": added, "completed": done,
+			"eta": eta, "speed": speed, "languages": parseQuality(title).Languages})
 	}
 	a.health.Lock()
 	h := map[string]any{"reachable": a.health.ok, "error": a.health.err, "since": a.health.since}
@@ -426,8 +429,12 @@ func (a *downloadsAPI) pollOnce(ctx context.Context) (active bool) {
 		if st == "failed" {
 			errText = "qBittorrent reports: " + t.State
 		}
-		_, _ = a.db.Exec(ctx, `UPDATE downloads SET state=$2, progress=$3, size=CASE WHEN $4>0 THEN $4 ELSE size END, save_path=$5, error=$6, updated_at=now(),
-			completed_at=CASE WHEN $2='completed' AND completed_at IS NULL THEN now() ELSE completed_at END WHERE id=$1`, x.id, st, float32(t.Progress), t.Size, t.SavePath, errText)
+		eta := int(t.ETA)
+		if t.ETA >= 8640000 || t.ETA < 0 || st != "downloading" {
+			eta = -1
+		}
+		_, _ = a.db.Exec(ctx, `UPDATE downloads SET state=$2, progress=$3, size=CASE WHEN $4>0 THEN $4 ELSE size END, save_path=$5, error=$6, updated_at=now(), eta=$7, speed=$8,
+			completed_at=CASE WHEN $2='completed' AND completed_at IS NULL THEN now() ELSE completed_at END WHERE id=$1`, x.id, st, float32(t.Progress), t.Size, t.SavePath, errText, eta, t.DLSpeed)
 		if st != x.state && (st == "completed" || st == "failed") {
 			a.history(ctx, x.id, st, errText)
 		}

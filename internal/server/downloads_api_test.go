@@ -63,7 +63,7 @@ func (f *fakeQBT) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/v2/torrents/info":
 		var out []map[string]any
 		for _, h := range f.added {
-			out = append(out, map[string]any{"hash": h, "name": "x", "state": f.state, "progress": f.progress, "size": 1000, "save_path": "/data/downloads/radarr/download", "tags": "castrarium"})
+			out = append(out, map[string]any{"hash": h, "name": "x", "state": f.state, "progress": f.progress, "size": 1000, "save_path": "/data/downloads/radarr/download", "tags": "castrarium", "eta": 120, "dlspeed": 2048})
 		}
 		json.NewEncoder(w).Encode(out)
 	}
@@ -171,6 +171,9 @@ func TestGrabAndQueue(t *testing.T) {
 		return nil
 	}
 	m := wait(magnetHash, func(m map[string]any) bool { return m["progress"].(float64) > 0.2 && m["state"] == "downloading" })
+	if m["eta"].(float64) != 120 || m["speed"].(float64) != 2048 {
+		t.Fatalf("eta and speed: %v", m)
+	}
 	if m["title"] != "Some.Movie.2020.1080p" || m["mediaType"] != "movie" {
 		t.Fatalf("queue item: %v", m)
 	}

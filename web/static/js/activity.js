@@ -18,6 +18,13 @@
     return (i > 1 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i];
   }
   function date(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
+  // Languages read from the release name; Unknown when it names none (Radarr and Sonarr show the same). Formats stay empty until Custom Formats exist (#447), as in Sonarr with none defined.
+  function langs(r) { return (r.languages || []).join(', ') || 'Unknown'; }
+  function timeLeft(r) {
+    if (r.eta == null || r.eta < 0) return '—';
+    var s = r.eta, hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
+    return hh + ':' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;
+  }
   function yearOf(title) { var m = /\b((?:19|20)\d\d)\b/.exec(title || ''); return m ? m[1] : '—'; }
   function episodesOf(title) {
     var m = /\bS(\d{1,2})[ ._-]?((?:E\d{1,3}(?:[ ._-]?E?\d{1,3})*)?)\b/i.exec(title || '');
@@ -108,14 +115,14 @@
     { id: 'type', label: 'Type', off: true, cell: function (r) { return r.mediaType === 'movie' ? 'Movie' : r.mediaType === 'tv' ? 'Series' : 'Music'; } },
     { id: 'year', label: 'Year', cell: function (r) { return yearOf(r.title); }, only: 'movie' },
     { id: 'episodes', label: 'Episode(s)', cell: function (r) { return r.mediaType === 'tv' ? episodesOf(r.title) : '—'; }, only: 'tv' },
-    { id: 'languages', label: 'Languages', cell: function () { return '—'; }, only: 'movie' },
+    { id: 'languages', label: 'Languages', cell: langs, only: 'movie' },
     { id: 'quality', label: 'Quality', cell: function (r) { return qualityOf(r.title); } },
-    { id: 'formats', label: 'Formats', cell: function () { return '—'; } },
+    { id: 'formats', label: 'Formats', cell: function () { return ''; } },
     { id: 'indexer', label: 'Indexer', off: true, cell: function (r) { return r.indexer || '—'; } },
     { id: 'size', label: 'Size', off: true, cell: function (r) { return bytes(r.size); } },
     { id: 'output', label: 'Output Path', off: true, cell: function (r) { return r.savePath || '—'; } },
     { id: 'added', label: 'Added', off: true, cell: function (r) { return date(r.added); } },
-    { id: 'timeleft', label: 'Time Left', cell: function () { return '—'; } },
+    { id: 'timeleft', label: 'Time Left', cell: function (r) { return timeLeft(r); } },
     { id: 'progress', label: 'Progress', cell: function (r) {
       var p = Math.round((r.progress || 0) * 100);
       return h('div', { class: 'ac-prog', title: p + '%' }, h('div', { class: 'ac-progbar', style: 'width:' + p + '%' }), h('span', { text: p + '%' }));
@@ -153,8 +160,7 @@
       });
     }
     f.bar.appendChild(btn('Refresh', load));
-    f.bar.appendChild(btn('Grab Selected', function () {}, '', 'Nothing waits to be grabbed: a release is sent to the downloader as soon as it is chosen.'));
-    f.bar.lastChild.disabled = true;
+    f.bar.appendChild(btn('Grab Selected', function () { act('grab', { ids: ids(sel) }, 'Started.'); }, '', 'Start the selected downloads now, ahead of the downloader\'s queue limits'));
     f.bar.appendChild(btn('Remove Selected', function () {
       var n = ids(sel).length;
       if (!n) { toast('error', 'Select something first.'); return; }
@@ -173,9 +179,9 @@
   var HISTORY_COLS = [
     { id: 'title', label: 'Title', cell: function (r) { return r.title || r.sourceTitle; } },
     { id: 'episodes', label: 'Episode(s)', cell: function (r) { return r.mediaType === 'tv' ? r.episodes || '—' : '—'; }, only: 'tv' },
-    { id: 'languages', label: 'Languages', cell: function () { return '—'; }, only: 'movie' },
+    { id: 'languages', label: 'Languages', cell: langs, only: 'movie' },
     { id: 'quality', label: 'Quality', cell: function (r) { return r.quality; } },
-    { id: 'formats', label: 'Formats', cell: function () { return '—'; } },
+    { id: 'formats', label: 'Formats', cell: function () { return ''; } },
     { id: 'event', label: 'Event Type', off: true, cell: function (r) { return EVENT_NAME[r.event] || r.event; } },
     { id: 'indexer', label: 'Indexer', off: true, cell: function (r) { return r.indexer || '—'; } },
     { id: 'source', label: 'Source Title', off: true, cell: function (r) { return r.sourceTitle; } },
@@ -214,9 +220,9 @@
   var BLOCK_COLS = [
     { id: 'title', label: 'Title', cell: function (r) { return r.title || r.sourceTitle; } },
     { id: 'source', label: 'Source Title', cell: function (r) { return r.sourceTitle; } },
-    { id: 'languages', label: 'Languages', cell: function () { return '—'; } },
+    { id: 'languages', label: 'Languages', cell: langs },
     { id: 'quality', label: 'Quality', cell: function (r) { return r.quality; } },
-    { id: 'formats', label: 'Formats', cell: function () { return '—'; } },
+    { id: 'formats', label: 'Formats', cell: function () { return ''; } },
     { id: 'reason', label: 'Reason', off: true, cell: function (r) { return r.reason || '—'; } },
     { id: 'date', label: 'Date', cell: function (r) { return date(r.date); } },
     { id: 'indexer', label: 'Indexer', cell: function (r) { return r.indexer || '—'; } },
