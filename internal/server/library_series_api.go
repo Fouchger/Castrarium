@@ -41,6 +41,7 @@ func (ls *librarySeries) routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/library/series/editor/monitoring", write(ls.editorMonitoring))
 	mux.Handle("POST /api/v1/library/series/editor/delete", write(ls.editorDelete))
 	mux.Handle("GET /api/v1/library/series/{id}", read(ls.get))
+	mux.Handle("GET /api/v1/library/series/{id}/neighbors", read(ls.neighbors))
 	mux.Handle("PUT /api/v1/library/series/{id}", write(ls.update))
 	mux.Handle("DELETE /api/v1/library/series/{id}", write(ls.remove))
 	mux.Handle("POST /api/v1/library/series/{id}/refresh", write(ls.refreshOne))
@@ -1307,4 +1308,27 @@ func (d *discoverAPI) seasonsOfRequest(ctx context.Context, requestID int64) {
 	if err := d.monitorSeasonsOfRequest(ctx, requestID); err != nil {
 		d.log.Warn("library: could not monitor the seasons of an approved request", "request", requestID, "err", err)
 	}
+}
+
+// neighbors answers the series before and after one in the library's order (sort title, then id), which is what the
+// arrows of a series page go to. It reads two rows, not the library.
+func (ls *librarySeries) neighbors(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathInt(w, r, "id")
+	if !ok || !ls.exists(w, r, id) {
+		return
+	}
+	ctx := r.Context()
+	one := func(q string) any {
+		var nid int64
+		var title string
+		if err := ls.d.db.QueryRow(ctx, q, id).Scan(&nid, &title); err != nil {
+			return nil
+		}
+		return map[string]any{"id": nid, "title": title}
+	}
+	const cur = `(SELECT sort_title FROM library_series WHERE id=$1)`
+	writeJSON(w, http.StatusOK, map[string]any{
+		"previous": one(`SELECT id, title FROM library_series WHERE (sort_title, id) < (` + cur + `, $1) ORDER BY sort_title DESC, id DESC LIMIT 1`),
+		"next":     one(`SELECT id, title FROM library_series WHERE (sort_title, id) > (` + cur + `, $1) ORDER BY sort_title, id LIMIT 1`),
+	})
 }
