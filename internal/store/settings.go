@@ -40,6 +40,9 @@ type Main struct {
 	YoutubeURL          string `json:"youtubeUrl"`             // base address of trailer links; "" means youtube.com
 	BlocklistedTags     string `json:"blocklistedTags"`      // TMDB keyword ids, comma separated; titles filed under them are blocklisted
 	BlocklistedTagsLimit int   `json:"blocklistedTagsLimit"` // pages of each listing read per tag
+	HideAvailable       bool   `json:"hideAvailable"`   // Discover lists leave out titles that are in the library
+	HideBlocklisted     bool   `json:"hideBlocklisted"` // ... titles on the blocklist
+	HideRequested       bool   `json:"hideRequested"`   // ... titles with a waiting or approved request
 	CacheImages         bool   `json:"cacheImages"`            // keep proxied TMDB images on disk (default off)
 }
 

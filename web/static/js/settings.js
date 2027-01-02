@@ -101,6 +101,10 @@
             onChange: function (l) { btags = l; } }));
         });
       })();
+      var hideA = h('input', { type: 'checkbox', checked: !!m.hideAvailable }), hideB = h('input', { type: 'checkbox', checked: !!m.hideBlocklisted }), hideR = h('input', { type: 'checkbox', checked: !!m.hideRequested });
+      box.appendChild(K.row('Hide Available Media', h('div', {}, hideA, h('div', { class: 'dc-sub', text: 'Titles already in the library are left out of the Discover lists.' }))));
+      box.appendChild(K.row('Hide Blocklisted Items', h('div', {}, hideB, h('div', { class: 'dc-sub', text: 'Blocklisted titles are left out of the Discover lists (for users who manage the blocklist).' }))));
+      box.appendChild(K.row('Hide Requested Media', h('div', {}, hideR, h('div', { class: 'dc-sub', text: 'Titles with a pending or approved request are left out of the Discover lists.' }))));
       var cacheImg = h('input', { type: 'checkbox', checked: !!m.cacheImages });
       box.appendChild(K.row('Enable Image Caching', h('div', {}, cacheImg, h('div', { class: 'dc-sub', text: 'Cache and serve images from Castrarium\u2019s own disk (up to 1 GB, kept a week). Images always come through Castrarium, never straight from TMDB.' }))));
       var partial = h('input', { type: 'checkbox', checked: m.partialRequestsEnabled !== false });
@@ -125,7 +129,7 @@
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) === 'INVALID_URL' ? 'You must provide a valid URL' : (code(r) || 'Could not save.')); return; }
-          var pub = window.App.pub; pub.partialRequestsEnabled = partial.checked; pub.enableSpecialEpisodes = special.checked; pub.youtubeUrl = r.data.youtubeUrl || '';
+          var pub = window.App.pub; pub.hideAvailable = hideA.checked; pub.hideBlocklisted = hideB.checked; pub.hideRequested = hideR.checked; pub.partialRequestsEnabled = partial.checked; pub.enableSpecialEpisodes = special.checked; pub.youtubeUrl = r.data.youtubeUrl || '';
           if (verCb && !up.forcedOff && verCb.checked !== !!up.setting) A.call('PUT', '/system/update', { enabled: verCb.checked }).then(function (x) { if (x.ok) up.setting = verCb.checked; });
           window.App.pub.applicationTitle = title.value.trim() || 'Castrarium'; K.setTitle(); // the tab follows the new name at once
           toast('success', 'General settings saved successfully!');
