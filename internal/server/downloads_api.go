@@ -56,9 +56,20 @@ func (a *downloadsAPI) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/download/grab", need(a.grab, p))
 }
 
-// categoryFor is the qBittorrent category a kind goes into: the first "<app>-download" category the page lists.
-func categoryFor(d store.Downloaders, mediaType string) string {
+// categoryFor is the qBittorrent category a kind goes into: the "<app>-download" category of the tracker the release came
+// from when that tracker has its own (torrentleech_radarr-download) and the page lists it, otherwise the plain one.
+func categoryFor(d store.Downloaders, mediaType, definitionID string) string {
 	app := map[string]string{"movie": "radarr", "tv": "sonarr", "music": "lidarr"}[mediaType]
+	for _, tc := range qbittorrent.TrackerCategories(definitionID) {
+		if !strings.HasSuffix(tc.Name, "_"+app+"-download") {
+			continue
+		}
+		for _, c := range d.Categories {
+			if c.Name == tc.Name {
+				return c.Name
+			}
+		}
+	}
 	for _, c := range d.Categories {
 		if c.Name == app+"-download" {
 			return c.Name
@@ -147,7 +158,10 @@ func (a *downloadsAPI) grab(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "Set up the downloader first (Settings > Downloaders).")
 		return
 	}
-	category := categoryFor(d, in.MediaType)
+	// A tracker with categories of its own files its downloads there; an indexer that is gone, or has none, uses the plain ones.
+	var definitionID string
+	_ = a.db.QueryRow(ctx, `SELECT definition_id FROM indexers WHERE id=$1`, in.IndexerID).Scan(&definitionID)
+	category := categoryFor(d, in.MediaType, definitionID)
 	if category == "" {
 		writeErr(w, http.StatusConflict, "There is no download category for this kind in Settings > Downloaders.")
 		return

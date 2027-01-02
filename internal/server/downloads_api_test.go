@@ -205,4 +205,32 @@ func TestGrabAndQueue(t *testing.T) {
 	q.mu.Unlock()
 	code, _ = grab(dl, "m2", "movie")
 	want(t, "grab again once it is back", code, 201)
+	// A release from a TorrentLeech indexer goes to that tracker's category when the page lists it, and to the plain one when not.
+	var tlID int64
+	if err := e.pool.QueryRow(ctx, `INSERT INTO indexers(name, protocol, base_url, definition_id) VALUES('TorrentLeech','cardigann','https://tl.example','torrentleech') RETURNING id`).Scan(&tlID); err != nil {
+		t.Fatal(err)
+	}
+	seedTL := func(guid, hash string) {
+		res, _ := json.Marshal(indexers.Result{Title: "Tracker.Movie.2020", GUID: guid, IndexerID: tlID, Indexer: "TorrentLeech", Protocol: "torrent", Size: 1000, MagnetURL: "magnet:?xt=urn:btih:" + hash})
+		if _, err := e.pool.Exec(ctx, `INSERT INTO recent_releases(indexer_id, guid, result, download_enc) VALUES($1,$2,$3,'')`, tlID, guid, res); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tlGrab := func(guid string) map[string]any {
+		code, r := dl.do("POST", "/api/v1/download/grab", map[string]any{"indexerId": tlID, "guid": guid, "mediaType": "movie", "tmdbId": 604})
+		want(t, "grab from TorrentLeech "+guid, code, 201)
+		return r
+	}
+	seedTL("tl1", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1")
+	if r := tlGrab("tl1"); r["category"] != "radarr-download" {
+		t.Fatalf("the tracker's categories are not on the page yet, so the plain one is used: %v", r)
+	}
+	d["categories"] = []map[string]string{{"name": "radarr-download", "savePath": "/data/downloads/radarr/download"}, {"name": "sonarr-download", "savePath": "/data/downloads/sonarr/download"},
+		{"name": "torrentleech_radarr-download", "savePath": "/data/downloads/torrentleech/download"}}
+	code, _ = dl.do("PUT", "/api/v1/settings/downloaders", d)
+	want(t, "add the tracker's category", code, 200)
+	seedTL("tl2", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2")
+	if r := tlGrab("tl2"); r["category"] != "torrentleech_radarr-download" {
+		t.Fatalf("a TorrentLeech release must use the tracker's category: %v", r)
+	}
 }
