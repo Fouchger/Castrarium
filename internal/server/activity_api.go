@@ -112,6 +112,7 @@ func (a *activityAPI) history(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 	items := []map[string]any{}
+	formats := loadFormats(r.Context(), a.dl.db)
 	for rows.Next() {
 		var id, size int64
 		var dl, tmdb *int64
@@ -122,7 +123,8 @@ func (a *activityAPI) history(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		items = append(items, map[string]any{"id": id, "downloadId": dl, "event": ev, "sourceTitle": title, "mediaType": mt, "tmdbId": tmdb, "indexer": indexer,
-			"details": details, "date": at, "title": name, "episodes": episodesOf(title), "quality": qualityOf(title), "category": cat, "size": size, "languages": parseQuality(title).Languages})
+			"details": details, "date": at, "title": name, "episodes": episodesOf(title), "quality": qualityOf(title), "category": cat, "size": size, "languages": parseQuality(title).Languages,
+			"formats": formatNames(formats, releaseInfo{Title: title, Indexer: indexer, Size: size})})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "page": offset/limit + 1, "pageSize": limit})
 }
@@ -147,6 +149,7 @@ func (a *activityAPI) blocklist(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 	items := []map[string]any{}
+	formats := loadFormats(r.Context(), a.dl.db)
 	for rows.Next() {
 		var id int64
 		var tmdb *int64
@@ -157,7 +160,8 @@ func (a *activityAPI) blocklist(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		items = append(items, map[string]any{"id": id, "infoHash": hash, "sourceTitle": title, "mediaType": mt, "tmdbId": tmdb, "indexer": indexer, "reason": reason,
-			"date": at, "title": name, "quality": qualityOf(title), "languages": parseQuality(title).Languages})
+			"date": at, "title": name, "quality": qualityOf(title), "languages": parseQuality(title).Languages,
+			"formats": formatNames(formats, releaseInfo{Title: title, Indexer: indexer})})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "page": offset/limit + 1, "pageSize": limit})
 }

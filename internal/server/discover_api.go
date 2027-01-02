@@ -73,6 +73,7 @@ func (d *discoverAPI) routes(mux *http.ServeMux) {
 	d.titleRoutes(mux)
 	d.libraryRoutes(mux)
 	d.qualityRoutes(mux)
+	d.customFormatRoutes(mux)
 	_ = auth.Admin
 }
 
