@@ -16,7 +16,7 @@ been tested between development builds.
 
 - **Upgrading.** `upgrade.sh` backs up the database, upgrades in place and goes back if the new version is not healthy. The app tells people who manage settings when a new version is out, and an **Upgrade** button does the same steps from the browser.
 - **Locksmith** is part of the normal stack (no longer optional). It passes a Cloudflare check for a page, and has a **Solve in browser** session for the checks it cannot pass by itself.
-- **Indexers.** Torznab and Newznab indexers, a search across all of them, and a built-in catalogue of **591 site definitions**. **38** were checked against the live site; the other **553 are marked "(unverified)"** and may not work.
+- **Indexers.** Torznab and Newznab indexers, a search across all of them, and a built-in catalogue of **591 site definitions**. **39** were checked against the live site (as of 2027-01-02); the other **552 are marked "(unverified)"** and may not work.
 - **Settings > General and Media Server**: change what you chose in setup (title, sign-in methods, default permissions, regions, API key, media-server address, libraries, scan, Jellyfin/Emby Sign In Again, optional Tautulli connection). See [Settings](Settings.md).
 - **Setup wizard**: three steps, keyboard and screen-reader fixes, and the port you type is kept when you switch SSL.
 - **Series page**: Manage Episodes (with Delete), season actions, table options, episode orders from TMDB.
