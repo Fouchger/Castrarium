@@ -665,3 +665,64 @@ func (a *indexersAPI) trackerCategories(r *http.Request, x store.Indexer) {
 	}
 	ensureTrackerCategories(r.Context(), store.NewSettings(a.db), a.box, nil, a.log, x.DefinitionID)
 }
+
+// searchRun asks every enabled indexer that is not paused and is under its query limit, for the automatic search: the
+// same steps as the search handler, without its cache and without an HTTP answer. The results are remembered so that a
+// grab can name them.
+func (a *indexersAPI) searchRun(ctx context.Context, q indexers.Query) ([]indexers.Result, []indexers.Outcome, error) {
+	rows, err := a.store.List(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	now := time.Now()
+	var chosen []store.Indexer
+	for _, x := range rows {
+		if !x.Enabled || (x.DisabledUntil != nil && x.DisabledUntil.After(now)) || !a.underLimit(ctx, x, now) {
+			continue
+		}
+		chosen = append(chosen, x)
+	}
+	srcs := make([]indexers.Source, len(chosen))
+	okSrc := make([]bool, len(chosen))
+	var wg sync.WaitGroup
+	for i, x := range chosen {
+		wg.Add(1)
+		go func(i int, x store.Indexer) {
+			defer wg.Done()
+			c, cancel := context.WithTimeout(ctx, searchBudget)
+			defer cancel()
+			s, err := a.source(c, x)
+			if err != nil {
+				a.record(c, x.ID, err, ctx)
+				return
+			}
+			srcs[i], okSrc[i] = s, true
+		}(i, x)
+	}
+	wg.Wait()
+	var sources []indexers.Source
+	for i := range chosen {
+		if okSrc[i] {
+			sources = append(sources, srcs[i])
+		}
+	}
+	if len(sources) == 0 {
+		return nil, nil, nil
+	}
+	results, outs := a.client.SearchAll(ctx, sources, q, searchBudget)
+	for _, o := range outs {
+		if o.Skipped {
+			continue
+		}
+		var err error
+		if o.Error != "" {
+			err = errors.New(o.Error)
+		}
+		a.record(ctx, o.ID, err, ctx)
+	}
+	if len(results) > maxSearchResults {
+		results = results[:maxSearchResults]
+	}
+	a.releases.rememberReleases(ctx, results)
+	return results, outs, nil
+}
