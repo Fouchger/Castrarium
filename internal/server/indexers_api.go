@@ -19,6 +19,7 @@ import (
 	"castrarium/internal/store"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 // Indexers: the Torznab and Newznab endpoints Castrarium searches, and the search itself. Everything here needs
@@ -36,9 +37,10 @@ type indexersAPI struct {
 	runners   map[int64]runnerEntry
 	log       *slog.Logger
 	sessions  interactiveSessions // browser sessions this app started (indexers_interactive.go)
+	rdb       *redis.Client // search cache and per-indexer query limits; nil in tests that do not need them
 }
 
-func newIndexersAPI(db *pgxpool.Pool, box *secrets.Box, client *indexers.Client, defs *cardigann.Catalog, sv cardigann.Solver, log *slog.Logger) *indexersAPI {
+func newIndexersAPI(rdb *redis.Client, db *pgxpool.Pool, box *secrets.Box, client *indexers.Client, defs *cardigann.Catalog, sv cardigann.Solver, log *slog.Logger) *indexersAPI {
 	ua := "Castrarium/" + Version + " (+https://github.com/Fouchger/Castrarium)"
 	if client == nil {
 		client = indexers.New(ua, 30*time.Second)
@@ -46,7 +48,7 @@ func newIndexersAPI(db *pgxpool.Pool, box *secrets.Box, client *indexers.Client,
 	if defs == nil {
 		defs = cardigann.NewCatalog()
 	}
-	return &indexersAPI{store: store.NewIndexers(db), box: box, client: client, defs: defs, solver: sv, userAgent: ua, log: log}
+	return &indexersAPI{rdb: rdb, store: store.NewIndexers(db), box: box, client: client, defs: defs, solver: sv, userAgent: ua, log: log}
 }
 
 func (a *indexersAPI) routes(mux *http.ServeMux) {
@@ -55,6 +57,7 @@ func (a *indexersAPI) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/indexers", need(a.add, p))
 	mux.Handle("GET /api/v1/indexers/search", need(a.search, p))
 	mux.Handle("GET /api/v1/indexers/definitions", need(a.definitions, p))
+	mux.Handle("GET /api/v1/indexers/categories", need(a.categories, p))
 	mux.Handle("PUT /api/v1/indexers/{id}", need(a.update, p))
 	mux.Handle("DELETE /api/v1/indexers/{id}", need(a.remove, p))
 	mux.Handle("POST /api/v1/indexers/{id}/test", need(a.test, p))
@@ -94,6 +97,7 @@ type indexerView struct {
 	BrowserSession *time.Time        `json:"browserSession,omitempty"` // a browser session is saved (when it was); its cookies are never sent
 	Enabled       bool              `json:"enabled"`
 	Priority      int               `json:"priority"`
+	QueryLimit    int               `json:"queryLimit"` // searches per hour; 0 means no limit
 	Status        string            `json:"status"` // off, untested, ok, failing or paused
 	Failures      int               `json:"failures"`
 	LastError     string            `json:"lastError,omitempty"`
@@ -117,7 +121,7 @@ func capsOf(x store.Indexer) (indexers.Caps, bool) {
 
 func viewIndexer(x store.Indexer, now time.Time) indexerView {
 	v := indexerView{ID: x.ID, Name: x.Name, Protocol: x.Protocol, BaseURL: x.BaseURL, HasAPIKey: x.APIKeyEnc != "", Enabled: x.Enabled,
-		Priority: x.Priority, Failures: x.Failures, LastError: x.LastError, LastOK: x.LastOK}
+		Priority: x.Priority, QueryLimit: x.QueryLimit, Failures: x.Failures, LastError: x.LastError, LastOK: x.LastOK}
 	switch {
 	case !x.Enabled:
 		v.Status = "off"
@@ -168,6 +172,7 @@ type indexerBody struct {
 	Settings     map[string]string `json:"settings"`
 	Enabled      *bool             `json:"enabled"`
 	Priority     int               `json:"priority"`
+	QueryLimit   *int              `json:"queryLimit"` // nil keeps the stored value
 }
 
 // check validates the fields every request has and returns a message for the first that is wrong.
@@ -187,6 +192,8 @@ func (b *indexerBody) check() string {
 		return "The protocol must be torznab, newznab or cardigann."
 	case b.Protocol != indexers.Cardigann && indexers.ValidateURL(b.BaseURL) != nil:
 		return "The address " + indexers.ValidateURL(b.BaseURL).Error() + "."
+	case b.QueryLimit != nil && (*b.QueryLimit < 0 || *b.QueryLimit > 100000):
+		return "The query limit must be from 0 (no limit) to 100000 searches per hour."
 	case b.Priority != 0 && (b.Priority < 1 || b.Priority > 50):
 		return "The priority must be from 1 (preferred) to 50."
 	}
@@ -231,6 +238,9 @@ func (a *indexersAPI) add(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		x.DefinitionID, x.SettingsEnc = def.ID, enc
+	}
+	if b.QueryLimit != nil {
+		x.QueryLimit = *b.QueryLimit
 	}
 	if x.Priority == 0 {
 		x.Priority = 25
@@ -282,7 +292,7 @@ func (a *indexersAPI) update(w http.ResponseWriter, r *http.Request) {
 		a.dbFail(w, err, "retrieve the indexer")
 		return
 	}
-	x := store.Indexer{ID: id, Name: b.Name, Protocol: b.Protocol, BaseURL: b.BaseURL, APIKeyEnc: cur.APIKeyEnc, Enabled: cur.Enabled, Priority: cur.Priority, DefinitionID: cur.DefinitionID, SettingsEnc: cur.SettingsEnc}
+	x := store.Indexer{ID: id, Name: b.Name, Protocol: b.Protocol, BaseURL: b.BaseURL, APIKeyEnc: cur.APIKeyEnc, Enabled: cur.Enabled, Priority: cur.Priority, QueryLimit: cur.QueryLimit, DefinitionID: cur.DefinitionID, SettingsEnc: cur.SettingsEnc}
 	if b.Protocol == indexers.Cardigann {
 		def, ok := a.defs.Get(b.DefinitionID)
 		if !ok {
@@ -302,6 +312,9 @@ func (a *indexersAPI) update(w http.ResponseWriter, r *http.Request) {
 	}
 	if b.Enabled != nil {
 		x.Enabled = *b.Enabled
+	}
+	if b.QueryLimit != nil {
+		x.QueryLimit = *b.QueryLimit
 	}
 	if b.Priority != 0 {
 		x.Priority = b.Priority
@@ -540,6 +553,30 @@ func (a *indexersAPI) search(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// A search asked a moment ago is answered from the cache (refresh=1 asks again).
+	ids := make([]int64, 0, len(chosen))
+	for _, x := range chosen {
+		ids = append(ids, x.ID)
+	}
+	ckey := searchKey(r.URL.Query(), ids)
+	if r.URL.Query().Get("refresh") != "1" {
+		if c, ok := a.cacheGet(r.Context(), ckey); ok {
+			c.Body["cached"], c.Body["cachedAt"] = true, c.At
+			writeJSON(w, http.StatusOK, c.Body)
+			return
+		}
+	}
+	// An indexer that has used up its searches for this hour is left out, with a line saying so.
+	within := chosen[:0:0]
+	for _, x := range chosen {
+		if a.underLimit(r.Context(), x, now) {
+			within = append(within, x)
+		} else {
+			outs = append(outs, indexers.Outcome{ID: x.ID, Name: x.Name, Skipped: true, Error: "Query limit reached: " + strconv.Itoa(x.QueryLimit) + " searches per hour. It is asked again in the next hour."})
+		}
+	}
+	chosen = within
+
 	// Caps of indexers never tested are asked for first, together.
 	sources := make([]indexers.Source, 0, len(chosen))
 	failed := make([]*indexers.Outcome, len(chosen))
@@ -595,7 +632,17 @@ func (a *indexersAPI) search(w http.ResponseWriter, r *http.Request) {
 	if all == nil {
 		all = []indexers.Outcome{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": results, "indexers": all})
+	body := map[string]any{"results": results, "indexers": all, "cached": false}
+	bad := false
+	for _, o := range all {
+		if o.Error != "" && !o.Skipped {
+			bad = true
+		}
+	}
+	if !bad { // an answer with a failure in it is not kept: the next click should try again
+		a.cachePut(r.Context(), ckey, map[string]any{"results": results, "indexers": all})
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 // searchBudget and testBudget are how long a search and a Test wait for an indexer. A browser check that is still being

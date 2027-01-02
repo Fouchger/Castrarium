@@ -51,11 +51,13 @@
 
     var q = h('input', { type: 'text', class: 'ix-q', placeholder: 'Search for a release', maxlength: 200, spellcheck: 'false' });
     var type = select(TYPES, 'search');
+    var catSel = h('select', { 'aria-label': 'Category' }, h('option', { value: '', text: 'All categories' }));
+    A.call('GET', '/indexers/categories').then(function (r) { if (r.ok) r.data.forEach(function (c) { catSel.appendChild(h('option', { value: String(c.id), text: (c.id % 1000 ? '\u00a0\u00a0' : '') + c.name })); }); });
     var go = h('button', { class: 'k-btn primary', type: 'button', onclick: search }, K.icon('search'), 'Search');
     var resultBox = h('div', {});
     q.addEventListener('keydown', function (e) { if (e.key === 'Enter') search(); });
     wrap.appendChild(h('h2', { class: 'ix-h2', text: 'Search' }));
-    wrap.appendChild(h('div', { class: 'ix-search' }, q, type, go));
+    wrap.appendChild(h('div', { class: 'ix-search' }, q, type, catSel, go));
     wrap.appendChild(resultBox);
 
     var rows = [];
@@ -196,6 +198,7 @@
       var key = h('input', { type: 'password', autocomplete: 'off', placeholder: x && x.hasApiKey ? 'Unchanged' : '' });
       var clear = h('input', { type: 'checkbox', class: 'k-check' });
       var prio = h('input', { type: 'number', min: 1, max: 50, value: x ? x.priority : 25 });
+      var qlim = h('input', { type: 'number', min: 0, max: 100000, value: x ? (x.queryLimit || 0) : 0 });
       var on = h('input', { type: 'checkbox', class: 'k-check' }); on.checked = x ? x.enabled : true;
       var err = h('div', { class: 'k-error', hidden: true });
       var defSel = h('select', {});
@@ -236,7 +239,7 @@
         formBox.textContent = '';
         var cg = proto.value === 'cardigann';
         var rows = [K.row('Name', name), K.row('Type', proto)].concat(cg ? rowDef.concat([fieldsRow]) : rowTorz);
-        rows.push(K.row('Priority', h('div', {}, prio, h('div', { class: 'dc-sub', text: '1 to 50. When two indexers offer the same release, the lower number is kept.' }))), K.row('Enabled', on), err);
+        rows.push(K.row('Priority', h('div', {}, prio, h('div', { class: 'dc-sub', text: '1 to 50. When two indexers offer the same release, the lower number is kept.' }))), K.row('Query Limit', h('div', {}, qlim, h('div', { class: 'dc-sub', text: 'The most searches this indexer is asked per hour, so searches from the title pages cannot use up its allowance. 0 means no limit.' }))), K.row('Enabled', on), err);
         rows.forEach(function (r) { formBox.appendChild(r); });
         if (cg && !defs.length) defInfo.textContent = 'Loading the definitions…';
       }
@@ -256,7 +259,7 @@
       var mo = K.modal({
         title: x ? 'Edit ' + x.name : 'Add an indexer', okText: x ? 'Save' : 'Add', body: formBox,
         onOk: function () {
-          var payload = { name: name.value.trim(), protocol: proto.value, baseUrl: (proto.value === 'cardigann' ? siteUrl : url).value.trim(), priority: parseInt(prio.value, 10) || 25, enabled: on.checked };
+          var payload = { name: name.value.trim(), protocol: proto.value, baseUrl: (proto.value === 'cardigann' ? siteUrl : url).value.trim(), priority: parseInt(prio.value, 10) || 25, queryLimit: Math.max(0, parseInt(qlim.value, 10) || 0), enabled: on.checked };
           if (proto.value === 'cardigann') {
             payload.definitionId = defSel.value; payload.settings = {};
             Object.keys(inputs).forEach(function (k) {
@@ -283,6 +286,7 @@
     function search() {
       var params = ['type=' + encodeURIComponent(type.value)];
       if (q.value.trim()) params.push('q=' + encodeURIComponent(q.value.trim()));
+      if (catSel.value) params.push('cat=' + catSel.value);
       resultBox.textContent = ''; resultBox.appendChild(K.spinner()); go.disabled = true;
       A.call('GET', '/indexers/search?' + params.join('&')).then(function (r) {
         go.disabled = !rows.length;

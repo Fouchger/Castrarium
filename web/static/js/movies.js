@@ -229,6 +229,9 @@
 
     function actions(m, cls) {
       return can() ? h('span', { class: cls || 'sr-acts' },
+        window.ISearch ? h('button', { class: 'lb-ic', type: 'button', title: 'Search ' + m.title, 'aria-label': 'Search ' + m.title, onclick: function (e) {
+          e.preventDefault(); e.stopPropagation(); window.ISearch.open({ kind: 'movie', title: m.title, year: m.year, tmdbId: m.tmdbId, imdbId: m.imdbId });
+        } }, K.icon('search')) : null,
         h('button', { class: 'lb-ic', type: 'button', title: 'Refresh ' + m.title, 'aria-label': 'Refresh ' + m.title, onclick: function (e) {
           e.preventDefault(); e.stopPropagation();
           A.call('POST', '/library/movies/' + m.id + '/refresh').then(function (r) { toast(r.ok ? 'success' : 'error', r.ok ? m.title + ' refreshed.' : msg(r, 'Refresh failed.')); if (r.ok) reload(); });
