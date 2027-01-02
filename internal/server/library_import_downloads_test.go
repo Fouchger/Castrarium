@@ -166,3 +166,39 @@ func TestImportSeriesDownload(t *testing.T) {
 		t.Fatalf("second import: %+v %v", res, err)
 	}
 }
+
+// A movie whose recorded folder has gone (deleted since it was added) gets the folder back on import, inside its root;
+// a recorded folder outside every root is still refused (issue #530).
+func TestImportRecreatesMissingFolder(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	lib, dl := t.TempDir(), t.TempDir()
+	var rootID, movieID, outsideID int64
+	if err := e.pool.QueryRow(ctx, `INSERT INTO root_folders(path, media_type) VALUES($1,'movie') RETURNING id`, lib).Scan(&rootID); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(lib, "Inception (2010) (tt1375666)") // recorded, but not on disk
+	if err := e.pool.QueryRow(ctx, `INSERT INTO library_movies(tmdb_id, imdb_id, title, year, root_folder_id, path) VALUES(27205,'tt1375666','Inception',2010,$1,$2) RETURNING id`, rootID, gone).Scan(&movieID); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "Elsewhere (2010)")
+	if err := e.pool.QueryRow(ctx, `INSERT INTO library_movies(tmdb_id, imdb_id, title, year, root_folder_id, path) VALUES(1,'tt1','Elsewhere',2010,$1,$2) RETURNING id`, rootID, outside).Scan(&outsideID); err != nil {
+		t.Fatal(err)
+	}
+	d := &discoverAPI{db: e.pool, log: quiet}
+	rel := filepath.Join(dl, "Inception.2010.1080p.BluRay.x264-GRP")
+	importWrite(t, filepath.Join(rel, "Inception.2010.1080p.BluRay.x264-GRP.mkv"), 5000)
+	res, err := d.importMovieDownload(ctx, movieID, dl, rel)
+	if err != nil || len(res.Imported) != 1 {
+		t.Fatalf("import into a missing folder: %v %+v", err, res)
+	}
+	if !importExists(filepath.Join(gone, "Inception (2010) Bluray-1080p.mkv")) {
+		t.Fatal("the folder was not made again")
+	}
+	if _, err := d.importMovieDownload(ctx, outsideID, dl, rel); err == nil {
+		t.Fatal("a folder outside every root must still be refused")
+	}
+	if importExists(outside) {
+		t.Fatal("nothing may be created outside a root folder")
+	}
+}

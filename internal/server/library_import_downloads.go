@@ -105,10 +105,46 @@ func downloadSource(downloads, src string) (string, error) {
 	return real, nil
 }
 
+// recreateFolder makes a title's recorded folder again when it has gone (deleted or moved since it was added), so an import
+// does not fail for that. It only does so inside a root folder, and only when the nearest folder that exists really lies
+// inside the root too (a link that leads out is not followed).
+func recreateFolder(roots []rootRow, p string) error {
+	root, ok := containingRoot(roots, p)
+	if !ok {
+		return nil // safeDirIn says why it is refused
+	}
+	if _, err := os.Lstat(p); err == nil || !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	realRoot, err := filepath.EvalSymlinks(filepath.Clean(root.Path))
+	if err != nil {
+		return nil
+	}
+	near := filepath.Clean(p)
+	for {
+		if _, err := os.Lstat(near); err == nil {
+			break
+		}
+		parent := filepath.Dir(near)
+		if parent == near {
+			return nil
+		}
+		near = parent
+	}
+	real, err := filepath.EvalSymlinks(near)
+	if err != nil || !(real == realRoot || within(realRoot, real)) {
+		return nil
+	}
+	return os.MkdirAll(p, 0o755)
+}
+
 // mediaFolder makes sure the movie or series has its folder: the one it has, or a new one named by the Naming settings in
 // the root folder it was added to (else the first root of that kind). It returns the real path of the folder.
 func (d *discoverAPI) mediaFolder(ctx context.Context, table string, id int64, existing *string, rootID *int64, roots []rootRow, folder string) (string, error) {
 	if existing != nil {
+		if err := recreateFolder(roots, *existing); err != nil {
+			return "", err
+		}
 		real, _, err := safeDirIn(roots, *existing)
 		return real, err
 	}
