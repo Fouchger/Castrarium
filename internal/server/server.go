@@ -112,6 +112,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	ix.releases = dl
 	ix.routes(s.mux)
 	dl.routes(s.mux)
+	newActivityAPI(dl).routes(s.mux)
 	if deps.DB != nil {
 		go dl.run(context.Background())
 	}
