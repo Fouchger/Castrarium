@@ -87,11 +87,16 @@
     });
   }
 
-  // A page that exists in Seerr but needs the requests module: an honest empty state.
+  // A page that exists in Seerr and is not built yet: an honest empty state (the watchlist is built, so this is now only a fallback).
   function stub(container, id, what) {
     container.textContent = ''; container.appendChild(K.spinner());
     fetchUser(id).then(function (r) {
       var t = r.ok ? r.data : null, base = t && t.id === App.me.id ? '#/profile' : '#/users/' + id;
+      if (what === 'watchlist' && t) {
+        // Seerr's watchlist page of a person: "Plex Watchlist" for a Plex user, else "<name>'s Watchlist", 20 cards to a page.
+        window.Discover.userWatchlist(container, t.userType === 1 ? 'Plex Watchlist' : t.displayName + "'s Watchlist", t.id);
+        return;
+      }
       container.textContent = '';
       container.appendChild(h('div', { class: 'u-page' },
         h('div', { class: 'u-head' }, h('h1', { text: what === 'watchlist' ? 'Your Watchlist' : 'Requests' }), t ? h('a', { href: base, text: t.displayName }) : null),
