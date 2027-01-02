@@ -17,7 +17,7 @@
     while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
     return (i > 1 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i];
   }
-  function date(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
+  function date(iso) { return iso ? window.UIFormat.dateTime(iso) : '—'; }
   // Languages read from the release name; Unknown when it names none (Radarr and Sonarr show the same). Formats stay empty until Custom Formats exist (#447), as in Sonarr with none defined.
   function langs(r) { return (r.languages || []).join(', ') || 'Unknown'; }
   function timeLeft(r) {

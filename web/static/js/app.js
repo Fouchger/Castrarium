@@ -35,6 +35,7 @@
     { path: '/settings/folders', title: 'Folders', sub: true, perm: 4, blurb: 'Root folders and External Folders.' },
     { path: '/settings/profiles', title: 'Profiles', sub: true, perm: 4, blurb: 'Quality profiles for movies and series.' },
     { path: '/settings/downloaders', title: 'Downloaders', sub: true, perm: 536870912, blurb: 'The VPN and qBittorrent: set them up and start them.' },
+    { path: '/settings/ui', title: 'UI', sub: true, perm: 2, blurb: 'Dates, times, the week, theme and language.' },
     { path: '/settings/naming', title: 'Naming', sub: true, perm: 4, blurb: 'How Preview Rename names series, movie and music files.' },
     { path: '/system', title: 'System', blurb: 'Service health, modules, logs and tasks.', tools: ['Refresh'] },
     { path: '/system/solver', title: 'Solver', sub: true, blurb: 'Cloudflare-bypass sidecar (Camoucat / Camouwolf).' }
@@ -341,6 +342,10 @@
       if (!can(536870912)) { location.hash = "#/discover"; return true; }
       open("Downloaders", "/settings/downloaders", function (p) { window.Downloaders.page(p); }); return true;
     }
+    if (path === "/settings/ui") {
+      if (!can(2)) { location.hash = "#/discover"; return true; }
+      open("UI", "/settings/ui", function (p) { window.UISettings.page(p); }); return true;
+    }
     if (path === "/settings/naming") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
       open("Naming", "/settings/naming", function (p) { window.Naming.page(p); }); return true;
@@ -440,8 +445,8 @@
     window.App = { me: s.me, pub: s.pub, refreshMenu: userMenu };
     pollVersion();
     userMenu();
-    document.body.style.visibility = "";
-    route();
+    var go = function () { document.body.style.visibility = ""; route(); };
+    window.UIFormat.load().then(go, go);
     if (window.Users.hasAny(s.me, [4])) window.CastrariumAPI.call('GET', '/system/update').then(function (r) { if (r.ok) updateBanner(r.data); });
   }).catch(function () {
     document.body.style.visibility = "";

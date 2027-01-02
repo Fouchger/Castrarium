@@ -78,6 +78,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	s.music = newLibraryMusic(da)
 	s.music.routes(s.mux)
 	newNamingAPI(da).routes(s.mux)
+	newUISettingsAPI(da).routes(s.mux)
 	ctl := opts.Docker
 	if ctl == nil {
 		ctl = dockerctl.New(dockerctl.FromEnv(), nil)
