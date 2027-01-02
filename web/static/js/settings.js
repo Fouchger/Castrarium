@@ -125,7 +125,7 @@
         A.call('POST', '/settings/main', {
           applicationTitle: title.value, applicationUrl: url.value.trim(),
           locale: locale.select.value, discoverRegion: region.select.value, streamingRegion: stream.select.value,
-          originalLanguage: lang.select.value, blocklistedTags: btags.map(function (k) { return k.id; }).join(','), blocklistedTagsLimit: parseInt(blimit.value, 10) || 50, cacheImages: cacheImg.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
+          originalLanguage: lang.select.value, blocklistedTags: btags.map(function (k) { return k.id; }).join(','), blocklistedTagsLimit: parseInt(blimit.value, 10) || 50, cacheImages: cacheImg.checked, hideAvailable: hideA.checked, hideBlocklisted: hideB.checked, hideRequested: hideR.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) === 'INVALID_URL' ? 'You must provide a valid URL' : (code(r) || 'Could not save.')); return; }
