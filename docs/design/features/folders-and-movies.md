@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `cfadd6b` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `538db6f` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -93,7 +93,7 @@ only to callers who can view all requests.
 **Availability elsewhere.** A library movie with at least one file is **Available** (status 5) on Discover, title
 pages and the request filters, and a new request for it is refused as already available. This does not depend on the
 media-server scan (`media_items`); either one is enough. An approved request whose movie has no file stays Processing
-(3) on title pages and Requested in the library.
+(3) on title pages and Requested in the library; once the file exists the request becomes Completed by itself ([#94](discover-and-requests.md)).
 
 **Deleting.** `DELETE /library/movies/{id}` removes the row (and its file rows) and leaves requests and files alone.
 With `deleteFiles=true` and a path set, it **deletes the movie's whole folder from disk** (`RemoveAll`), but only if the

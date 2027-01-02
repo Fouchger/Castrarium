@@ -61,7 +61,9 @@ A title can carry a status badge:
 | Available | The title was found in a library scan, or an administrator marked it available |
 | Partially Available | A series where your library has some seasons, but not all of them |
 | Pending | Someone requested it and it is waiting for approval |
-| Requested | It was requested and approved. Nothing is fetched yet; see [Requests, issues and watchlist](Requests.md) |
+| Requested | It was requested and approved and nothing is downloading for it yet; see [Requests, issues and watchlist](Requests.md) |
+| Processing | It is downloading now; the card shows the progress |
+| Deleted | It was in your library, and is not any more; it can be requested again |
 | Blocklisted | An administrator stopped it being requested |
 
 No badge means nobody has requested it and it is not in your libraries.

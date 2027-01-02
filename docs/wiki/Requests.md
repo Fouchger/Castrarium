@@ -5,9 +5,12 @@ These are the buttons on titles in [Discover](Discover.md), and the **Requests**
 
 ## Important: requests are not fulfilled yet
 
-When you request a title, Castrarium records it. **Castrarium does not use Radarr or Sonarr: it does that work itself**, and it has no downloader yet, so
-nothing is downloaded. Approving a request changes its status, and an approved movie or series request is also added to your Movies or Series library as Requested. There are also no 4K
-requests. Request limits (quotas) are built: see [Request limits](Users.md#request-limits). A movie request is marked **Failed** if TMDB no longer has the title. **Retry** puts it back to Approved, and it fails again at once if TMDB still lacks it.
+When you request a title, Castrarium records it. **Castrarium does not use Radarr or Sonarr: it does that work itself**, and it has its own downloader (see [Downloaders](Downloaders.md)). It sends a release to qBittorrent only when an administrator grabs one in Interactive Search: **approving a request does not start a download by itself** (automatic search is not built). Approving a request changes its status, and an approved movie or series request is also added to your Movies or Series library as Requested. There are also no 4K
+requests. Request limits (quotas) are built: see [Request limits](Users.md#request-limits). A movie request is marked **Failed** if TMDB no longer has the title, and an approved movie or series request is marked **Failed** when its download failed and nothing is downloading or in the library for it. **Retry** puts it back to Approved; it fails again at once if TMDB still lacks the title, and after a failed download only if a later download fails.
+
+**Processing.** An approved request whose title is being downloaded shows **Processing** with a percentage, a tooltip line for each download and, for a series, a chip for each episode (S1E3; S1 for a whole season). With nothing downloading it still says **Requested**.
+
+**Completed.** When the title reaches your library (a series: all the seasons asked for), the approved request becomes **Completed** by itself. If a completed request's title later leaves the library (deleted, or a media-server scan no longer lists it), the request shows **Deleted** and the title can be requested again.
 
 ## Requesting a title
 
@@ -35,7 +38,7 @@ Open **Requests** in the sidebar. You see your own requests. People with **Manag
 everyone's, and a pending count appears beside the sidebar link. People with those permissions can also open one person's requests at `#/users/<their id>/requests`.
 
 - **Filter** by kind (movies or series) and by All, Pending, Approved, Completed, Processing, Failed, Available,
-  Unavailable or Deleted. Declined requests show under All only. Deleted is always empty today.
+  Unavailable or Deleted. Declined requests show under All only. Deleted lists completed requests whose title has left the library.
 - **Sort** by most recent or last modified, either way round, and choose 5, 10, 25, 50 or 100 a page. Castrarium
   remembers your choices in your browser. The first time, you see Pending.
 - Each row shows the title, its status, who asked and when, the seasons asked for, and "Profile <name>" when the request has one. A request whose title was deleted shows **Deleted** (or Pending, if it was pending). For people who manage requests the status badge opens that title's Manage panel.

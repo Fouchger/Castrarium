@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | **Queue, History and Blocklist are built** (#506, PR #520, verified against `4c935a8`: see [the download pipeline](downloads.md#9a-activity-queue-history-and-blocklist-506)); **Calendar, Wanted and Statistics are specified, not built yet** (the sidebar entries are stubs, and Statistics falls back to Discover) |
+| Status | **Queue, History and Blocklist are built** (#506, PR #520, #514, PR #538, verified against `538db6f`: see [the download pipeline](downloads.md#9a-activity-queue-history-and-blocklist-506-514)); **Calendar, Wanted and Statistics are specified, not built yet** (the sidebar entries are stubs, and Statistics falls back to Discover) |
 | Owner | Fouchger |
-| Verified against | `d2374e1` (`dev`), `scripts/test/install/sonarr-pages-sweep.js` (the checks named below). Nothing on this page is implemented |
+| Verified against | `538db6f` (`dev`), `scripts/test/install/sonarr-pages-sweep.js` (the checks named below). Nothing on this page is implemented |
 | Issues | [#427](https://github.com/Fouchger/Castrarium/issues/427) Calendar, [#428](https://github.com/Fouchger/Castrarium/issues/428) Wanted, [#429](https://github.com/Fouchger/Castrarium/issues/429) Statistics, [#137](https://github.com/Fouchger/Castrarium/issues/137) Queue, History and Blocklist |
 | Based on | `scripts/test/install/sonarr-pages-sweep.js`: N-01, N-DIFF-1, A-01, C-01, C-DIFF-1 to 3, W-01, W-DIFF-1 to 3, T-DIFF-1 to 3, Q-DIFF-1 to 3, H-DIFF-1 to 3, B-DIFF-1 to 3, X-DIFF-1 to 6, Z-01 |
 | Related | [Upstream map](../reference/upstream-map.md), [Test pack](../reference/test-pack.md), [Series library](series-library.md), [Movies library](folders-and-movies.md), [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md) |
@@ -64,7 +64,7 @@ The sidebar also has **Statistics**, **Queue**, **History** and **Blocklist** (#
 
 ### 3.5 Queue, `#/activity/queue` (#137) **(built, with gaps)**
 
-Built in #506; the list below is the specification the Tester's `DIFF` checks encode. **Gaps:** Time Left, Formats and Languages show a dash and Grab Selected does nothing (#514). The items below that are built are the page, the toolbar and the type filter.
+Built in #506; the list below is the specification the Tester's `DIFF` checks encode. **Gaps:** the Formats column is empty until Custom Formats exist (#447, v0.0.6). Time Left, Languages and a working Grab Selected are built (#514, PR #538). The items below that are built are the page, the toolbar and the type filter.
 
 
 - **Q-DIFF-1:** its own page.
