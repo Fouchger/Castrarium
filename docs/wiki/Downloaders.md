@@ -83,7 +83,6 @@ For people with **Manage Downloads**, **Activity** in the sidebar has three page
 
 - **Music:** a finished album download is not imported.
 - **Queue Formats column:** empty until Custom Formats exist ([#447](https://github.com/Fouchger/Castrarium/issues/447), release v0.0.6). **Import Selected** asks for a finished download to be imported again.
-- **Downloader status:** the Queue's "reachable" indicator can show **not reachable** while nothing is downloading ([#535](https://github.com/Fouchger/Castrarium/issues/535), v0.0.6).
 - **Missing folders:** the import does not create a library folder that was deleted ([#530](https://github.com/Fouchger/Castrarium/issues/530), v0.0.6).
 - **Automatic search**, upgrades, 4K and music tagging are not built ([#136](https://github.com/Fouchger/Castrarium/issues/136), [#140](https://github.com/Fouchger/Castrarium/issues/140), [#124](https://github.com/Fouchger/Castrarium/issues/124), [#139](https://github.com/Fouchger/Castrarium/issues/139)).
 - **Usenet** download clients.

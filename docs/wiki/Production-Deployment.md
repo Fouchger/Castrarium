@@ -20,8 +20,8 @@ Linux host.
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/install.sh)"
 ```
 
-The script reaches the `main` branch only when a release is approved and merged. Releases 0.0.1, 0.0.2, 0.0.3 and 0.0.4 have been published, so `latest`
-(0.0.4), `0.0.4`, `0.0.3`, `0.0.2` and `0.0.1` images exist. To try the newest development build instead, run the installer with `CASTRARIUM_VERSION=dev`
+The script reaches the `main` branch only when a release is approved and merged. Releases 0.0.1 to 0.0.5 have been published, so `latest`
+(0.0.5), `0.0.5`, `0.0.4`, `0.0.3`, `0.0.2` and `0.0.1` images exist. To try the newest development build instead, run the installer with `CASTRARIUM_VERSION=dev`
 (and `CASTRARIUM_REPO_RAW` pointing at a branch that holds the files, see below). How a release is made is in the
 [developer notes](../design/architecture/release-process.md).
 
@@ -46,11 +46,19 @@ Put them before `bash`, for example `sudo CASTRARIUM_PORT=8080 bash -c "..."`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `CASTRARIUM_DIR` | `~/castrarium` | Where to install. Must be an absolute path |
-| `CASTRARIUM_VERSION` | the release the downloaded compose file names (for example `0.0.4`), or what this install already uses | The image version to run. `latest`, `0.0.4`, `0.0.3`, `0.0.2` and `0.0.1` exist now; `dev` is the newest development build |
+| `CASTRARIUM_VERSION` | the release the downloaded compose file names (for example `0.0.5`), or what this install already uses | The image version to run. `latest`, `0.0.5`, `0.0.3`, `0.0.2` and `0.0.1` exist now; `dev` is the newest development build |
 | `CASTRARIUM_PORT` | `6969`, or what this install already uses | The port Castrarium is published on |
 | `CASTRARIUM_REPO_RAW` | the `main` branch of the Castrarium repository | Where to download `docker-compose.yml` and `.env.example` from, to test against a branch |
 
 ### Upgrading
+
+**Upgrading from 0.0.4 to 0.0.5: one manual step before you press Start on Settings > Downloaders.** The Tester found on a live upgrade that the upgrade leaves `appdata/qbittorrent` owned by root and does not create `appdata/gluetun` or `data/downloads`, so **Start** fails with "cannot create qBittorrent's settings folder ... permission denied" ([#573](https://github.com/Fouchger/Castrarium/issues/573), fix planned for 0.0.6). In the install folder, run once (65532 is the user the app runs as by default):
+
+```bash
+mkdir -p appdata/qbittorrent appdata/gluetun data/downloads && sudo chown -R 65532:65532 appdata/qbittorrent data/downloads
+```
+
+Fresh installs are not affected: the installer creates and owns these folders.
 
 **Locksmith starts with Castrarium.** It is part of the stack: `docker compose up -d` starts it, and it is upgraded with the rest. Castrarium does not wait for it, so if Locksmith is still starting, stopped or broken, the library, requests and Torznab indexers still work; only sites behind a Cloudflare check say that the solver is not available. If you are upgrading from 0.0.3, which has no Locksmith, the upgrade adds it and downloads about 3.5 GB.
 
