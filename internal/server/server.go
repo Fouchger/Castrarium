@@ -108,7 +108,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	newFoldersAPI(deps.DB, ctl, log).routes(s.mux)
 	newDownloadersAPI(store.NewSettings(deps.DB), opts.Secrets, ctl, log).routes(s.mux)
 	ix := newIndexersAPI(deps.Redis, deps.DB, opts.Secrets, opts.Indexers, opts.Definitions, opts.Solver, log)
-	dl := newDownloadsAPI(deps.DB, store.NewSettings(deps.DB), opts.Secrets, opts.Indexers, log)
+	dl := newDownloadsAPI(deps.DB, store.NewSettings(deps.DB), opts.Secrets, ix.client, log)
 	ix.releases = dl
 	ix.routes(s.mux)
 	dl.routes(s.mux)

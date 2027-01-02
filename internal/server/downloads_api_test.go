@@ -89,7 +89,7 @@ func TestGrabAndQueue(t *testing.T) {
 	oldBusy, oldIdle := pollBusy, pollIdle
 	pollBusy, pollIdle = 50*time.Millisecond, 50*time.Millisecond
 	t.Cleanup(func() { pollBusy, pollIdle = oldBusy, oldIdle })
-	e := setupWith(t, func(o *Options) { o.Secrets = box; o.Indexers = indexers.New("test", 5*time.Second) })
+	e := setupWith(t, func(o *Options) { o.Secrets = box })
 	o := e.admin(t)
 	dl, _ := e.member(t, o, "dl@example.com", auth.Request|auth.ManageDownloads)
 	plain, _ := e.member(t, o, "plain@example.com", auth.Request|auth.ManageSettings)
