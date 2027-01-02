@@ -39,6 +39,7 @@ type indexersAPI struct {
 	log       *slog.Logger
 	sessions  interactiveSessions // browser sessions this app started (indexers_interactive.go)
 	rdb       *redis.Client // search cache and per-indexer query limits; nil in tests that do not need them
+	releases  *downloadsAPI       // remembers what a search returned, so a grab can name a release (downloads_api.go)
 }
 
 func newIndexersAPI(rdb *redis.Client, db *pgxpool.Pool, box *secrets.Box, client *indexers.Client, defs *cardigann.Catalog, sv cardigann.Solver, log *slog.Logger) *indexersAPI {
@@ -631,6 +632,7 @@ func (a *indexersAPI) search(w http.ResponseWriter, r *http.Request) {
 	if results == nil {
 		results = []indexers.Result{}
 	}
+	a.releases.rememberReleases(r.Context(), results)
 	all := append(searched, outs...)
 	if all == nil {
 		all = []indexers.Outcome{}

@@ -6,14 +6,17 @@
 package qbittorrent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -192,4 +195,86 @@ func (c *Client) EnsureCategories(ctx context.Context, want []Category) (created
 		}
 	}
 	return
+}
+
+// AddOptions says what to add: a magnet link or the bytes of a .torrent file, into a category, with tags.
+type AddOptions struct {
+	Magnet   string
+	Torrent  []byte
+	Category string
+	Tags     []string
+}
+
+// Add sends one torrent to qBittorrent. Sign in first (Login).
+func (c *Client) Add(ctx context.Context, o AddOptions) error {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	field := func(k, v string) { _ = mw.WriteField(k, v) }
+	if o.Magnet != "" {
+		field("urls", o.Magnet)
+	} else {
+		fw, err := mw.CreateFormFile("torrents", "release.torrent")
+		if err != nil {
+			return err
+		}
+		if _, err := fw.Write(o.Torrent); err != nil {
+			return err
+		}
+	}
+	if o.Category != "" {
+		field("category", o.Category)
+	}
+	if len(o.Tags) > 0 {
+		field("tags", strings.Join(o.Tags, ","))
+	}
+	field("autoTMM", "true")
+	if err := mw.Close(); err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/api/v2/torrents/add", &buf)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrUnreachable, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+	switch {
+	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized:
+		return ErrLogin
+	case resp.StatusCode != http.StatusOK:
+		return fmt.Errorf("qBittorrent answered %d when adding the torrent", resp.StatusCode)
+	case strings.Contains(string(b), "Fails"):
+		return errors.New("qBittorrent did not accept the torrent")
+	}
+	return nil
+}
+
+// Torrent is the part of qBittorrent's torrent info Castrarium uses.
+type Torrent struct {
+	Hash     string  `json:"hash"`
+	Name     string  `json:"name"`
+	State    string  `json:"state"`
+	Progress float64 `json:"progress"`
+	Size     int64   `json:"size"`
+	SavePath string  `json:"save_path"`
+	Category string  `json:"category"`
+	Tags     string  `json:"tags"`
+}
+
+// Torrents lists the torrents that carry tag. Castrarium only ever asks for its own tag.
+func (c *Client) Torrents(ctx context.Context, tag string) ([]Torrent, error) {
+	var out []Torrent
+	if err := c.get(ctx, "/torrents/info?tag="+url.QueryEscape(tag), &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Delete removes torrents by hash, with their files when deleteFiles is set.
+func (c *Client) Delete(ctx context.Context, hashes []string, deleteFiles bool) error {
+	return c.post(ctx, "/torrents/delete", url.Values{"hashes": {strings.Join(hashes, "|")}, "deleteFiles": {strconv.FormatBool(deleteFiles)}})
 }
