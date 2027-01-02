@@ -79,6 +79,11 @@ func (a *authAPI) listUsers(w http.ResponseWriter, r *http.Request) {
 	for i, u := range list {
 		out[i] = view(u)
 	}
+	ptrs := make([]*userView, len(out))
+	for i := range out {
+		ptrs[i] = &out[i]
+	}
+	a.withRequestCounts(r.Context(), ptrs...)
 	pages := int((total + int64(take) - 1) / int64(take))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"pageInfo": map[string]int64{"pages": int64(pages), "pageSize": int64(take), "results": total, "page": int64(skip/take) + 1},
@@ -165,6 +170,7 @@ func (a *authAPI) getUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := view(u)
+	a.withRequestCounts(r.Context(), &v)
 	if !isSelf(r, u) && !auth.Has(identityOf(r).User.Permissions, auth.ManageUsers) {
 		v.Email = "" // the profile page is open to every signed-in user, but addresses are not
 	}
@@ -527,4 +533,22 @@ func (a *authAPI) unlinkAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// withRequestCounts fills in how many requests each user has made (Seerr's requestCount).
+func (a *authAPI) withRequestCounts(ctx context.Context, vs ...*userView) {
+	if len(vs) == 0 {
+		return
+	}
+	ids := make([]int64, len(vs))
+	for i, v := range vs {
+		ids[i] = v.ID
+	}
+	counts, err := a.users.RequestCounts(ctx, ids)
+	if err != nil {
+		return
+	}
+	for _, v := range vs {
+		v.RequestCount = counts[v.ID]
+	}
 }

@@ -73,6 +73,10 @@
     if (s.pub.applicationTitle) document.title = 'Sign In - ' + s.pub.applicationTitle;
     cfg = s.pub;
     UI.hydrate();
+    // the media server's own Forgot Password page, when an outside address is known (as Seerr shows it)
+    if (s.pub.mediaServerLogin && (s.pub.mediaServerType === 2 || s.pub.mediaServerType === 3)) {
+      A.call('GET', '/auth/jellyfin/links').then(function (r) { if (r.ok && r.data.forgotPasswordUrl) { var a = $('jf-forgot'); a.href = r.data.forgotPasswordUrl; a.hidden = false; } });
+    }
     render();
     if (!s.pub.localLogin && !s.pub.mediaServerLogin) err('Sign-in is disabled. Ask an administrator.');
     focusFirst();

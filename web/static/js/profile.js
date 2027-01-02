@@ -53,6 +53,15 @@
         // Seerr's cards: "Movie Requests (past 7 days)  N of N remaining", or Unlimited; red when nothing is left.
         var stats = h('div', { class: 'u-stats' }, h('div', { class: 'u-stat' }, h('div', { class: 't', text: 'Total Requests' }), h('a', { class: 'v', href: reqLink, text: String(t.requestCount) })));
         page.appendChild(stats);
+        // Seerr's Recent Requests row: this person's latest ten requests, shown only when there are some.
+        var DK = window.Discover && window.Discover.kit;
+        if (DK && t.requestCount > 0) {
+          var reqs = DK.slider({ title: 'Recent Requests', href: reqLink, placeholder: DK.requestPlaceholder }); page.appendChild(reqs);
+          DK.get('/request?requestedBy=' + t.id + '&take=10&skip=0&filter=all&sort=added&sortDirection=desc').then(function (rr) {
+            var rows = (rr.results || []).filter(function (x) { return x.media && x.media.tmdbId; });
+            return Promise.all(rows.map(function (x) { return DK.liveRequestCard(x).catch(function () { return null; }); }));
+          }).then(function (cards) { cards = (cards || []).filter(Boolean); if (cards.length) reqs.fill(cards); else reqs.remove(); }).catch(function () { reqs.remove(); });
+        }
         A.call('GET', '/user/' + t.id + '/quota').then(function (qr) {
           if (!qr.ok) return;
           function card(title, q) {
@@ -65,7 +74,7 @@
           stats.appendChild(card('Movie Requests', qr.data.movie)); stats.appendChild(card('Series Requests', qr.data.tv));
         });
       }
-      // Recent Requests and Recently Watched appear only when there is something to show. There are no requests yet.
+      // The watchlist row appears only when there is something to show.
       if (own) {
         A.call('GET', '/user/' + t.id + '/settings/main').then(function (s) {
           if (!s.ok || !(s.data.watchlistSyncMovies || s.data.watchlistSyncTv)) return;

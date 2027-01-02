@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -24,6 +26,8 @@ var secretRe = regexp.MustCompile(`^[0-9a-fA-F]{8,128}$`)
 
 func (a *authAPI) jellyfinRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/jellyfin/server-info", a.jellyfinServerInfo)
+	mux.HandleFunc("GET /api/v1/auth/jellyfin/links", a.jellyfinLinks)
+	mux.HandleFunc("GET /avatarproxy/{id}", a.avatarProxy)
 	mux.HandleFunc("POST /api/v1/auth/jellyfin", a.jellyfinLogin)
 	mux.HandleFunc("POST /api/v1/auth/jellyfin/quickconnect/initiate", a.qcInitiate)
 	mux.HandleFunc("GET /api/v1/auth/jellyfin/quickconnect/check", a.qcCheck)
@@ -751,4 +755,65 @@ func (a *authAPI) importJellyfin(w http.ResponseWriter, r *http.Request) {
 		out = append(out, view(u))
 	}
 	writeJSON(w, http.StatusCreated, out)
+}
+
+// jellyfinLinks is GET /auth/jellyfin/links: where the sign-in page sends someone who forgot their media-server
+// password. As in Seerr (JellyfinLogin) the link shows only when an outside address is set; the page is the custom
+// Forgot Password URL, else the server's own (Emby's sits under "startup/").
+func (a *authAPI) jellyfinLinks(w http.ResponseWriter, r *http.Request) {
+	m, err := a.settings.Main(r.Context())
+	jf, err2 := a.settings.Jellyfin(r.Context())
+	if err != nil || err2 != nil || jf.ExternalURL == "" {
+		writeJSON(w, http.StatusOK, map[string]string{"forgotPasswordUrl": ""})
+		return
+	}
+	u := jf.ForgotPasswordURL
+	if u == "" {
+		u = strings.TrimRight(jf.ExternalURL, "/") + "/web/index.html#!/"
+		if m.MediaServerType == store.MediaServerEmby {
+			u += "startup/"
+		}
+		u += "forgotpassword.html"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"forgotPasswordUrl": u})
+}
+
+// avatarProxy is GET /avatarproxy/{id}: the profile picture a media-server user has on the server, passed on so the
+// browser never talks to the media server (Seerr's avatarproxy). Only ids of users Castrarium knows are served; a
+// user without a picture gets 404 and the page keeps the initials.
+func (a *authAPI) avatarProxy(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	ctx := r.Context()
+	if _, err := a.users.ByJellyfinID(ctx, id); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	m, err := a.settings.Main(ctx)
+	jf, err2 := a.settings.Jellyfin(ctx)
+	if err != nil || err2 != nil || !serverTypeOK(m.MediaServerType) || !jf.Configured() {
+		http.NotFound(w, r)
+		return
+	}
+	c, err := jellyfin.New(jellyfin.Addr{Host: jf.Host, Port: jf.Port, URLBase: jf.URLBase, UseSSL: jf.UseSSL}, "", "")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	body, ct, found, err := c.Avatar(ctx, id, m.MediaServerType == store.MediaServerEmby)
+	if err != nil || !found {
+		http.NotFound(w, r)
+		return
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + hex.EncodeToString(sum[:8]) + `"`
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("ETag", etag)
+	_, _ = w.Write(body)
 }
