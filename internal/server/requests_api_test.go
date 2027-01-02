@@ -199,6 +199,7 @@ func setupTitles(t *testing.T) *env {
 		}
 	}))
 	t.Cleanup(tm.Close)
+	e.tmdbURL = tm.URL
 	ro, err := redis.ParseURL(os.Getenv("CASTRARIUM_TEST_REDIS_URL"))
 	if err != nil {
 		t.Fatal(err)
@@ -663,5 +664,63 @@ func TestHideSwitches(t *testing.T) {
 	_, pub = e.client().do("GET", "/api/v1/settings/public", nil)
 	if pub["hideAvailable"] != true || pub["hideBlocklisted"] != false || pub["hideRequested"] != true {
 		t.Fatalf("saved: %v", pub)
+	}
+}
+
+// Auto-Request: the Plex watchlist sync requests what is on a person's watchlist, once, and only when they may.
+func TestWatchlistSync(t *testing.T) {
+	e := setupTitles(t)
+	plexSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/library/sections/watchlist/all":
+			w.Write([]byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"a1"},{"ratingKey":"a2"}]}}`))
+		case "/library/metadata/a1":
+			w.Write([]byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"a1","title":"Movie 7","type":"movie","Guid":[{"id":"tmdb://7"}]}]}}`))
+		case "/library/metadata/a2":
+			w.Write([]byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"a2","title":"Show","type":"show","Guid":[{"id":"tmdb://20"},{"id":"tvdb://555"}]}]}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer plexSrv.Close()
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	_, ann := e.member(t, o, "ann@example.com", auth.Request|auth.AutoRequestMovie)
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `UPDATE users SET plex_token='tok-ann-12345' WHERE id=$1`, ann); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO user_settings(user_id, watchlist_sync_movies, watchlist_sync_tv) VALUES($1,true,true)
+		ON CONFLICT (user_id) DO UPDATE SET watchlist_sync_movies=true, watchlist_sync_tv=true`, ann); err != nil {
+		t.Fatal(err)
+	}
+	d := &discoverAPI{db: e.pool, tm: tmdb.New("k", e.tmdbURL), blobs: &cache.MemBlobs{}, log: quiet, settings: store.NewSettings(e.pool)}
+	open := func(s string) (string, error) { return s, nil }
+	cid := func(context.Context) string { return "client-id-1234" }
+	count := func() (n, auto int) {
+		_ = e.pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE is_auto) FROM media_requests WHERE requested_by=$1`, ann).Scan(&n, &auto)
+		return
+	}
+	d.syncWatchlists(ctx, store.NewUsers(e.pool), open, cid, plexSrv.URL)
+	// may auto-request movies only: the movie is requested, the series is not
+	if n, auto := count(); n != 1 || auto != 1 {
+		t.Fatalf("after first sync: %d requests, %d auto", n, auto)
+	}
+	d.syncWatchlists(ctx, store.NewUsers(e.pool), open, cid, plexSrv.URL)
+	if n, _ := count(); n != 1 {
+		t.Fatalf("second sync made another: %d", n)
+	}
+	// once allowed for series too, the series follows
+	if _, err := e.pool.Exec(ctx, `UPDATE users SET permissions = permissions | $2 WHERE id=$1`, ann, int64(auth.AutoRequestTV|auth.RequestTV)); err != nil {
+		t.Fatal(err)
+	}
+	d.syncWatchlists(ctx, store.NewUsers(e.pool), open, cid, plexSrv.URL)
+	if n, auto := count(); n != 2 || auto != 2 {
+		t.Fatalf("after series allowed: %d requests, %d auto", n, auto)
+	}
+	_, list := o.do("GET", "/api/v1/request?take=10&filter=all", nil)
+	if res, _ := list["results"].([]any); len(res) != 2 || res[0].(map[string]any)["isAutoRequest"] != true {
+		t.Fatalf("isAutoRequest not shown: %v", list)
 	}
 }

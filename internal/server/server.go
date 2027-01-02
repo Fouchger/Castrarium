@@ -46,6 +46,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	api.onTags = da.startTagBlocklist
 	if deps.DB != nil {
 		go da.tagBlocklistDaily()
+		go da.watchlistLoop(api.users, api.openPlexToken, api.plexClientID, opts.PlexDiscoverURL)
 	}
 	if opts.MusicBrainz != nil {
 		da.mb = opts.MusicBrainz

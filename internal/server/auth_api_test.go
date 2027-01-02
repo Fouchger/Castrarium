@@ -57,6 +57,7 @@ type env struct {
 	users    *store.Users
 	mailer   *fakeMailer
 	coverDir string        // set by setupMusicLibrary
+	tmdbURL  string        // set by setupTitles
 	music    *libraryMusic // set by setupMusicLibrary
 }
 
