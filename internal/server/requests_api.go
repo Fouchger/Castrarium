@@ -340,6 +340,9 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 	if status == reqApproved && in.MediaType == "movie" {
 		d.ensureRequestedMovies(ctx)
 	}
+	if status == reqApproved && in.MediaType == "tv" {
+		d.seasonsOfRequest(ctx, newID)
+	}
 	out, err := d.requestJSON(ctx, []int64{newID})
 	if err != nil || len(out) == 0 {
 		d.dbFail(w, errOr(err), "read the request")
@@ -532,6 +535,9 @@ func (d *discoverAPI) setRequestStatus(status int) http.HandlerFunc {
 		}
 		if status == reqApproved && req.Kind == "movie" {
 			d.ensureRequestedMovies(r.Context())
+		}
+		if status == reqApproved && req.Kind == "tv" {
+			d.seasonsOfRequest(r.Context(), req.ID)
 		}
 		out, err := d.requestJSON(r.Context(), []int64{req.ID})
 		if err != nil || len(out) == 0 {

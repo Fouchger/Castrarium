@@ -38,7 +38,12 @@
     if (!has) img.classList.add('mu-noimg');
     return img;
   }
-  function dateText(d) { return d ? new Date(d.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
+  // Dates follow the locale the signed-in person chose (the same one the title pages use), not a fixed one.
+  function dateText(d) {
+    if (!d) return '';
+    var dt = new Date(d.slice(0, 10) + 'T00:00:00'), loc = (window.App && window.App.me && window.App.me.effectiveLocale) || 'en', o = { day: 'numeric', month: 'short', year: 'numeric' };
+    try { return dt.toLocaleDateString(loc, o); } catch (e) { return dt.toLocaleDateString('en', o); }
+  }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function sortKey(t) { return String(t || '').toLowerCase().replace(/^(the|an|a) (?=.)/, ''); }
   function missingCount(a) { return Math.max(0, a.trackCount - a.trackFileCount); }

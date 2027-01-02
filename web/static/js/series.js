@@ -71,8 +71,11 @@
   function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } }
 
   // ---- small helpers ----
-  function dateText(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''; }
-  function longDate(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'TBA'; }
+  // Dates follow the locale the signed-in person chose (the same one the title pages use), not a fixed one.
+  function locale() { return (window.App && window.App.me && window.App.me.effectiveLocale) || 'en'; }
+  function fmt(d, opts) { try { return d.toLocaleDateString(locale(), opts); } catch (e) { return d.toLocaleDateString('en', opts); } }
+  function dateText(d) { return d ? fmt(new Date(d + 'T00:00:00'), { day: '2-digit', month: 'short', year: 'numeric' }) : ''; }
+  function longDate(d) { return d ? fmt(new Date(d + 'T00:00:00'), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'TBA'; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function langName(code) { var f = L.LANGS.filter(function (l) { return l[0] === code; })[0]; return f ? f[1] : (code || '').toUpperCase(); }
   function missingCount(s) { return Math.max(0, s.episodeCount - s.episodeFileCount); }
@@ -379,11 +382,20 @@
       onOk: function () {
         if (sel.value === 'noChange') { mo.close(); return; }
         mo.busy(true);
-        var i = 0, failed = 0, last = null;
-        (function next() {
-          if (i >= ids.length) { mo.busy(false); mo.close(); if (failed) toast('error', failed + ' could not be updated.'); done(last); return; }
-          A.call('PUT', '/library/series/' + ids[i++] + '/monitoring', { monitor: sel.value }).then(function (r) { if (!r.ok) failed++; else last = r.data; next(); });
-        })();
+        // Several series go in one request, as Music does; one series keeps the single route, whose answer is the fresh series.
+        if (ids.length > 1) {
+          inChunks(ids, function (part) { return A.call('PUT', '/library/series/editor/monitoring', { seriesIds: part, monitor: sel.value }); }).then(function (r) {
+            mo.busy(false); mo.close();
+            if (!r.ok) toast('error', msg(r, 'Could not update the monitoring.'));
+            done(null);
+          });
+          return;
+        }
+        A.call('PUT', '/library/series/' + ids[0] + '/monitoring', { monitor: sel.value }).then(function (r) {
+          mo.busy(false); mo.close();
+          if (!r.ok) toast('error', msg(r, 'Could not update the monitoring.'));
+          done(r.ok ? r.data : null);
+        });
       }
     });
   }
@@ -718,13 +730,24 @@
       });
     }
 
+    // The library comes in pages of PAGE series: the first one is painted at once and the rest join it as they arrive,
+    // so a large library is never one huge request. A reload while pages are still coming stops the older load.
+    var PAGE = 500, loadId = 0;
     function reload() {
-      A.call('GET', '/library/series').then(function (r) {
-        if (!r.ok) { empty.hidden = false; empty.textContent = msg(r, 'Could not load the library.'); return; }
-        all = r.data.results || [];
-        Object.keys(picked).forEach(function (k) { if (!all.some(function (s) { return s.id === +k; })) delete picked[k]; });
-        paint();
-      });
+      var id = ++loadId, got = [];
+      (function next(offset) {
+        A.call('GET', '/library/series?limit=' + PAGE + '&offset=' + offset).then(function (r) {
+          if (id !== loadId) return;
+          if (!r.ok) { if (!offset) { empty.hidden = false; empty.textContent = msg(r, 'Could not load the library.'); } return; }
+          var rows = r.data.results || [];
+          got = got.concat(rows);
+          var more = rows.length === PAGE && got.length < (r.data.total || 0);
+          all = got;
+          if (!more) Object.keys(picked).forEach(function (k) { if (!all.some(function (s) { return s.id === +k; })) delete picked[k]; });
+          paint();
+          if (more) next(got.length);
+        });
+      })(0);
     }
     paintBar(); content.appendChild(K.spinner()); reload();
   }

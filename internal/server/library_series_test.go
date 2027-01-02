@@ -1089,3 +1089,79 @@ func TestSeriesAlternateTitles(t *testing.T) {
 		t.Fatalf("alternateTitles = %v, want [Throne Games]", alt)
 	}
 }
+
+// A request approved later for more seasons of a series that is already in the library monitors those seasons and
+// leaves the others as they were; a request that names no seasons monitors them all (#100).
+func TestSeriesLaterRequestAddsSeasons(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	e.addTVRoot(t, t.TempDir())
+	var owner int64
+	if err := e.pool.QueryRow(context.Background(), `SELECT id FROM users ORDER BY id LIMIT 1`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_requests(media_type, tmdb_id, requested_by, status, seasons) VALUES('tv', 1399, $1, 2, '{2}')`, owner); err != nil {
+		t.Fatal(err)
+	}
+	code, l := o.do("GET", "/api/v1/library/series", nil)
+	want(t, "list", code, 200)
+	id := int64(l["results"].([]any)[0].(map[string]any)["id"].(float64))
+	if n, _ := monitoredEpisodes(t, o, id); n != 2 {
+		t.Fatalf("season 2 only: %d episodes monitored (want 2)", n)
+	}
+	var rid int64
+	if err := e.pool.QueryRow(context.Background(), `INSERT INTO media_requests(media_type, tmdb_id, requested_by, status, seasons) VALUES('tv', 1399, $1, 1, '{1}') RETURNING id`, owner).Scan(&rid); err != nil {
+		t.Fatal(err)
+	}
+	code, _ = o.do("POST", fmt.Sprintf("/api/v1/request/%d/approve", rid), nil)
+	want(t, "approve", code, 200)
+	if n, sp := monitoredEpisodes(t, o, id); n != 5 || sp {
+		t.Fatalf("seasons 1 and 2 after the later request: %d episodes monitored (want 5), specials %v", n, sp)
+	}
+	// Stopping season 1 again and listing the library must not bring it back: only an approval adds.
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/library/series/%d/seasons/1/monitor", id), map[string]any{"monitored": false})
+	want(t, "unmonitor season 1", code, 200)
+	code, _ = o.do("GET", "/api/v1/library/series", nil)
+	want(t, "list again", code, 200)
+	if n, _ := monitoredEpisodes(t, o, id); n != 2 {
+		t.Fatalf("season 1 must stay unmonitored: %d episodes monitored (want 2)", n)
+	}
+}
+
+// Series Update Monitoring: many series in one request, like Music (#98).
+func TestSeriesEditorMonitoring(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	e.addTVRoot(t, t.TempDir())
+	var owner int64
+	if err := e.pool.QueryRow(context.Background(), `SELECT id FROM users ORDER BY id LIMIT 1`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_requests(media_type, tmdb_id, requested_by, status, seasons) VALUES('tv', 1399, $1, 2, '{2}')`, owner); err != nil {
+		t.Fatal(err)
+	}
+	code, l := o.do("GET", "/api/v1/library/series", nil)
+	want(t, "list", code, 200)
+	id := int64(l["results"].([]any)[0].(map[string]any)["id"].(float64))
+	const path = "/api/v1/library/series/editor/monitoring"
+	code, _ = o.do("PUT", path, map[string]any{"seriesIds": []int64{}, "monitor": "all"})
+	want(t, "no series", code, 400)
+	code, _ = o.do("PUT", path, map[string]any{"seriesIds": []int64{id}, "monitor": "bogus"})
+	want(t, "bad option", code, 400)
+	code, d := o.do("PUT", path, map[string]any{"seriesIds": []int64{id, 999999}, "monitor": "all"})
+	want(t, "bulk monitoring", code, 200)
+	if d["updated"].(float64) != 1 {
+		t.Fatalf("updated %v", d["updated"])
+	}
+	if n, _ := monitoredEpisodes(t, o, id); n < 5 {
+		t.Fatalf("all episodes should be monitored: %d", n)
+	}
+	code, d = o.do("PUT", path, map[string]any{"seriesIds": []int64{id}, "monitor": "noChange"})
+	if code != 200 || d["updated"].(float64) != 0 {
+		t.Fatalf("noChange: %d %v", code, d)
+	}
+}
