@@ -42,6 +42,10 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	}
 	api.routes(s.mux)
 	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB), coverDir: opts.CoverDir}
+	api.onTags = da.startTagBlocklist
+	if deps.DB != nil {
+		go da.tagBlocklistDaily()
+	}
 	if opts.MusicBrainz != nil {
 		da.mb = opts.MusicBrainz
 	} else {
