@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"castrarium/internal/auth"
+	"castrarium/internal/cardigann"
 	"castrarium/internal/indexers"
 	"castrarium/internal/secrets"
 )
@@ -272,5 +273,90 @@ func TestGrabAndQueue(t *testing.T) {
 	seedTL("tl2", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2")
 	if r := tlGrab("tl2"); r["category"] != "torrentleech_radarr-download" {
 		t.Fatalf("a TorrentLeech release must use the tracker's category: %v", r)
+	}
+}
+
+// A release of a definition-based indexer is fetched through the indexer's session, and a detail page is followed to the
+// real link (a magnet, or a torrent file).
+func TestGrabThroughDefinition(t *testing.T) {
+	box := secrets.NewRandom()
+	q := &fakeQBT{cats: map[string]string{}, tags: map[string]string{}, state: "downloading", progress: 0.1}
+	qsrv := httptest.NewServer(q)
+	defer qsrv.Close()
+	info := "d6:lengthi5e4:name1:y12:piece lengthi16384e6:pieces20:bbbbbbbbbbbbbbbbbbbbe"
+	torrent := "d8:announce10:http://t/a4:info" + info + "e"
+	sum := sha1.Sum([]byte(info))
+	torrentHash := hex.EncodeToString(sum[:])
+	magnetHash := "3a3a0679b8dfea662662ebd7fbdeda3ebcf6ff21"
+	var fetched []string
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetched = append(fetched, r.URL.Path)
+		switch r.URL.Path {
+		case "/details/magnet":
+			_, _ = w.Write([]byte(`<html><a class="t" href="magnet:?xt=urn:btih:` + magnetHash + `&amp;dn=x">m</a></html>`))
+		case "/details/file":
+			_, _ = w.Write([]byte(`<html><a class="t" href="/get/1.torrent">t</a></html>`))
+		case "/get/1.torrent":
+			_, _ = w.Write([]byte(torrent))
+		default:
+			_, _ = w.Write([]byte("ok"))
+		}
+	}))
+	defer site.Close()
+	cat := cardigann.NewCatalog()
+	if err := cat.Add("dlx.yml", []byte(strings.ReplaceAll(`
+id: dlx
+name: Download Fixture
+type: public
+links: [SITE]
+caps: {categorymappings: [{id: 1, cat: Other}], modes: {search: [q]}}
+download:
+  selectors:
+    - {selector: a.t, attribute: href}
+search: {paths: [{path: s}], rows: {selector: tr}, fields: {title: {selector: td}, download: {selector: a, attribute: href}}}
+`, "SITE", site.URL))); err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(o *Options) {
+		o.Secrets = box
+		o.Definitions = cat
+		o.Indexers = indexers.New("test", 5*time.Second)
+	})
+	o := e.admin(t)
+	dl, _ := e.member(t, o, "dl3@example.com", auth.Request|auth.ManageDownloads)
+	ctx := context.Background()
+	code, ix := o.do("POST", "/api/v1/indexers", map[string]any{"name": "DLX", "protocol": "cardigann", "definitionId": "dlx"})
+	want(t, "add the indexer", code, 201)
+	id := int64(ix["id"].(float64))
+	seed := func(guid, path string) {
+		enc, _ := box.Seal(site.URL + path)
+		res, _ := json.Marshal(indexers.Result{Title: "Fixture.Release", GUID: guid, IndexerID: id, Indexer: "DLX", Protocol: "torrent", Size: 1000})
+		if _, err := e.pool.Exec(ctx, `INSERT INTO recent_releases(indexer_id, guid, result, download_enc) VALUES($1,$2,$3,$4)`, id, guid, res, enc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed("a", "/details/magnet")
+	seed("b", "/details/file")
+	code, _ = dl.do("PUT", "/api/v1/settings/downloaders", map[string]any{
+		"vpn":         map[string]any{"provider": "custom", "type": "wireguard", "wgAddresses": "", "firewall": true, "timezone": "UTC", "logLevel": "info"},
+		"qbittorrent": map[string]any{"url": qsrv.URL, "user": "castrarium", "password": "webui-pass-1", "savePath": "/data/downloads/torrents/others/", "tempPath": "/data/downloads/torrents/incomplete/", "port": 6881},
+		"categories":  []map[string]string{{"name": "radarr-download", "savePath": "/data/downloads/radarr/download"}},
+	})
+	want(t, "set up", code, 200)
+	grab := func(guid string) (int, map[string]any) {
+		return dl.do("POST", "/api/v1/download/grab", map[string]any{"indexerId": id, "guid": guid, "mediaType": "movie", "tmdbId": 5})
+	}
+	code, res := grab("a")
+	want(t, "grab a magnet found on the detail page", code, 201)
+	if res["infoHash"] != magnetHash {
+		t.Fatalf("magnet: %v", res)
+	}
+	code, res = grab("b")
+	want(t, "grab a torrent file found on the detail page", code, 201)
+	if res["infoHash"] != torrentHash {
+		t.Fatalf("file: %v", res)
+	}
+	if !strings.Contains(strings.Join(fetched, ","), "/details/file,/get/1.torrent") {
+		t.Fatalf("the detail page and then the torrent must be fetched: %v", fetched)
 	}
 }

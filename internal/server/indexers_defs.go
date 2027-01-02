@@ -424,3 +424,28 @@ func (a *indexersAPI) runDetached(ctx context.Context, id int64, ts *trackedSolv
 		return nil, ctx.Err()
 	}
 }
+
+// downloadViaDefinition gets the torrent or magnet of a release from a definition-based indexer, through the session its
+// searches use (a private tracker's login, a detail page with the real link on it). It is what the grab calls.
+func (a *indexersAPI) downloadViaDefinition(ctx context.Context, id int64, link string) (*cardigann.Download, error) {
+	x, err := a.store.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	r, _, err := a.runnerFor(x)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.Download(ctx, link)
+	if err != nil {
+		if errors.Is(err, cardigann.ErrChallenge) {
+			return nil, a.challengeErr(err)
+		}
+		if unreachable(err) {
+			return nil, solverDown(err)
+		}
+		a.forget(id) // start the next attempt with a fresh session
+		return nil, err
+	}
+	return d, nil
+}
