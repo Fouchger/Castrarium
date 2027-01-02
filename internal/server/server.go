@@ -32,6 +32,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	})
 	s.mux.HandleFunc("GET /readyz", s.ready)
 	s.mux.HandleFunc("GET /healthz", s.ready) // alias, used by the UI's System page
+	s.logsRoutes(opts)
 	api := newAuthAPI(deps.DB, deps.Redis, opts, log)
 	imgDisk := newImageDisk(opts.ImageCacheDir, 1<<30)
 	api.imgDisk = imgDisk

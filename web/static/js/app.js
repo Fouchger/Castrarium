@@ -36,6 +36,7 @@
     { path: '/settings/downloaders', title: 'Downloaders', sub: true, perm: 536870912, blurb: 'The VPN and qBittorrent: set them up and start them.' },
     { path: '/settings/naming', title: 'Naming', sub: true, perm: 4, blurb: 'How Preview Rename names series, movie and music files.' },
     { path: '/system', title: 'System', blurb: 'Service health, modules, logs and tasks.', tools: ['Refresh'] },
+    { path: '/system/logs', title: 'Logs', sub: true, perm: 2, blurb: 'The application log.' },
     { path: '/system/solver', title: 'Solver', sub: true, blurb: 'Cloudflare-bypass sidecar (Camoucat / Camouwolf).' }
   ];
 
@@ -310,6 +311,10 @@
       if (!can(536870912)) { location.hash = "#/discover"; return true; }
       var kind = path.split("/")[2];
       open(kind[0].toUpperCase() + kind.slice(1), path, function (p) { window.Activity[kind](p); }); return true;
+    }
+    if (path === "/system/logs") {
+      if (!can(2)) { location.hash = "#/discover"; return true; }
+      open("Logs", "/system/logs", function (p) { window.SysLogs.page(p); }); return true;
     }
     if (path === "/indexers") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
