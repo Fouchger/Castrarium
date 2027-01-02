@@ -355,6 +355,9 @@ func (a *downloadsAPI) queue(w http.ResponseWriter, r *http.Request) {
 	}
 	a.health.Lock()
 	h := map[string]any{"reachable": a.health.ok, "error": a.health.err, "since": a.health.since}
+	if a.health.since.IsZero() {
+		h["reachable"] = nil // not looked at yet (or the downloader is not set up): unknown, not "down"
+	}
 	a.health.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "downloader": h})
 }
@@ -371,14 +374,18 @@ var stateOf = map[string]string{
 // pollOnce reads Castrarium's own torrents from qBittorrent and updates the rows. It returns whether something is still active.
 func (a *downloadsAPI) pollOnce(ctx context.Context) (active bool) {
 	var n int
-	if err := a.db.QueryRow(ctx, `SELECT count(*) FROM downloads WHERE state IN ('queued','downloading','stalled','paused')`).Scan(&n); err != nil || n == 0 {
-		return false
-	}
+	counted := a.db.QueryRow(ctx, `SELECT count(*) FROM downloads WHERE state IN ('queued','downloading','stalled','paused')`).Scan(&n)
 	d, err := a.set.Downloaders(ctx)
 	if err != nil || d.QBT.PassEnc == "" {
-		return true
+		return counted == nil && n > 0
 	}
 	c := a.client2(d)
+	if counted != nil || n == 0 {
+		// Nothing is downloading: one sign-in is enough to know whether the downloader can be reached, so the queue page does
+		// not have to guess before the first grab.
+		a.setHealth(c.Login(ctx))
+		return false
+	}
 	ts, err := func() ([]qbittorrent.Torrent, error) {
 		if err := c.Login(ctx); err != nil {
 			return nil, err
