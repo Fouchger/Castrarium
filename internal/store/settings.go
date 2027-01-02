@@ -41,6 +41,7 @@ type Main struct {
 	HideAvailable       bool   `json:"hideAvailable"`   // Discover lists leave out titles that are in the library
 	HideBlocklisted     bool   `json:"hideBlocklisted"` // ... titles on the blocklist
 	HideRequested       bool   `json:"hideRequested"`   // ... titles with a waiting or approved request
+	CacheImages         bool   `json:"cacheImages"`            // keep proxied TMDB images on disk (default off)
 }
 
 // Quota is a request limit: Limit requests (movies) or seasons (series) per Days days. 0 means unlimited.

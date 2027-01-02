@@ -92,6 +92,8 @@
       box.appendChild(K.row('Hide Available Media', h('div', {}, hideA, h('div', { class: 'dc-sub', text: 'Titles already in the library are left out of the Discover lists.' }))));
       box.appendChild(K.row('Hide Blocklisted Items', h('div', {}, hideB, h('div', { class: 'dc-sub', text: 'Blocklisted titles are left out of the Discover lists (for users who manage the blocklist).' }))));
       box.appendChild(K.row('Hide Requested Media', h('div', {}, hideR, h('div', { class: 'dc-sub', text: 'Titles with a pending or approved request are left out of the Discover lists.' }))));
+      var cacheImg = h('input', { type: 'checkbox', checked: !!m.cacheImages });
+      box.appendChild(K.row('Enable Image Caching', h('div', {}, cacheImg, h('div', { class: 'dc-sub', text: 'Cache and serve images from Castrarium\u2019s own disk (up to 1 GB, kept a week). Images always come through Castrarium, never straight from TMDB.' }))));
       var partial = h('input', { type: 'checkbox', checked: m.partialRequestsEnabled !== false });
       var special = h('input', { type: 'checkbox', checked: !!m.enableSpecialEpisodes });
       var yt = field('text', m.youtubeUrl, { placeholder: 'https://www.youtube.com/watch?v=' });
@@ -110,7 +112,7 @@
         A.call('POST', '/settings/main', {
           applicationTitle: title.value, applicationUrl: url.value.trim(),
           locale: locale.select.value, discoverRegion: region.select.value, streamingRegion: stream.select.value,
-          originalLanguage: lang.select.value, hideAvailable: hideA.checked, hideBlocklisted: hideB.checked, hideRequested: hideR.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
+          originalLanguage: lang.select.value, cacheImages: cacheImg.checked, hideAvailable: hideA.checked, hideBlocklisted: hideB.checked, hideRequested: hideR.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) === 'INVALID_URL' ? 'You must provide a valid URL' : (code(r) || 'Could not save.')); return; }
