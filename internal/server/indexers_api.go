@@ -27,6 +27,7 @@ import (
 
 type indexersAPI struct {
 	store     *store.Indexers
+	db        *pgxpool.Pool
 	box       *secrets.Box
 	client    *indexers.Client
 	defs      *cardigann.Catalog
@@ -49,7 +50,7 @@ func newIndexersAPI(rdb *redis.Client, db *pgxpool.Pool, box *secrets.Box, clien
 	if defs == nil {
 		defs = cardigann.NewCatalog()
 	}
-	return &indexersAPI{rdb: rdb, store: store.NewIndexers(db), box: box, client: client, defs: defs, solver: sv, userAgent: ua, log: log}
+	return &indexersAPI{rdb: rdb, db: db, store: store.NewIndexers(db), box: box, client: client, defs: defs, solver: sv, userAgent: ua, log: log}
 }
 
 func (a *indexersAPI) routes(mux *http.ServeMux) {
@@ -262,6 +263,7 @@ func (a *indexersAPI) add(w http.ResponseWriter, r *http.Request) {
 		a.dbFail(w, err, "add the indexer")
 	default:
 		a.audit(r, "added", "id", got.ID, "name", got.Name, "protocol", got.Protocol)
+		a.trackerCategories(r, got)
 		writeJSON(w, http.StatusCreated, a.view(got, time.Now()))
 	}
 }
@@ -338,6 +340,7 @@ func (a *indexersAPI) update(w http.ResponseWriter, r *http.Request) {
 		a.dbFail(w, err, "update the indexer")
 	default:
 		a.audit(r, "updated", "id", id, "name", got.Name)
+		a.trackerCategories(r, got)
 		writeJSON(w, http.StatusOK, a.view(got, time.Now()))
 	}
 }
@@ -653,3 +656,12 @@ var (
 	searchBudget = 30 * time.Second
 	testBudget   = 60 * time.Second
 )
+
+// trackerCategories gives a configured tracker its qBittorrent categories (see ensureTrackerCategories). Only an enabled
+// Cardigann indexer counts as configured.
+func (a *indexersAPI) trackerCategories(r *http.Request, x store.Indexer) {
+	if x.Protocol != indexers.Cardigann || !x.Enabled || x.DefinitionID == "" {
+		return
+	}
+	ensureTrackerCategories(r.Context(), store.NewSettings(a.db), a.box, nil, a.log, x.DefinitionID)
+}
