@@ -47,6 +47,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	api.scanner.SetResolver(da.resolveScanTMDB)
 	if deps.DB != nil {
 		go da.tagBlocklistDaily()
+		go da.watchlistLoop(api.users, api.openPlexToken, api.plexClientID, opts.PlexDiscoverURL)
 	}
 	if opts.MusicBrainz != nil {
 		da.mb = opts.MusicBrainz
@@ -105,6 +106,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 		}()
 	}
 	newFoldersAPI(deps.DB, ctl, log).routes(s.mux)
+	newDownloadersAPI(store.NewSettings(deps.DB), opts.Secrets, ctl, log).routes(s.mux)
 	newIndexersAPI(deps.DB, opts.Secrets, opts.Indexers, opts.Definitions, opts.Solver, log).routes(s.mux)
 	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))
 	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandlerWith(tmdbImageBase, deps.Blobs, nil, log, imgDisk))

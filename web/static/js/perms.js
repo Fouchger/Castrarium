@@ -37,6 +37,7 @@
       t(1048576, 'Manage Issues', 'Grant permission to manage media issues.', { children: [
         t(4194304, 'Report Issues', 'Grant permission to report media issues.'),
         t(2097152, 'View Issues', 'Grant permission to view media issues reported by other users.')] }),
+      t(536870912, 'Manage Downloads', 'Grant permission to set up the downloaders (VPN and qBittorrent) and to see and manage downloads.'),
       t(268435456, 'Manage Blocklist', 'Grant permission to manage blocklisted media.', { children: [
         t(1073741824, 'View blocklisted media.', 'Grant permission to view blocklisted media.')] })
     ];
