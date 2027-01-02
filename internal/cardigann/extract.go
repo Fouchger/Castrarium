@@ -47,12 +47,27 @@ func (n htmlNode) remove(sel string) { n.s.Find(sel).Remove() }
 
 func (n htmlNode) matches(p string) bool { return n.s.Is(p) || n.s.Has(p).Length() > 0 }
 
-type jsonNode struct{ v any }
+// jsonNode is a value in a JSON answer; up is the node it was reached from, so a selector can step back to it ("..year").
+type jsonNode struct {
+	v  any
+	up *jsonNode
+}
 
 // find walks a dotted path: "data.items", "0.name". A "*" or an empty last step lists an array's items.
 func (n jsonNode) find(sel string) []node {
 	if sel == "" {
 		return []node{n}
+	}
+	// "..year" reads a value of the row this one was reached from (a movie's year, for a row that is one of its torrents).
+	for strings.HasPrefix(sel, "..") {
+		if n.up == nil {
+			return nil
+		}
+		n = *n.up
+		sel = sel[2:]
+		if sel == "" {
+			return []node{n}
+		}
 	}
 	cur := []any{n.v}
 	for _, step := range strings.Split(sel, ".") {
@@ -82,11 +97,11 @@ func (n jsonNode) find(sel string) []node {
 		if arr, ok := c.([]any); ok && !strings.HasSuffix(sel, ".*") {
 			// a path that ends at an array means its items when used as rows
 			for _, it := range arr {
-				out = append(out, jsonNode{it})
+				out = append(out, jsonNode{it, &n})
 			}
 			continue
 		}
-		out = append(out, jsonNode{c})
+		out = append(out, jsonNode{c, &n})
 	}
 	return out
 }

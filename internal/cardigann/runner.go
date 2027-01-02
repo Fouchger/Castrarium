@@ -730,7 +730,7 @@ func (r *Runner) readResults(p *page, kind string, vars map[string]any) ([]index
 		if err := json.Unmarshal(p.body, &v); err != nil {
 			return nil, errors.New("the answer is not JSON")
 		}
-		root = jsonNode{v}
+		root = jsonNode{v: v}
 	default:
 		doc, err := goquery.NewDocumentFromReader(bytes.NewReader(p.body))
 		if err != nil {
@@ -738,7 +738,12 @@ func (r *Runner) readResults(p *page, kind string, vars map[string]any) ([]index
 		}
 		root = htmlNode{doc.Selection}
 	}
-	rows := root.find(r.Def.Search.Rows.Selector.Selector)
+	if c := r.Def.Search.Rows.Count; c.Selector != "" { // the answer says how many there are: none means no rows
+		if v, err := c.value(root, vars); err == nil && strings.TrimSpace(v) == "0" {
+			return nil, nil
+		}
+	}
+	rows := r.expandRows(root.find(r.Def.Search.Rows.Selector.Selector))
 	if n := r.Def.Search.Rows.After; n > 0 && len(rows) > n {
 		rows = rows[n:]
 	} else if n > 0 {
@@ -924,5 +929,23 @@ func pathVars(path string, vars map[string]any) map[string]any {
 		out[k] = v
 	}
 	out["Keywords"] = strings.ReplaceAll(url.QueryEscape(kw), "+", "%20")
+	return out
+}
+
+// expandRows handles a rows block with an attribute on a JSON answer: each row found by the selector holds a list under
+// that name, and the items of the lists are the rows ("data.movies" with the attribute "torrents" gives one row per torrent
+// of each movie). A field can still read the movie with "..title". A row without the list gives no rows.
+func (r *Runner) expandRows(rows []node) []node {
+	attr := r.Def.Search.Rows.Selector.Attribute
+	if attr == "" {
+		return rows
+	}
+	var out []node
+	for _, row := range rows {
+		if _, ok := row.(jsonNode); !ok {
+			return rows // the attribute of an HTML row is not a list
+		}
+		out = append(out, row.find(attr)...)
+	}
 	return out
 }
