@@ -32,7 +32,38 @@ type refreshState struct {
 	FinishedAt *time.Time `json:"finishedAt"`
 }
 
-func newLibraryMovies(d *discoverAPI) *libraryMovies { return &libraryMovies{d: d} }
+// movieBackfillDelay is how long after start the one-time fill of the newer movie details waits.
+var movieBackfillDelay = 2 * time.Minute
+
+func newLibraryMovies(d *discoverAPI) *libraryMovies {
+	lm := &libraryMovies{d: d}
+	go lm.backfillDetails(movieBackfillDelay)
+	return lm
+}
+
+// backfillDetails refreshes the movies added before migration 0023 (they have no original title, rating or popularity yet)
+// once, shortly after start, so the Movies page has those columns without anyone pressing Update All. A movie TMDB cannot
+// answer for is tried again at the next start only.
+func (lm *libraryMovies) backfillDetails(delay time.Duration) {
+	time.Sleep(delay)
+	if lm.d == nil || lm.d.db == nil {
+		return
+	}
+	var n int
+	if err := lm.d.db.QueryRow(context.Background(), `SELECT count(*) FROM library_movies WHERE original_title=$1`, "").Scan(&n); err != nil || n == 0 {
+		return
+	}
+	lm.mu.Lock()
+	if lm.refresh.Running {
+		lm.mu.Unlock()
+		return
+	}
+	now := time.Now()
+	lm.refresh = refreshState{Running: true, StartedAt: &now}
+	lm.mu.Unlock()
+	lm.d.log.Info("library: filling in movie details", "movies", n)
+	lm.runRefresh()
+}
 
 func (lm *libraryMovies) routes(mux *http.ServeMux) {
 	// Reading needs any signed-in user; changing things needs ManageSettings (Admin has every permission).
