@@ -46,6 +46,22 @@
   // The status badge, in Seerr's order of checks (RequestItem and StatusBadge): declined, failed, a pending request whose
   // title was deleted, then the title's own status. Failed and "Pending (deleted)" link to the title's Manage panel for
   // everyone; the other badges link there for people who manage requests.
+  // What is downloading for the request's title (media.downloadStatus, from the downloads table): the progress over all of
+  // them, a tooltip line each, and for a series an S1E3 chip each (S1 for a season pack), as Seerr's StatusBadge shows them.
+  function downloads(r) {
+    var list = r.media && r.media.downloadStatus || [];
+    if (!list.length) return null;
+    var size = 0, left = 0, chips = [], tip = [];
+    list.forEach(function (d) {
+      size += d.size || 0; left += d.sizeLeft || 0;
+      tip.push(d.title + ' (' + d.status + ', ' + Math.round((d.progress || 0) * 100) + '%)');
+      if (d.episode) chips.push('S' + d.episode.seasonNumber + (d.episode.episodeNumber ? 'E' + d.episode.episodeNumber : ''));
+    });
+    var shown = chips.slice(0, 5);
+    if (chips.length > 5) shown.push('+' + (chips.length - 5));
+    return { pct: size > 0 ? Math.round((size - left) * 100 / size) : null, tip: tip.join('\n'), chips: shown };
+  }
+
   function statusBadge(r) {
     var ms = r.media ? r.media.status : 1, text, cls, link = false;
     if (r.status === 3) { text = 'Declined'; cls = 'bad'; }
@@ -56,7 +72,10 @@
       if (!m) return h('span', {});
       text = m[0]; cls = m[1]; link = hasAny([P.MANAGE_REQUESTS]);
     }
-    var b = h('span', { class: 'mp-badge ' + cls, text: text });
+    var dl = r.status === 2 ? downloads(r) : null;
+    if (dl) { text = 'Processing' + (dl.pct !== null ? ' ' + dl.pct + '%' : ''); cls = 'info'; }
+    var b = h('span', { class: 'mp-badge ' + cls, text: text, title: dl ? dl.tip : '' });
+    if (dl && dl.chips.length) b = h('span', { class: 'rl-dl' }, b, h('span', { class: 'chips' }, dl.chips.map(function (c) { return h('span', { class: 'mp-count', text: c }); })));
     if (link) return h('a', { href: '#/' + r.type + '/' + r.media.tmdbId + '?manage=1', title: 'Manage ' + (r.type === 'tv' ? 'Series' : 'Movie') }, b);
     return b;
   }
