@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `f3ae757` (`dev`), `internal/organize/config.go`, `internal/organize/defaults.go`, `internal/organize/naming.go`, `internal/server/library_naming_api.go`, migration `0016_naming_config.sql`, `web/static/js/naming.js` |
+| Verified against | `7976e32` (`dev`), `internal/organize/config.go`, `internal/organize/defaults.go`, `internal/organize/naming.go`, `internal/server/library_naming_api.go`, migration `0016_naming_config.sql`, `web/static/js/naming.js` |
 | Issues | [#168](https://github.com/Fouchger/Castrarium/issues/168), [#85](https://github.com/Fouchger/Castrarium/issues/85) (file management, closed by this slice) |
 | Related | Preview Rename in [Series](series-library.md#5a-renaming-files-preview-rename), [Movies](folders-and-movies.md#4-the-movies-library) and [Music](music-library.md#6a-renaming-files-preview-rename), [HTTP API](../reference/api.md#naming-settings), user wording in [Naming](../../wiki/Naming.md) |
 

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (a map of what exists today) |
 | Owner | Fouchger |
-| Verified against | `ef9d060` (`dev`), `web/static/js/app.js` (the sidebar), the design pages named in each row |
+| Verified against | `7976e32` (`dev`), `web/static/js/app.js` (the sidebar), the design pages named in each row |
 | Issues | [#364](https://github.com/Fouchger/Castrarium/issues/364) |
 | Related | [Architecture overview](../architecture/overview.md), [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md), [licence ledger](../../../THIRD_PARTY_LICENSES/README.md) |
 
@@ -76,7 +76,10 @@ Two rules hold for every row:
 | Settings > Quality Profiles | **Castrarium's own**: Seerr's Quality Profile picker (AdvancedRequester) reads profiles from Radarr and Sonarr, which Castrarium never connects to | Profiles are names only for now; qualities, sizes and cut-offs follow the downloader (v0.0.5). Radarr and Sonarr's quality-profile editors are the **target** for that work and are not built | [discover-and-requests](../features/discover-and-requests.md) section 5, [Settings](../../wiki/Settings.md#quality-profiles) |
 | Header search, Search Results | **Seerr**'s search box and Search Results page | Built (#406): movies, series and people, with Seerr's four providers. Look not compared live; tested with a TMDB stub | [discover-and-requests](../features/discover-and-requests.md) section 6 |
 | Settings > General, Settings > Users, Settings > Media Server | **Seerr**'s Settings > General and Settings > Plex, Jellyfin and Emby (the fields are Seerr's names) | **Today:** built (#369, #357, #412): title and URL, regions and languages as drop-down lists, API key; Settings > Users holds the sign-in methods, request limits and default permissions; media-server address, libraries and scan, Jellyfin External/Forgot Password URLs, Sign In Again, and Tautulli (stored, unused). **Not built:** changing the media server type (#322, awaiting Fouchger) and the other Seerr settings pages (#350 to #363). Nothing for Radarr, Sonarr or Seerr | [auth-and-first-run](../features/auth-and-first-run.md) section 15, [Settings](../../wiki/Settings.md) |
-| Sidebar placeholders: Calendar, Activity, Wanted, Downloaders, Subtitles, Automation | Only a one-line description each. By their wording the apparent models are Sonarr, Radarr and Lidarr (Calendar, Activity, Wanted, Settings), Bazarr (Subtitles) and autobrr and cross-seed (Automation); **the design pages do not say so** | **Not built.** Each shows its description and nothing else. Do not test them for parity | [overview](../architecture/overview.md) |
+| Calendar, Wanted, Statistics, Queue, History, Blocklist | **Sonarr** (and Radarr where it has the page), read from Fouchger's live apps | **Specified, not built yet.** One page each with a Movies / Series / All type filter (Fouchger, 2027-01-02); Statistics covers both | [activity-pages](../features/activity-pages.md) |
+| Movies > Collections | **Radarr**'s Collections page | **Specified, not built yet.** A subpage of Movies; Radarr's own Discover page is not built | [movie-collections](../features/movie-collections.md) |
+| Settings > Media Management, Profiles, Custom Formats, Import Lists, Metadata, Tags, UI, more Media Server and Notifications | **Sonarr 5** and **Radarr** Settings (one universal page unless movies and series must differ) | **Specified, not built yet** (epic #444). Radarr and Sonarr are never an import source; Connect is covered by Media Server and Notifications | [settings-pages](../features/settings-pages.md) |
+| Sidebar placeholders: Activity, Downloaders, Subtitles, Automation | Only a one-line description each. By their wording the apparent models are Sonarr, Radarr and Lidarr (Activity), Bazarr (Subtitles) and autobrr and cross-seed (Automation); **the design pages do not say so** | **Not built.** Each shows its description and nothing else. Do not test them for parity (Calendar and Wanted are specified in the row above, and Activity gains Queue, History and Blocklist) | [overview](../architecture/overview.md) |
 
 ## Where this map is not known
 

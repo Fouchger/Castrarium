@@ -88,6 +88,19 @@
       box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Filter content by regional availability' }))));
       box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Where streaming services are shown' }))));
       box.appendChild(K.row('Discover Language', h('div', {}, lang, h('div', { class: 'dc-sub', text: 'Filter content by original language' }))));
+      var btags = []; var btagsBox = h('div', {});
+      var blimit = field('number', String(m.blocklistedTagsLimit || 50), {});
+      box.appendChild(K.row('Blocklisted Tags', h('div', {}, btagsBox, h('div', { class: 'dc-sub', text: 'Movies and series filed under these keywords are blocklisted, and new ones are added while the job runs. Titles you blocklisted by hand are not touched.' }))));
+      box.appendChild(K.row('Limit Content Blocklisted per Tag', h('div', {}, blimit, h('div', { class: 'dc-sub', text: 'How many pages of each TMDB listing are read per tag. Higher blocklists more but takes longer.' }))));
+      (function () {
+        var D = window.Discover && window.Discover.kit; if (!D) return;
+        D.resolveNames('keyword', m.blocklistedTags).then(function (sel) {
+          btags = sel;
+          btagsBox.appendChild(D.tagSelect({ placeholder: 'Search keywords…', multi: true, needsText: true, selected: sel,
+            load: function (t) { return t ? D.get('/search/keyword?query=' + D.enc(t)) : Promise.resolve([]); },
+            onChange: function (l) { btags = l; } }));
+        });
+      })();
       var hideA = h('input', { type: 'checkbox', checked: !!m.hideAvailable }), hideB = h('input', { type: 'checkbox', checked: !!m.hideBlocklisted }), hideR = h('input', { type: 'checkbox', checked: !!m.hideRequested });
       box.appendChild(K.row('Hide Available Media', h('div', {}, hideA, h('div', { class: 'dc-sub', text: 'Titles already in the library are left out of the Discover lists.' }))));
       box.appendChild(K.row('Hide Blocklisted Items', h('div', {}, hideB, h('div', { class: 'dc-sub', text: 'Blocklisted titles are left out of the Discover lists (for users who manage the blocklist).' }))));
@@ -112,7 +125,7 @@
         A.call('POST', '/settings/main', {
           applicationTitle: title.value, applicationUrl: url.value.trim(),
           locale: locale.select.value, discoverRegion: region.select.value, streamingRegion: stream.select.value,
-          originalLanguage: lang.select.value, cacheImages: cacheImg.checked, hideAvailable: hideA.checked, hideBlocklisted: hideB.checked, hideRequested: hideR.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
+          originalLanguage: lang.select.value, blocklistedTags: btags.map(function (k) { return k.id; }).join(','), blocklistedTagsLimit: parseInt(blimit.value, 10) || 50, cacheImages: cacheImg.checked, hideAvailable: hideA.checked, hideBlocklisted: hideB.checked, hideRequested: hideR.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) === 'INVALID_URL' ? 'You must provide a valid URL' : (code(r) || 'Could not save.')); return; }
