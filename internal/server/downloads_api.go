@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"castrarium/internal/auth"
+	"castrarium/internal/cardigann"
 	"castrarium/internal/indexers"
 	"castrarium/internal/qbittorrent"
 	"castrarium/internal/secrets"
@@ -37,6 +38,10 @@ type downloadsAPI struct {
 	client *indexers.Client
 	log    *slog.Logger
 	httpc  *http.Client
+
+	// viaDefinition gets a release of a definition-based indexer through that indexer's own session (set by the server).
+	viaDefinition func(ctx context.Context, indexerID int64, link string) (*cardigann.Download, error)
+
 	mu     sync.Mutex
 	health struct {
 		sync.Mutex
@@ -159,8 +164,8 @@ func (a *downloadsAPI) grab(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A tracker with categories of its own files its downloads there; an indexer that is gone, or has none, uses the plain ones.
-	var definitionID string
-	_ = a.db.QueryRow(ctx, `SELECT definition_id FROM indexers WHERE id=$1`, in.IndexerID).Scan(&definitionID)
+	var definitionID, indexerProtocol string
+	_ = a.db.QueryRow(ctx, `SELECT definition_id, protocol FROM indexers WHERE id=$1`, in.IndexerID).Scan(&definitionID, &indexerProtocol)
 	category := categoryFor(d, in.MediaType, definitionID)
 	if category == "" {
 		writeErr(w, http.StatusConflict, "There is no download category for this kind in Settings > Downloaders.")
@@ -206,6 +211,25 @@ func (a *downloadsAPI) grab(w http.ResponseWriter, r *http.Request) {
 		add.Magnet = link
 		if h := indexers.MagnetHash(link); h != "" {
 			hash = h
+		}
+	case link != "" && indexerProtocol == indexers.Cardigann && a.viaDefinition != nil:
+		// A definition-based indexer: its own session gets the file, and a detail page is followed to the real link.
+		got, err := a.viaDefinition(ctx, in.IndexerID, link)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, "Could not get the torrent from the indexer: "+err.Error())
+			return
+		}
+		if got.Magnet != "" {
+			add.Magnet = got.Magnet
+			if h := indexers.MagnetHash(got.Magnet); h != "" {
+				hash = h
+			}
+			break
+		}
+		add.Torrent = got.File
+		if hash, err = indexers.TorrentInfoHash(got.File); err != nil {
+			writeErr(w, http.StatusBadGateway, "The indexer's file is not a torrent.")
+			return
 		}
 	case link != "" && a.client == nil:
 		writeErr(w, http.StatusServiceUnavailable, "indexer downloads are not available")
