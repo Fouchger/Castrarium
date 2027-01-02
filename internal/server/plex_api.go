@@ -85,45 +85,53 @@ func (a *authAPI) plexPinCreate(w http.ResponseWriter, r *http.Request) {
 // plexPinCheck is polled by the browser while the Plex window is open. When the user has approved
 // the PIN it signs them in, so the Plex token never reaches the browser.
 func (a *authAPI) plexPinCheck(w http.ResponseWriter, r *http.Request) {
+	if token, ok := a.plexPinApproved(w, r); ok {
+		a.plexSignIn(w, r, token)
+	}
+}
+
+// plexPinApproved answers the poll of a PIN: it returns the Plex token once the person has approved the PIN. While the
+// PIN is pending, expired or unknown it has already written the answer and returns false.
+func (a *authAPI) plexPinApproved(w http.ResponseWriter, r *http.Request) (string, bool) {
 	ctx := r.Context()
 	handle := r.PathValue("handle")
 	if len(handle) < 20 || len(handle) > 64 {
 		writeErr(w, http.StatusNotFound, "PIN_EXPIRED")
-		return
+		return "", false
 	}
 	ip := "ip:" + clientIP(r, a.trustProxy()) + "|poll"
 	pollLimit := a.poll
 	if wait, blocked := pollLimit.Blocked(ctx, ip); blocked {
 		a.tooMany(w, wait)
-		return
+		return "", false
 	}
 	pollLimit.Fail(ctx, ip) // every poll counts
 	raw, err := a.rdb.Get(ctx, pinPrefix+handle).Bytes()
 	var pin plex.Pin
 	if err != nil || json.Unmarshal(raw, &pin) != nil {
 		writeErr(w, http.StatusNotFound, "PIN_EXPIRED")
-		return
+		return "", false
 	}
 	tv, err := a.tv(ctx)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to read settings")
-		return
+		return "", false
 	}
 	token, expired, err := tv.PinToken(ctx, pin.ID, pin.Code)
 	switch {
 	case expired:
 		a.rdb.Del(ctx, pinPrefix+handle)
 		writeErr(w, http.StatusNotFound, "PIN_EXPIRED")
-		return
+		return "", false
 	case err != nil:
 		writeErr(w, http.StatusBadGateway, "CONNECTION_ERROR")
-		return
+		return "", false
 	case token == "":
 		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
-		return
+		return "", false
 	}
 	a.rdb.Del(ctx, pinPrefix+handle) // a PIN is used once
-	a.plexSignIn(w, r, token)
+	return token, true
 }
 
 // plexToken signs in with a Plex token the caller already has (Seerr's API).

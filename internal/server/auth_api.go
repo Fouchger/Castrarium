@@ -93,6 +93,7 @@ func (a *authAPI) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/user/{id}/settings/permissions", need(a.getUserPermissions, auth.ManageUsers))
 	mux.Handle("POST /api/v1/user/{id}/settings/permissions", need(a.saveUserPermissions, auth.ManageUsers))
 	mux.Handle("DELETE /api/v1/user/{id}/settings/linked-accounts/{provider}", need(a.unlinkAccount))
+	a.linkRoutes(mux)
 }
 
 type userView struct {

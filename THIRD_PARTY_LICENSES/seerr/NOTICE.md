@@ -41,6 +41,7 @@ on the audit date.
 | `web/static/js/app.js` (`versionBadge`, `updateAbout`), `internal/server/about_api.go`, `web/static/css/app.css` (`.ver-badge`) | Seerr's `VersionStatus` sidebar badge and Settings > About page (`src/components/Layout/VersionStatus`, `src/components/Settings/SettingsAbout`, `server/routes/settings/index.ts` about route) | Re-implemented from the source: the same fields, wording, colours and 60-second refresh; no code copied. Upstream baseline `40978f217a84`. Added 2027-01-02 (#363) |
 | `web/static/js/settings.js` (`email`), `internal/server/smtp_settings.go` | Seerr's `SettingsNotifications` Email page (`src/components/Settings/Notifications/NotificationsEmail`) and its `/settings/notifications/email` routes | Field names and texts follow Seerr; written fresh (Seerr sends through nodemailer, here Go's net/smtp). #111 |
 | `web/static/js/settings.js` (`network`), `internal/server/network_settings.go` | Seerr's `SettingsNetwork` page (`src/components/Settings/SettingsNetwork`) and its `/settings/network` route | Field names, texts and default values follow Seerr; the behaviour behind them is Castrarium's own (`internal/netcfg`) |
+| `internal/server/watchlist_sync.go`, `internal/plex/watchlist.go` | Seerr's Plex watchlist sync (`server/lib/watchlistsync.ts`) and `getWatchlist` in `server/api/plextv.ts` | The rules (20 newest titles, one auto-request per title and person, permission and switch per kind) and the Plex endpoints follow Seerr; the code is Castrarium's own |
 
 ## Open points
 
