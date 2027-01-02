@@ -21,7 +21,7 @@ func TestMediaManagementSettings(t *testing.T) {
 	code, res := o.do("GET", "/api/v1/settings/media-management", nil)
 	want(t, "read", code, 200)
 	s := res["settings"].(map[string]any)["series"].(map[string]any)
-	if s["useHardlinks"] != true || s["minimumFreeSpaceMb"].(float64) != 100 || s["episodeTitleRequired"] != "always" || s["recycleCleanupDays"].(float64) != 7 ||
+	if s["useHardlinks"] != false || s["minimumFreeSpaceMb"].(float64) != 100 || s["episodeTitleRequired"] != "always" || s["recycleCleanupDays"].(float64) != 7 ||
 		s["propersAndRepacks"] != "preferAndUpgrade" || s["chmodFolder"] != "755" || s["importExtraFiles"] != false || s["setPermissions"] != false {
 		t.Fatalf("defaults: %v", s)
 	}
@@ -44,9 +44,9 @@ func TestMediaManagementSettings(t *testing.T) {
 	code, _ = o.do("PUT", "/api/v1/settings/media-management/music", json.RawMessage(`{}`))
 	want(t, "unknown app", code, 404)
 
-	code, r := o.do("PUT", "/api/v1/settings/media-management/movie", json.RawMessage(`{"useHardlinks":false,"rejectedExtensions":".EXE, bat","changeFileDate":"inCinemas","recycleBin":"/tmp/bin","minimumFreeSpaceMb":5}`))
+	code, r := o.do("PUT", "/api/v1/settings/media-management/movie", json.RawMessage(`{"useHardlinks":true,"rejectedExtensions":".EXE, bat","changeFileDate":"inCinemas","recycleBin":"/tmp/bin","minimumFreeSpaceMb":5}`))
 	want(t, "save", code, 200)
-	if r["rejectedExtensions"] != "exe,bat" || r["useHardlinks"] != false {
+	if r["rejectedExtensions"] != "exe,bat" || r["useHardlinks"] != true {
 		t.Fatalf("saved: %v", r)
 	}
 	_, res = o.do("GET", "/api/v1/settings/media-management", nil)
@@ -54,7 +54,7 @@ func TestMediaManagementSettings(t *testing.T) {
 	if m["changeFileDate"] != "inCinemas" || m["minimumFreeSpaceMb"].(float64) != 5 {
 		t.Fatalf("movie: %v", m)
 	}
-	if res["settings"].(map[string]any)["series"].(map[string]any)["useHardlinks"] != true {
+	if res["settings"].(map[string]any)["series"].(map[string]any)["useHardlinks"] != false {
 		t.Fatal("series must keep its own settings")
 	}
 	code, _ = o.do("PUT", "/api/v1/settings/media-management/movie", json.RawMessage(`{"changeFileDate":"localAirDate"}`))
@@ -71,6 +71,7 @@ func TestMediaMgmtImportFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := defaultMediaMgmt()
+	m.UseHardlinks = true
 
 	dst := filepath.Join(dir, "lib", "A", "Movie.mkv")
 	if err := m.importFile(src, dst); err != nil {

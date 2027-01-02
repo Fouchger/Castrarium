@@ -24,7 +24,7 @@
       ['select', 'episodeTitleRequired', 'Episode Title Required', 'Saved; read when downloads are judged.', ['series'], TITLE_REQ],
       ['bool', 'skipFreeSpaceCheck', 'Skip Free Space Check', 'Turn on when free space cannot be read, such as some network shares.', ['series', 'movie']],
       ['num', 'minimumFreeSpaceMb', 'Minimum Free Space (MB)', 'An import is refused when it would leave less than this free.', ['series', 'movie']],
-      ['bool', 'useHardlinks', 'Use Hardlinks instead of Copy', 'A hardlink uses no extra space and the download keeps seeding. Castrarium copies when the library is on another file system.', ['series', 'movie']],
+      ['bool', 'useHardlinks', 'Use Hardlinks instead of Copy', 'Off: the file is copied and the download keeps seeding. On: a hardlink uses no extra space; Castrarium still copies when the library is on another file system.', ['series', 'movie']],
       ['bool', 'importExtraFiles', 'Import Extra Files', 'Import subtitle files that go with a video.', ['series', 'movie']],
       ['text', 'extraFileExtensions', 'Import Extra Files: extensions', 'Separated by commas, such as srt,sub', ['series', 'movie']],
       ['text', 'rejectedExtensions', 'Additional Rejected Extensions', 'Files with these extensions are not imported. Separated by commas.', ['series', 'movie']],

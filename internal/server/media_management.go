@@ -42,7 +42,7 @@ type mediaMgmt struct {
 
 func defaultMediaMgmt() mediaMgmt {
 	return mediaMgmt{
-		EpisodeTitleRequired: "always", MinimumFreeSpaceMB: 100, UseHardlinks: true, ExtraFileExtensions: "srt",
+		EpisodeTitleRequired: "always", MinimumFreeSpaceMB: 100, UseHardlinks: false, ExtraFileExtensions: "srt",
 		SeasonPackUpgrades: "all", PropersAndRepacks: "preferAndUpgrade", AnalyseVideo: true, RescanAfterRefresh: "always",
 		ChangeFileDate: "none", RecycleCleanupDays: 7, ChmodFolder: "755",
 	}

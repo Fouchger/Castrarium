@@ -16,7 +16,7 @@ import (
 
 // Import of a finished download into the library (#138), as Sonarr and Radarr do after a download completes, with the
 // decisions of Fouchger: the file is never moved, the source stays where it is, so the torrent keeps seeding. Settings >
-// Media Management says how it gets into the library: a hardlink (the default; a copy when linking is not possible) or a copy; the copy gets the name the Naming settings give (Rename Movies / Rename Episodes
+// Media Management says how it gets into the library: a copy (the default, as Fouchger decided) or, when Use Hardlinks is on, a hardlink (a copy when linking is not possible); the copy gets the name the Naming settings give (Rename Movies / Rename Episodes
 // off keeps the downloaded name). Nothing is ever overwritten. The downloader calls importMovieDownload or
 // importSeriesDownload with the path of the finished download, and the library's own scan then registers the files.
 
