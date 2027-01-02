@@ -50,7 +50,9 @@ Discover page.
   disk**, unticked. **If you tick it, the movie's whole folder and everything in it is deleted from disk.** It is refused
   unless the folder is inside a Movies root folder and no other movie is in it.
 
-**Not built yet (#433, #510):** ratings from IMDb and Rotten Tomatoes, a Formats column, a History button, and **Search Movie** on the page (Interactive Search is the magnifying glass on the list).
+The movie page has an **Interactive Search** button (the releases, with **Grab**) and, if you have **Manage Downloads**, a **History** section of what was grabbed, completed, failed, imported or removed for this movie.
+
+**Not built yet (#510, #443):** ratings from IMDb and Rotten Tomatoes, a Formats column, and the automatic **Search Movie** button.
 
 ## Library Import
 

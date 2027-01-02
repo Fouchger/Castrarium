@@ -43,17 +43,14 @@ qBittorrent; Castrarium does not connect to Radarr, Sonarr or Lidarr.** A movie 
 `sonarr-download`, an album into `lidarr-download`. You can add, change and remove categories. **Apply to qBittorrent** creates the
 missing ones and corrects their folders; it changes nothing else in qBittorrent.
 
-**TorrentLeech.** When you add (and enable) a **TorrentLeech** indexer, Castrarium adds `torrentleech_movies`, `torrentleech_tv`
-and `torrentleech_music` to the list and creates them in qBittorrent, so what comes from that private tracker can be kept apart. They
-are created only when the indexer exists, and **removing the indexer does not delete them or any download**. A grab does **not** use
-these categories yet.
+**TorrentLeech.** When you add (and enable) a **TorrentLeech** indexer, Castrarium adds six categories to the list and creates them in qBittorrent: `torrentleech_radarr-download`, `torrentleech_sonarr-download` and `torrentleech_lidarr-download` (where the torrent is fetched and seeds) and `torrentleech_radarr-complete`, `torrentleech_sonarr-complete` and `torrentleech_lidarr-complete` (where the finished files go). **A grab from TorrentLeech uses its own `-download` category** (for a movie `torrentleech_radarr-download`); any other indexer uses the plain `radarr-download`, `sonarr-download` or `lidarr-download`. The categories are created only when the indexer exists, and **removing the indexer does not delete them or any download**.
 
 ## Grab a release
 
 Open a movie, series (or one of its seasons) or album you have in your library and press **Search** (on the Movies list it is a
 magnifying-glass icon). Castrarium asks all your indexers at once and lists the releases: title, indexer, size, age, seeders and
 peers, which you can sort, with a **category** drop-down. If you have **Manage Downloads**, each torrent has a **Grab** button. It shows
-**Sending...** and then **Sent**, and the release goes to qBittorrent. The same torrent cannot be grabbed twice while it is still downloading.
+**Sending...** and then **Sent**, and the release goes to qBittorrent. The same torrent cannot be grabbed twice while it is queued, downloading, stalled or paused; once it has finished, been imported, failed or been removed, you can grab it again. Both magnet links and `.torrent` files work. A release on the **blocklist** is refused.
 
 - A result stays grabbable for about **two hours** after the search; after that you are asked to search again.
 - The same search asked again within **10 minutes** comes from a cache and says how old it is; press **Search again** for a fresh one.
@@ -76,8 +73,8 @@ Once qBittorrent has finished a torrent, Castrarium copies it into your library 
 
 For people with **Manage Downloads**, **Activity** in the sidebar has three pages, each with a **Movies / Series / All** filter.
 
-- **Queue** lists what you grabbed and how it is getting on (Downloading, Stalled, Downloaded, Failed and so on, with a progress bar). **Remove Selected** asks first, removes the torrent from qBittorrent (only ones Castrarium added; a finished one keeps its files) and can also put the release on the Blocklist.
-- **History** lists what happened: Grabbed, Downloaded, Imported, Failed, Deleted, Blocklisted. Click a row for details.
+- **Queue** lists what you grabbed and how it is getting on (Downloading, Stalled, Downloaded, Failed and so on, with a progress bar). **Remove Selected** asks first, removes the torrent from qBittorrent (only ones Castrarium added; a finished one keeps its files) and can also put the release on the Blocklist. **Time Left** is qBittorrent's estimate, **Languages** is read from the release name (Unknown when it names none), and **Grab Selected** starts the selected downloads now, ahead of qBittorrent's queue limits. **Formats** stays empty until Custom Formats exist.
+- **History** lists what happened: Grabbed, Downloaded, Imported, Failed, Deleted, Blocklisted. Click a row for details. A movie's own page shows its history too.
 - **Blocklist** lists **releases** that will not be grabbed again (a grab of one is refused until you **Remove** it; **Clear** empties the list). This is not the list of titles hidden from Discover.
 
 **Options** on each page sets the page size and which columns show.
@@ -85,10 +82,11 @@ For people with **Manage Downloads**, **Activity** in the sidebar has three page
 ## What is not built yet
 
 - **Music:** a finished album download is not imported.
-- **Queue columns and buttons:** **Time Left**, **Formats** and **Languages** show a dash, and **Grab Selected** does nothing ([#514](https://github.com/Fouchger/Castrarium/issues/514)). **Import Selected** asks for a finished download to be imported again.
-- **Processing** on a request will follow the downloader ([#431](https://github.com/Fouchger/Castrarium/issues/431)).
+- **Queue Formats column:** empty until Custom Formats exist ([#447](https://github.com/Fouchger/Castrarium/issues/447), release v0.0.6). **Import Selected** asks for a finished download to be imported again.
+- **Downloader status:** the Queue's "reachable" indicator can show **not reachable** while nothing is downloading ([#535](https://github.com/Fouchger/Castrarium/issues/535), v0.0.6).
+- **Missing folders:** the import does not create a library folder that was deleted ([#530](https://github.com/Fouchger/Castrarium/issues/530), v0.0.6).
+- **Automatic search**, upgrades, 4K and music tagging are not built ([#136](https://github.com/Fouchger/Castrarium/issues/136), [#140](https://github.com/Fouchger/Castrarium/issues/140), [#124](https://github.com/Fouchger/Castrarium/issues/124), [#139](https://github.com/Fouchger/Castrarium/issues/139)).
 - **Usenet** download clients.
-- Other gaps are listed on [#514](https://github.com/Fouchger/Castrarium/issues/514).
 
 For developers: [The download pipeline](../design/features/downloads.md) and
 [ADR 0005](../design/adr/0005-downloads-qbittorrent-behind-gluetun.md).
