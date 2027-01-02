@@ -478,3 +478,20 @@ func (s *Users) RequestCounts(ctx context.Context, ids []int64) (map[int64]int, 
 	}
 	return out, rows.Err()
 }
+
+// LinkPlex ties a Plex account to an existing user (Link Account): the user becomes a Plex user and keeps their
+// email. The picture Plex holds is used only when the user has none.
+func (s *Users) LinkPlex(ctx context.Context, id, plexID int64, plexUsername, avatar, tokenEnc string) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET plex_id=$2, plex_username=NULLIF($3,''), plex_token=NULLIF($5,''), user_type=1,
+		avatar=CASE WHEN COALESCE(avatar,'')='' THEN $4 ELSE avatar END, updated_at=now() WHERE id=$1`, id, plexID, plexUsername, avatar, tokenEnc)
+	return err
+}
+
+// LinkJellyfin ties a Jellyfin or Emby account to an existing user (Link Account): userType is Jellyfin or Emby.
+func (s *Users) LinkJellyfin(ctx context.Context, id int64, jfUserID, jfUsername, deviceID, tokenEnc string, userType int) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET jellyfin_user_id=$2, jellyfin_username=NULLIF($3,''), jellyfin_device_id=NULLIF($4,''),
+		jellyfin_auth_token=NULLIF($5,''), user_type=$6,
+		avatar=CASE WHEN COALESCE(avatar,'')='' THEN '/avatarproxy/'||$2 ELSE avatar END, updated_at=now() WHERE id=$1`,
+		id, jfUserID, jfUsername, deviceID, tokenEnc, userType)
+	return err
+}
