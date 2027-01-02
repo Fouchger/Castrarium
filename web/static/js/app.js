@@ -24,8 +24,6 @@
     { path: '/wanted', title: 'Wanted', blurb: 'Missing items and items below their quality cutoff.',
       tools: ['Search all missing'] },
     { path: '/indexers', title: 'Indexers', perm: 4, blurb: 'Torrent and usenet indexers (Torznab and Newznab).' },
-    { path: '/downloaders', title: 'Downloaders', blurb: 'Download clients such as qBittorrent.',
-      tools: ['Add downloader'] },
     { path: '/subtitles', title: 'Subtitles', blurb: 'Subtitle providers, languages and missing subtitles.' },
     { path: '/automation', title: 'Automation', blurb: 'IRC/RSS release filters, cross-seeding and torrent housekeeping.' },
     { path: '/users', title: 'Users', blurb: 'Manage users and their permissions.', perm: 8 },
@@ -338,6 +336,7 @@
       if (!can(4)) { location.hash = "#/discover"; return true; }
       open("Profiles", "/settings/profiles", function (p) { window.Profiles.page(p); }); return true;
     }
+    if (path === "/downloaders") { location.replace("#/settings/downloaders"); return true; } // the old menu item had no page; an old link lands on the real one
     if (path === "/settings/downloaders") {
       if (!can(536870912)) { location.hash = "#/discover"; return true; }
       open("Downloaders", "/settings/downloaders", function (p) { window.Downloaders.page(p); }); return true;
