@@ -1165,3 +1165,41 @@ func TestSeriesEditorMonitoring(t *testing.T) {
 		t.Fatalf("noChange: %d %v", code, d)
 	}
 }
+
+// A series page finds the series before and after it with one small request, not by reading the library (#492).
+func TestSeriesNeighbors(t *testing.T) {
+	e := setupSeriesLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	e.addTVRoot(t, t.TempDir())
+	var owner int64
+	if err := e.pool.QueryRow(context.Background(), `SELECT id FROM users ORDER BY id LIMIT 1`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	for _, tmdb := range []int{1399, 2000} {
+		if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_requests(media_type, tmdb_id, requested_by, status, seasons) VALUES('tv', $1, $2, 2, '{}')`, tmdb, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, l := o.do("GET", "/api/v1/library/series", nil)
+	want(t, "list", code, 200)
+	res := l["results"].([]any)
+	if len(res) != 2 {
+		t.Fatalf("two series expected: %v", l)
+	}
+	first := int64(res[0].(map[string]any)["id"].(float64))
+	second := int64(res[1].(map[string]any)["id"].(float64))
+	code, d := o.do("GET", fmt.Sprintf("/api/v1/library/series/%d/neighbors", first), nil)
+	want(t, "neighbors of the first", code, 200)
+	if d["previous"] != nil || d["next"].(map[string]any)["id"].(float64) != float64(second) {
+		t.Fatalf("first series: %v", d)
+	}
+	code, d = o.do("GET", fmt.Sprintf("/api/v1/library/series/%d/neighbors", second), nil)
+	want(t, "neighbors of the second", code, 200)
+	if d["next"] != nil || d["previous"].(map[string]any)["id"].(float64) != float64(first) {
+		t.Fatalf("second series: %v", d)
+	}
+	code, _ = o.do("GET", "/api/v1/library/series/999999/neighbors", nil)
+	want(t, "unknown series", code, 404)
+}

@@ -756,10 +756,10 @@
   function detail(container, id) {
     container.textContent = '';
     container.appendChild(K.spinner());
-    Promise.all([A.call('GET', '/library/series/' + id), A.call('GET', '/library/series'), can() ? A.call('GET', '/rootfolder') : Promise.resolve({ ok: false })]).then(function (rs) {
+    Promise.all([A.call('GET', '/library/series/' + id), A.call('GET', '/library/series/' + id + '/neighbors'), can() ? A.call('GET', '/rootfolder') : Promise.resolve({ ok: false })]).then(function (rs) {
       container.textContent = '';
       if (!rs[0].ok) { container.appendChild(K.alert('error', msg(rs[0], 'That series is not in the library.'))); return; }
-      var near = rs[1].ok ? rs[1].data.results : [];
+      var near = rs[1].ok ? rs[1].data : {};
       var roots = rs[2].ok && Array.isArray(rs[2].data) ? rs[2].data : [];
       var expanded = null, today = new Date().toISOString().slice(0, 10);
 
@@ -799,8 +799,7 @@
         container.appendChild(bar);
 
         // header
-        var i = near.map(function (x) { return x.id; }).indexOf(s.id);
-        var prev = i > 0 ? near[i - 1] : null, next = i >= 0 && i < near.length - 1 ? near[i + 1] : null;
+        var prev = near.previous || null, next = near.next || null;
         function hop(x, dir) {
           return x ? h('a', { class: 'sr-hop', href: '#/series/' + x.id, title: 'Go to ' + x.title, 'aria-label': 'Go to ' + x.title }, K.icon(dir)) : null;
         }
