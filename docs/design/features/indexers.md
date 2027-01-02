@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented, slice 1 of [#90](https://github.com/Fouchger/Castrarium/issues/90) (Torznab, Newznab and definition-based indexers; no grabbing; three shipped definitions). Definition-based indexers are [#215](https://github.com/Fouchger/Castrarium/issues/215), on the engine of #205 (section 10) |
 | Owner | Fouchger |
-| Verified against | `785ca11` (`dev`), `internal/indexers/`, `internal/store/indexers.go`, `internal/server/indexers_api.go`, migration `0015_indexers.sql`, `web/static/js/indexers.js`, `web/static/js/app.js` |
+| Verified against | `cfadd6b` (`dev`), `internal/indexers/`, `internal/store/indexers.go`, `internal/server/indexers_api.go`, migration `0015_indexers.sql`, `web/static/js/indexers.js`, `web/static/js/app.js` |
 | Issues | [#192](https://github.com/Fouchger/Castrarium/issues/192) (this slice), [#90](https://github.com/Fouchger/Castrarium/issues/90) (stays open) |
 | Related | [HTTP API](../reference/api.md#indexers), [data model](../reference/data-model.md), [architecture overview](../architecture/overview.md), user wording in [Indexers](../../wiki/Indexers.md) |
 
@@ -24,8 +24,8 @@ results, and keep a failing indexer from slowing every search.
 **Not built yet** (slices of #90 that follow):
 
 - **Only three definitions ship in the box** (section 10): The Pirate Bay, Nyaa and the Internet Archive, the first part of the catalogue ([#206](https://github.com/Fouchger/Castrarium/issues/206)). Other trackers need a definition file added to the config folder, or a Torznab or Newznab address. EZTV, 1337x and BitSearch are not included yet (the developer's reasons are in section 10).
-- **No grab or download.** A result cannot be sent anywhere. The result's download address (it carries the API key) is kept on the server and never sent to the browser, for the step that will need it.
-- **No downloader link**, no search from a movie, series or album page, no Wanted search, no automation, no search cache (Redis is available when it is wanted).
+- **Grabbing and the downloader are built since 0.0.4**: a torrent result can be sent to qBittorrent (see [The download pipeline](downloads.md)). The result's download address (it carries the API key) is kept **sealed on the server** in `recent_releases` for two hours and never sent to the browser; a grab names a release by `indexerId` and `guid`. **Not built:** usenet, importing a finished download ([#138](https://github.com/Fouchger/Castrarium/issues/138)), a Wanted search and automation.
+- **Interactive Search (#204)**, a **search cache** (Redis, 10 minutes, `refresh=1`), a per-indexer **Query Limit** (searches per hour, migration 0030) and a category filter (`GET /indexers/categories`) are built: see [The download pipeline](downloads.md#9-interactive-search-204-516).
 
 ## 3. The client (`internal/indexers`)
 

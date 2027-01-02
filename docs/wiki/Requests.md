@@ -16,7 +16,7 @@ You need the **Request** permission (or **Request Movies** or **Request Series**
 - **Movie:** click **Request** on the title page, or on the card when you hover over it, and confirm.
 - **Series:** tick the seasons you want (there is a select-all box), then confirm. The table has the columns **Season**, **# of Episodes** and **Status**, and each season shows Not Requested, Pending, Requested, Partially Available or Available. Seasons that are already requested by anyone, or in your library, are ticked and locked. The button reads **Select Season(s)** (and is off) until you tick one, then **Request 1 Season** or **Request N Seasons**, and **Already Requested** (off) when every season is taken. Specials (season 0) cannot be requested.
 - **Request limit:** if you have a limit, the dialog shows how many requests you have left, and for a series what your chosen seasons would leave. **Request** stays off when they do not fit.
-- **Quality Profile:** people with **Request Advanced** or **Manage Requests** can pick a profile in the dialog (the default of that kind is chosen for you). Profiles are set up in [Settings](Settings.md#quality-profiles). Today a profile is only a name; what it asks of a download comes with the downloader.
+- **Quality Profile:** people with **Request Advanced** or **Manage Requests** can pick a profile in the dialog (the default of that kind is chosen for you). Profiles are set up in [Settings](Settings.md#profiles). Today a profile is only a name; what it asks of a download comes with the downloader.
 
 If you have an Auto-Approve permission, your request is approved straight away. Otherwise it waits as **Pending**. An approved movie request is also added to the [Movies](Movies.md) library as Requested, and a TV request to the [Series](Series.md) library the next time that page is opened or refreshed.
 
@@ -76,7 +76,7 @@ If something is wrong with a title, click the warning button on the title page, 
 **Subtitles** or **Other**, say which season and episode (leave blank for all), describe the problem, and send. You
 need the **Report Issues** or **Manage Issues** permission.
 
-The warning button appears on titles Castrarium already knows about (in your library, requested, or with an issue already). There is no page that lists
+The **Report an Issue** button appears **only when the title is Available** (a series that is partly available counts) and you have **Report Issues** or **Manage Issues**. A title that is only requested or pending cannot be reported: the server refuses it (409), and a title Castrarium has no record of answers 404. There is no page that lists
 all issues or shows the conversation yet; people with Manage Issues see a title's issues in the Manage
 panel.
 
@@ -84,4 +84,4 @@ panel.
 
 The star on a title page adds it to your own watchlist, and removes it again. Any signed-in user can add to it. Seeing
 it as a row on Discover, and its page, needs the **View Plex/Jellyfin/Emby Watchlists** permission; the page is at `#/discover/watchlist`
-in the address bar. This is Castrarium's own list. It is not connected to your Plex watchlist.
+in the address bar. The star is Castrarium's own list. **Auto-Request** is the exception: for people who signed in with Plex and switched it on, Castrarium reads the Plex watchlist every 3 minutes and requests new titles for them (see [Users and permissions](Users.md#your-own-profile)). Each person's watchlist has a page on their profile.

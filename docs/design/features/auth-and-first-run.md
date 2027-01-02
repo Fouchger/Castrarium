@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft. Phases 1 to 3 (local, Jellyfin and Emby, and Plex sign-in, users, library selection and scan) are built and described here as built. Later phases are design only |
 | Owner | Fouchger |
-| Verified against | `7976e32` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
+| Verified against | `cfadd6b` (`dev`). Sections 2.1 and 2.2 describe Seerr, not Castrarium; where Castrarium differs, section 3 says so. Not yet exercised against a real Jellyfin, Emby or Plex server: all of it was tested with stub servers |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0001](../adr/0001-media-server-holds-identities.md), [architecture overview](../architecture/overview.md) |
 
@@ -278,7 +278,18 @@ User rules, from Seerr (the routes that enforce them are in the [API reference](
 - **Password tab (#391).** Every field is checked as you type, a message shows under a field once you leave it, **Save** is off while anything is wrong, and pressing it on an untouched form shows every message (this is Seerr's behaviour; it replaced an earlier one). One deliberate difference: a hint "At least 8 characters." under New Password.
 - **Create Local User (#393).** The Create button comes first in the page, and the footer of every modal is laid out in reverse, so it reads and tabs as in Seerr (on screen Cancel is left, Create right). The inputs have `name` attributes `username`, `email`, `genpassword`, `password`.
 - Permission changes (`PUT user/{id}`, `settings/permissions`): the owner cannot be changed, you cannot change yourself, only an admin may grant `ADMIN`, and the caller must be allowed to manage the target.
-- Unlinking a media-server account (`DELETE .../linked-accounts/{provider}`) makes the user a local user. It is refused for the owner and for a user with no local password, and it does not end sessions. Linking an account to a local user is not built: the Link Account button says so.
+- Unlinking a media-server account (`DELETE .../linked-accounts/{provider}`) makes the user a local user. It is refused for the owner and for a user with no local password, and it does not end sessions.
+
+### 7a. Built since 0.0.4 (verified against `cfadd6b`)
+
+- **Request counts (#119).** `requestCount` is filled in on the user list, a single user and `/auth/me` (it was always 0); sorting by Requests uses the real number. The profile's Total Requests card and a **Recent Requests** row (the latest ten, shown only when there are requests) use it.
+- **Avatars (#114).** A Jellyfin or Emby user's avatar is the proxy address `/avatarproxy/<id>` (migration 0027 fixes existing users). The server reads `/UserImage?UserId=` (Jellyfin) or `/Users/{id}/Images/Primary` (Emby), passes on only an image (never SVG) up to 5 MB, and answers 404 when there is none, so the initials show.
+- **Forgot Password link (#116).** For Jellyfin and Emby sign-in the page shows **Forgot Password?** linking to the media server's own page when `GET /auth/jellyfin/links` returns a `forgotPasswordUrl`.
+- **TMDB lookup in scans (#118).** A scanned title without a TMDB id is found by its IMDb id, for a series else its TVDB id, through TMDB's find call, as Seerr's scanners do; 0 (not found) leaves it as it was.
+- **Link Account (#504).** `POST /user/{id}/settings/linked-accounts/jellyfin` (username and password, checked by the media server and not kept) and `.../plex`, `.../plex/pin`, `.../plex/pin/{handle}/check` (token or plex.tv window). Only the person themselves, only while no account is linked (409), only for the media server Castrarium is set up with, and an account that another user holds is refused (422 `ALREADY_LINKED`). The PIN check is shared with sign-in. **Not tried against a real media server.**
+- **Auto-Request (#120).** Every 3 minutes, for each person who signed in with Plex, has an Auto-Request permission and switched it on, the newest 20 titles of their Plex watchlist (`discover.provider.plex.tv`) are requested for them through the ordinary request rules (blocklist, available, already requested, limit, auto-approve; refusals are skipped quietly). **Once per person** per title, even when declined; a deleted request can come back. Such requests have `media_requests.is_auto` (migration 0029) and `isAutoRequest: true`.
+- **Settings > Network (#358)** (Seerr's page; `GET`, `POST /settings/network`): proxy support (`X-Forwarded-For`), CSRF protection, IPv4 first, DNS cache with minimum and maximum TTL, API request timeout (default 10 s) and an outgoing HTTP(S) proxy with a write-only password. Saved at once. `CASTRARIUM_TRUST_PROXY` wins over the proxy switch.
+- **Settings > General additions:** the request limits (#485, the same `defaultQuotas` as Settings > Users; not run in a browser by the developer, test-pack check U-34), partial series requests, special episodes and a YouTube URL (#353 to #355), Version Check (#356; `CASTRARIUM_UPDATE_CHECK=false` wins), Hide Available, Blocklisted and Requested Media (#352), **Blocklisted Tags** (#351: TMDB keywords; every movie and series TMDB files under one is blocklisted, at most `blocklistedTagsLimit` pages (default 50) of each listing per tag, 250 ms between calls; runs on save and daily; titles blocklisted by hand are never touched) and **Enable Image Caching** (#350: an on-disk cache of proxied images, 1 GB, a week, oldest removed down to 90%; **unlike Seerr, images always come through Castrarium and never straight from TMDB**, and the switch decides only whether they are kept).
 - Per-user notification details and the watchlist-sync flags are stored. Tokens are encrypted and returned masked. Nothing is delivered and no job acts on the flags until the notifications and requests modules exist.
 
 ## 8. Media-server integration contract
@@ -361,7 +372,7 @@ The order of the whole port. Each phase ends with its Seerr tests passing and it
 
 First run needs at least one of phases 2 and 3, because the owner can only be created through a media server. The `castrarium user create-owner` command (section 4.1) remains as an emergency path.
 
-Phases 1 to 3 are built. Left out on purpose: background jobs (none are started; the library scan runs only when started by hand and has no schedule), avatars for Jellyfin and Emby users, linking a media-server account to a local user, and delivery of notifications.
+Phases 1 to 3 are built. Left out on purpose: background jobs (none are started; the library scan runs only when started by hand and has no schedule), and delivery of notifications. (Avatars for Jellyfin and Emby users, linking an account to a local user and the watchlist sync are built since 0.0.4: section 7a.)
 
 Order of build inside the later phases is flexible, but phase 5 cannot start before phase 4, (there is no phase 6: the services feature was dropped, [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md); the later phases keep their numbers so references stay valid).
 
@@ -389,6 +400,6 @@ Tracked as issues on the project board; this page does not keep its own status.
 - Mail is sent only for password reset, a generated password and the test message ([#111](https://github.com/Fouchger/Castrarium/issues/111) is built). Forgot Password stays hidden until e-mail is switched on. Not tested against a real mail server. No e-mail for requests or issues.
 - Notifications are stored but never delivered ([#123](https://github.com/Fouchger/Castrarium/issues/123)); request limits (quotas, #121) are built, but `PUT /request/{id}` does not check them.
 - The Manage Settings permission has no checkbox in the permission tree ([#77](https://github.com/Fouchger/Castrarium/issues/77)); the profile's watchlist pages, Link Account and header search are placeholders ([#75](https://github.com/Fouchger/Castrarium/issues/75)).
-- Media-server avatars are not fetched ([#114](https://github.com/Fouchger/Castrarium/issues/114)); the interface is English only ([#117](https://github.com/Fouchger/Castrarium/issues/117)).
+- The interface is English only ([#117](https://github.com/Fouchger/Castrarium/issues/117)).
 - Jellyfin, Emby and Plex sign-in was built against stubs and is not tested against real servers ([#113](https://github.com/Fouchger/Castrarium/issues/113)).
 - `internal/solver` and `CASTRARIUM_SOLVER_URL` are read but unused until the Indexers work ([#71](https://github.com/Fouchger/Castrarium/issues/71)).

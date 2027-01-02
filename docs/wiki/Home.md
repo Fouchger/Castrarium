@@ -20,11 +20,12 @@ media server.
 13. [Configuration](Configuration.md)
 14. [Indexers](Indexers.md)
 15. [Naming (Preview Rename)](Naming.md)
-16. [Settings: General and Media Server](Settings.md)
+16. [Settings: General, Network, Media Server and Profiles](Settings.md)
+17. [Downloaders: qBittorrent behind a VPN](Downloaders.md)
 
 ## Not built yet
 
-The sidebar shows Calendar, Activity, Wanted, Downloaders, Subtitles, Automation but they are placeholders. (Settings has its own working pages, listed above.) The working pages are listed above.
+The sidebar shows Calendar, Activity, Wanted, Downloaders, Subtitles, Automation but those pages are placeholders (the real setup is **Settings > Downloaders**: see [Downloaders](Downloaders.md)). (Settings has its own working pages, listed above.) The working pages are listed above.
 
 ## Words used in this manual
 

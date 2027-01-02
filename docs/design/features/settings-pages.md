@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | **Specified, not built yet** (epic #444, release v0.0.6). The existing Settings pages (General, Users, Media Server, Folders, Naming, Quality Profiles, Notifications > Email) are described in their own pages |
+| Status | **Mostly specified, not built yet** (epic #444, release v0.0.6). **Built:** the quality profile editor of Profiles (#481), Network, Downloaders and the General additions (see sections 3 and 9a). The existing Settings pages (General, Users, Media Server, Folders, Naming, Quality Profiles, Notifications > Email) are described in their own pages |
 | Owner | Fouchger |
-| Verified against | `7976e32` (`dev`), `scripts/test/install/settings-parity-sweep.js`. Nothing marked "not built" here exists |
+| Verified against | `cfadd6b` (`dev`), `scripts/test/install/settings-parity-sweep.js`. Nothing marked "not built" here exists |
 | Issues | Epic [#444](https://github.com/Fouchger/Castrarium/issues/444): [#445](https://github.com/Fouchger/Castrarium/issues/445) Media Management, [#446](https://github.com/Fouchger/Castrarium/issues/446) Profiles, [#447](https://github.com/Fouchger/Castrarium/issues/447) Custom Formats, [#448](https://github.com/Fouchger/Castrarium/issues/448) Import Lists, [#449](https://github.com/Fouchger/Castrarium/issues/449) Media Server, [#450](https://github.com/Fouchger/Castrarium/issues/450) Metadata, [#359](https://github.com/Fouchger/Castrarium/issues/359) Metadata Source, [#451](https://github.com/Fouchger/Castrarium/issues/451) Tags, [#452](https://github.com/Fouchger/Castrarium/issues/452) UI, [#123](https://github.com/Fouchger/Castrarium/issues/123) Notifications |
 | Based on | `scripts/test/install/settings-parity-sweep.js`: P-01, P-DIFF-1, MM-DIFF-1 to 4, PR-DIFF-1 to 3, CF-DIFF-1, IL-DIFF-1 to 3, MD-DIFF-1 and 2, MS-DIFF-1, TG-DIFF-1 and 2, UI-DIFF-1 to 3, MS2-01, MS2-DIFF-1 and 2, NT-DIFF-1, Z-01; and `settings-sweep.js` Y-DIFF-3. Defaults: the bodies of #445 to #452 |
 | Related | [Upstream map](../reference/upstream-map.md), [Test pack](../reference/test-pack.md), [Naming settings](naming-settings.md), [Folders](folders-and-movies.md), [Quality profiles](discover-and-requests.md) |
@@ -65,7 +65,8 @@ One page with **Series** and **Movies** sections (**MM-DIFF-1**).
   Remux-2160p, BR-DISK. A different page from Series.
 - A delay profile **Prefer Usenet with no delay** is the production setting; Castrarium has torrents first, so the wording
   is for Fouchger to confirm. No release profiles by default.
-- **Today** the profiles are names only ([Settings > Quality Profiles](../../wiki/Settings.md#quality-profiles), #415, #425,
+- **Built since 0.0.4 (#481, PR #482, the first slice of #446):** **Settings > Profiles** has a Movies and a Series switch, profile cards (Edit, Clone, Make Default, Delete, Add Profile) and Radarr's and Sonarr's quality profile editor: Name, Upgrades Allowed, Upgrade Until, the qualities highest first with up and down buttons, Edit Groups (Create Group, Ungroup). The quality lists differ per side; the stock profiles (Any, SD, HD-720p, HD-1080p, Ultra-HD, HD - 720p/1080p with upgrades on and cutoff Bluray-1080p) exist on a fresh install and **Any is each kind's default**. Rules on save are in the [API](../reference/api.md#settings). Migration 0026. **Still not built (stays #446):** delay profiles, release profiles, the quality sizes page, custom format scores, and what a profile does to a download. The PR checked the Movies side and stock profiles in a browser and the Series side only through the API; no drag and drop.
+- **Before that** the profiles were names only ([Settings > Quality Profiles](../../wiki/Settings.md#profiles), #415, #425,
   #426). What a profile asks of a download (qualities, cutoff, upgrades, sizes) needs the downloader (#281).
 
 ## 4. Custom Formats (#447)
@@ -119,6 +120,10 @@ default. Confirmed by Fouchger on 2027-01-02 (one shared list). Blocklisted tags
 - Also: Week Column Header, Time Zone (default system), Show Relative Dates on, Theme Auto, Header Color Full Color,
   Color-Impaired Mode off, UI Language English.
 - The date settings drive the Series and Movies pages (#95) and the Calendar.
+
+## 9a. Built since 0.0.4
+
+**Settings > Network (#358)** is built as Seerr's page, and **Settings > Downloaders (#135)** is built: see [Settings > Network](../../wiki/Settings.md#network) and [the download pipeline](downloads.md). Neither was part of the test pack's parity sweep.
 
 ## 10. Notifications (#123, #132)
 

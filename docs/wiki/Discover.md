@@ -75,4 +75,4 @@ Some rows are hidden unless you have the permission: Recently Added needs **View
 
 - Changing, hiding or reordering the rows, and hiding available or requested titles.
 - Pages that list all issues or the blocklist. (Requests have their own page: see [Requests, issues and watchlist](Requests.md).)
-- A user's own watchlist page (the profile has one, but it is only a placeholder). Your watchlist is under Discover.
+- Your watchlist is under Discover, and each person's profile has a **Watchlist** page (see [Users and permissions](Users.md)).

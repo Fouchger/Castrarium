@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `df32fc8` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
+| Verified against | `cfadd6b` (`dev`), `internal/auth/permissions.go` and the handlers that call it |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -56,6 +56,7 @@ Checked on `df32fc8`. A flag not listed here is stored and can be set, but nothi
 | `CREATE_ISSUES` | Report an issue (the button and the API also accept `MANAGE_ISSUES`) |
 | `MANAGE_ISSUES` | Create, read, comment on, resolve, reopen and delete any issue |
 | `VIEW_ISSUES` | Read other users' issues (not comment) |
+| `MANAGE_DOWNLOADS` (536870912) | Castrarium's own: Settings > Downloaders and its API, the queue, and the Grab button. **`MANAGE_SETTINGS` does not include it**; only `ADMIN` passes without it. Not in Seerr |
 | `MANAGE_BLOCKLIST` | Add to and remove from the blocklist |
 | `VIEW_BLOCKLIST` | List the blocklist |
 | `REQUEST_ADVANCED` | Lets a requester edit their own pending movie request (a series they may always edit) |
