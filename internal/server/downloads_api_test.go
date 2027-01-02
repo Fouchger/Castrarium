@@ -114,8 +114,11 @@ func TestGrabAndQueue(t *testing.T) {
 	}
 	code, _ := plain.do("POST", "/api/v1/download/grab", map[string]any{"indexerId": 1, "guid": "m1", "mediaType": "movie"})
 	want(t, "Manage Settings alone cannot grab", code, 403)
-	code, _ = dl.do("GET", "/api/v1/download", nil)
+	code, qd0 := dl.do("GET", "/api/v1/download", nil)
 	want(t, "queue", code, 200)
+	if h, _ := qd0["downloader"].(map[string]any); h == nil || h["reachable"] != nil {
+		t.Fatalf("before the downloader is set up, reachable is unknown: %v", qd0["downloader"])
+	}
 	code, _ = grab(dl, "m1", "movie")
 	want(t, "grab before the downloader is set up", code, 409)
 
@@ -127,6 +130,26 @@ func TestGrabAndQueue(t *testing.T) {
 	}
 	code, _ = dl.do("PUT", "/api/v1/settings/downloaders", d)
 	want(t, "set up", code, 200)
+	// idle, nothing grabbed yet: the poller still looks, so reachable is true (issue #535), and false again when it goes away
+	reach := func(want bool) {
+		for i := 0; i < 100; i++ {
+			_, qd := dl.do("GET", "/api/v1/download", nil)
+			if h, _ := qd["downloader"].(map[string]any); h != nil && h["reachable"] == want {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatalf("reachable never became %v while idle", want)
+	}
+	reach(true)
+	q.mu.Lock()
+	q.down = true
+	q.mu.Unlock()
+	reach(false)
+	q.mu.Lock()
+	q.down = false
+	q.mu.Unlock()
+	reach(true)
 
 	code, _ = grab(dl, "gone", "movie")
 	want(t, "an unknown release", code, 404)
