@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `0a846bf` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `f3ae757` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -55,6 +55,8 @@ Error codes used by the media-server sign-in routes: `SETUP_CLOSED` (403), `SETU
 | `POST /api/v1/settings/initialize` | `ADMIN` | Mark first run finished. 400 `SETUP_INCOMPLETE` (setup stays open) unless a media server is saved and at least one of its libraries is enabled. `settings/plex` and `settings/jellyfin` answer 400 `INVALID_PORT` for a port below 0 or above 65535 (0 or none means the default) |
 | `GET`, `POST /api/v1/settings/main` | `MANAGE_SETTINGS` | Read and change the [application settings](configuration.md) |
 | `GET /api/v1/settings/about` | `MANAGE_SETTINGS` | System > About: `{version, totalMediaItems, totalRequests, appDataPath, tz?}` (`tz` from the `TZ` variable). The version badge also reads `GET /api/v1/system/update` |
+| `GET`, `POST /api/v1/settings/notifications/email` | `MANAGE_SETTINGS` | The mail server: `{enabled, host, port, encryption (starttls, tls or none), allowSelfSigned, user, password (write-only; empty keeps the stored one), fromAddress, fromName}`. The password is encrypted at rest and never returned. Validation errors are 400 |
+| `POST /api/v1/settings/notifications/email/test` | `MANAGE_SETTINGS` | Saves the form and sends a test message to the caller's own address. The mail server's error is returned (502 when it cannot be reached) |
 | `POST /api/v1/settings/main/regenerate` | `ADMIN` | New API key, shown once, only its hash is stored |
 | `GET`, `POST /api/v1/settings/jellyfin` | `MANAGE_SETTINGS` | Read the server (the API key is never returned; `externalUrl` and `forgotPasswordUrl` are); change its address, and optionally `externalUrl`, `forgotPasswordUrl` (an http or https address, empty clears it; only the forgot-password link may carry a query or fragment) and a new write-only `apiKey` (proven against the server before it is kept; refused with `INVALID_AUTH_TOKEN` 403 when the server does not accept it, 400 when malformed). #369. The new address must answer with the stored key and be the same server id, otherwise `SERVER_MISMATCH` (400) |
 | `POST /api/v1/settings/jellyfin/signin` | `ADMIN` | Sign in again at the stored address with `{username, password}` and keep the fresh API key. 404 when no Jellyfin or Emby server is set; 403 `NOT_ADMIN` for a non-administrator account; 400 `SERVER_MISMATCH` when it is not the stored server. The key is never returned |

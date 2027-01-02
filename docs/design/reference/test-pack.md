@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the scripts exist; only some have been run on a real release) |
 | Owner | Fouchger |
-| Verified against | `0a846bf` (`dev`), `scripts/test/install/`, `scripts/test/setup/` |
+| Verified against | `f3ae757` (`dev`), `scripts/test/install/`, `scripts/test/setup/` |
 | Issues | [#396](https://github.com/Fouchger/Castrarium/issues/396), PR [#397](https://github.com/Fouchger/Castrarium/pull/397) |
 | Related | [Upstream map](upstream-map.md), [Release process](../architecture/release-process.md), [Production deployment](../../wiki/Production-Deployment.md) |
 
@@ -30,7 +30,8 @@ says what the pack is for and how to read it, so the two cannot disagree.
 | Settings pages (General, Media Server, Folders, Naming, System) | `settings-sweep.js` | In the browser, as the owner. Opens every drop-down and restores it |
 | Requests page and dialogs | `requests-sweep.js` | In the browser, on a **disposable** install only: it creates and deletes two requests |
 | Series page, series detail, Library Import, compared with Sonarr | `series-sweep.js` | In the browser, on an install that already has series. Read-only |
-| Movies page, detail, Library Import, compared with Radarr | `movies-sweep.js` | In the browser, on an install that already has movies. Read-only |
+| Movies page, detail, Library Import, compared with Radarr; also the Collections checks (`K-DIFF-1` to `K-DIFF-6`, #231, a subpage of Movies) | `movies-sweep.js` | In the browser, on an install that already has movies. Read-only |
+| The Sonarr and Radarr Settings pages that are not built yet (Media Management #445, Profiles #446, Custom Formats #447, Import Lists #448, Media Server additions #449, Metadata #450 and #359, Tags #451, UI #452, Notifications #123; epic #444) | `settings-parity-sweep.js` | In the browser, as the owner. 26 read-only checks; the three for pages that exist pass, the `DIFF` checks fail until each page is built (tested on 0.0.4) |
 | Pages Castrarium has not built (Calendar, Wanted, Statistics, Queue, History, Blocklist) | `sonarr-pages-sweep.js` | In the browser. Only navigates and reads text |
 | The update and upgrade API, System > About, the version badge | `upgrade-sweep.js`, `upgrade-checks.sh` | Browser and host. Read-only by default; an opt-in mode runs a real upgrade and rollback on a **disposable** install |
 | The anonymous API before and after setup | `scripts/test/setup/api-anon.sh` | Any machine. Read-only |
