@@ -261,7 +261,7 @@
     // request
     var wantMovie = !isTv && canAny([P.REQUEST, P.REQUEST_MOVIE]), wantTv = isTv && canAny([P.REQUEST, P.REQUEST_TV]);
     if ((wantMovie || wantTv) && status !== 6) {
-      if (!mi || status === 1) out.push(btn('primary', 'plus', 'Request', function () { requestModal(t, mt, refresh); }));
+      if (!mi || status === 1 || status === 7) out.push(btn('primary', 'plus', 'Request', function () { requestModal(t, mt, refresh); }));
       else if (isTv && status === 4) out.push(btn('primary', 'plus', 'Request More', function () { requestModal(t, mt, refresh); }));
     }
 

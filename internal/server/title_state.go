@@ -21,6 +21,7 @@ const (
 	mediaProcessing  = 3
 	mediaPartial     = 4
 	mediaBlocklisted = 6
+	mediaDeleted     = 7 // was in the library (a completed request says so) and is not any more
 )
 
 // Seerr's request and issue statuses.
@@ -216,9 +217,11 @@ func (s *titleState) status() int {
 	case s.blocked:
 		return mediaBlocklisted
 	}
-	st := 0
+	st, done := 0, false
 	for _, r := range s.reqs {
 		switch r.Status {
+		case reqCompleted:
+			done = true
 		case reqPending:
 			if st < mediaPending {
 				st = mediaPending
@@ -226,6 +229,9 @@ func (s *titleState) status() int {
 		case reqApproved:
 			st = mediaProcessing
 		}
+	}
+	if st == 0 && done {
+		return mediaDeleted
 	}
 	return st
 }

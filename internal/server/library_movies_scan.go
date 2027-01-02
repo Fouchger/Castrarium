@@ -445,5 +445,9 @@ func (d *discoverAPI) scanMovie(ctx context.Context, id int64) error {
 	if _, err := tx.Exec(ctx, `UPDATE library_movies SET last_scan_at=now() WHERE id=$1`, id); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	d.syncRequests(ctx) // a movie that got its file completes its request; one that lost it is Deleted
+	return nil
 }

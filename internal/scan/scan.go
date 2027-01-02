@@ -62,7 +62,12 @@ type Scanner struct {
 	err    error
 	// resolve finds the TMDB id of a title the server holds without one (Seerr looks it up by IMDb or TVDB id); nil: no lookup.
 	resolve func(ctx context.Context, it Item, mediaType string) int64
+	// onDone runs after a scan has ended (finished, failed or stopped).
+	onDone func()
 }
+
+// SetDone sets what runs after every scan.
+func (s *Scanner) SetDone(f func()) { s.onDone = f }
 
 // SetResolver sets the lookup used for titles whose provider ids hold no TMDB id.
 func (s *Scanner) SetResolver(f func(ctx context.Context, it Item, mediaType string) int64) { s.resolve = f }
@@ -107,13 +112,25 @@ func (s *Scanner) Run(source string, src Source, libs []Library) {
 		defer cancel()
 		defer signal()
 		var err error
+		var started time.Time
+		if e := s.db.QueryRow(ctx, `SELECT now()`).Scan(&started); e != nil {
+			started = time.Time{}
+		}
 		for i := range enabled {
 			lib := enabled[i]
 			s.mu.Lock()
 			s.st.CurrentLibrary, s.st.Progress, s.st.Total = &lib, 0, 0
 			s.mu.Unlock()
-			if err = s.library(ctx, source, src, lib, signal); err != nil {
+			n, e := s.library(ctx, source, src, lib, signal)
+			if err = e; err != nil {
 				break
+			}
+			// Titles of a fully read library that the server no longer lists are gone from it (Seerr's availability sync).
+			// A library that came back empty is not trusted: a server that is starting up would wipe everything.
+			if n > 0 && !started.IsZero() {
+				if _, e := s.db.Exec(ctx, `DELETE FROM media_items WHERE source=$1 AND library_id=$2 AND scanned_at < $3`, source, lib.ID, started); e != nil {
+					slog.Warn("library scan: could not drop titles the server no longer lists", "err", e)
+				}
 			}
 		}
 		s.mu.Lock()
@@ -123,6 +140,9 @@ func (s *Scanner) Run(source string, src Source, libs []Library) {
 		}
 		s.err = err
 		s.mu.Unlock()
+		if s.onDone != nil {
+			s.onDone()
+		}
 	}()
 
 	// Answer once the first library reports its size, so the first status already reads "0 of N".
@@ -132,25 +152,28 @@ func (s *Scanner) Run(source string, src Source, libs []Library) {
 	}
 }
 
-func (s *Scanner) library(ctx context.Context, source string, src Source, lib Library, sized func()) error {
+// library reads one library and returns how many titles it listed.
+func (s *Scanner) library(ctx context.Context, source string, src Source, lib Library, sized func()) (int, error) {
+	seen := 0
 	for start := 0; ; start += pageSize {
 		items, total, err := src.Items(ctx, lib, start, pageSize)
 		if err != nil {
-			return err
+			return seen, err
 		}
+		seen += len(items)
 		s.mu.Lock()
 		s.st.Total = total
 		s.mu.Unlock()
 		sized()
 		s.fillTMDB(ctx, lib, items)
 		if err := s.save(ctx, source, lib, items); err != nil {
-			return err
+			return seen, err
 		}
 		s.mu.Lock()
 		s.st.Progress = min(start+len(items), total)
 		s.mu.Unlock()
 		if len(items) == 0 || start+len(items) >= total {
-			return nil
+			return seen, nil
 		}
 	}
 }
