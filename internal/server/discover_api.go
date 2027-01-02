@@ -16,6 +16,7 @@ import (
 
 	"castrarium/internal/auth"
 	"castrarium/internal/cache"
+	"castrarium/internal/jobs"
 	"castrarium/internal/musicbrainz"
 	"castrarium/internal/store"
 	"castrarium/internal/tmdb"
@@ -31,6 +32,7 @@ type discoverAPI struct {
 	mb    *musicbrainz.Client // artists and albums for the music library
 	blobs cache.Blobs
 	log   *slog.Logger
+	jobs  *jobs.Manager // the scheduled background jobs (System > Jobs); nil in a few unit tests
 
 	coverDir string          // where album covers are kept on disk; empty means a temporary folder
 	cproxy   coverProxyCache // covers of artists that are not in the library yet; see library_music_coverproxy.go

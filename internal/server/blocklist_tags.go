@@ -159,15 +159,3 @@ func (d *discoverAPI) tagKind(ctx context.Context, kind, tag, path string, sorts
 	}
 }
 
-// tagBlocklistDaily runs the job once a day while tags are set.
-func (d *discoverAPI) tagBlocklistDaily() {
-	t := time.NewTicker(24 * time.Hour)
-	for range t.C {
-		if d.settings == nil {
-			continue
-		}
-		if m, err := d.settings.Main(context.Background()); err == nil && len(cleanTagList(m.BlocklistedTags)) > 0 {
-			d.startTagBlocklist()
-		}
-	}
-}

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"castrarium/internal/jobs"
 	"castrarium/internal/musicbrainz"
 
 	"github.com/jackc/pgx/v5"
@@ -73,16 +74,15 @@ func (lm *libraryMusic) startMatcher() {
 	if !musicMatcherAsync {
 		return
 	}
-	go func() {
-		t := time.NewTicker(matchTick)
-		defer t.Stop()
-		for range t.C {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-			for lm.matchOnce(ctx) { // keep going while there is work; the client paces the requests itself
-			}
-			cancel()
+	if lm.d.jobs == nil {
+		return
+	}
+	lm.d.jobs.Register(jobs.Job{ID: "music-matcher", Name: "Match music artists and folders with MusicBrainz", Interval: matchTick, Run: func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		for lm.matchOnce(ctx) { // keep going while there is work; the client paces the requests itself
 		}
-	}()
+	}})
 }
 
 // matchOnce does one piece of work that is due: read the details of a tag-made artist, or find the artist of a queued

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"castrarium/internal/dockerctl"
+	"castrarium/internal/jobs"
 	"castrarium/internal/modules"
 	"castrarium/internal/musicbrainz"
 	"castrarium/internal/store"
@@ -32,6 +33,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	})
 	s.mux.HandleFunc("GET /readyz", s.ready)
 	s.mux.HandleFunc("GET /healthz", s.ready) // alias, used by the UI's System page
+	jm := jobs.New(deps.DB, log)
 	api := newAuthAPI(deps.DB, deps.Redis, opts, log)
 	imgDisk := newImageDisk(opts.ImageCacheDir, 1<<30)
 	api.imgDisk = imgDisk
@@ -42,13 +44,12 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	}
 	api.loadNetwork(context.Background())
 	api.routes(s.mux)
-	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB), coverDir: opts.CoverDir}
+	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB), coverDir: opts.CoverDir, jobs: jm}
 	api.onTags = da.startTagBlocklist
 	api.scanner.SetDone(func() { da.syncRequests(context.Background()) })
 	api.scanner.SetResolver(da.resolveScanTMDB)
 	if deps.DB != nil {
-		go da.tagBlocklistDaily()
-		go da.watchlistLoop(api.users, api.openPlexToken, api.plexClientID, opts.PlexDiscoverURL)
+		da.registerJobs(api.users, api.openPlexToken, api.plexClientID, opts.PlexDiscoverURL)
 	}
 	if opts.MusicBrainz != nil {
 		da.mb = opts.MusicBrainz
@@ -116,7 +117,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	newActivityAPI(dl).routes(s.mux)
 	if deps.DB != nil {
 		go dl.run(context.Background())
-		go newDownloadImporter(dl, da).run(context.Background())
+		newDownloadImporter(dl, da).register(jm)
 	}
 	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))
 	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandlerWith(tmdbImageBase, deps.Blobs, nil, log, imgDisk))
@@ -132,6 +133,10 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 		m.Routes(s.mux, "/api/v1/"+m.Name())
 	}
 	s.mux.Handle("GET /", staticHandler(ui))
+	jobsRoutes(s.mux, jm)
+	if deps.DB != nil {
+		jm.Start(context.Background())
+	}
 	s.handler = chain(api.identify(s.mux), log)
 	return s
 }
