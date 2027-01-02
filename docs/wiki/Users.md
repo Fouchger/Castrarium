@@ -13,7 +13,7 @@ their Plex name, else their email address. The email is shown underneath, unless
 - **Import from your media server:** choose between 1 and 500 people from the list of Plex or Jellyfin and Emby
   accounts that are not yet users, and import them. Each gets the default permissions and signs in with their
   media-server account.
-- **Create Local User:** give an email address and a password of 8 to 128 characters. The button is first on the page. In
+- **Create Local User:** give an email address and a password of 8 to 128 characters, or tick **Automatically Generate Password**: Castrarium picks one and e-mails it to the new person with the address of Castrarium. That box is available only when [e-mail is on](Settings.md#notifications--email) and the Application URL is set (reload the page after changing them). If the e-mail cannot be sent, the new user is not kept. The button is first on the page. In
   the dialog **Create** comes before **Cancel** in the tab order (on screen Cancel is on the left), as in Seerr.
 - **Plex:** the dialog lists every Plex friend who has an email and is not a user yet, whether or not they can use your
   server. **Import** creates the ones you tick, but only if they have access to your server. When the list is empty

@@ -8,7 +8,7 @@ There is one tab for each of **TV Series**, **Movies** and **Music**. If you nev
 same defaults as Sonarr, Radarr and Lidarr, for example:
 
 - Series: `Show - S01E02 - Episode Title WEBDL-1080p.mkv`, in a `Season 1` folder.
-- Movies: `Heat (1995) Bluray-1080p.mkv`, in a folder called `Heat (1995)`.
+- Movies: `Heat (1995) Bluray-1080p.mkv`, in a folder called `Heat (1995) (tt0113277)`, which keeps the movie's IMDb id (a movie without one gets no empty brackets). The tokens `{ImdbId}` and `{TmdbId}` are available. **If you saved the Naming page before this change, your saved folder format is kept**; change it on the Movies tab if you want the new one. **Preview Rename** proposes nothing for a folder that already has the right name.
 - Music: `Album (2019)/Artist - Album - 01 - Title.flac`, with a `Disc 01` folder when an album has several discs.
 
 ## What you can change

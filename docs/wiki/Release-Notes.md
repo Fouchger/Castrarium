@@ -47,4 +47,8 @@ These were merged after 0.0.4 was cut, so they are not in it. Each is described 
 - **Series:** search in the header (existing series and add new), Custom Filters and 23 reorderable table columns. See [Series](Series.md).
 - **Movies page** built like the Series page (Posters, Table and Overview, 16 sorts, Wanted and Custom Filters shared with Series, Select Movies, A-Z bar, search). See [Movies](Movies.md). No IMDb, Rotten Tomatoes or Trakt ratings and no tags yet.
 - **Quality profiles on movies and series** in your library: headers, Edit dialogs and both Library Import pages.
+- **E-mail:** **Settings > Notifications > Email** sets up a mail server. Castrarium then sends the password reset link, shows **Forgot Password** on the sign-in page, and can e-mail a generated password to a new local user. Not tried with a real mail server yet. See [Settings](Settings.md#notifications--email).
+- **Series page:** the detail page and Manage Episodes follow Sonarr more closely, Library Import offers 53 metadata languages, and there is a **Status Chip** option. See [Series](Series.md).
+- **Movie folders** are now named `Title (Year) (ttXXXXXXX)` by default, with `{ImdbId}` and `{TmdbId}` naming tokens; a Naming page you saved earlier keeps its own format. See [Naming](Naming.md).
+- Movies added before the newer columns are refreshed once in the background after a start.
 - Quality profiles are names only for now: what a profile asks of a download comes with the downloader (0.0.5).

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `ef9d060` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `f3ae757` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -100,7 +100,8 @@ Stored in the database (see [data model](data-model.md)) and edited in Settings 
 | Setting | Default | Meaning |
 |---|---|---|
 | `applicationTitle` | `Castrarium` | Name shown in the UI |
-| `applicationUrl` | empty | Public address. Reset links are built from this, never from the request's `Host` header. Reset email is sent only when this and SMTP are set |
+| `applicationUrl` | empty | Public address. Reset links are built from this, never from the request's `Host` header. Reset email is sent only when this and the SMTP settings below are set |
+| `smtp` | disabled, port 587, STARTTLS | The mail server (Settings > Notifications > Email): `enabled`, `host`, `port`, `encryption` (`starttls`, `tls` or none), `allowSelfSigned`, `user`, `password` (encrypted), `fromAddress`, `fromName`. Used for the reset e-mail, a generated password and the test message. `emailConfigured` on the public settings is true when it is enabled with a host and a sender |
 | `localLogin` | `true` | Allow email and password sign-in. Cannot be turned off while no media server is configured |
 | `mediaServerLogin` | `true` | Allow media-server sign-in. At least one of the two sign-in methods must stay on |
 | `newMediaServerLogin` | `true` | Allow new users to be created on their first media-server sign-in (Seerr's `newPlexLogin`) |
@@ -119,4 +120,4 @@ Stored in the database (see [data model](data-model.md)) and edited in Settings 
 | `CASTRARIUM_SESSION_TTL` | Make the session lifetime configurable (default `720h`) |
 | `CASTRARIUM_COOKIE_SECURE` | Force the cookie's `Secure` flag (default `auto`) |
 | `CASTRARIUM_API_KEY` | Optional fixed API key. Today the key is generated in Settings and only its hash is stored |
-| SMTP settings, `network.trustProxy`, `network.csrfProtection` | Arrive with the request and notification modules. CSRF protection is always on today |
+| `network.trustProxy`, `network.csrfProtection` | Arrive with the request and notification modules. CSRF protection is always on today |
