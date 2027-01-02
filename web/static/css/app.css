@@ -177,3 +177,15 @@ table.table { width: 100%; border-collapse: collapse; }
 .is-res { max-height: 60vh; overflow: auto; }
 .is-th { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
 .is-again { margin-left: .75rem; }
+
+/* Activity: Queue, History and Blocklist */
+.ac-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.ac-table td, .ac-table th { vertical-align: middle; }
+.ac-click { cursor: pointer; }
+.ac-click:hover { background: var(--hoverBg, rgba(127,127,127,.12)); }
+.ac-empty { text-align: center; color: var(--helpTextColor); }
+.ac-pager { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+.ac-opt { display: block; margin: 4px 0; }
+.ac-prog { position: relative; min-width: 110px; height: 18px; background: rgba(127,127,127,.25); border-radius: 3px; overflow: hidden; }
+.ac-progbar { position: absolute; inset: 0 auto 0 0; background: var(--primaryColor, #5d9cec); }
+.ac-prog span { position: relative; padding-left: 6px; font-size: 12px; }
