@@ -69,8 +69,8 @@
   function general(container) {
     var wrap = pageShell(container, 'General', 'The settings of the application itself.');
     wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
-    Promise.all([A.call('GET', '/settings/main'), lists()]).then(function (both) {
-      var r = both[0], L = both[1];
+    Promise.all([A.call('GET', '/settings/main'), lists(), A.call('GET', '/system/update')]).then(function (both) {
+      var r = both[0], L = both[1], up = both[2] && both[2].ok ? both[2].data : null;
       wrap.removeChild(wrap.lastChild);
       if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the settings.')); return; }
       var m = r.data, server = NAMES[m.mediaServerType] || 'Media Server';
@@ -88,16 +88,30 @@
       box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Filter content by regional availability' }))));
       box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Where streaming services are shown' }))));
       box.appendChild(K.row('Discover Language', h('div', {}, lang, h('div', { class: 'dc-sub', text: 'Filter content by original language' }))));
+      var partial = h('input', { type: 'checkbox', checked: m.partialRequestsEnabled !== false });
+      var special = h('input', { type: 'checkbox', checked: !!m.enableSpecialEpisodes });
+      var yt = field('text', m.youtubeUrl, { placeholder: 'https://www.youtube.com/watch?v=' });
+      var ytRow = K.row('YouTube URL', h('div', {}, yt, h('div', { class: 'dc-sub', text: 'Base URL for YouTube videos if a self-hosted YouTube instance is used.' })));
+      box.appendChild(K.row('Allow Partial Series Requests', h('div', {}, partial, h('div', { class: 'dc-sub', text: 'When off, a series can only be requested as a whole.' }))));
+      box.appendChild(K.row('Allow Special Episodes Requests', h('div', {}, special, h('div', { class: 'dc-sub', text: 'Lets season 0 (specials) be requested.' }))));
+      box.appendChild(ytRow);
+      var verCb = null;
+      if (up) {
+        verCb = h('input', { type: 'checkbox', checked: !!up.setting, disabled: !!up.forcedOff });
+        box.appendChild(K.row('Version Check', h('div', {}, verCb, h('div', { class: 'dc-sub', text: up.forcedOff ? 'Automatically check for new versions on GitHub. Turned off with CASTRARIUM_UPDATE_CHECK=false, which wins over this switch.' : 'Automatically check for new versions on GitHub.' }))));
+      }
       var err = errBox(box), acts = actions(box);
       var save = btn('Save Changes', 'primary', function () {
         save.disabled = true; err('');
         A.call('POST', '/settings/main', {
           applicationTitle: title.value, applicationUrl: url.value.trim(),
           locale: locale.select.value, discoverRegion: region.select.value, streamingRegion: stream.select.value,
-          originalLanguage: lang.select.value
+          originalLanguage: lang.select.value, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
         }).then(function (r) {
           save.disabled = false;
-          if (!r.ok) { err(code(r) || 'Could not save.'); return; }
+          if (!r.ok) { err(code(r) === 'INVALID_URL' ? 'You must provide a valid URL' : (code(r) || 'Could not save.')); return; }
+          var pub = window.App.pub; pub.partialRequestsEnabled = partial.checked; pub.enableSpecialEpisodes = special.checked; pub.youtubeUrl = r.data.youtubeUrl || '';
+          if (verCb && !up.forcedOff && verCb.checked !== !!up.setting) A.call('PUT', '/system/update', { enabled: verCb.checked }).then(function (x) { if (x.ok) up.setting = verCb.checked; });
           window.App.pub.applicationTitle = title.value.trim() || 'Castrarium'; K.setTitle(); // the tab follows the new name at once
           toast('success', 'General settings saved successfully!');
         });

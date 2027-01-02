@@ -42,7 +42,8 @@
       (mi0.requests || []).filter(function (r) { return r.status !== 3 && r.status !== 5; }).forEach(function (r) { (r.seasons || []).forEach(function (s) { if (!reqOf[s.seasonNumber]) reqOf[s.seasonNumber] = r.status; }); });
       // status 2 is a waiting request: it is shown from the requests above, not as the library's
       (mi0.seasons || []).forEach(function (s) { if (s.status >= 3 && s.status !== 7) inLib[s.seasonNumber] = s.status; });
-      var list = (t.seasons || []).filter(function (s) { return s.seasonNumber !== 0 && s.episodeCount !== 0; });
+      var pub0 = (window.App && window.App.pub) || {}, partial = pub0.partialRequestsEnabled !== false;
+      var list = (t.seasons || []).filter(function (s) { return (s.seasonNumber !== 0 || pub0.enableSpecialEpisodes) && s.episodeCount !== 0; });
       var taken = {}; list.forEach(function (s) { if (inLib[s.seasonNumber] || reqOf[s.seasonNumber]) taken[s.seasonNumber] = 1; });
       var all = h('input', { type: 'checkbox' });
       var head = h('label', { class: 'rq-row head' }, all, h('span', { text: 'Season' }), h('span', { class: 'rq-ep', text: '# of Episodes' }), h('span', { class: 'rq-st-h', text: 'Status' }));
@@ -57,12 +58,13 @@
         return null;
       }
       list.forEach(function (s) {
-        var cb = h('input', { type: 'checkbox', checked: !!taken[s.seasonNumber], disabled: !!taken[s.seasonNumber] });
+        var cb = h('input', { type: 'checkbox', checked: !!taken[s.seasonNumber] || !partial, disabled: !!taken[s.seasonNumber] || !partial });
         cb.addEventListener('change', function () { chosen[s.seasonNumber] = cb.checked; all.checked = seasonBoxes.every(function (x) { return x.cb.checked; }); okRefresh(); });
         seasonBoxes.push({ n: s.seasonNumber, cb: cb, open: !taken[s.seasonNumber] });
-        body.appendChild(h('label', { class: 'rq-row' }, cb, h('span', { text: 'Season ' + s.seasonNumber }), h('span', { class: 'rq-ep', text: String(s.episodeCount) }), h('span', { class: 'rq-st-c' }, badge(s.seasonNumber))));
+        body.appendChild(h('label', { class: 'rq-row' }, cb, h('span', { text: s.seasonNumber === 0 ? 'Specials' : 'Season ' + s.seasonNumber }), h('span', { class: 'rq-ep', text: String(s.episodeCount) }), h('span', { class: 'rq-st-c' }, badge(s.seasonNumber))));
       });
       all.checked = seasonBoxes.length > 0 && seasonBoxes.every(function (x) { return x.cb.checked; });
+      if (!partial) { head.hidden = true; seasonBoxes.forEach(function (x) { if (x.open) chosen[x.n] = true; }); }
       all.addEventListener('change', function () { seasonBoxes.forEach(function (x) { if (x.open) { x.cb.checked = all.checked; chosen[x.n] = all.checked; } }); okRefresh(); });
     } else {
       body.appendChild(h('p', { text: 'Request ' + name + '?' }));
@@ -98,16 +100,19 @@
     seasonBoxes.forEach(function (x) { x.cb.addEventListener('change', function () { paintQuota(); }); });
     var mm0 = null;
     // Seerr's button: Select Season(s) while none is ticked, Request N Season(s) after, Already Requested when nothing is open
+    function partial0() { return !((window.App && window.App.pub) && window.App.pub.partialRequestsEnabled === false); }
     function picked() { return seasonBoxes.filter(function (x) { return x.open && x.cb.checked; }).length; }
     function okLabel() {
       if (mt !== 'tv') return 'Request';
+      if (!partial0()) return seasonBoxes.some(function (x) { return x.open; }) ? 'Request' : 'Already Requested';
       if (!seasonBoxes.some(function (x) { return x.open; })) return 'Already Requested';
       var n = picked();
       return n === 0 ? 'Select Season(s)' : 'Request ' + n + (n === 1 ? ' Season' : ' Seasons');
     }
-    var m = K.modal({ title: 'Request ' + (mt === 'tv' ? 'Series' : 'Movie'), subTitle: name, body: body, okText: okLabel(), okDisabled: mt === 'tv', onOk: function (mm) {
+    var m = K.modal({ title: 'Request ' + (mt === 'tv' ? 'Series' : 'Movie'), subTitle: name, body: body, okText: okLabel(), okDisabled: mt === 'tv' && partial0(), onOk: function (mm) {
       var seasons = mt === 'tv' ? seasonBoxes.filter(function (x) { return x.open && x.cb.checked; }).map(function (x) { return x.n; }) : undefined;
       if (mt === 'tv' && !seasons.length) return;
+      if (mt === 'tv' && !partial0()) seasons = 'all';
       mm.busy(true, { busy: 'Requesting…', idle: okLabel() });
       var payload = { mediaType: mt, mediaId: t.id }; if (seasons) payload.seasons = seasons;
       if (picker && picker.value()) payload.profileId = picker.value();
@@ -117,7 +122,7 @@
       });
     } });
     mm0 = m;
-    okRefresh = function () { m.okBtn.textContent = okLabel(); m.disable(over || (mt === 'tv' && (picked() === 0 || !seasonBoxes.some(function (x) { return x.open; })))); };
+    okRefresh = function () { m.okBtn.textContent = okLabel(); m.disable(over || (mt === 'tv' && ((partial0() && picked() === 0) || !seasonBoxes.some(function (x) { return x.open; })))); };
     okRefresh();
     var allBox = body.querySelector('.rq-row.head input');
     if (allBox) allBox.addEventListener('change', function () { paintQuota(); });

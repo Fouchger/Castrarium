@@ -234,12 +234,9 @@
         rows.push(['Newest version', d.latest + (d.available ? ' is available' : ' (you are up to date)')]);
         rows.push(['Last checked', new Date(d.checkedAt).toLocaleString()]);
       } else rows.push(['Newest version', d.failed ? 'Could not be read from GitHub just now' : 'Not checked yet']);
-      var cb = h('input', { type: 'checkbox', checked: !!d.setting, disabled: !!d.forcedOff, onchange: function () {
-        window.CastrariumAPI.call('PUT', '/system/update', { enabled: cb.checked }).then(function (x) { if (x.ok) { updateBanner(x.data); updateAbout(box, false); } });
-      } });
       box.appendChild(h('h2', { style: 'margin-top:28px', text: 'About' }));
       box.appendChild(h('table', { class: 'table about-table' }, h('tbody', {}, rows.map(function (x) { return h('tr', {}, h('td', { text: x[0] }), typeof x[1] === 'string' ? h('td', { text: x[1] }) : h('td', {}, x[1])); }))));
-      box.appendChild(h('label', { class: 'about-opt' }, cb, ' Look for a newer version once a day (one request to github.com that sends only this version number)'));
+      box.appendChild(h('p', { class: 'dc-sub' }, 'The switch for this check is under Settings > General (Version Check).'));
       if (d.enabled && !d.dev) box.appendChild(h('p', {}, h('button', { class: 'k-btn', type: 'button', text: 'Check now', onclick: function () { updateAbout(box, true); } })));
       // Seerr's two link lists, with Castrarium's own addresses
       box.appendChild(h('h2', { style: 'margin-top:28px', text: 'Getting Support' }));

@@ -35,6 +35,9 @@ type Main struct {
 	OriginalLanguage    string `json:"originalLanguage"` // default original-language filter of Discover; "" or all for none
 	APIKeyHash          string `json:"apiKeyHash,omitempty"`
 	DefaultQuotas       DefaultQuotas `json:"defaultQuotas"`
+	PartialRequests     bool   `json:"partialRequestsEnabled"` // a series may be requested by season (default on)
+	SpecialEpisodes     bool   `json:"enableSpecialEpisodes"`  // season 0 may be requested (default off)
+	YoutubeURL          string `json:"youtubeUrl"`             // base address of trailer links; "" means youtube.com
 }
 
 // Quota is a request limit: Limit requests (movies) or seasons (series) per Days days. 0 means unlimited.
@@ -57,6 +60,7 @@ func DefaultMain() Main {
 		NewMediaServerLogin: true,
 		DefaultPermissions:  int64(auth.Request),
 		MediaServerType:     MediaServerNotConfigured,
+		PartialRequests:     true,
 		DefaultQuotas:       DefaultQuotas{Movie: Quota{Days: 7}, TV: Quota{Days: 7}},
 	}
 }

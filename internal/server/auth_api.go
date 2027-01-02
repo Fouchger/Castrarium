@@ -129,6 +129,7 @@ func (a *authAPI) publicSettings(w http.ResponseWriter, r *http.Request) {
 		"mediaServerName":     jfName,
 		"newMediaServerLogin": m.NewMediaServerLogin,
 		"applicationUrl":      m.ApplicationURL,
+		"partialRequestsEnabled": m.PartialRequests, "enableSpecialEpisodes": m.SpecialEpisodes, "youtubeUrl": m.YoutubeURL,
 	})
 }
 
@@ -368,6 +369,7 @@ func mainView(m store.Main) map[string]any {
 		"mediaServerType": m.MediaServerType, "apiKeySet": m.APIKeyHash != "",
 		"locale": m.Locale, "discoverRegion": m.DiscoverRegion, "streamingRegion": m.StreamingRegion, "originalLanguage": m.OriginalLanguage,
 		"defaultQuotas": m.DefaultQuotas,
+		"partialRequestsEnabled": m.PartialRequests, "enableSpecialEpisodes": m.SpecialEpisodes, "youtubeUrl": m.YoutubeURL,
 	}
 }
 
@@ -393,6 +395,9 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 		StreamingRegion     *string `json:"streamingRegion"`
 		OriginalLanguage    *string `json:"originalLanguage"`
 		DefaultQuotas       *store.DefaultQuotas `json:"defaultQuotas"`
+		PartialRequests     *bool   `json:"partialRequestsEnabled"`
+		SpecialEpisodes     *bool   `json:"enableSpecialEpisodes"`
+		YoutubeURL          *string `json:"youtubeUrl"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -441,6 +446,24 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.DefaultQuotas != nil {
 		m.DefaultQuotas = *body.DefaultQuotas
+	}
+	if body.PartialRequests != nil {
+		m.PartialRequests = *body.PartialRequests
+	}
+	if body.SpecialEpisodes != nil {
+		m.SpecialEpisodes = *body.SpecialEpisodes
+	}
+	if body.YoutubeURL != nil {
+		// a base address that the video key is appended to (Seerr: https://www.youtube.com/watch?v=), so a query is allowed
+		y, ok := cleanHTTPURL(*body.YoutubeURL, true)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "INVALID_URL")
+			return
+		}
+		if *body.YoutubeURL != "" && strings.HasSuffix(strings.TrimSpace(*body.YoutubeURL), "/") {
+			y += "/"
+		}
+		m.YoutubeURL = y
 	}
 	if body.Locale != nil {
 		m.Locale = *body.Locale

@@ -191,9 +191,10 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 			} `json:"seasons"`
 		}
 		_ = json.Unmarshal(b, &tv)
+		partial, special := d.requestPrefs(r.Context())
 		valid := map[int]bool{}
 		for _, s := range tv.Seasons {
-			if s.N > 0 {
+			if s.N > 0 || (s.N == 0 && special) {
 				valid[s.N] = true
 			}
 		}
@@ -202,7 +203,8 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "Invalid seasons.")
 			return
 		}
-		if all {
+		if all || !partial { // without partial requests the whole series is requested, whatever was sent
+			list = list[:0]
 			for n := range valid {
 				list = append(list, n)
 			}
@@ -575,4 +577,17 @@ func (d *discoverAPI) requestCount(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]int64{"total": c.total, "movie": c.movie, "tv": c.tv, "pending": c.pending, "approved": c.approved,
 		"declined": c.declined, "processing": c.processing, "available": c.available, "completed": c.completed})
+}
+
+// requestPrefs reads the two Settings > General switches that shape a series request: whether seasons may be picked
+// (default yes) and whether season 0 (specials) may be requested (default no).
+func (d *discoverAPI) requestPrefs(ctx context.Context) (partial, special bool) {
+	if d.settings == nil {
+		return true, false
+	}
+	m, err := d.settings.Main(ctx)
+	if err != nil {
+		return true, false
+	}
+	return m.PartialRequests, m.SpecialEpisodes
 }
