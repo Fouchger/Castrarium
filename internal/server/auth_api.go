@@ -102,7 +102,7 @@ type userView struct {
 	PlexUsername     string `json:"plexUsername"`
 	JellyfinUsername string `json:"jellyfinUsername"`
 	JellyfinUserID   string `json:"jellyfinUserId"`
-	RequestCount     int    `json:"requestCount"` // there are no requests yet, so always 0
+	RequestCount     int    `json:"requestCount"` // how many requests the user has made; filled in by withRequestCounts
 }
 
 func view(u store.User) userView {
@@ -221,12 +221,14 @@ func (a *authAPI) me(w http.ResponseWriter, r *http.Request) {
 	if id.SessionID != "" {
 		a.setSessionCookie(w, r, id.SessionID) // keep the cookie as long-lived as the sliding session
 	}
+	mv := view(id.User)
+	a.withRequestCounts(r.Context(), &mv)
 	writeJSON(w, http.StatusOK, struct {
 		userView
 		CSRFToken string   `json:"csrfToken,omitempty"`
 		Warnings  []string `json:"warnings"`
 		Locale    string   `json:"effectiveLocale"`
-	}{view(id.User), id.CSRF, []string{}, a.effectiveLocale(r.Context(), id.User.ID)})
+	}{mv, id.CSRF, []string{}, a.effectiveLocale(r.Context(), id.User.ID)})
 }
 
 func (a *authAPI) logout(w http.ResponseWriter, r *http.Request) {
