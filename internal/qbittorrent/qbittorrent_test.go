@@ -126,8 +126,23 @@ func TestClient(t *testing.T) {
 
 func TestTrackerCategories(t *testing.T) {
 	got := TrackerCategories("torrentleech")
-	if len(got) != 3 || got[0] != (Category{"torrentleech_movies", "/data/downloads/torrentleech/movies"}) || got[1].Name != "torrentleech_tv" || got[2].Name != "torrentleech_music" {
+	m := map[string]string{}
+	for _, c := range got {
+		m[c.Name] = c.SavePath
+	}
+	// the layout of Castrarium V1
+	exp := map[string]string{
+		"torrentleech_radarr-download": "/data/downloads/torrentleech/download", "torrentleech_radarr-complete": "/data/downloads/torrentleech/complete-movie",
+		"torrentleech_sonarr-download": "/data/downloads/torrentleech/download", "torrentleech_sonarr-complete": "/data/downloads/torrentleech/complete-tv",
+		"torrentleech_lidarr-download": "/data/downloads/torrentleech/download", "torrentleech_lidarr-complete": "/data/downloads/torrentleech/complete-music",
+	}
+	if len(got) != 6 || len(m) != 6 {
 		t.Fatalf("torrentleech: %v", got)
+	}
+	for n, p := range exp {
+		if m[n] != p {
+			t.Errorf("%s: want %q, got %q", n, p, m[n])
+		}
 	}
 	if TrackerCategories("fixture") != nil || TrackerCategories("") != nil {
 		t.Fatal("a tracker without its own categories must get none")

@@ -436,7 +436,7 @@ func TestTrackerCategoriesOnIndexer(t *testing.T) {
 
 	// TorrentLeech before qBittorrent is set up: the categories are listed for the page, and nothing is contacted.
 	id := add("TorrentLeech", "torrentleech")
-	if n := names(); len(n) != 9 || len(cats) != 0 {
+	if n := names(); len(n) != 12 || len(cats) != 0 {
 		t.Fatalf("categories not listed: %v %v", n, cats)
 	}
 
@@ -453,17 +453,17 @@ func TestTrackerCategoriesOnIndexer(t *testing.T) {
 	want(t, "save downloaders", code, 200)
 	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/indexers/%d", id), map[string]any{"name": "TorrentLeech", "protocol": "cardigann", "definitionId": "torrentleech"})
 	want(t, "update indexer", code, 200)
-	if cats["torrentleech_movies"] != "/data/downloads/torrentleech/movies" || cats["torrentleech_tv"] != "/data/downloads/torrentleech/tv" || cats["torrentleech_music"] != "/data/downloads/torrentleech/music" || len(cats) != 3 {
+	if cats["torrentleech_radarr-download"] != "/data/downloads/torrentleech/download" || cats["torrentleech_sonarr-complete"] != "/data/downloads/torrentleech/complete-tv" || cats["torrentleech_lidarr-complete"] != "/data/downloads/torrentleech/complete-music" || len(cats) != 6 {
 		t.Fatalf("qBittorrent categories: %v", cats)
 	}
-	if n := names(); len(n) != 4 {
+	if n := names(); len(n) != 7 {
 		t.Fatalf("the list must keep the saved categories and add the tracker's: %v", n)
 	}
 
 	// Deleting the indexer leaves the categories (and so the downloads) alone.
 	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/indexers/%d", id), nil)
 	want(t, "delete", code, 204)
-	if len(cats) != 3 || len(names()) != 4 {
+	if len(cats) != 6 || len(names()) != 7 {
 		t.Fatalf("deleting the indexer removed categories: %v %v", cats, names())
 	}
 }
