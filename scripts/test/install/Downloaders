@@ -1,0 +1,32 @@
+# Every container keeps its settings and data in a host folder: ${CASTRARIUM_APPDATA}/<application>.
+# install.sh sets CASTRARIUM_APPDATA, CASTRARIUM_HOST_DIR and the ports in .env; running compose by hand needs them set.
+# Keep this file in step with the root docker-compose.yml (the development one builds from source instead).
+services:
+  castrarium:
+    image: ghcr.io/fouchger/castrarium:${CASTRARIUM_VERSION:-0.0.5}
+    container_name: castrarium
+    networks: [castrarium, socket]
+    restart: unless-stopped
+    env_file: .env
+    ports: ["${CASTRARIUM_PORT:-6969}:6969"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    # The docker CLI (used only by Settings > Folders) needs a writable HOME; the root file system is read-only.
+    tmpfs: [/tmp]
+    environment:
+      HOME: /tmp
+      # The Docker API is reached only through socket-proxy (below), never through docker.sock directly.
+      DOCKER_HOST: tcp://socket-proxy:2375
+      # The compose project as this container sees it (the /workspace mount below) and as the host sees it.
+      COMPOSE_PROJECT_DIR: /workspace
+      CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
+      CASTRARIUM_DOWNLOADERS_DIR: /downloaders/qbittorrent
+      # The release number goes into the User-Agent of the services Castrarium calls (the image itself is the dev build).
+      CASTRARIUM_VERSION: ${CASTRARIUM_VERSION:-0.0.5}
+      # Locksmith is part of the stack. An empty value in .env turns it off (nothing then passes a Cloudflare check).
+      CASTRARIUM_SOLVER_URL: ${CASTRARIUM_SOLVER_URL-http://solver:6970}
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/castrarium:/config
+      # qBittorrents settings folder. Settings writes qBittorrent.conf here before it starts qBittorrent.
