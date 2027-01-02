@@ -2,6 +2,7 @@ package cardigann
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -22,6 +23,7 @@ var templateFuncs = template.FuncMap{
 	"urlencode":  url.QueryEscape,
 	"trim":       strings.TrimSpace,
 	"contains":   strings.Contains,
+	"jsonstring": jsonString,
 }
 
 func reReplace(s, pattern, repl string) string {
@@ -161,4 +163,18 @@ func prepareTemplate(tpl string, vars map[string]any) (string, error) {
 		}
 	}
 	return out.String(), nil
+}
+
+// jsonString writes a value as a quoted JSON string, for a request body sent as JSON:
+// {"query": {{ .Keywords | jsonstring }}}. Anything that is not text is written with its own JSON form.
+func jsonString(v any) string {
+	if s, ok := v.(string); ok {
+		b, _ := json.Marshal(s)
+		return string(b)
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return `""`
+	}
+	return string(b)
 }
