@@ -45,4 +45,6 @@ These were merged after 0.0.4 was cut, so they are not in it. Each is described 
 - **Requests:** the season dialog, card status, the edit dialog and a Quality Profile picker. See [Requests](Requests.md).
 - **System > About** matches Seerr's, and the sidebar shows a version badge. See [Production deployment](Production-Deployment.md).
 - **Series:** search in the header (existing series and add new), Custom Filters and 23 reorderable table columns. See [Series](Series.md).
+- **Movies page** built like the Series page (Posters, Table and Overview, 16 sorts, Wanted and Custom Filters shared with Series, Select Movies, A-Z bar, search). See [Movies](Movies.md). No IMDb, Rotten Tomatoes or Trakt ratings and no tags yet.
+- **Quality profiles on movies and series** in your library: headers, Edit dialogs and both Library Import pages.
 - Quality profiles are names only for now: what a profile asks of a download comes with the downloader (0.0.5).
