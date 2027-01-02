@@ -61,7 +61,7 @@ With the **Manage Downloads** permission each torrent has a **Grab** button that
 
 ## What is not there yet
 
-- **Downloading needs a set-up downloader.** Until you set up qBittorrent (see [Downloaders](Downloaders.md)) there is nowhere to send a result, and **a finished download is not imported into your library yet**.
+- **Downloading needs a set-up downloader.** Until you set up qBittorrent (see [Downloaders](Downloaders.md)) there is nowhere to send a result, and a finished movie or series download is copied into your library by Castrarium itself.
 - **Nothing searches by itself.** Monitoring still does nothing.
 - **Only Torznab and Newznab addresses**, as above.
 - It has **not been tried against a real indexer** by the developers yet, only against a test stand-in.
