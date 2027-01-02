@@ -347,3 +347,29 @@ func TestSizes(t *testing.T) {
 		}
 	}
 }
+
+// A search text with a space or a reserved character is encoded when it is put into a path, so the site does not answer 400;
+// a path that encodes the text itself is not encoded twice.
+func TestKeywordsAreEncodedInPaths(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.RequestURI != "/" { // the check of the site address is not a search
+			got = append(got, r.RequestURI)
+		}
+		_, _ = w.Write([]byte("<html><body><table><tr class=\"r\"><td class=\"n\">A</td></tr></table></body></html>"))
+	}))
+	defer srv.Close()
+	for _, path := range []string{"s?q={{ .Keywords }}", "s/{{ .Keywords }}/1", "s?q={{ .Keywords | urlencode }}"} {
+		d, err := Parse([]byte("id: x\nname: X\ntype: public\nlinks: [" + srv.URL + "/]\ncaps: {categorymappings: [{id: 1, cat: Other}], modes: {search: [q]}}\nsearch:\n  paths:\n    - path: \"" + path + "\"\n  rows: {selector: tr.r}\n  fields: {title: {selector: td.n}, download: {text: \"http://x/d\"}}\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := New(d, nil).Search(context.Background(), indexers.Query{Text: "one piece & more"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"/s?q=one%20piece%20%26%20more", "/s/one%20piece%20%26%20more/1", "/s?q=one+piece+%26+more"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("requests:\n got %q\nwant %q", got, want)
+	}
+}
