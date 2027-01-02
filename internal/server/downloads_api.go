@@ -217,6 +217,10 @@ func (a *downloadsAPI) grab(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "The release has no usable info hash.")
 		return
 	}
+	if blockedHash(ctx, a.db, hash) {
+		writeErr(w, http.StatusConflict, "This release was blocked. Remove it from the Blocklist to grab it.")
+		return
+	}
 	user := identityOf(r).User.ID
 	var tmdb *int64
 	if in.TmdbID > 0 {

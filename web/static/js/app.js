@@ -18,6 +18,9 @@
     { path: '/calendar', title: 'Calendar', blurb: 'Upcoming releases and air dates.' },
     { path: '/activity', title: 'Activity', blurb: 'Queue, history and blocklist.',
       tools: ['Refresh'] },
+    { path: '/activity/queue', title: 'Queue', sub: true, perm: 536870912, blurb: 'Downloads in progress.' },
+    { path: '/activity/history', title: 'History', sub: true, perm: 536870912, blurb: 'What was grabbed, downloaded, imported and failed.' },
+    { path: '/activity/blocklist', title: 'Blocklist', sub: true, perm: 536870912, blurb: 'Releases that will not be grabbed again.' },
     { path: '/wanted', title: 'Wanted', blurb: 'Missing items and items below their quality cutoff.',
       tools: ['Search all missing'] },
     { path: '/indexers', title: 'Indexers', perm: 4, blurb: 'Torrent and usenet indexers (Torznab and Newznab).' },
@@ -305,6 +308,11 @@
     if (path === "/movies/import") { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importFolders(p); }); return true; }
     if ((m = path.match(/^\/movies\/import\/(\d+|all)$/))) { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importScan(p, m[1] === "all" ? "all" : +m[1]); }); return true; }
     if ((m = path.match(/^\/movies\/(\d+)$/))) { open("Movie", "/movies", function (p) { window.Library.movie(p, +m[1]); }); return true; }
+    if (path === "/activity/queue" || path === "/activity/history" || path === "/activity/blocklist") {
+      if (!can(536870912)) { location.hash = "#/discover"; return true; }
+      var kind = path.split("/")[2];
+      open(kind[0].toUpperCase() + kind.slice(1), path, function (p) { window.Activity[kind](p); }); return true;
+    }
     if (path === "/indexers") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
       open("Indexers", "/indexers", function (p) { window.Indexers.page(p); }); return true;
