@@ -127,3 +127,37 @@ func tail(s string, n int) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// AppUID is the user the app, and qBittorrent (PUID/PGID in the compose file), run as.
+const AppUID = "65532"
+
+// PrepareDownloaderFolders makes the folders the downloaders write to, and gives them to the app's user. An install made by
+// an older version, or upgraded by an older upgrade.sh, has none of them, or has appdata/qbittorrent owned by root because
+// Docker made it when it recreated the app: the app (uid 65532, read-only, no capabilities) cannot fix that itself. So a
+// short-lived helper container from the app's own image does it as root, on the host folders, with only the capabilities
+// mkdir and chown need and no network. The host path of the appdata folder is read from the app's own mount of
+// /downloaders/qbittorrent (its parent is appdata); the downloads folder is data/downloads of the project folder. It
+// returns when the helper has finished.
+func (c *Controller) PrepareDownloaderFolders(ctx context.Context) error {
+	if err := c.Configured(); err != nil {
+		return err
+	}
+	raw, err := c.run.Run(ctx, "docker", "inspect", "--format", `{{range .Mounts}}{{if eq .Destination "/downloaders/qbittorrent"}}{{.Source}}{{end}}{{end}}`, Service)
+	qbt := strings.TrimRight(strings.TrimSpace(string(raw)), "/")
+	if err != nil || !strings.HasPrefix(qbt, "/") || strings.LastIndex(qbt, "/") == 0 {
+		return errors.New("cannot work out where the appdata folder is on the host (the app has no /downloaders/qbittorrent mount)")
+	}
+	appdata := qbt[:strings.LastIndex(qbt, "/")]
+	image, err := c.appImage(ctx)
+	if err != nil {
+		return err
+	}
+	script := `mkdir -p /appdata/qbittorrent /appdata/gluetun /hostdata/downloads && chown -R ` + AppUID + `:` + AppUID + ` /appdata/qbittorrent && chown ` + AppUID + `:` + AppUID + ` /hostdata/downloads`
+	args := []string{"run", "--rm", "--user", "0", "--entrypoint", "sh", "--network", "none", "--read-only",
+		"--cap-drop", "ALL", "--cap-add", "CHOWN", "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER", "--security-opt", "no-new-privileges:true",
+		"-v", appdata + ":/appdata", "-v", strings.TrimRight(c.cfg.HostDir, "/") + "/data:/hostdata", image, "-c", script}
+	if out, err := c.run.Run(ctx, "docker", args...); err != nil {
+		return fmt.Errorf("preparing the downloader folders: %w: %s", err, strings.TrimSpace(tail(string(out), 4)))
+	}
+	return nil
+}
