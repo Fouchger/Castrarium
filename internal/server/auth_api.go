@@ -35,6 +35,7 @@ type authAPI struct {
 	box       *secrets.Box
 	mailer    Mailer
 	imgDisk   *imageDisk // the on-disk image cache, switched by Settings > General
+	onTags    func() // starts the blocklisted-tags job; set by server.New
 	trust     bool
 	log       *slog.Logger
 }
@@ -370,6 +371,7 @@ func mainView(m store.Main) map[string]any {
 		"mediaServerType": m.MediaServerType, "apiKeySet": m.APIKeyHash != "",
 		"locale": m.Locale, "discoverRegion": m.DiscoverRegion, "streamingRegion": m.StreamingRegion, "originalLanguage": m.OriginalLanguage,
 		"defaultQuotas": m.DefaultQuotas,
+		"blocklistedTags": m.BlocklistedTags, "blocklistedTagsLimit": m.BlocklistedTagsLimit,
 		"cacheImages": m.CacheImages,
 		"partialRequestsEnabled": m.PartialRequests, "enableSpecialEpisodes": m.SpecialEpisodes, "youtubeUrl": m.YoutubeURL,
 	}
@@ -400,6 +402,8 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 		PartialRequests     *bool   `json:"partialRequestsEnabled"`
 		SpecialEpisodes     *bool   `json:"enableSpecialEpisodes"`
 		YoutubeURL          *string `json:"youtubeUrl"`
+		BlocklistedTags     *string `json:"blocklistedTags"`
+		BlocklistedTagsLimit *int   `json:"blocklistedTagsLimit"`
 		CacheImages         *bool   `json:"cacheImages"`
 	}
 	if !decode(w, r, &body) {
@@ -452,6 +456,13 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.PartialRequests != nil {
 		m.PartialRequests = *body.PartialRequests
+	}
+	tagsBefore, limitBefore := m.BlocklistedTags, m.BlocklistedTagsLimit
+	if body.BlocklistedTags != nil {
+		m.BlocklistedTags = strings.Join(cleanTagList(*body.BlocklistedTags), ",")
+	}
+	if body.BlocklistedTagsLimit != nil && *body.BlocklistedTagsLimit >= 1 && *body.BlocklistedTagsLimit <= 500 {
+		m.BlocklistedTagsLimit = *body.BlocklistedTagsLimit
 	}
 	if body.SpecialEpisodes != nil {
 		m.SpecialEpisodes = *body.SpecialEpisodes
@@ -507,6 +518,9 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 	if err := a.settings.SaveMain(ctx, m); err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to save")
 		return
+	}
+	if a.onTags != nil && (m.BlocklistedTags != tagsBefore || m.BlocklistedTagsLimit != limitBefore) {
+		a.onTags()
 	}
 	if a.imgDisk != nil {
 		was := a.imgDisk.on.Swap(m.CacheImages)

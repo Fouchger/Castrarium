@@ -38,6 +38,8 @@ type Main struct {
 	PartialRequests     bool   `json:"partialRequestsEnabled"` // a series may be requested by season (default on)
 	SpecialEpisodes     bool   `json:"enableSpecialEpisodes"`  // season 0 may be requested (default off)
 	YoutubeURL          string `json:"youtubeUrl"`             // base address of trailer links; "" means youtube.com
+	BlocklistedTags     string `json:"blocklistedTags"`      // TMDB keyword ids, comma separated; titles filed under them are blocklisted
+	BlocklistedTagsLimit int   `json:"blocklistedTagsLimit"` // pages of each listing read per tag
 	CacheImages         bool   `json:"cacheImages"`            // keep proxied TMDB images on disk (default off)
 }
 
@@ -56,6 +58,7 @@ type DefaultQuotas struct {
 func DefaultMain() Main {
 	return Main{
 		ApplicationTitle:    "Castrarium",
+		BlocklistedTagsLimit: 50,
 		LocalLogin:          true,
 		MediaServerLogin:    true,
 		NewMediaServerLogin: true,
