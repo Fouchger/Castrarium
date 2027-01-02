@@ -595,3 +595,6 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .qp-group { border-bottom: 1px solid var(--hairline); } .qp-group > .qp-row { border-bottom: 1px solid var(--hairline); font-weight: 600; }
 .qp-name { display: flex; align-items: center; gap: 8px; } .qp-acts { display: flex; align-items: center; gap: 4px; }
 .qp-groupbar { margin: 8px 0; }
+
+.rl-dl { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.rl-dl .chips { display: flex; flex-wrap: wrap; gap: 4px; }
