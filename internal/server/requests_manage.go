@@ -70,6 +70,9 @@ func (d *discoverAPI) retryRequest(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == "movie" {
 		d.ensureRequestedMovies(r.Context())
 	}
+	if req.Kind == "tv" {
+		d.seasonsOfRequest(r.Context(), req.ID)
+	}
 	d.writeRequest(w, r, req.ID, http.StatusOK)
 }
 

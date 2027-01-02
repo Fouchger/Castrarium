@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"castrarium/internal/auth"
 )
@@ -35,6 +38,7 @@ func (ls *librarySeries) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/library/series/refresh/status", read(ls.refreshStatus))
 	mux.Handle("POST /api/v1/library/series/refresh", write(ls.refreshAll))
 	mux.Handle("PUT /api/v1/library/series/editor", write(ls.editor))
+	mux.Handle("PUT /api/v1/library/series/editor/monitoring", write(ls.editorMonitoring))
 	mux.Handle("POST /api/v1/library/series/editor/delete", write(ls.editorDelete))
 	mux.Handle("GET /api/v1/library/series/{id}", read(ls.get))
 	mux.Handle("PUT /api/v1/library/series/{id}", write(ls.update))
@@ -1213,4 +1217,94 @@ func (d *discoverAPI) seriesLibraryUsesRootPath(ctx context.Context, path string
 	var used bool
 	err := d.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM library_series s JOIN root_folders rf ON rf.id = s.root_folder_id WHERE rf.path = $1)`, path).Scan(&used)
 	return used, err
+}
+
+// editorMonitoring is Episode Monitoring for many series in one request: {seriesIds, monitor}.
+func (ls *librarySeries) editorMonitoring(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		SeriesIDs []int64 `json:"seriesIds"`
+		Monitor   string  `json:"monitor"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if len(in.SeriesIDs) == 0 || len(in.SeriesIDs) > maxSeriesIDs {
+		writeErr(w, http.StatusBadRequest, "Choose between 1 and "+strconv.Itoa(maxSeriesIDs)+" series.")
+		return
+	}
+	if in.Monitor != "noChange" && !monitorModes[in.Monitor] {
+		writeErr(w, http.StatusBadRequest, "That is not a monitoring option.")
+		return
+	}
+	ctx := r.Context()
+	rows, err := ls.d.db.Query(ctx, `SELECT id FROM library_series WHERE id = ANY($1)`, in.SeriesIDs)
+	if err != nil {
+		ls.d.dbFail(w, err, "update the monitoring")
+		return
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			ls.d.dbFail(w, err, "update the monitoring")
+			return
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	updated := 0
+	if in.Monitor != "noChange" {
+		for _, id := range ids {
+			if err := ls.d.applyMonitoring(ctx, id, in.Monitor); err != nil {
+				ls.d.dbFail(w, err, "update the monitoring")
+				return
+			}
+			updated++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"updated": updated})
+}
+
+// monitorSeasonsOfRequest is what a request approved later does to a series that is already in the library: the seasons
+// it asks for (every season when it names none) become monitored, with their episodes. It only adds, so seasons the
+// user chose to stop monitoring, and are not in this request, stay as they are. A series that is not in the library
+// yet is left to ensureRequestedSeries.
+func (d *discoverAPI) monitorSeasonsOfRequest(ctx context.Context, requestID int64) error {
+	var tmdbID int64
+	var seasons []int32
+	if err := d.db.QueryRow(ctx, `SELECT tmdb_id, seasons FROM media_requests WHERE id=$1 AND media_type='tv'`, requestID).Scan(&tmdbID, &seasons); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	if seasons == nil {
+		seasons = []int32{}
+	}
+	tx, err := d.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE library_seasons se SET monitored = true
+		WHERE se.series_id IN (SELECT id FROM library_series WHERE tmdb_id=$1)
+		AND (cardinality($2::int[]) = 0 OR se.season_number = ANY($2))`, tmdbID, seasons); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE library_episodes e SET monitored = true
+		WHERE e.series_id IN (SELECT id FROM library_series WHERE tmdb_id=$1)
+		AND (cardinality($2::int[]) = 0 OR e.season_number = ANY($2))
+		AND EXISTS (SELECT 1 FROM library_seasons s WHERE s.series_id=e.series_id AND s.season_number=e.season_number AND s.monitored)`, tmdbID, seasons); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// seasonsOfRequest runs monitorSeasonsOfRequest for a request that was just approved; a failure is logged, not shown,
+// because the request itself is already saved.
+func (d *discoverAPI) seasonsOfRequest(ctx context.Context, requestID int64) {
+	if err := d.monitorSeasonsOfRequest(ctx, requestID); err != nil {
+		d.log.Warn("library: could not monitor the seasons of an approved request", "request", requestID, "err", err)
+	}
 }

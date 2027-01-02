@@ -225,7 +225,8 @@ func (a *authAPI) me(w http.ResponseWriter, r *http.Request) {
 		userView
 		CSRFToken string   `json:"csrfToken,omitempty"`
 		Warnings  []string `json:"warnings"`
-	}{view(id.User), id.CSRF, []string{}})
+		Locale    string   `json:"effectiveLocale"`
+	}{view(id.User), id.CSRF, []string{}, a.effectiveLocale(r.Context(), id.User.ID)})
 }
 
 func (a *authAPI) logout(w http.ResponseWriter, r *http.Request) {
@@ -570,4 +571,15 @@ func (a *authAPI) regenerateKey(w http.ResponseWriter, r *http.Request) {
 func validEmail(e string) bool {
 	a, err := mail.ParseAddress(e)
 	return err == nil && a.Address == e && len(e) <= 254
+}
+
+// effectiveLocale is the locale a person's pages use: their own setting, else the global one, else the default.
+func (a *authAPI) effectiveLocale(ctx context.Context, userID int64) string {
+	if us, err := a.users.Settings(ctx, userID); err == nil && reLocale.MatchString(us.Locale) {
+		return us.Locale
+	}
+	if m, err := a.settings.Main(ctx); err == nil && reLocale.MatchString(m.Locale) {
+		return m.Locale
+	}
+	return defaultLocale
 }
