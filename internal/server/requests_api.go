@@ -265,7 +265,7 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.MediaType == "movie" {
 		var dup bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM media_requests WHERE media_type='movie' AND tmdb_id=$1 AND status IN (1,2,5))`, in.MediaID).Scan(&dup); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM media_requests WHERE media_type='movie' AND tmdb_id=$1 AND status IN (1,2))`, in.MediaID).Scan(&dup); err != nil {
 			d.dbFail(w, err, "create the request")
 			return
 		}
@@ -274,7 +274,7 @@ func (d *discoverAPI) createRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		rows, err := tx.Query(ctx, `SELECT seasons FROM media_requests WHERE media_type='tv' AND tmdb_id=$1 AND status IN (1,2,5)`, in.MediaID)
+		rows, err := tx.Query(ctx, `SELECT seasons FROM media_requests WHERE media_type='tv' AND tmdb_id=$1 AND status IN (1,2)`, in.MediaID)
 		if err != nil {
 			d.dbFail(w, err, "create the request")
 			return
@@ -429,6 +429,7 @@ func canRemoveRequest(uid, perms int64, r reqRow) bool {
 
 func (d *discoverAPI) listRequests(w http.ResponseWriter, r *http.Request) {
 	who := identityOf(r).User
+	d.syncRequests(r.Context())
 	d.ensureSeasonTotals(r.Context(), nil) // the status filters compare the library's seasons with TMDB's
 	q := r.URL.Query()
 	take, skip := paging(q, 10)
@@ -583,6 +584,7 @@ func (d *discoverAPI) dropRequestedMovie(ctx context.Context, tmdbID int64) {
 
 func (d *discoverAPI) requestCount(w http.ResponseWriter, r *http.Request) {
 	who := identityOf(r).User
+	d.syncRequests(r.Context())
 	d.ensureSeasonTotals(r.Context(), nil)
 	where, args := "true", []any{}
 	if !canViewAllRequests(who.Permissions) {
@@ -591,7 +593,7 @@ func (d *discoverAPI) requestCount(w http.ResponseWriter, r *http.Request) {
 	var c struct{ total, movie, tv, pending, approved, declined, processing, available, completed int64 }
 	err := d.db.QueryRow(r.Context(), `SELECT count(*), count(*) FILTER (WHERE r.media_type='movie'), count(*) FILTER (WHERE r.media_type='tv'),
 		count(*) FILTER (WHERE r.status=1), count(*) FILTER (WHERE r.status=2), count(*) FILTER (WHERE r.status=3),
-		count(*) FILTER (WHERE r.status=2 AND `+mediaStatusSQL+` <> 5), count(*) FILTER (WHERE r.status=2 AND `+mediaStatusSQL+` = 5), count(*) FILTER (WHERE r.status=5)
+		count(*) FILTER (WHERE r.status=2 AND `+mediaStatusSQL+` <> 5), count(*) FILTER (WHERE r.status=5 AND `+mediaStatusSQL+` = 5), count(*) FILTER (WHERE r.status=5)
 		FROM media_requests r WHERE `+where, args...).Scan(&c.total, &c.movie, &c.tv, &c.pending, &c.approved, &c.declined, &c.processing, &c.available, &c.completed)
 	if err != nil {
 		d.dbFail(w, err, "retrieve request counts")
