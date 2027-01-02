@@ -1134,6 +1134,9 @@ func (d *discoverAPI) ensureRequestedSeries(ctx context.Context) {
 		if err := d.monitorRequestedSeasons(ctx, sid, id); err != nil {
 			d.log.Warn("library: could not apply the requested seasons", "tmdbId", id, "err", err)
 		}
+		if d.added != nil {
+			go d.added("tv", sid)
+		}
 	}
 }
 

@@ -37,6 +37,9 @@ type discoverAPI struct {
 
 	settings *store.Settings // for the Play on Plex/Jellyfin link; nil in tests that do not need it
 	rat      *ratingClient   // Rotten Tomatoes and IMDb lookups; nil means the real services
+
+	// added is called when a title was added to the library from a request (the automatic search on add); nil in tests.
+	added func(kind string, id int64)
 }
 
 const (

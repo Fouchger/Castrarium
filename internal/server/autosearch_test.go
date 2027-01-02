@@ -205,3 +205,104 @@ func TestAutoSearchSettingsAPI(t *testing.T) {
 		t.Fatalf("log: %v", l)
 	}
 }
+
+// TestAutoSearchNow: Search Selected looks for the chosen items only, and a search after a title is added grabs too (when
+// the setting allows it).
+func TestAutoSearchNow(t *testing.T) {
+	box := secrets.NewRandom()
+	q := &fakeQBT{cats: map[string]string{}, tags: map[string]string{}, state: "downloading", progress: 0.1}
+	qsrv := httptest.NewServer(q)
+	defer qsrv.Close()
+	var asked []string
+	isrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("t") == "caps" {
+			_, _ = w.Write([]byte(`<caps><server title="Stub"/><searching><search available="yes" supportedParams="q"/><movie-search available="yes" supportedParams="q,year"/><tv-search available="yes" supportedParams="q,season,ep"/></searching><categories><category id="2000" name="Movies"/><category id="5000" name="TV"/></categories></caps>`))
+			return
+		}
+		asked = append(asked, r.URL.Query().Get("t")+":"+r.URL.Query().Get("q"))
+		rels := map[string]string{"The Matrix": "The.Matrix.1999.1080p.BluRay.x264-GRP", "Alien": "Alien.1979.1080p.BluRay.x264-GRP", "Breaking Bad": "Breaking.Bad.S01E01.720p.HDTV.x264-GRP"}
+		n := 0
+		var b strings.Builder
+		b.WriteString(`<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>`)
+		for name, title := range rels {
+			n++
+			if strings.HasPrefix(r.URL.Query().Get("q"), name) {
+				mg := "magnet:?xt=urn:btih:" + hashOf(100+len(title)) + "&amp;dn=" + title
+				fmt.Fprintf(&b, `<item><title>%s</title><guid>g%s</guid><link>%s</link><enclosure url="%s" length="1000"/><torznab:attr name="seeders" value="20"/><torznab:attr name="infohash" value="%s"/></item>`, title, name, mg, mg, hashOf(100+len(title)))
+			}
+		}
+		b.WriteString(`</channel></rss>`)
+		_, _ = w.Write([]byte(b.String()))
+	}))
+	defer isrv.Close()
+	e := setupWith(t, func(o *Options) { o.Secrets = box })
+	o := e.admin(t)
+	dl, _ := e.member(t, o, "dl@example.com", auth.Request|auth.ManageDownloads|auth.ManageSettings)
+	ctx := context.Background()
+	addIndexer(t, dl, "Stub", isrv.URL, "THEKEY")
+	set := store.NewSettings(e.pool)
+	d := store.DefaultDownloaders()
+	d.QBT.URL, d.QBT.User = qsrv.URL, "castrarium"
+	d.QBT.PassEnc, _ = box.Seal("pw")
+	if err := set.SaveDownloaders(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	mustExec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := e.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec(`INSERT INTO library_movies(tmdb_id, title, sort_title, year, monitored) VALUES(603,'The Matrix','matrix',1999,true),(348,'Alien','alien',1979,true)`)
+	client := indexers.New("test", 5*time.Second)
+	dlapi := newDownloadsAPI(e.pool, set, box, client, quiet)
+	ix := newIndexersAPI(nil, e.pool, box, client, nil, nil, quiet)
+	ix.releases = dlapi
+	as := newAutoSearch(e.pool, set, ix, dlapi, quiet)
+
+	var matrix int64
+	_ = e.pool.QueryRow(ctx, `SELECT id FROM library_movies WHERE tmdb_id=603`).Scan(&matrix)
+	if n := as.searchNow(ctx, "manual", searchRequest{MovieIDs: []int64{matrix}}); n != 1 {
+		t.Fatalf("searched %d", n)
+	}
+	var titles []string
+	rows, _ := e.pool.Query(ctx, `SELECT title FROM downloads`)
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		titles = append(titles, s)
+	}
+	rows.Close()
+	if len(titles) != 1 || !strings.HasPrefix(titles[0], "The.Matrix") {
+		t.Fatalf("only the chosen movie: %v (asked %v)", titles, asked)
+	}
+
+	// after adding: Alien is searched, unless the setting says no
+	s, _ := set.AutoSearch(ctx)
+	s.SearchOnAdd = false
+	_ = set.SaveAutoSearch(ctx, s)
+	var alien int64
+	_ = e.pool.QueryRow(ctx, `SELECT id FROM library_movies WHERE tmdb_id=348`).Scan(&alien)
+	as.searchAfterAdd("movie", alien)
+	var n int
+	_ = e.pool.QueryRow(ctx, `SELECT count(*) FROM downloads`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("search on add is off, yet %d downloads", n)
+	}
+	s.SearchOnAdd = true
+	_ = set.SaveAutoSearch(ctx, s)
+	as.searchAfterAdd("movie", alien)
+	_ = e.pool.QueryRow(ctx, `SELECT count(*) FROM downloads`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("search on add should grab Alien: %d", n)
+	}
+
+	// the endpoint
+	code, _ := dl.do("POST", "/api/v1/autosearch", map[string]any{})
+	want(t, "nothing chosen", code, 400)
+	code, _ = dl.do("POST", "/api/v1/autosearch", map[string]any{"movieIds": []int64{matrix}})
+	want(t, "accepted", code, 202)
+	plain, _ := e.member(t, o, "plain@example.com", auth.Request|auth.ManageSettings)
+	code, _ = plain.do("POST", "/api/v1/autosearch", map[string]any{"allMovies": true})
+	want(t, "Manage Settings alone", code, 403)
+}

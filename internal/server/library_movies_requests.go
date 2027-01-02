@@ -62,6 +62,9 @@ func (d *discoverAPI) ensureRequestedMovies(ctx context.Context) {
 			d.log.Warn("library: could not add a requested movie", "tmdbId", id, "err", err)
 		} else if created {
 			d.copyRequestProfile(ctx, "library_movies", "movie", id, mid)
+			if d.added != nil {
+				go d.added("movie", mid)
+			}
 		}
 	}
 	// Placeholders from an earlier TMDB failure.

@@ -116,6 +116,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	newActivityAPI(dl).routes(s.mux)
 	as := newAutoSearch(deps.DB, store.NewSettings(deps.DB), ix, dl, log)
 	as.routes(s.mux)
+	da.added = as.searchAfterAdd
 	if deps.DB != nil {
 		go dl.run(context.Background())
 		go as.start(context.Background())

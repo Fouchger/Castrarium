@@ -1,7 +1,7 @@
 // Wanted: one page for movies and series (issue #428). Tabs Missing and Cutoff Unmet, a Movies / Series / All type filter, Options
 // (page size and columns), Filter (monitored, exclude specials), selection with Unmonitor Selected and a pager. Interactive Search
-// opens from each row. It follows the Wanted pages of Radarr and Sonarr; the automatic search buttons (Search All, Search Selected)
-// wait for the automatic search of Release v0.0.6. Written for Castrarium.
+// opens from each row, and Search Selected and Search All start the automatic search (issue #136). It follows the Wanted pages of
+// Radarr and Sonarr. Written for Castrarium.
 (function () {
   'use strict';
   var h = K.h, A = CastrariumAPI;
@@ -69,6 +69,26 @@
           toast('success', 'Unmonitored.'); sel = {}; load();
         });
       });
+      function canSearch() { var me = window.App && window.App.me; return !!me && window.Users.hasAny(me, [536870912]); }
+      function startSearch(body, what) {
+        A.call('POST', '/autosearch', body).then(function (r) {
+          if (!r.ok) { toast('error', msg(r, 'Could not start the search.')); return; }
+          toast('success', 'Searching ' + what + '. What was grabbed is in the log of Settings > Automatic Search.');
+        });
+      }
+      var ss = h('button', { type: 'button', class: 'k-btn', text: 'Search Selected', title: 'Search the indexers for the selected movies and episodes and grab the best release of each' });
+      ss.disabled = !canSearch() || !Object.keys(sel).length;
+      ss.addEventListener('click', function () {
+        var movieIds = [], episodeIds = [];
+        Object.keys(sel).forEach(function (k) { var p = k.split(':'); (p[0] === 'movie' ? movieIds : episodeIds).push(+p[1]); });
+        startSearch({ movieIds: movieIds, episodeIds: episodeIds }, 'for the selected items');
+      });
+      var sa = h('button', { type: 'button', class: 'k-btn', text: 'Search All', title: 'Search for every monitored movie and episode that is missing' });
+      sa.disabled = !canSearch() || tab !== 'missing';
+      sa.addEventListener('click', function () {
+        if (!window.confirm('Search for every missing item' + (type === 'movie' ? ' (movies)' : type === 'tv' ? ' (series)' : '') + '? Each one asks every indexer.')) return;
+        startSearch({ allMovies: type !== 'tv', allSeries: type !== 'movie' }, 'for everything missing');
+      });
       var typeSel = h('select', { class: 'k-select', title: 'Show' }, TYPES.map(function (t) { return h('option', { value: t[0], text: t[1] }); }));
       typeSel.value = type; typeSel.addEventListener('change', function () { type = typeSel.value; page = 1; sel = {}; load(); });
       var monSel = h('select', { class: 'k-select', title: 'Filter' }, MONITORED.map(function (t) { return h('option', { value: t[0], text: t[1] }); }));
@@ -77,7 +97,7 @@
       spec.addEventListener('change', function () { o.noSpecials = spec.checked; saveOpts(o); page = 1; sel = {}; load(); });
       var opts = h('button', { type: 'button', class: 'k-btn', text: 'Options' });
       opts.addEventListener('click', optionsDialog);
-      bar.appendChild(un); bar.appendChild(typeSel); bar.appendChild(monSel);
+      bar.appendChild(ss); bar.appendChild(sa); bar.appendChild(un); bar.appendChild(typeSel); bar.appendChild(monSel);
       bar.appendChild(h('label', { class: 'ac-opt' }, spec, ' Exclude Specials')); bar.appendChild(opts);
     }
     function optionsDialog() {

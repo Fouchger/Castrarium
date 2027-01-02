@@ -44,6 +44,7 @@ func (a *autoSearch) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/settings/autosearch", need(a.getSettings, p))
 	mux.Handle("PUT /api/v1/settings/autosearch", need(a.putSettings, p))
 	mux.Handle("GET /api/v1/autosearch/log", need(a.logList, p))
+	a.manualRoutes(mux)
 }
 
 // ---- settings ----
@@ -424,36 +425,47 @@ func (a *autoSearch) run(ctx context.Context, trigger string) {
 		}
 		all = append(all, res...)
 	}
-	a.process(ctx, trigger, s, all)
+	w, err := a.loadWanted(ctx)
+	if err != nil {
+		a.log.Warn("autosearch: could not read what is wanted", "err", err)
+		return
+	}
+	a.process(ctx, trigger, s, all, w, s.GrabsPerRun)
 }
 
-// process matches releases to wanted items and grabs the best one of each, up to the limit of a run.
-func (a *autoSearch) process(ctx context.Context, trigger string, s store.AutoSearch, results []indexers.Result) {
+// wanted is what a run looks for, read once.
+type wanted struct {
+	movies   []wantMovie
+	series   map[int64]*wantSeries
+	profiles profileSet
+	lv       live
+}
+
+func (a *autoSearch) loadWanted(ctx context.Context) (*wanted, error) {
+	var w wanted
+	var err error
+	if w.movies, err = a.wantedMovies(ctx); err != nil {
+		return nil, err
+	}
+	if w.series, err = a.wantedSeries(ctx); err != nil {
+		return nil, err
+	}
+	if w.profiles, err = a.loadProfiles(ctx); err != nil {
+		return nil, err
+	}
+	if w.lv, err = a.liveDownloads(ctx); err != nil {
+		return nil, err
+	}
+	return &w, nil
+}
+
+// process matches releases to wanted items and grabs the best one of each, up to max grabs. It returns how many it made.
+func (a *autoSearch) process(ctx context.Context, trigger string, s store.AutoSearch, results []indexers.Result, w *wanted, max int) int {
 	if len(results) == 0 {
-		return
+		return 0
 	}
-	movies, err := a.wantedMovies(ctx)
-	if err != nil {
-		a.log.Warn("autosearch: could not read the wanted movies", "err", err)
-		return
-	}
-	series, err := a.wantedSeries(ctx)
-	if err != nil {
-		a.log.Warn("autosearch: could not read the wanted episodes", "err", err)
-		return
-	}
-	profiles, err := a.loadProfiles(ctx)
-	if err != nil {
-		a.log.Warn("autosearch: could not read the quality profiles", "err", err)
-		return
-	}
-	lv, err := a.liveDownloads(ctx)
-	if err != nil {
-		a.log.Warn("autosearch: could not read the downloads", "err", err)
-		return
-	}
+	movies, series, profiles, lv := w.movies, w.series, w.profiles, w.lv
 	grabs := 0
-	max := s.GrabsPerRun
 	if max <= 0 {
 		max = 10
 	}
@@ -523,6 +535,7 @@ func (a *autoSearch) process(ctx context.Context, trigger string, s store.AutoSe
 		}
 		grabs += a.decideSeries(ctx, trigger, s, series[id], seriesCands[id], profiles.forItem("tv", series[id].Profile), lv, max-grabs)
 	}
+	return grabs
 }
 
 // reasons collects why releases were turned down.
