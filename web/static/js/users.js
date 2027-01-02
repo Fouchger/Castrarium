@@ -40,7 +40,7 @@
 
     var head = h('div', { class: 'u-head' }, h('h1', { text: 'User List' }),
       h('div', { class: 'u-tools' },
-        h('button', { class: 'k-btn primary', type: 'button', onclick: createModal }, K.icon('userplus'), 'Create Local User'),
+        h('button', { class: 'k-btn primary', type: 'button', onclick: openCreate }, K.icon('userplus'), 'Create Local User'),
         h('button', { class: 'k-btn primary', type: 'button', onclick: function () { (pub.mediaServerType === 1 ? plexImport : jellyfinImport)(); } }, K.icon('inbox'), 'Import ' + brand(pub) + ' Users'),
         h('div', { class: 'u-search' }, K.icon('search'), search),
         h('div', { class: 'u-sort' }, dirBtn, sortSel)));
@@ -134,6 +134,15 @@
           });
         } });
       return m;
+    }
+
+    // The e-mail settings may have changed since the page opened (another tab, another admin): ask again each time the dialog
+    // opens, so Automatically Generate Password is enabled when it should be. If the server cannot be asked, the last answer is used.
+    function openCreate() {
+      A.call('GET', '/settings/public').then(function (r) {
+        if (r.ok && r.data) { pub = r.data; if (window.App) App.pub = r.data; }
+        createModal();
+      });
     }
 
     function createModal() {
