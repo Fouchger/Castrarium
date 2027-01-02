@@ -54,6 +54,46 @@
     return sel;
   }
 
+  // Organize Selected Series / Movies (Sonarr's and Radarr's bulk Rename Files): the one-item rename previews are read for
+  // every selected item, a summary is shown, and Organize applies them one after the other.
+  // o: {noun, base ('/library/series'), ids, titleOf(id), folders (movies: rename the folder too), done()}
+  function organizeSelected(o) {
+    var body = h('div', { class: 'lb-form' }, K.spinner()), plans = [];
+    var mo = K.modal({ title: 'Organize Selected ' + o.noun, okText: 'Organize', body: body, okDisabled: true, onOk: function () {
+      var todo = plans.filter(function (p) { return p.files.length || p.folder; }), fails = 0, renamed = 0;
+      mo.busy(true);
+      todo.reduce(function (pr, p) {
+        return pr.then(function () {
+          var req = { fileIds: p.files }; if (o.folders) req.renameFolder = p.folder;
+          if (!p.files.length && !o.folders) return null;
+          return A.call('POST', o.base + '/' + p.id + '/rename', req).then(function (r) { if (r.ok) renamed += r.data.renamed || 0; else fails++; });
+        });
+      }, Promise.resolve()).then(function () {
+        mo.busy(false); mo.close();
+        toast(fails ? 'error' : 'success', fails ? fails + ' of ' + todo.length + ' could not be organized.' : renamed + (renamed === 1 ? ' file' : ' files') + ' renamed.');
+        if (o.done) o.done();
+      });
+    } });
+    o.ids.reduce(function (pr, id) {
+      return pr.then(function () {
+        return A.call('GET', o.base + '/' + id + '/rename').then(function (r) {
+          var items = r.ok ? (r.data.items || []).filter(function (it) { return it.status === 'rename'; }) : [];
+          plans.push({ id: id, title: o.titleOf(id), files: items.map(function (it) { return it.fileId; }), folder: !!(r.ok && r.data.folder && r.data.folder.status === 'rename') });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      body.textContent = '';
+      var todo = plans.filter(function (p) { return p.files.length || p.folder; });
+      if (!todo.length) { body.appendChild(h('p', { text: 'Nothing to rename: every file already has the name Castrarium would give it.' })); return; }
+      body.appendChild(h('p', { class: 'dc-sub', text: 'Preview Rename shows the new names of one ' + (o.folders ? 'movie' : 'series') + ' before renaming. This renames the files of all the selected ' + o.noun.toLowerCase() + ' that do not have their new name yet; nothing is overwritten.' }));
+      body.appendChild(h('ul', { class: 'sr-del-list' }, todo.slice(0, 30).map(function (p) {
+        return h('li', { text: p.title + ': ' + p.files.length + (p.files.length === 1 ? ' file' : ' files') + (p.folder ? ' and the folder' : '') });
+      }), todo.length > 30 ? h('li', { text: '… and ' + (todo.length - 30) + ' more' }) : null));
+      mo.disable(false);
+    });
+    return mo;
+  }
+
   function can() { var me = window.App && window.App.me; return !!me && window.Users.hasAny(me, [4]); }
   function poster(p, size) { return p ? '/imageproxy/tmdb/t/p/' + (size || 'w300') + p : '/img/poster-empty.svg'; }
   function toast(kind, text) { if (window.UI && UI.toast) UI.toast(text, kind); }
@@ -746,6 +786,6 @@
   window.Library = {
     movie: movie, editModal: editModal, importFolders: importFolders, importScan: importScan, IMPORT_TV: IMPORT_TV, IMPORT_MUSIC: IMPORT_MUSIC,
     // pieces the Series pages use
-    kit: { updateAll: updateAll, tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, profileList: profileList, profileSelect: profileSelect, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
+    kit: { updateAll: updateAll, tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, profileList: profileList, profileSelect: profileSelect, organizeSelected: organizeSelected, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
   };
 })();

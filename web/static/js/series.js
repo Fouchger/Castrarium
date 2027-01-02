@@ -601,6 +601,7 @@
       var none = n === 0;
       selBar.appendChild(h('div', { class: 'sr-selbtns' },
         h('button', { class: 'k-btn', type: 'button', text: 'Edit', disabled: none, onclick: function () { bulkEdit(ids()); } }),
+        h('button', { class: 'k-btn', type: 'button', text: 'Rename Files', disabled: none, onclick: function () { organize(ids()); } }),
         h('button', { class: 'k-btn', type: 'button', text: 'Set Tags', disabled: none, onclick: function () { setTags(ids()); } }),
         h('button', { class: 'k-btn', type: 'button', text: 'Update Monitoring', disabled: none, onclick: function () { monitoringModal('Monitor Episodes', ids(), reload); } }),
         h('button', { class: 'k-btn danger', type: 'button', text: 'Delete', disabled: none, onclick: function () { bulkDelete(ids()); } })));
@@ -634,17 +635,27 @@
       var ns = L.selectOf([NC, ['all', 'All Seasons'], ['none', 'None']], '', function () {});
       var sf = L.selectOf([NC, ['1', 'Yes'], ['0', 'No']], '', function () {});
       var ty = L.selectOf([NC].concat(L.SERIES_TYPES), '', function () {});
+      var lang = L.selectOf([NC].concat(L.LANGS), '', function () {});
+      var prof = h('select', { class: 'lb-sel' }, h('option', { value: '', text: 'No Change' })), profRow = K.row('Quality Profile', prof);
+      profRow.hidden = true;
+      L.profileList('tv').then(function (list) {
+        if (!list.length) return;
+        list.forEach(function (p) { prof.appendChild(h('option', { value: String(p.id), text: p.name + (p.isDefault ? ' (Default)' : '') })); });
+        profRow.hidden = false;
+      });
       var root = rootOptions(null, 'No Change');
       var move = h('input', { type: 'checkbox' });
       var mo = K.modal({
-        title: 'Edit Selected Series', okText: 'Save',
-        body: h('div', { class: 'lb-form' }, K.row('Monitored', mon), K.row('Monitor New Seasons', ns), K.row('Use Season Folder', sf), K.row('Series Type', ty), K.row('Root Folder', root), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' })),
+        title: 'Edit Selected Series', okText: 'Apply Changes',
+        body: h('div', { class: 'lb-form' }, K.row('Language', lang), K.row('Monitored', mon), K.row('Monitor New Seasons', ns), profRow, K.row('Series Type', ty), K.row('Use Season Folder', sf), K.row('Root Folder', root), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' })),
         onOk: function () {
           var body = { seriesIds: sel };
           if (mon.value) body.monitored = mon.value === '1';
           if (ns.value) body.monitorNewSeasons = ns.value;
           if (sf.value) body.seasonFolder = sf.value === '1';
           if (ty.value) body.seriesType = ty.value;
+          if (lang.value) body.language = lang.value;
+          if (prof.value) body.qualityProfileId = +prof.value;
           if (root.value) { body.rootFolderId = +root.value; if (move.checked) body.moveFiles = true; }
           if (Object.keys(body).length === 1) { mo.close(); return; }
           mo.busy(true);
@@ -656,12 +667,24 @@
         }
       });
     }
+    function organize(sel) {
+      L.organizeSelected({ noun: 'Series', base: '/library/series', ids: sel, titleOf: function (id) { var s = all.filter(function (x) { return x.id === id; })[0]; return s ? s.title : String(id); }, done: reload });
+    }
     function setTags(sel) {
       var tags = h('input', { type: 'text', placeholder: 'Comma separated tags' });
-      var how = L.selectOf([['add', 'Add'], ['remove', 'Remove'], ['replace', 'Replace']], 'add', function () {});
+      var result = h('div', { class: 'dc-sub' });
+      function paintResult() {
+        var given = tagsOf(tags.value), have = {};
+        all.forEach(function (s) { if (sel.indexOf(s.id) >= 0) (s.tags || []).forEach(function (t) { have[t] = 1; }); });
+        var out = how.value === 'replace' ? given : how.value === 'add' ? Object.keys(have).concat(given) : Object.keys(have).filter(function (t) { return given.indexOf(t) < 0; });
+        out = out.filter(function (t, i) { return out.indexOf(t) === i; }).sort();
+        result.textContent = out.length ? out.join(', ') : 'No tags';
+      }
+      var how = L.selectOf([['add', 'Add'], ['remove', 'Remove'], ['replace', 'Replace']], 'add', paintResult);
+      tags.addEventListener('input', paintResult); paintResult();
       var mo = K.modal({
         title: 'Set Tags', okText: 'Apply',
-        body: h('div', { class: 'lb-form' }, K.row('Tags', tags), K.row('Apply Tags', how, { tip: 'How to apply tags to the selected series: Add adds them, Remove takes them away, Replace uses only these' })),
+        body: h('div', { class: 'lb-form' }, K.row('Tags', tags), K.row('Apply Tags', how, { tip: 'How to apply tags to the selected series: Add adds them, Remove takes them away, Replace uses only these' }), K.row('Result', result, { tip: 'The tags the selected series have together after this change' })),
         onOk: function () {
           mo.busy(true);
           inChunks(sel, function (part) { return A.call('PUT', '/library/series/editor', { seriesIds: part, tags: tagsOf(tags.value), applyTags: how.value }); }).then(function (r) {
@@ -680,7 +703,7 @@
         body: h('div', { class: 'lb-form' },
           h('p', { text: 'Delete ' + plural(sel.length, 'series', 'series') + ' from the library? Requests for them are kept.' }),
           h('ul', { class: 'sr-del-list' }, names.slice(0, 15).map(function (s) { return h('li', { text: s.title }); }), names.length > 15 ? h('li', { text: '… and ' + (names.length - 15) + ' more' }) : null),
-          K.row('Delete Files', files, { tip: 'Also delete the series folders and everything in them' })),
+          K.row('Delete Series Folder', files, { tip: 'Also delete the series folders and everything in them' })),
         onOk: function () {
           mo.busy(true);
           inChunks(sel, function (part) { return A.call('POST', '/library/series/editor/delete', { seriesIds: part, deleteFiles: files.checked }); }).then(function (r) {

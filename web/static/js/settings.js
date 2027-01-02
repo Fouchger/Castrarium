@@ -88,6 +88,8 @@
       box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Filter content by regional availability' }))));
       box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Where streaming services are shown' }))));
       box.appendChild(K.row('Discover Language', h('div', {}, lang, h('div', { class: 'dc-sub', text: 'Filter content by original language' }))));
+      var cacheImg = h('input', { type: 'checkbox', checked: !!m.cacheImages });
+      box.appendChild(K.row('Enable Image Caching', h('div', {}, cacheImg, h('div', { class: 'dc-sub', text: 'Cache and serve images from Castrarium\u2019s own disk (up to 1 GB, kept a week). Images always come through Castrarium, never straight from TMDB.' }))));
       var partial = h('input', { type: 'checkbox', checked: m.partialRequestsEnabled !== false });
       var special = h('input', { type: 'checkbox', checked: !!m.enableSpecialEpisodes });
       var yt = field('text', m.youtubeUrl, { placeholder: 'https://www.youtube.com/watch?v=' });
@@ -106,7 +108,7 @@
         A.call('POST', '/settings/main', {
           applicationTitle: title.value, applicationUrl: url.value.trim(),
           locale: locale.select.value, discoverRegion: region.select.value, streamingRegion: stream.select.value,
-          originalLanguage: lang.select.value, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
+          originalLanguage: lang.select.value, cacheImages: cacheImg.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) === 'INVALID_URL' ? 'You must provide a valid URL' : (code(r) || 'Could not save.')); return; }

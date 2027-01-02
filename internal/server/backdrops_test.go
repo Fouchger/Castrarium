@@ -4,9 +4,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"castrarium/internal/cache"
 	"castrarium/internal/tmdb"
@@ -115,5 +117,77 @@ func TestImageProxy(t *testing.T) {
 		if got := get(p).Code; got != want {
 			t.Errorf("%s = %d, want %d", p, got, want)
 		}
+	}
+}
+
+// Enable Image Caching: with the disk cache on, an image is kept in a folder and served from it when the fast cache has lost it.
+func TestImageProxyDiskCache(t *testing.T) {
+	hits := 0
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write([]byte("jpegbytes"))
+	}))
+	defer up.Close()
+	dir := t.TempDir()
+	disk := newImageDisk(dir, 1<<20)
+	blobs := &cache.MemBlobs{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandlerWith(up.URL, blobs, nil, quiet, disk))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	get := func() int {
+		r, err := http.Get(srv.URL + "/imageproxy/tmdb/t/p/w300/abc.jpg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		return r.StatusCode
+	}
+	// off: nothing is written to the folder
+	if get() != 200 {
+		t.Fatal("first")
+	}
+	if es, _ := os.ReadDir(dir); len(es) != 0 {
+		t.Fatalf("files while off: %d", len(es))
+	}
+	// on: stored, and served from disk after the fast cache is empty
+	disk.on.Store(true)
+	blobs = &cache.MemBlobs{}
+	mux2 := http.NewServeMux()
+	mux2.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandlerWith(up.URL, blobs, nil, quiet, disk))
+	srv2 := httptest.NewServer(mux2)
+	defer srv2.Close()
+	srv.Close()
+	srv = srv2
+	before := hits
+	get()
+	if es, _ := os.ReadDir(dir); len(es) != 1 || hits != before+1 {
+		t.Fatalf("after on: files=%d hits=%d", len(es), hits-before)
+	}
+	blobs2 := &cache.MemBlobs{}
+	mux3 := http.NewServeMux()
+	mux3.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandlerWith(up.URL, blobs2, nil, quiet, disk))
+	srv3 := httptest.NewServer(mux3)
+	defer srv3.Close()
+	srv = srv3
+	before = hits
+	if get() != 200 || hits != before {
+		t.Fatalf("not served from disk: hits=%d", hits-before)
+	}
+	// the size limit removes the oldest
+	small := newImageDisk(t.TempDir(), 100)
+	small.put("a", make([]byte, 60))
+	time.Sleep(20 * time.Millisecond)
+	small.put("b", make([]byte, 60))
+	if _, ok := small.get("a"); ok {
+		t.Fatal("oldest image kept past the limit")
+	}
+	if _, ok := small.get("b"); !ok {
+		t.Fatal("newest image lost")
+	}
+	disk.clear()
+	if es, _ := os.ReadDir(dir); len(es) != 0 {
+		t.Fatal("clear left files")
 	}
 }

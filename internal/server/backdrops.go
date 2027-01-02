@@ -77,6 +77,12 @@ type proxiedImage struct {
 // the fixed TMDB image host, validates it, caches it, and serves it from our own origin.
 // Only whitelisted sizes and plain file names are accepted, so it cannot be pointed elsewhere.
 func imageProxyHandler(base string, blobs cache.Blobs, hc *http.Client, log *slog.Logger) http.HandlerFunc {
+	return imageProxyHandlerWith(base, blobs, hc, log, nil)
+}
+
+// imageProxyHandlerWith is the same with an optional disk cache (Settings > General > Enable Image Caching) that is
+// read and written while its switch is on, besides the fast cache.
+func imageProxyHandlerWith(base string, blobs cache.Blobs, hc *http.Client, log *slog.Logger, disk *imageDisk) http.HandlerFunc {
 	if hc == nil {
 		hc = &http.Client{
 			Timeout:       imageProxyTimeout,
@@ -98,6 +104,14 @@ func imageProxyHandler(base string, blobs cache.Blobs, hc *http.Client, log *slo
 				img = proxiedImage{ctype: string(raw[:i]), body: raw[i+1:]}
 			}
 		}
+		if img.body == nil && disk.enabled() {
+			if raw, ok := disk.get(key); ok {
+				if i := bytes.IndexByte(raw, '\n'); i > 0 {
+					img = proxiedImage{ctype: string(raw[:i]), body: raw[i+1:]}
+					blobs.Set(r.Context(), key, raw, imageTTL)
+				}
+			}
+		}
 		if img.body == nil {
 			v, err, _ := sf.Do(key, func() (any, error) {
 				ctx, cancel := context.WithTimeout(context.Background(), imageProxyTimeout)
@@ -106,7 +120,11 @@ func imageProxyHandler(base string, blobs cache.Blobs, hc *http.Client, log *slo
 				if err != nil {
 					return nil, err
 				}
-				blobs.Set(ctx, key, append([]byte(got.ctype+"\n"), got.body...), imageTTL)
+				raw := append([]byte(got.ctype+"\n"), got.body...)
+				blobs.Set(ctx, key, raw, imageTTL)
+				if disk.enabled() {
+					disk.put(key, raw)
+				}
 				return got, nil
 			})
 			if err != nil {
