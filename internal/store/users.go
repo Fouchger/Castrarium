@@ -155,7 +155,7 @@ func (s *Users) List(ctx context.Context, o ListOpts) ([]User, int64, error) {
 	case "role":
 		key = "CASE WHEN id=1 THEN 0 WHEN permissions & 2 <> 0 THEN 1 ELSE 2 END"
 	case "requests":
-		key = "id" // no requests exist yet, so every user counts 0; keep a stable order
+		key = "(SELECT count(*) FROM media_requests r WHERE r.requested_by = users.id)"
 	default:
 		key = "created_at"
 	}
@@ -207,6 +207,9 @@ func (s *Users) Unlink(ctx context.Context, id int64, provider string) error {
 
 // Create adds a user. The email must be unused.
 func (s *Users) Create(ctx context.Context, u User) (User, error) {
+	if u.Avatar == "" && u.JellyfinUserID != "" {
+		u.Avatar = "/avatarproxy/" + u.JellyfinUserID // the picture the media server holds, through the proxy
+	}
 	n, err := scanUser(s.db.QueryRow(ctx, `INSERT INTO users(email, username, password_hash, user_type, permissions, avatar,
 		jellyfin_user_id, jellyfin_username, jellyfin_device_id, jellyfin_auth_token, plex_id, plex_username, plex_token)
 		VALUES($1, NULLIF($2,''), NULLIF($3,''), $4, $5, $6, NULLIF($7,''), NULLIF($8,''), NULLIF($9,''), NULLIF($10,''),
@@ -347,7 +350,8 @@ func (s *Users) JellyfinDeviceFor(ctx context.Context, username string) (id int6
 // UpdateJellyfin refreshes the media-server fields of a user after a sign-in.
 func (s *Users) UpdateJellyfin(ctx context.Context, id int64, jfUsername, deviceID, tokenEnc string) error {
 	_, err := s.db.Exec(ctx, `UPDATE users SET jellyfin_username=NULLIF($2,''), jellyfin_device_id=NULLIF($3,''),
-		jellyfin_auth_token=COALESCE(NULLIF($4,''), jellyfin_auth_token), updated_at=now() WHERE id=$1`, id, jfUsername, deviceID, tokenEnc)
+		jellyfin_auth_token=COALESCE(NULLIF($4,''), jellyfin_auth_token),
+		avatar=CASE WHEN COALESCE(avatar,'')='' AND jellyfin_user_id IS NOT NULL THEN '/avatarproxy/'||jellyfin_user_id ELSE avatar END, updated_at=now() WHERE id=$1`, id, jfUsername, deviceID, tokenEnc)
 	return err
 }
 
@@ -454,4 +458,23 @@ func (s *Users) BecomeOwner(ctx context.Context, u User, match func(existing Use
 		return User{}, err
 	}
 	return owner, tx.Commit(ctx)
+}
+
+// RequestCounts says how many requests each of the users has made.
+func (s *Users) RequestCounts(ctx context.Context, ids []int64) (map[int64]int, error) {
+	rows, err := s.db.Query(ctx, `SELECT requested_by, count(*) FROM media_requests WHERE requested_by = ANY($1) GROUP BY requested_by`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
 }
