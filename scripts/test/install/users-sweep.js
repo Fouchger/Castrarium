@@ -159,6 +159,8 @@
     check('U-27d settings restored', ins2()[0].value === origTitle && sw().map(c => c.checked).join() === swBefore);
     await nav('#/settings/users');  // Seerr puts the global limits on Settings > Users (Castrarium too, #357); checked 2027-01-02 on Seerr 3.3.0
     check('U-33 global request limits are on Settings > Users, as in Seerr', /Global Movie Request Limit/.test(main()) && /Global Series Request Limit/.test(main()), 'not present');
+    await nav('#/settings'); await sleep(600);  // Fouchger 2027-01-02: the limits are on BOTH Settings > Users and Settings > General
+    check('U-34 global request limits are also on Settings > General (decision 2027-01-02)', /Global Movie Request Limit/.test(main()) && /Global Series Request Limit/.test(main()), 'not present');
   } catch (err) {
     check('SWEEP-ERROR', false, String(err && err.message || err));
   } finally {
