@@ -61,6 +61,7 @@ The page matches the server you chose in setup.
 
 ## What is not here
 
+- **Planned, not built:** Settings pages for Media Management, Profiles (Movies and Series), Custom Formats, Import Lists, Metadata, Tags and UI, more than one media server, and the other notification services. The pages that are planned, and what each will hold, are in the [developer notes](../design/features/settings-pages.md). Calendar, Wanted, Statistics, Queue, History and Blocklist are planned too ([notes](../design/features/activity-pages.md)), and so is a Collections page under Movies ([notes](../design/features/movie-collections.md)).
 - **Changing the media server type** (for example from Plex to Jellyfin) is not built; it waits for a decision.
 - There are no Radarr, Sonarr or Seerr settings, and there never will be: Castrarium does their work itself.
 - The Jellyfin and Emby pages were tried against a real Jellyfin. **The Plex page was not tried against a live Plex server** (it was checked with made-up answers), so report anything odd.
