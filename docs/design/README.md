@@ -16,12 +16,12 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [Folders, External Folders and the Movies library](features/folders-and-movies.md) | Feature | Implemented |
 | [The Series library](features/series-library.md) | Feature | Implemented (no downloading) |
 | [The Music library](features/music-library.md) | Feature | Implemented (no downloading) |
-| [Calendar, Wanted, Statistics, Queue, History and Blocklist](features/activity-pages.md) | Feature | Specified, not built yet |
+| [Calendar, Wanted, Statistics, Queue, History and Blocklist](features/activity-pages.md) | Feature | Queue, History and Blocklist built; Calendar, Wanted and Statistics specified, not built |
 | [Movie collections](features/movie-collections.md) | Feature | Specified, not built yet |
 | [Settings pages as Sonarr and Radarr have them](features/settings-pages.md) | Feature | Specified, not built yet (epic #444) |
 | [Naming settings (Preview Rename)](features/naming-settings.md) | Feature | Implemented |
 | [Locksmith (Cloudflare solver sidecar)](features/locksmith.md) | Feature | Implemented (part of the stack; human-solve session built) |
-| [The download pipeline (qBittorrent behind gluetun)](features/downloads.md) | Feature | Partly built (setup, grab, queue API, Interactive Search; import is not built) |
+| [The download pipeline (qBittorrent behind gluetun)](features/downloads.md) | Feature | Partly built (setup, grab, queue, Activity pages, import of movies and series; music import, Processing and usenet are not built) |
 | [Indexers (Torznab and Newznab)](features/indexers.md) | Feature | Implemented (Torznab, Newznab and site definitions, Interactive Search; grabbing is in the download pipeline) |
 | [Reference: permissions](reference/permissions.md) | Reference | Implemented |
 | [Reference: configuration](reference/configuration.md) | Reference | Implemented |

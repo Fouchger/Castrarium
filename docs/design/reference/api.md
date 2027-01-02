@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `cfadd6b` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `4c935a8` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -322,6 +322,10 @@ See the [feature design](../features/downloads.md). These routes need `MANAGE_DO
 | `POST /api/v1/settings/downloaders/{start\|stop\|restart\|pull}` | `MANAGE_DOWNLOADS` | Run the action on the `downloaders` compose profile in the background: 202; 404 unknown action; 409 when containers cannot be controlled, when the VPN setup is incomplete (start and restart) or when another action is running; 503 without secret storage |
 | `GET /api/v1/download?type=movie\|tv\|music` | `MANAGE_DOWNLOADS` | `{items, downloader: {reachable, error, since}}`: up to 500 downloads that are not `removed` or `imported`, newest first. 400 for another `type` |
 | `POST /api/v1/download/grab` | `MANAGE_DOWNLOADS` | Body `{indexerId, guid, mediaType (movie, tv or music), tmdbId?}`. 201 `{id, infoHash, category}`. 400 missing fields; 404 the release is not in a search from the last two hours; 409 downloader not set up, no category for the kind, not a torrent, no usable link, or already being downloaded; 502 the indexer's file or qBittorrent failed (the row is marked `failed`) |
+| `GET /api/v1/activity/history` | `MANAGE_DOWNLOADS` | `?type=movie\|tv` (empty is all; anything else 400), `event`, `page`, `pageSize` (default 20, at most 200). `{items, total, page, pageSize}` (#506) |
+| `GET`, `POST /api/v1/activity/blocklist` | `MANAGE_DOWNLOADS` | The blocked releases `{items, ...}` (`?type`, paged); `POST {downloadId, reason (at most 500)}` blocks a download's release (404 unknown download; 409 already blocked) |
+| `POST /api/v1/activity/blocklist/clear`, `DELETE /api/v1/activity/blocklist/{id}` | `MANAGE_DOWNLOADS` | Clear every entry of the type filter; remove one (404 unknown) |
+| `POST /api/v1/activity/queue/remove`, `POST /api/v1/activity/queue/import` | `MANAGE_DOWNLOADS` | `{ids (1 to 500), blocklist?}`: remove from qBittorrent (its own tag only) and mark `removed`, optionally blocklisting the release; or send finished downloads back to `completed` for the importer (409 unless finished). Also: `POST /download/grab` answers 409 for a blocked release |
 | `GET /api/v1/indexers/categories` | `MANAGE_SETTINGS` | The standard Newznab and Torznab category list `[{id, name}]`, for the category pickers |
 
 `GET /api/v1/indexers/search` (see Indexers) also takes `cat` and `refresh=1` and answers `cached` and `cachedAt`. An indexer over its `queryLimit` comes back in `indexers` as skipped, with the error "Query limit reached: N searches per hour". `queryLimit` is a field of an indexer (0 to 100000; 0 means none).
