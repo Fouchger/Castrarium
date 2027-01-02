@@ -22,12 +22,15 @@ services:
       # The compose project as this container sees it (the /workspace mount below) and as the host sees it.
       COMPOSE_PROJECT_DIR: /workspace
       CASTRARIUM_HOST_DIR: ${CASTRARIUM_HOST_DIR:-.}
+      CASTRARIUM_DOWNLOADERS_DIR: /downloaders/qbittorrent
       # The release number goes into the User-Agent of the services Castrarium calls (the image itself is the dev build).
       CASTRARIUM_VERSION: ${CASTRARIUM_VERSION:-latest}
       # Locksmith is part of the stack. An empty value in .env turns it off (nothing then passes a Cloudflare check).
       CASTRARIUM_SOLVER_URL: ${CASTRARIUM_SOLVER_URL-http://solver:6970}
     volumes:
       - ${CASTRARIUM_APPDATA:-/appdata}/castrarium:/config
+      # qBittorrent's settings folder. Settings > Downloaders writes qBittorrent.conf here before it starts qBittorrent.
+      - ${CASTRARIUM_APPDATA:-/appdata}/qbittorrent:/downloaders/qbittorrent
       # Settings > Folders reads docker-compose.yml here and writes docker-compose.override.yml (the extra /data/<name>
       # mounts), then recreates this container. It is this whole folder, read-write, because compose also reads .env
       # from it. It must be writable by uid 65532 (install.sh sets that up). CASTRARIUM_HOST_DIR must be its absolute path.
@@ -130,6 +133,58 @@ services:
       timeout: 5s
       retries: 3
       start_period: 60s
+
+  # The downloaders: gluetun (a VPN container) and qBittorrent behind it. Opt-in, like nothing else here: they are not started
+  # by a plain "docker compose up". Settings > Downloaders (Manage Downloads) is where the VPN details are entered and where
+  # they are started, stopped, restarted and pulled, through the socket proxy. The VPN details are not in .env or in any file:
+  # the app keeps them sealed in its database and hands them to compose in its environment when it starts these containers.
+  # gluetun needs the NET_ADMIN capability and /dev/net/tun to build the tunnel; that is the price of a VPN container.
+  gluetun:
+    image: qmcgaw/gluetun:latest
+    container_name: castrarium-gluetun
+    profiles: [downloaders]
+    networks: [castrarium]
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    restart: unless-stopped
+    environment:
+      VPN_SERVICE_PROVIDER: ${CASTRARIUM_VPN_PROVIDER:-}
+      VPN_TYPE: ${CASTRARIUM_VPN_TYPE:-wireguard}
+      OPENVPN_USER: ${CASTRARIUM_VPN_OPENVPN_USER:-}
+      OPENVPN_PASSWORD: ${CASTRARIUM_VPN_OPENVPN_PASSWORD:-}
+      WIREGUARD_PRIVATE_KEY: ${CASTRARIUM_VPN_WG_PRIVATE_KEY:-}
+      WIREGUARD_ADDRESSES: ${CASTRARIUM_VPN_WG_ADDRESSES:-}
+      WIREGUARD_PRESHARED_KEY: ${CASTRARIUM_VPN_WG_PRESHARED_KEY:-}
+      WIREGUARD_PUBLIC_KEY: ${CASTRARIUM_VPN_WG_PUBLIC_KEY:-}
+      VPN_ENDPOINT_IP: ${CASTRARIUM_VPN_ENDPOINT_IP:-}
+      VPN_ENDPOINT_PORT: ${CASTRARIUM_VPN_ENDPOINT_PORT:-}
+      SERVER_COUNTRIES: ${CASTRARIUM_VPN_COUNTRIES:-}
+      FIREWALL: ${CASTRARIUM_VPN_FIREWALL:-on}
+      FIREWALL_INPUT_PORTS: "8080"
+      TZ: ${CASTRARIUM_VPN_TZ:-UTC}
+      LOG_LEVEL: ${CASTRARIUM_VPN_LOG_LEVEL:-info}
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/gluetun:/gluetun
+    # The Web UI is published on this host only. Castrarium itself reaches qBittorrent at http://gluetun:8080 on the castrarium network.
+    ports: ["127.0.0.1:${CASTRARIUM_QBT_PORT:-8085}:8080"]
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: castrarium-qbittorrent
+    profiles: [downloaders]
+    # No network of its own: everything it sends goes through gluetun, and when the VPN is down it has no route at all.
+    network_mode: "service:gluetun"
+    restart: unless-stopped
+    environment:
+      # The same user as the app (65532), so the app can write qBittorrent.conf and both see /data/downloads alike.
+      PUID: ${CASTRARIUM_PUID:-65532}
+      PGID: ${CASTRARIUM_PGID:-65532}
+      TZ: ${CASTRARIUM_VPN_TZ:-UTC}
+      WEBUI_PORT: "8080"
+    volumes:
+      - ${CASTRARIUM_APPDATA:-/appdata}/qbittorrent:/config
+      - ${CASTRARIUM_HOST_DIR:-.}/data/downloads:/data/downloads
+    depends_on:
+      gluetun: {condition: service_healthy, restart: true}
 
 # One private bridge network for all containers; they reach each other by service name
 # (postgres, redis, solver). Only the ports listed above are published on the host.
