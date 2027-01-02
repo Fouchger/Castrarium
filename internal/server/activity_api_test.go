@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"castrarium/internal/auth"
+	"castrarium/internal/indexers"
 	"castrarium/internal/secrets"
 )
 
@@ -150,6 +152,14 @@ func TestActivityPages(t *testing.T) {
 	if state != "completed" {
 		t.Fatalf("state after import: %s", state)
 	}
+
+	// a blocklisted release is not grabbed
+	res0, _ := json.Marshal(indexers.Result{Title: "Some.Show.S02E05.720p.HDTV.x264-GRP", GUID: "blk", IndexerID: 1, Indexer: "Stub", Protocol: "torrent", Size: 1000, MagnetURL: "magnet:?xt=urn:btih:" + h2})
+	if _, err := e.pool.Exec(ctx, `INSERT INTO recent_releases(indexer_id, guid, result) VALUES(1, 'blk', $1)`, res0); err != nil {
+		t.Fatal(err)
+	}
+	code, _ = dl.do("POST", "/api/v1/download/grab", map[string]any{"indexerId": 1, "guid": "blk", "mediaType": "tv", "tmdbId": 1399})
+	want(t, "grab a blocklisted release", code, 409)
 
 	// remove one entry, then clear the type
 	id := int64(bi[0].(map[string]any)["id"].(float64))
