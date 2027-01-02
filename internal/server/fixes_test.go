@@ -96,6 +96,12 @@ func TestMediaInfoIssuesAndReportPermission(t *testing.T) {
 	body := func(msg string) map[string]any {
 		return map[string]any{"issueType": 2, "message": msg, "mediaId": 20, "mediaType": "tv", "problemSeason": 1, "problemEpisode": 2}
 	}
+	// Only a title that is in the library can be reported, so this series is put there first.
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_items(source, external_id, library_id, media_type, title, tmdb_id) VALUES('jellyfin','jf1','1','tv','Show',20)`); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := creator.do("POST", "/api/v1/issue", map[string]any{"issueType": 2, "message": "x", "mediaId": 21, "mediaType": "tv"})
+	want(t, "a title with no media record is refused", code, 404)
 	code, first := creator.do("POST", "/api/v1/issue", body("No sound"))
 	want(t, "CreateIssues reports", code, 201)
 	code, _ = manager.do("POST", "/api/v1/issue", body("Wrong audio"))
@@ -106,9 +112,6 @@ func TestMediaInfoIssuesAndReportPermission(t *testing.T) {
 	want(t, "no permission does not", code, 403)
 	code, _ = o.do("POST", fmt.Sprintf("/api/v1/issue/%d/resolved", int64(first["id"].(float64))), nil)
 	want(t, "resolve", code, 200)
-	if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_items(source, external_id, library_id, media_type, title, tmdb_id) VALUES('jellyfin','jf1','1','tv','Show',20)`); err != nil {
-		t.Fatal(err)
-	}
 
 	issues := func(c *client) []any {
 		_, show := c.do("GET", "/api/v1/tv/20", nil)
