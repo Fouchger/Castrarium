@@ -57,6 +57,7 @@ func (f *dlFake) last() (string, []string) {
 func TestDownloadersSetup(t *testing.T) {
 	conf := t.TempDir()
 	t.Setenv("CASTRARIUM_DOWNLOADERS_DIR", conf)
+	t.Setenv("CASTRARIUM_DOWNLOADS_DIR", t.TempDir())
 	fake := &dlFake{states: map[string]string{}}
 	project := t.TempDir()
 	if err := os.WriteFile(filepath.Join(project, "docker-compose.yml"), []byte("services: {}\n"), 0o644); err != nil {
@@ -238,4 +239,55 @@ func TestDownloadersSetup(t *testing.T) {
 	if res["created"].(float64) != 1 || cats["radarr-download"] != "/data/downloads/radarr/download" {
 		t.Fatalf("categories: %v %v", res, cats)
 	}
+}
+
+// TestDownloadersPrepareFolders: an install upgraded by an old upgrade.sh has folders the app cannot write in (#573); a
+// helper container makes them, and it is not started when the app can write already.
+func TestDownloadersPrepareFolders(t *testing.T) {
+	fake := &dlFake{states: map[string]string{"castrarium": "ghcr.io/x/castrarium:0.0.5"}}
+	cfg := dockerctl.Config{ProjectDir: t.TempDir(), ProjectName: "castrarium", HostDir: "/srv/castrarium", DockerHost: "tcp://socket-proxy:2375"}
+	ok := t.TempDir()
+	a := &downloadersAPI{ctl: dockerctl.New(cfg, fake), dir: ok, downloads: ok, canWrite: folderWritable}
+	if err := a.prepareFolders(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if last, _ := fake.last(); last != "" {
+		t.Fatalf("nothing to prepare, yet: %s", last)
+	}
+	a.canWrite = func(string) bool { return false }
+	if err := a.prepareFolders(context.Background()); err == nil || !strings.Contains(err.Error(), "appdata") {
+		t.Fatalf("no mount to read the appdata path from must say so: %v", err)
+	}
+	fake.states["castrarium"] = "ghcr.io/x/castrarium:0.0.5"
+	// the mount lookup answers with the same fake text: give the inspect of the mount its own answer
+	fake2 := &mountFake{dlFake: fake, source: "/srv/appdata/qbittorrent"}
+	a.ctl = dockerctl.New(cfg, fake2)
+	if err := a.prepareFolders(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	last, _ := fake.last()
+	for _, w := range []string{"run --rm --user 0", "--network none", "--cap-drop ALL", "-v /srv/appdata:/appdata", "-v /srv/castrarium/data:/hostdata", "ghcr.io/x/castrarium:0.0.5",
+		"chown -R 65532:65532 /appdata/qbittorrent", "mkdir -p /appdata/qbittorrent /appdata/gluetun /hostdata/downloads"} {
+		if !strings.Contains(last, w) {
+			t.Errorf("helper call lacks %q: %s", w, last)
+		}
+	}
+}
+
+type mountFake struct {
+	*dlFake
+	source string
+}
+
+func (m *mountFake) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	for _, a := range args {
+		if strings.Contains(a, "/downloaders/qbittorrent") {
+			return []byte(m.source + "\n"), nil
+		}
+	}
+	return m.dlFake.Run(ctx, name, args...)
+}
+
+func (m *mountFake) RunEnv(ctx context.Context, env []string, name string, args ...string) ([]byte, error) {
+	return m.Run(ctx, name, args...)
 }

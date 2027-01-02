@@ -33,15 +33,18 @@ import (
 // No download is started here.
 
 type downloadersAPI struct {
-	set   *store.Settings
-	box   *secrets.Box
-	ctl   *dockerctl.Controller
-	log   *slog.Logger
-	dir   string // qBittorrent's settings folder as this container sees it
-	httpc *http.Client
-	mu    sync.Mutex // one action at a time
-	job   downloaderJob
-	jobMu sync.Mutex
+	set       *store.Settings
+	box       *secrets.Box
+	ctl       *dockerctl.Controller
+	log       *slog.Logger
+	dir       string // qBittorrent's settings folder as this container sees it
+	downloads string // the downloads folder as this container sees it
+	// canWrite says whether the app can write in a folder (it makes it when it is not there); a field so a test can say no.
+	canWrite func(dir string) bool
+	httpc    *http.Client
+	mu       sync.Mutex // one action at a time
+	job      downloaderJob
+	jobMu    sync.Mutex
 }
 
 type downloaderJob struct {
@@ -58,7 +61,26 @@ func newDownloadersAPI(set *store.Settings, box *secrets.Box, ctl *dockerctl.Con
 	if dir == "" {
 		dir = "/downloaders/qbittorrent"
 	}
-	return &downloadersAPI{set: set, box: box, ctl: ctl, log: log, dir: dir}
+	downloads := os.Getenv("CASTRARIUM_DOWNLOADS_DIR")
+	if downloads == "" {
+		downloads = downloadsFolder
+	}
+	return &downloadersAPI{set: set, box: box, ctl: ctl, log: log, dir: dir, downloads: downloads, canWrite: folderWritable}
+}
+
+// folderWritable tries to make dir and to create a file in it.
+func folderWritable(dir string) bool {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false
+	}
+	f, err := os.CreateTemp(dir, ".castrarium-write-*")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	f.Close()
+	_ = os.Remove(name)
+	return true
 }
 
 func (a *downloadersAPI) routes(mux *http.ServeMux) {
@@ -545,6 +567,11 @@ func (a *downloadersAPI) run(ctx context.Context, action string, d store.Downloa
 		return "", errors.New("the stored VPN details cannot be read (was the secret key changed?)")
 	}
 	if action == "start" || action == "restart" {
+		// The folders the downloaders write to must exist and belong to the app. An install that was upgraded by an older
+		// upgrade.sh has none of them (or has appdata/qbittorrent owned by root), so a helper container sets them up (issue #573).
+		if err := a.prepareFolders(ctx); err != nil {
+			return "", err
+		}
 		// qBittorrent rewrites qBittorrent.conf when it stops, so it is written while qBittorrent is not running.
 		if action == "restart" {
 			if out, err := a.ctl.RunDownloaders(ctx, "stop", env); err != nil {
@@ -559,6 +586,17 @@ func (a *downloadersAPI) run(ctx context.Context, action string, d store.Downloa
 		}
 	}
 	return a.ctl.RunDownloaders(ctx, action, env)
+}
+
+// prepareFolders runs the helper container only when the app cannot write in the folders itself.
+func (a *downloadersAPI) prepareFolders(ctx context.Context) error {
+	if a.canWrite(filepath.Join(a.dir, "qBittorrent")) && a.canWrite(a.downloads) {
+		return nil
+	}
+	if err := a.ctl.PrepareDownloaderFolders(ctx); err != nil {
+		return errors.New("The downloader folders could not be prepared: " + err.Error())
+	}
+	return nil
 }
 
 // writeConf sets Castrarium's keys in qBittorrent's config file and leaves the rest of it as it is.
