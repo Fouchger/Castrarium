@@ -575,4 +575,7 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .cf-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; } .cf-row .lb-sel { flex: 1; min-width: 0; }
 .cf-l { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 13px; } .cf-none { opacity: .7; }
 .sr-mv { display: inline-flex; align-items: center; gap: 4px; } .sr-mv .lb-ic:disabled { opacity: .3; }
+.sr-stchip { position: absolute; top: 6px; left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.62); pointer-events: none; }
+.sr-stchip.continuing { background: rgba(35,140,70,.9); } .sr-stchip.upcoming { background: rgba(40,110,200,.9); } .sr-stchip.ended { background: rgba(120,120,130,.9); }
+.sr-chipsel { display: flex; flex-direction: column; gap: 4px; } .sr-chipsel label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .lb-imp-links { margin-top: 6px; display: flex; gap: 10px; align-items: center; } .lb-imp-links .k-btn { padding: 2px 10px; font-size: 12px; } .lb-imp-view { font-size: 12px; }
