@@ -152,6 +152,23 @@ func (d *discoverAPI) createIssue(w http.ResponseWriter, r *http.Request) {
 		}
 		in.MediaType = kinds[0]
 	}
+	// Only a title that is in the library can be reported, as in Seerr: the page offers the button for an available title
+	// (a series that is partly available too), and the API refuses the rest.
+	key := titleKey{in.MediaType, in.MediaID}
+	states, err := d.loadStates(ctx, []titleKey{key}, false)
+	if err != nil {
+		d.dbFail(w, err, "create the issue")
+		return
+	}
+	switch st := states[key].status(); {
+	case st == 0:
+		writeErr(w, http.StatusNotFound, "Media does not exist.")
+		return
+	case st == mediaAvailable || (st == mediaPartial && in.MediaType == "tv"):
+	default:
+		writeErr(w, http.StatusConflict, "Only a title that is available can be reported.")
+		return
+	}
 	if _, err := d.fetch(ctx, "/"+in.MediaType+"/"+strconv.FormatInt(in.MediaID, 10), url.Values{"language": {"en"}}, tmdbStaticTTL); err != nil {
 		d.fail(w, err, "the title")
 		return
