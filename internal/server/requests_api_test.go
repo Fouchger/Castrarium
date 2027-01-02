@@ -394,6 +394,10 @@ func TestIssuesWatchlistBlocklist(t *testing.T) {
 	nobody, _ := e.member(t, o, "nobody@example.com", auth.Request)
 
 	// issues
+	// Only a title that is in the library can be reported: series 20 is in the library, movie 7 is not.
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_items(source, external_id, library_id, media_type, title, tmdb_id) VALUES('jellyfin','jf1','1','tv','Show',20)`); err != nil {
+		t.Fatal(err)
+	}
 	code, _ := nobody.do("POST", "/api/v1/issue", map[string]any{"issueType": 1, "message": "x", "mediaId": 7, "mediaType": "movie"})
 	want(t, "no CreateIssues", code, 403)
 	code, _ = ann.do("POST", "/api/v1/issue", map[string]any{"issueType": 9, "message": "x", "mediaId": 7, "mediaType": "movie"})
@@ -402,6 +406,8 @@ func TestIssuesWatchlistBlocklist(t *testing.T) {
 	want(t, "empty message", code, 400)
 	code, _ = ann.do("POST", "/api/v1/issue", map[string]any{"issueType": 1, "message": "x", "mediaId": 7})
 	want(t, "unknown media without mediaType", code, 404)
+	code, _ = ann.do("POST", "/api/v1/issue", map[string]any{"issueType": 1, "message": "x", "mediaId": 7, "mediaType": "movie"})
+	want(t, "movie that is not in the library", code, 404)
 	code, iss := ann.do("POST", "/api/v1/issue", map[string]any{"issueType": 2, "message": "No sound", "mediaId": 20, "mediaType": "tv", "problemSeason": 1, "problemEpisode": 3})
 	want(t, "issue", code, 201)
 	if iss["status"].(float64) != 1 || iss["problemSeason"].(float64) != 1 || iss["createdBy"].(map[string]any)["id"].(float64) != float64(annID) ||
@@ -429,13 +435,6 @@ func TestIssuesWatchlistBlocklist(t *testing.T) {
 
 	// open issues show on the title page, only to those who may view them
 	_, show := o.do("GET", "/api/v1/tv/20", nil)
-	if show["mediaInfo"] != nil {
-		t.Fatalf("an unknown title has no mediaInfo even with an issue: %v", show["mediaInfo"])
-	}
-	if _, err := e.pool.Exec(context.Background(), `INSERT INTO media_items(source, external_id, library_id, media_type, title, tmdb_id) VALUES('jellyfin','jf1','1','tv','Show',20)`); err != nil {
-		t.Fatal(err)
-	}
-	_, show = o.do("GET", "/api/v1/tv/20", nil)
 	if len(show["mediaInfo"].(map[string]any)["issues"].([]any)) != 1 {
 		t.Fatalf("admin sees the open issue: %v", show["mediaInfo"])
 	}
@@ -550,10 +549,13 @@ func TestManageMedia(t *testing.T) {
 	code, _ = ann.do("POST", "/api/v1/request", map[string]any{"mediaType": "tv", "mediaId": 20, "seasons": []int{3}})
 	want(t, "request s3", code, 201)
 	code, _ = ann.do("POST", "/api/v1/issue", map[string]any{"issueType": 1, "message": "bad", "mediaId": 20, "mediaType": "tv"})
-	want(t, "issue", code, 201)
+	want(t, "a title that is not available yet cannot be reported", code, 409)
 
 	code, res := o.do("POST", "/api/v1/media/20/available?mediaType=tv", map[string]any{"seasons": []int{1, 2}})
 	want(t, "mark s1,s2", code, 200)
+	// Marked available, so it can be reported now.
+	code, _ = ann.do("POST", "/api/v1/issue", map[string]any{"issueType": 1, "message": "bad", "mediaId": 20, "mediaType": "tv"})
+	want(t, "issue", code, 201)
 	if len(res["seasons"].([]any)) != 2 {
 		t.Fatalf("marked: %v", res)
 	}
