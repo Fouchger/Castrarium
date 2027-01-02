@@ -556,7 +556,21 @@ func (d *discoverAPI) deleteRequest(w http.ResponseWriter, r *http.Request) {
 		d.dbFail(w, err, "remove the request")
 		return
 	}
+	if req.Kind == "movie" {
+		d.dropRequestedMovie(r.Context(), req.TMDB)
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// dropRequestedMovie removes the "Requested" placeholder a request made in the movie library once the last request for
+// that movie is gone. Only an entry the request made (source 'request') with no folder and no files goes; a movie the
+// person added or imported, or one with files, stays.
+func (d *discoverAPI) dropRequestedMovie(ctx context.Context, tmdbID int64) {
+	if _, err := d.db.Exec(ctx, `DELETE FROM library_movies m WHERE m.tmdb_id=$1 AND m.source='request' AND m.path IS NULL
+		AND NOT EXISTS (SELECT 1 FROM library_movie_files f WHERE f.movie_id=m.id)
+		AND NOT EXISTS (SELECT 1 FROM media_requests r WHERE r.media_type='movie' AND r.tmdb_id=m.tmdb_id)`, tmdbID); err != nil {
+		d.log.Warn("library: could not remove the placeholder of a deleted request", "tmdbId", tmdbID, "err", err)
+	}
 }
 
 func (d *discoverAPI) requestCount(w http.ResponseWriter, r *http.Request) {
