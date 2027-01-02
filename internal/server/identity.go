@@ -45,6 +45,7 @@ type Options struct {
 	Solver         cardigann.Solver      // passes browser checks for definition-based indexers; nil (an empty interface) means none
 	UpdateURL      string                // RELEASE file the update notice reads; empty means main's on GitHub (tests and a faked newer version point it elsewhere)
 	UpdateCheckOff bool                  // CASTRARIUM_UPDATE_CHECK=false: never ask GitHub for a newer version
+	SeedProfiles   bool                  // a real start (not a test): give a fresh install the stock quality profiles
 	CurrentVersion string                // the version the notice compares with; empty means Version
 	ConfigDir      string                // the data directory shown under System > About (the /config volume)
 }
@@ -135,6 +136,10 @@ func (a *authAPI) identify(next http.Handler) http.Handler {
 			u, ok := a.userForAPIKey(ctx, key, r.Header.Get("X-API-User"))
 			if !ok {
 				writeErr(w, http.StatusUnauthorized, "invalid API key")
+				return
+			}
+			if a.csrfOn.Load() && isUnsafe(r.Method) {
+				writeErr(w, http.StatusForbidden, "CSRF protection is on: API-key access is read-only")
 				return
 			}
 			r = r.WithContext(context.WithValue(ctx, ctxKey{}, &identity{User: u, ViaKey: true}))

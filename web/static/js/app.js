@@ -30,8 +30,9 @@
     { path: '/settings/users', title: 'Users', sub: true, perm: 2, blurb: 'Sign-in methods, default permissions and request limits.' },
     { path: '/settings/mediaserver', title: 'Media Server', sub: true, perm: 2, blurb: 'The media server address, sign-in, libraries and scan.' },
     { path: '/settings/notifications/email', title: 'Email', sub: true, perm: 2, blurb: 'The mail server for password resets and new accounts.' },
+    { path: '/settings/network', title: 'Network', sub: true, perm: 2, blurb: 'Proxy support, CSRF protection, DNS cache, timeout and the outgoing proxy.' },
     { path: '/settings/folders', title: 'Folders', sub: true, perm: 4, blurb: 'Root folders and External Folders.' },
-    { path: '/settings/profiles', title: 'Quality Profiles', sub: true, perm: 4, blurb: 'The profiles a request can ask for.' },
+    { path: '/settings/profiles', title: 'Profiles', sub: true, perm: 4, blurb: 'Quality profiles for movies and series.' },
     { path: '/settings/naming', title: 'Naming', sub: true, perm: 4, blurb: 'How Preview Rename names series, movie and music files.' },
     { path: '/system', title: 'System', blurb: 'Service health, modules, logs and tasks.', tools: ['Refresh'] },
     { path: '/system/solver', title: 'Solver', sub: true, blurb: 'Cloudflare-bypass sidecar (Camoucat / Camouwolf).' }
@@ -312,6 +313,10 @@
       var media = path === "/settings/mediaserver", usr = path === "/settings/users";
       open(media ? "Media Server" : usr ? "Users - Settings" : "General - Settings", path, function (p) { if (media) window.Settings.mediaServer(p); else if (usr) window.Settings.users(p); else window.Settings.general(p); }); return true;
     }
+    if (path === "/settings/network") {
+      if (!can(2)) { location.hash = "#/discover"; return true; }
+      open("Network - Settings", path, function (p) { window.Settings.network(p); }); return true;
+    }
     if (path === "/settings/notifications/email") {
       if (!can(2)) { location.hash = "#/discover"; return true; }
       open("Email - Settings", path, function (p) { window.Settings.email(p); }); return true;
@@ -322,7 +327,7 @@
     }
     if (path === "/settings/profiles") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
-      open("Quality Profiles", "/settings/profiles", function (p) { window.Profiles.page(p); }); return true;
+      open("Profiles", "/settings/profiles", function (p) { window.Profiles.page(p); }); return true;
     }
     if (path === "/settings/naming") {
       if (!can(4)) { location.hash = "#/discover"; return true; }

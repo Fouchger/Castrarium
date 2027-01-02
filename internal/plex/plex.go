@@ -52,7 +52,7 @@ func NewTV(clientID, baseURL string) *TV {
 	if baseURL == "" {
 		baseURL = DefaultTVURL
 	}
-	return &TV{base: strings.TrimRight(baseURL, "/"), clientID: clientID, hc: httpx.New(10 * time.Second)}
+	return &TV{base: strings.TrimRight(baseURL, "/"), clientID: clientID, hc: httpx.NewAPI()}
 }
 
 func (t *TV) headers(token string) http.Header {
@@ -379,7 +379,7 @@ func NewPMS(a Addr, clientID, token string) (*PMS, error) {
 	if !clientRe.MatchString(clientID) {
 		clientID = "castrarium"
 	}
-	return &PMS{base: base, token: token, clientID: clientID, hc: httpx.New(6 * time.Second)}, nil
+	return &PMS{base: base, token: token, clientID: clientID, hc: httpx.NewAPI()}, nil
 }
 
 func (p *PMS) getJSON(ctx context.Context, path string, out any) error {
