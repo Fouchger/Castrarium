@@ -217,3 +217,28 @@ func (s *Settings) ClientID(ctx context.Context, newID func() string) (string, e
 	}
 	return id, s.get(ctx, "clientId", &id)
 }
+
+// SMTP is the mail server the account e-mails (password reset, a generated password) and the test message go through.
+// The password is encrypted.
+type SMTP struct {
+	Enabled       bool   `json:"enabled"`
+	Host          string `json:"host"`
+	Port          int    `json:"port"`
+	Encryption    string `json:"encryption"` // "starttls" (default), "tls" (implicit, usually port 465) or "none"
+	User          string `json:"user"`
+	PassEnc       string `json:"passEnc,omitempty"`
+	FromAddress   string `json:"fromAddress"`
+	FromName      string `json:"fromName"`
+	AllowSelfSign bool   `json:"allowSelfSigned"`
+}
+
+// Configured reports whether a message can be sent: switched on, with a server and a sender.
+func (c SMTP) Configured() bool { return c.Enabled && c.Host != "" && c.FromAddress != "" }
+
+func (s *Settings) SMTP(ctx context.Context) (SMTP, error) {
+	c := SMTP{Port: 587, Encryption: "starttls"}
+	err := s.get(ctx, "smtp", &c)
+	return c, err
+}
+
+func (s *Settings) SaveSMTP(ctx context.Context, c SMTP) error { return s.set(ctx, "smtp", c) }

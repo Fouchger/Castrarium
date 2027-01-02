@@ -41,7 +41,7 @@ type authAPI struct {
 func newAuthAPI(db *pgxpool.Pool, rdb *redis.Client, opts Options, log *slog.Logger) *authAPI {
 	m := opts.Mailer
 	if m == nil {
-		m = noMailer{}
+		m = &smtpMailer{settings: store.NewSettings(db), box: opts.Secrets}
 	}
 	return &authAPI{
 		users: store.NewUsers(db), settings: store.NewSettings(db), sessions: auth.NewSessions(rdb),
@@ -68,6 +68,7 @@ func (a *authAPI) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/settings/main/regenerate", need(a.regenerateKey, auth.Admin))
 
 	a.mediaSettingsRoutes(mux)
+	a.smtpRoutes(mux)
 	a.jellyfinRoutes(mux)
 	a.plexRoutes(mux)
 	a.scanAPIRoutes(mux)

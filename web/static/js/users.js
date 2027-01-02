@@ -138,7 +138,7 @@
 
     function createModal() {
       var gen = false;
-      var canGen = false; // needs the mailer and an application URL, neither of which exist yet
+      var canGen = !!(pub.emailConfigured && pub.applicationUrl);
       var username = h('input', { class: 'k-input', id: 'cu-username', name: 'username', type: 'text', autocomplete: 'off' });
       var email = h('input', { class: 'k-input', id: 'cu-email', name: 'email', type: 'text', inputmode: 'email', autocomplete: 'off' });
       var genBox = h('input', { class: 'k-check', type: 'checkbox', id: 'cu-gen', name: 'genpassword', disabled: !canGen });
@@ -166,10 +166,11 @@
         onOk: function (m) {
           if (!valid()) return;
           m.busy(true, { busy: 'Creating…', idle: 'Create' });
-          A.call('POST', '/user', { username: username.value.trim(), email: email.value.trim(), password: gen ? null : pw.input.value }).then(function (r) {
+          A.call('POST', '/user', { username: username.value.trim(), email: email.value.trim(), password: gen ? '' : pw.input.value, generate: gen }).then(function (r) {
             m.busy(false, { busy: 'Creating…', idle: 'Create' });
             if (r.ok) { toast('User created successfully!', 'success'); m.close(); load(); }
             else if (r.status === 409) toast('The provided email address is already in use by another user.', 'error');
+            else if (r.status === 502) toast('The e-mail with the password could not be sent, so the user was not created.', 'error');
             else toast('Something went wrong while creating the user.', 'error');
           });
         } });
