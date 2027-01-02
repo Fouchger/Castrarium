@@ -207,6 +207,9 @@ func (s *Users) Unlink(ctx context.Context, id int64, provider string) error {
 
 // Create adds a user. The email must be unused.
 func (s *Users) Create(ctx context.Context, u User) (User, error) {
+	if u.Avatar == "" && u.JellyfinUserID != "" {
+		u.Avatar = "/avatarproxy/" + u.JellyfinUserID // the picture the media server holds, through the proxy
+	}
 	n, err := scanUser(s.db.QueryRow(ctx, `INSERT INTO users(email, username, password_hash, user_type, permissions, avatar,
 		jellyfin_user_id, jellyfin_username, jellyfin_device_id, jellyfin_auth_token, plex_id, plex_username, plex_token)
 		VALUES($1, NULLIF($2,''), NULLIF($3,''), $4, $5, $6, NULLIF($7,''), NULLIF($8,''), NULLIF($9,''), NULLIF($10,''),
@@ -347,7 +350,8 @@ func (s *Users) JellyfinDeviceFor(ctx context.Context, username string) (id int6
 // UpdateJellyfin refreshes the media-server fields of a user after a sign-in.
 func (s *Users) UpdateJellyfin(ctx context.Context, id int64, jfUsername, deviceID, tokenEnc string) error {
 	_, err := s.db.Exec(ctx, `UPDATE users SET jellyfin_username=NULLIF($2,''), jellyfin_device_id=NULLIF($3,''),
-		jellyfin_auth_token=COALESCE(NULLIF($4,''), jellyfin_auth_token), updated_at=now() WHERE id=$1`, id, jfUsername, deviceID, tokenEnc)
+		jellyfin_auth_token=COALESCE(NULLIF($4,''), jellyfin_auth_token),
+		avatar=CASE WHEN COALESCE(avatar,'')='' AND jellyfin_user_id IS NOT NULL THEN '/avatarproxy/'||jellyfin_user_id ELSE avatar END, updated_at=now() WHERE id=$1`, id, jfUsername, deviceID, tokenEnc)
 	return err
 }
 

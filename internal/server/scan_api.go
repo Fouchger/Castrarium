@@ -2,7 +2,10 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"castrarium/internal/auth"
 	"castrarium/internal/jellyfin"
@@ -159,4 +162,35 @@ func (a *authAPI) librarySync(w http.ResponseWriter, r *http.Request, isPlex boo
 	} else {
 		a.jellyfinLibraries(w, r)
 	}
+}
+
+// resolveScanTMDB finds the TMDB id of a title the media server holds without one, by its IMDb id, else (series) its
+// TVDB id, as Seerr's scanners do. It answers 0 when TMDB has no match or cannot be reached.
+func (d *discoverAPI) resolveScanTMDB(ctx context.Context, it scan.Item, mediaType string) int64 {
+	key := "movie_results"
+	if mediaType == "tv" {
+		key = "tv_results"
+	}
+	try := func(id, source string) int64 {
+		b, err := d.fetch(ctx, "/find/"+id, url.Values{"external_source": {source}}, tmdbStaticTTL)
+		if err != nil {
+			return 0
+		}
+		var res map[string][]struct {
+			ID int64 `json:"id"`
+		}
+		if json.Unmarshal(b, &res) != nil || len(res[key]) == 0 {
+			return 0
+		}
+		return res[key][0].ID
+	}
+	if it.IMDB != "" && len(it.IMDB) <= 12 {
+		if id := try(it.IMDB, "imdb_id"); id != 0 {
+			return id
+		}
+	}
+	if mediaType == "tv" && it.TVDB != 0 {
+		return try(strconv.FormatInt(it.TVDB, 10), "tvdb_id")
+	}
+	return 0
 }
