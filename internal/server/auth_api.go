@@ -130,6 +130,7 @@ func (a *authAPI) publicSettings(w http.ResponseWriter, r *http.Request) {
 		"mediaServerName":     jfName,
 		"newMediaServerLogin": m.NewMediaServerLogin,
 		"applicationUrl":      m.ApplicationURL,
+		"hideAvailable": m.HideAvailable, "hideBlocklisted": m.HideBlocklisted, "hideRequested": m.HideRequested,
 		"partialRequestsEnabled": m.PartialRequests, "enableSpecialEpisodes": m.SpecialEpisodes, "youtubeUrl": m.YoutubeURL,
 	})
 }
@@ -370,6 +371,7 @@ func mainView(m store.Main) map[string]any {
 		"mediaServerType": m.MediaServerType, "apiKeySet": m.APIKeyHash != "",
 		"locale": m.Locale, "discoverRegion": m.DiscoverRegion, "streamingRegion": m.StreamingRegion, "originalLanguage": m.OriginalLanguage,
 		"defaultQuotas": m.DefaultQuotas,
+		"hideAvailable": m.HideAvailable, "hideBlocklisted": m.HideBlocklisted, "hideRequested": m.HideRequested,
 		"cacheImages": m.CacheImages,
 		"partialRequestsEnabled": m.PartialRequests, "enableSpecialEpisodes": m.SpecialEpisodes, "youtubeUrl": m.YoutubeURL,
 	}
@@ -400,6 +402,9 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 		PartialRequests     *bool   `json:"partialRequestsEnabled"`
 		SpecialEpisodes     *bool   `json:"enableSpecialEpisodes"`
 		YoutubeURL          *string `json:"youtubeUrl"`
+		HideAvailable       *bool   `json:"hideAvailable"`
+		HideBlocklisted     *bool   `json:"hideBlocklisted"`
+		HideRequested       *bool   `json:"hideRequested"`
 		CacheImages         *bool   `json:"cacheImages"`
 	}
 	if !decode(w, r, &body) {
@@ -452,6 +457,15 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.PartialRequests != nil {
 		m.PartialRequests = *body.PartialRequests
+	}
+	if body.HideAvailable != nil {
+		m.HideAvailable = *body.HideAvailable
+	}
+	if body.HideBlocklisted != nil {
+		m.HideBlocklisted = *body.HideBlocklisted
+	}
+	if body.HideRequested != nil {
+		m.HideRequested = *body.HideRequested
 	}
 	if body.SpecialEpisodes != nil {
 		m.SpecialEpisodes = *body.SpecialEpisodes

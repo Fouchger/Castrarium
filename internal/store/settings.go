@@ -38,6 +38,9 @@ type Main struct {
 	PartialRequests     bool   `json:"partialRequestsEnabled"` // a series may be requested by season (default on)
 	SpecialEpisodes     bool   `json:"enableSpecialEpisodes"`  // season 0 may be requested (default off)
 	YoutubeURL          string `json:"youtubeUrl"`             // base address of trailer links; "" means youtube.com
+	HideAvailable       bool   `json:"hideAvailable"`   // Discover lists leave out titles that are in the library
+	HideBlocklisted     bool   `json:"hideBlocklisted"` // ... titles on the blocklist
+	HideRequested       bool   `json:"hideRequested"`   // ... titles with a waiting or approved request
 	CacheImages         bool   `json:"cacheImages"`            // keep proxied TMDB images on disk (default off)
 }
 
