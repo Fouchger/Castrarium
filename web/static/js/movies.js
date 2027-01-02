@@ -345,14 +345,43 @@
         reload();
       });
     }
-    function bulkMonitor(sel, on) {
-      eachMovie(sel, function (id) { return A.call('PUT', '/library/movies/' + id, { monitored: on }); }, sel.length + (sel.length === 1 ? ' movie' : ' movies') + (on ? ' monitored.' : ' unmonitored.'));
+    // Radarr's Edit Selected: Monitored, Quality Profile and Root Folder, each "No Change" until chosen.
+    function bulkEdit(sel) {
+      var NC = ['', 'No Change'];
+      var mon = L.selectOf([NC, ['1', 'Monitored'], ['0', 'Unmonitored']], '', function () {});
+      var prof = h('select', { class: 'lb-sel' }, h('option', { value: '', text: 'No Change' })), profRow = K.row('Quality Profile', prof);
+      profRow.hidden = true;
+      L.profileList('movie').then(function (list) {
+        if (!list.length) return;
+        list.forEach(function (p) { prof.appendChild(h('option', { value: String(p.id), text: p.name + (p.isDefault ? ' (Default)' : '') })); });
+        profRow.hidden = false;
+      });
+      var root = h('select', { class: 'lb-sel' }, h('option', { value: '', text: 'No Change' }));
+      A.call('GET', '/rootfolder?mediaType=movie').then(function (r) {
+        (r.ok ? r.data : []).forEach(function (f) { root.appendChild(h('option', { value: String(f.id), text: f.path + (f.label ? ' (' + f.label + ')' : '') })); });
+      });
+      var move = h('input', { type: 'checkbox' });
+      var mo = K.modal({ title: 'Edit Selected Movies', okText: 'Apply Changes',
+        body: h('div', { class: 'lb-form' }, K.row('Monitored', mon), profRow, K.row('Root Folder', root),
+          K.row('Move Files', move, { tip: 'Move the folders (and the files in them) to the new root folder. Without it only the saved location changes. Files are moved within one drive.' })),
+        onOk: function () {
+          var body = {};
+          if (mon.value) body.monitored = mon.value === '1';
+          if (prof.value) body.qualityProfileId = +prof.value;
+          if (root.value) { body.rootFolderId = +root.value; if (move.checked) body.moveFiles = true; }
+          if (!Object.keys(body).length) { mo.close(); return; }
+          mo.close();
+          eachMovie(sel, function (id) { return A.call('PUT', '/library/movies/' + id, body); }, sel.length + (sel.length === 1 ? ' movie' : ' movies') + ' updated.');
+        } });
+    }
+    function organize(sel) {
+      L.organizeSelected({ noun: 'Movies', base: '/library/movies', ids: sel, folders: true, titleOf: function (id) { var m = all.filter(function (x) { return x.id === id; })[0]; return m ? m.title : String(id); }, done: reload });
     }
     function bulkDelete(sel) {
       var files = h('input', { type: 'checkbox' });
       var mo = K.modal({ title: 'Delete ' + sel.length + (sel.length === 1 ? ' movie' : ' movies'), okText: 'Delete', okClass: 'danger',
         body: h('div', { class: 'lb-form' }, h('p', { text: 'This removes the movies from the library. Requests for them are kept.' }),
-          K.row('Delete the movie folders on disk', files, { tip: 'Removes the folders and the files in them.' })),
+          K.row('Delete Movie Folder', files, { tip: 'Removes the folders and the files in them.' })),
         onOk: function () {
           mo.close(); picked = {};
           eachMovie(sel, function (id) { return A.call('DELETE', '/library/movies/' + id + '?deleteFiles=' + (files.checked ? 'true' : 'false')); }, 'Movies deleted.');
@@ -364,8 +393,8 @@
       var n = ids().length, none = n === 0;
       selBar.textContent = '';
       selBar.appendChild(h('div', { class: 'sr-selbtns' },
-        h('button', { class: 'k-btn', type: 'button', text: 'Monitor', disabled: none, onclick: function () { bulkMonitor(ids(), true); } }),
-        h('button', { class: 'k-btn', type: 'button', text: 'Unmonitor', disabled: none, onclick: function () { bulkMonitor(ids(), false); } }),
+        h('button', { class: 'k-btn', type: 'button', text: 'Edit', disabled: none, onclick: function () { bulkEdit(ids()); } }),
+        h('button', { class: 'k-btn', type: 'button', text: 'Rename Files', disabled: none, onclick: function () { organize(ids()); } }),
         h('button', { class: 'k-btn danger', type: 'button', text: 'Delete', disabled: none, onclick: function () { bulkDelete(ids()); } })));
       selBar.appendChild(h('div', { class: 'sr-selcount', text: n + (n === 1 ? ' movie selected' : ' movies selected') }));
     }
