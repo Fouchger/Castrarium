@@ -32,7 +32,7 @@
     { path: '/settings/notifications/email', title: 'Email', sub: true, perm: 2, blurb: 'The mail server for password resets and new accounts.' },
     { path: '/settings/network', title: 'Network', sub: true, perm: 2, blurb: 'Proxy support, CSRF protection, DNS cache, timeout and the outgoing proxy.' },
     { path: '/settings/folders', title: 'Folders', sub: true, perm: 4, blurb: 'Root folders and External Folders.' },
-    { path: '/settings/profiles', title: 'Quality Profiles', sub: true, perm: 4, blurb: 'The profiles a request can ask for.' },
+    { path: '/settings/profiles', title: 'Profiles', sub: true, perm: 4, blurb: 'Quality profiles for movies and series.' },
     { path: '/settings/naming', title: 'Naming', sub: true, perm: 4, blurb: 'How Preview Rename names series, movie and music files.' },
     { path: '/system', title: 'System', blurb: 'Service health, modules, logs and tasks.', tools: ['Refresh'] },
     { path: '/system/solver', title: 'Solver', sub: true, blurb: 'Cloudflare-bypass sidecar (Camoucat / Camouwolf).' }
@@ -327,7 +327,7 @@
     }
     if (path === "/settings/profiles") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
-      open("Quality Profiles", "/settings/profiles", function (p) { window.Profiles.page(p); }); return true;
+      open("Profiles", "/settings/profiles", function (p) { window.Profiles.page(p); }); return true;
     }
     if (path === "/settings/naming") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
