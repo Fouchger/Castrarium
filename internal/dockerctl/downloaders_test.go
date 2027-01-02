@@ -45,12 +45,31 @@ func TestRunDownloaders(t *testing.T) {
 }
 
 func TestDownloaderStates(t *testing.T) {
-	f := &fakeRunner{outputs: map[string]string{"inspect --format {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} castrarium-gluetun": "running unhealthy\n",
-		"inspect --format {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} castrarium-qbittorrent": "Error: No such object: castrarium-qbittorrent"},
-		fail: map[string]bool{"inspect --format {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} castrarium-qbittorrent": true}}
+	f := &fakeRunner{outputs: map[string]string{"inspect --type container --format {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} castrarium-gluetun": "running unhealthy\n",
+		"inspect --type container --format {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} castrarium-qbittorrent": "Error: No such object: castrarium-qbittorrent"},
+		fail: map[string]bool{"inspect --type container --format {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} castrarium-qbittorrent": true}}
 	c := New(Config{ProjectDir: project(t), DockerHost: "tcp://socket-proxy:2375"}, f)
 	st, err := c.DownloaderStates(context.Background())
 	if err != nil || len(st) != 2 || !st[0].Running || st[0].Health != "unhealthy" || st[1].Exists {
 		t.Fatalf("states: %+v %v", st, err)
+	}
+}
+
+func TestFailureReason(t *testing.T) {
+	out := " Container castrarium-gluetun  Starting\n Container castrarium-gluetun  Started\n Container castrarium-gluetun  Waiting\nservice \"gluetun\" is unhealthy\ndependency failed to start: container castrarium-gluetun is unhealthy\n"
+	if got := failureReason(out); got != "dependency failed to start: container castrarium-gluetun is unhealthy" {
+		t.Fatalf("reason: %q", got)
+	}
+	if got := failureReason("Error response from daemon: pull access denied\n"); got != "pull access denied" {
+		t.Fatalf("reason: %q", got)
+	}
+	if got := failureReason(" Container x  Started\n"); got != "" {
+		t.Fatalf("no reason in the output: %q", got)
+	}
+	f := &envFake{fakeRunner: fakeRunner{outputs: map[string]string{"compose": out}, fail: map[string]bool{"compose": true}}}
+	c := New(Config{ProjectDir: project(t), ProjectName: "castrarium", HostDir: "/srv/c", DockerHost: "tcp://socket-proxy:2375"}, f)
+	_, err := c.RunDownloaders(context.Background(), "start", nil)
+	if err == nil || !strings.Contains(err.Error(), "castrarium-gluetun is unhealthy") || strings.Contains(err.Error(), "exit") {
+		t.Fatalf("the error must carry the reason, not the exit status: %v", err)
 	}
 }

@@ -78,7 +78,28 @@ func (c *Controller) RunDownloaders(ctx context.Context, action string, env []st
 	} else {
 		return "", errors.New("this runner cannot pass the VPN settings to compose")
 	}
+	if err != nil {
+		if why := failureReason(string(out)); why != "" {
+			err = errors.New(why)
+		}
+	}
 	return tail(string(out), 12), err
+}
+
+// failureReason picks the line of compose's output that says why it failed ("dependency failed to start: container
+// castrarium-gluetun is unhealthy"), so the page shows it instead of "exit status 1". Empty when nothing in the output
+// looks like a reason.
+func failureReason(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(lines[i])
+		low := strings.ToLower(l)
+		if l != "" && (strings.Contains(low, "dependency failed") || strings.Contains(low, "unhealthy") || strings.Contains(low, "error") ||
+			strings.Contains(low, "denied") || strings.Contains(low, "failed") || strings.Contains(low, "no such") || strings.Contains(low, "cannot")) {
+			return strings.TrimPrefix(l, "Error response from daemon: ")
+		}
+	}
+	return ""
 }
 
 // State is one downloader container as docker reports it.
@@ -97,7 +118,9 @@ func (c *Controller) DownloaderStates(ctx context.Context) ([]State, error) {
 	}
 	var out []State
 	for _, name := range []string{GluetunContainer, QBittorrentContainer} {
-		raw, err := c.run.Run(ctx, "docker", "inspect", "--format", `{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}`, name)
+		// --type container: without it docker also looks for an image, a network, a service... when there is no such container,
+		// and the socket proxy answers 403 to the lookups it does not allow (issue #574).
+		raw, err := c.run.Run(ctx, "docker", "inspect", "--type", "container", "--format", `{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}`, name)
 		s := State{Name: name}
 		if err != nil {
 			if strings.Contains(strings.ToLower(string(raw)), "no such") {
