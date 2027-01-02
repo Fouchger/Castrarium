@@ -174,9 +174,10 @@ func (d *discoverAPI) updateRequest(w http.ResponseWriter, r *http.Request) {
 			} `json:"seasons"`
 		}
 		_ = json.Unmarshal(b, &tv)
+		_, special := d.requestPrefs(ctx)
 		valid := map[int]bool{}
 		for _, s := range tv.Seasons {
-			if s.N > 0 {
+			if s.N > 0 || (s.N == 0 && special) {
 				valid[s.N] = true
 			}
 		}

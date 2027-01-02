@@ -602,3 +602,48 @@ func TestManageMedia(t *testing.T) {
 		t.Fatal("clearing one title must not touch another")
 	}
 }
+
+// Settings > General: Allow Partial Series Requests and Allow Special Episodes Requests shape a series request.
+func TestRequestSeasonSwitches(t *testing.T) {
+	e := setupTitles(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	ann, _ := e.member(t, o, "ann@example.com", auth.Request)
+	seasons := func(body map[string]any) []any { return body["seasons"].([]any) }
+
+	// defaults: partial on, specials off, public for the page
+	_, pub := e.client().do("GET", "/api/v1/settings/public", nil)
+	if pub["partialRequestsEnabled"] != true || pub["enableSpecialEpisodes"] != false || pub["youtubeUrl"] != "" {
+		t.Fatalf("public defaults: %v", pub)
+	}
+	code, _ := ann.do("POST", "/api/v1/request", map[string]any{"mediaType": "tv", "mediaId": 20, "seasons": []int{0}})
+	want(t, "season 0 while off", code, 400)
+
+	// specials on: season 0 can be requested, and "all" includes it
+	code, _ = o.do("POST", "/api/v1/settings/main", map[string]any{"enableSpecialEpisodes": true})
+	want(t, "specials on", code, 200)
+	code, r := ann.do("POST", "/api/v1/request", map[string]any{"mediaType": "tv", "mediaId": 20, "seasons": []int{0}})
+	want(t, "season 0 while on", code, 201)
+	if s := seasons(r); len(s) != 1 || s[0].(map[string]any)["seasonNumber"].(float64) != 0 {
+		t.Fatalf("seasons = %v", s)
+	}
+
+	// partial off: whatever is sent, the whole series (minus what is already requested) is requested
+	code, _ = o.do("POST", "/api/v1/settings/main", map[string]any{"partialRequestsEnabled": false})
+	want(t, "partial off", code, 200)
+	code, r = ann.do("POST", "/api/v1/request", map[string]any{"mediaType": "tv", "mediaId": 20, "seasons": []int{2}})
+	want(t, "whole series", code, 201)
+	if s := seasons(r); len(s) != 3 {
+		t.Fatalf("seasons = %v", s)
+	}
+
+	// the YouTube address
+	code, _ = o.do("POST", "/api/v1/settings/main", map[string]any{"youtubeUrl": "not a url"})
+	want(t, "bad youtube url", code, 400)
+	code, v := o.do("POST", "/api/v1/settings/main", map[string]any{"youtubeUrl": "https://yt.example.com/watch?v="})
+	want(t, "youtube url", code, 200)
+	if v["youtubeUrl"] != "https://yt.example.com/watch?v=" {
+		t.Fatalf("youtubeUrl = %v", v["youtubeUrl"])
+	}
+}
