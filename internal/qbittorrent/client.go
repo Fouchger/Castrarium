@@ -1,0 +1,195 @@
+// Package qbittorrent is a small client for qBittorrent's Web API v2 and the writer of its qBittorrent.conf. It is
+// written from qBittorrent's public Web API documentation; nothing is ported from another project.
+//
+// Castrarium touches only what it owns: its own categories and its own tagged torrents. It never lists, pauses or
+// deletes anything else.
+package qbittorrent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Errors a caller can tell apart: the address does not answer (the VPN or the container is down) or the sign-in is refused.
+var (
+	ErrUnreachable = errors.New("qBittorrent does not answer")
+	ErrLogin       = errors.New("qBittorrent refused the user name or password")
+)
+
+// Client talks to one qBittorrent Web UI.
+type Client struct {
+	base string
+	user string
+	pass string
+	hc   *http.Client
+}
+
+// New returns a client for base (http://gluetun:8080). A nil hc gets a client with a cookie jar and a short timeout.
+func New(base, user, pass string, hc *http.Client) *Client {
+	if hc == nil {
+		jar, _ := cookiejar.New(nil)
+		hc = &http.Client{Timeout: 10 * time.Second, Jar: jar}
+	} else if hc.Jar == nil {
+		jar, _ := cookiejar.New(nil)
+		c := *hc
+		c.Jar = jar
+		hc = &c
+	}
+	return &Client{base: strings.TrimRight(base, "/"), user: user, pass: pass, hc: hc}
+}
+
+func (c *Client) do(ctx context.Context, method, path string, form url.Values) ([]byte, int, error) {
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api/v2"+path, body)
+	if err != nil {
+		return nil, 0, err
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, 0, fmt.Errorf("%w: %v", ErrUnreachable, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	return b, resp.StatusCode, nil
+}
+
+// Login signs in; the session cookie is kept by the client.
+func (c *Client) Login(ctx context.Context) error {
+	b, code, err := c.do(ctx, http.MethodPost, "/auth/login", url.Values{"username": {c.user}, "password": {c.pass}})
+	if err != nil {
+		return err
+	}
+	// qBittorrent answers 200 with "Ok." (older versions) or 204 with no body (newer ones) when the sign-in worked.
+	switch {
+	case code == http.StatusForbidden:
+		return fmt.Errorf("%w (too many failed sign-ins lock the address out for a while)", ErrLogin)
+	case code == http.StatusUnauthorized:
+		return ErrLogin
+	case code == http.StatusNoContent:
+		return nil
+	case code != http.StatusOK:
+		return fmt.Errorf("%w: the Web UI answered %d", ErrUnreachable, code)
+	case !strings.HasPrefix(strings.TrimSpace(string(b)), "Ok"):
+		return ErrLogin
+	}
+	return nil
+}
+
+func (c *Client) get(ctx context.Context, path string, into any) error {
+	b, code, err := c.do(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return err
+	}
+	if code == http.StatusForbidden || code == http.StatusUnauthorized {
+		return ErrLogin
+	}
+	if code != http.StatusOK {
+		return fmt.Errorf("qBittorrent answered %d for %s", code, path)
+	}
+	if into == nil {
+		return nil
+	}
+	if s, ok := into.(*string); ok {
+		*s = strings.TrimSpace(string(b))
+		return nil
+	}
+	return json.Unmarshal(b, into)
+}
+
+func (c *Client) post(ctx context.Context, path string, form url.Values) error {
+	_, code, err := c.do(ctx, http.MethodPost, path, form)
+	if err != nil {
+		return err
+	}
+	if code == http.StatusForbidden || code == http.StatusUnauthorized {
+		return ErrLogin
+	}
+	if code != http.StatusOK {
+		return fmt.Errorf("qBittorrent answered %d for %s", code, path)
+	}
+	return nil
+}
+
+// Info is what the Test button shows.
+type Info struct {
+	Version    string `json:"version"`
+	APIVersion string `json:"apiVersion"`
+	SavePath   string `json:"savePath"`
+}
+
+// Test signs in and reads the version and the default save path.
+func (c *Client) Test(ctx context.Context) (Info, error) {
+	var in Info
+	if err := c.Login(ctx); err != nil {
+		return in, err
+	}
+	if err := c.get(ctx, "/app/version", &in.Version); err != nil {
+		return in, err
+	}
+	_ = c.get(ctx, "/app/webapiVersion", &in.APIVersion)
+	var prefs struct {
+		SavePath string `json:"save_path"`
+	}
+	if err := c.get(ctx, "/app/preferences", &prefs); err != nil {
+		return in, err
+	}
+	in.SavePath = prefs.SavePath
+	return in, nil
+}
+
+// Category is a qBittorrent category as its Web API shows it.
+type Category struct {
+	Name     string `json:"name"`
+	SavePath string `json:"savePath"`
+}
+
+// Categories lists the categories qBittorrent has.
+func (c *Client) Categories(ctx context.Context) (map[string]Category, error) {
+	var out map[string]Category
+	if err := c.get(ctx, "/torrents/categories", &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// EnsureCategories creates each wanted category that is missing and corrects the save path of one that differs. It
+// touches only the names in want and reports how many it created and changed.
+func (c *Client) EnsureCategories(ctx context.Context, want []Category) (created, changed int, err error) {
+	if err = c.Login(ctx); err != nil {
+		return
+	}
+	have, err := c.Categories(ctx)
+	if err != nil {
+		return
+	}
+	for _, w := range want {
+		cur, ok := have[w.Name]
+		switch {
+		case !ok:
+			if err = c.post(ctx, "/torrents/createCategory", url.Values{"category": {w.Name}, "savePath": {w.SavePath}}); err != nil {
+				return
+			}
+			created++
+		case strings.TrimRight(cur.SavePath, "/") != strings.TrimRight(w.SavePath, "/"):
+			if err = c.post(ctx, "/torrents/editCategory", url.Values{"category": {w.Name}, "savePath": {w.SavePath}}); err != nil {
+				return
+			}
+			changed++
+		}
+	}
+	return
+}

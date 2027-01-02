@@ -281,3 +281,69 @@ func (s *Settings) Network(ctx context.Context) (Network, error) {
 }
 
 func (s *Settings) SaveNetwork(ctx context.Context, n Network) error { return s.set(ctx, "network", n) }
+
+// Downloaders is the setup of the download pipeline (Settings > Downloaders): the VPN container (gluetun) and
+// qBittorrent behind it. Every secret is stored sealed (the *Enc fields) and is never sent back by the API.
+type Downloaders struct {
+	VPN struct {
+		Provider        string   `json:"provider"` // gluetun's VPN_SERVICE_PROVIDER, e.g. "mullvad"
+		Type            string   `json:"type"`     // openvpn or wireguard
+		OpenVPNUser     string   `json:"openvpnUser"`
+		OpenVPNPassEnc  string   `json:"openvpnPassEnc,omitempty"`
+		WGPrivateKeyEnc string   `json:"wgPrivateKeyEnc,omitempty"`
+		WGAddresses     string   `json:"wgAddresses"`
+		WGPresharedEnc  string   `json:"wgPresharedEnc,omitempty"`
+		WGPublicKey     string   `json:"wgPublicKey"` // the server's public key: not a secret
+		EndpointIP      string   `json:"endpointIp"`
+		EndpointPort    int      `json:"endpointPort"`
+		Countries       []string `json:"countries"`
+		Firewall        bool     `json:"firewall"`
+		Timezone        string   `json:"timezone"`
+		LogLevel        string   `json:"logLevel"`
+	} `json:"vpn"`
+	QBT struct {
+		URL       string `json:"url"` // how Castrarium reaches the Web UI: http://gluetun:8080
+		User      string `json:"user"`
+		PassEnc   string `json:"passEnc,omitempty"`
+		SavePath  string `json:"savePath"`
+		TempPath  string `json:"tempPath"`
+		Port      int    `json:"port"`
+	} `json:"qbt"`
+	Categories []DownloaderCategory `json:"categories"`
+}
+
+// DownloaderCategory is one qBittorrent category Castrarium manages: its name and where its downloads go.
+type DownloaderCategory struct {
+	Name     string `json:"name"`
+	SavePath string `json:"savePath"`
+}
+
+// DefaultDownloaders is what the page starts with: the categories of the Sonarr/Radarr/Lidarr convention and qBittorrent's
+// defaults from the project owner's own setup.
+func DefaultDownloaders() Downloaders {
+	var d Downloaders
+	d.VPN.Type = "wireguard"
+	d.VPN.Firewall = true
+	d.VPN.Timezone = "UTC"
+	d.VPN.LogLevel = "info"
+	d.VPN.Countries = []string{}
+	d.QBT.URL = "http://gluetun:8080"
+	d.QBT.User = "castrarium"
+	d.QBT.SavePath = "/data/downloads/torrents/others/"
+	d.QBT.TempPath = "/data/downloads/torrents/incomplete/"
+	d.QBT.Port = 6881
+	for _, app := range []string{"radarr", "sonarr", "lidarr"} {
+		d.Categories = append(d.Categories,
+			DownloaderCategory{Name: app + "-download", SavePath: "/data/downloads/" + app + "/download"},
+			DownloaderCategory{Name: app + "-complete", SavePath: "/data/downloads/" + app + "/complete"})
+	}
+	return d
+}
+
+func (s *Settings) Downloaders(ctx context.Context) (Downloaders, error) {
+	d := DefaultDownloaders()
+	err := s.get(ctx, "downloaders", &d)
+	return d, err
+}
+
+func (s *Settings) SaveDownloaders(ctx context.Context, d Downloaders) error { return s.set(ctx, "downloaders", d) }
