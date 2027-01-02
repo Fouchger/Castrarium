@@ -36,7 +36,8 @@ type discoverAPI struct {
 	cproxy   coverProxyCache // covers of artists that are not in the library yet; see library_music_coverproxy.go
 
 	settings *store.Settings // for the Play on Plex/Jellyfin link; nil in tests that do not need it
-	rat      *ratingClient   // Rotten Tomatoes and IMDb lookups; nil means the real services
+	rat      *ratingClient   // Rotten Tomatoes lookups; nil means the real service
+	imdb     *imdbRatings    // the IMDb rating from the local table; nil means none
 }
 
 const (

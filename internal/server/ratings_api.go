@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -25,13 +24,11 @@ import (
 )
 
 // Ratings from Rotten Tomatoes and IMDb, as Seerr does it (server/api/rating). Both are best effort:
-// RT is found by searching the public Algolia index its own site uses, IMDb through the Radarr metadata
-// proxy. Each call has a 5 second limit, answers are cached for 24 hours, and a failure only means that
-// the rating is missing. The only hosts called are the two below.
+// RT is found by searching the public Algolia index its own site uses; IMDb comes from Castrarium's own table (imdb_ratings.go). Each call has a 5 second limit, answers are cached for 24 hours, and a failure only means that
+// the rating is missing. The only host called here is the one below.
 
 const (
 	algoliaBase = "https://79frdp12pn-dsn.algolia.net"
-	radarrBase  = "https://api.radarr.video"
 	ratingTTL   = 24 * time.Hour
 	ratingWait  = 5 * time.Second
 	// These two are the public, search-only credentials that the Rotten Tomatoes website sends from every
@@ -43,14 +40,13 @@ const (
 type ratingClient struct {
 	hc          *http.Client
 	algoliaBase string
-	radarrBase  string
 }
 
 func (d *discoverAPI) ratingsClient() *ratingClient {
 	if d.rat != nil {
 		return d.rat
 	}
-	return &ratingClient{hc: httpx.New(ratingWait), algoliaBase: algoliaBase, radarrBase: radarrBase}
+	return &ratingClient{hc: httpx.New(ratingWait), algoliaBase: algoliaBase}
 }
 
 // RTRating is Seerr's RTRating.
@@ -268,44 +264,14 @@ var (
 	imdbRe   = regexp.MustCompile(`^tt[0-9]{1,10}$`)
 )
 
-// imdbLookup asks the Radarr metadata proxy for the movie's IMDb rating.
-func (c *ratingClient) imdbLookup(ctx context.Context, imdbID string) (*IMDBRating, error) {
-	if !imdbRe.MatchString(imdbID) {
-		return nil, nil
+// imdbLookup reads the rating and the votes from Castrarium's own table (imdb_ratings, see imdb_ratings.go). The title comes from
+// TMDB. It gives nil when there is no rating for the title, or when the switch is off.
+func (d *discoverAPI) imdbLookup(ctx context.Context, imdbID, title string) *IMDBRating {
+	rating, votes, ok := d.imdb.lookup(ctx, imdbID)
+	if !ok {
+		return nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.radarrBase+"/v1/movie/imdb/"+imdbID, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	resp, err := c.hc.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
-		return nil, nil
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("radarr proxy: status %d", resp.StatusCode)
-	}
-	var data []struct {
-		ImdbID       string `json:"ImdbId"`
-		Title        string `json:"Title"`
-		MovieRatings struct {
-			Imdb *struct {
-				Count int     `json:"Count"`
-				Value float64 `json:"Value"`
-			} `json:"Imdb"`
-		} `json:"MovieRatings"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&data); err != nil {
-		return nil, err
-	}
-	if len(data) == 0 || data[0].ImdbID != imdbID || data[0].MovieRatings.Imdb == nil {
-		return nil, nil
-	}
-	return &IMDBRating{Title: data[0].Title, URL: "https://www.imdb.com/title/" + imdbID, CriticsScore: data[0].MovieRatings.Imdb.Value, CriticsScoreCount: data[0].MovieRatings.Imdb.Count}, nil
+	return &IMDBRating{Title: title, URL: "https://www.imdb.com/title/" + imdbID, CriticsScore: rating, CriticsScoreCount: votes}
 }
 
 // ---- handlers ----
@@ -329,7 +295,7 @@ func (d *discoverAPI) movieRatings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	key := "ratings:v1:movie:" + id
+	key := "ratings:v2:movie:" + id
 	if b, ok := d.blobs.Get(ctx, key); ok {
 		if len(b) == 0 || string(b) == "{}" {
 			noRatings(w, "No ratings found.")
@@ -354,16 +320,12 @@ func (d *discoverAPI) movieRatings(w http.ResponseWriter, r *http.Request) {
 	cctx, cancel := context.WithTimeout(ctx, ratingWait)
 	defer cancel()
 	var rt *RTRating
-	var im *IMDBRating
-	var rtErr, imErr error
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); rt, rtErr = c.rtLookup(cctx, "movie", m.Title, yearOf(m.ReleaseDate)) }()
-	go func() { defer wg.Done(); im, imErr = c.imdbLookup(cctx, m.ImdbID) }()
-	wg.Wait()
-	if rtErr != nil || imErr != nil {
-		d.log.Debug("ratings lookup failed", "rt", rtErr, "imdb", imErr)
+	var rtErr error
+	rt, rtErr = c.rtLookup(cctx, "movie", m.Title, yearOf(m.ReleaseDate))
+	if rtErr != nil {
+		d.log.Debug("ratings lookup failed", "rt", rtErr)
 	}
+	im := d.imdbLookup(ctx, m.ImdbID, m.Title)
 	out := map[string]any{}
 	if rt != nil {
 		out["rt"] = rt
@@ -371,7 +333,7 @@ func (d *discoverAPI) movieRatings(w http.ResponseWriter, r *http.Request) {
 	if im != nil {
 		out["imdb"] = im
 	}
-	if rtErr == nil && imErr == nil { // a failed lookup is not remembered
+	if rtErr == nil { // a failed lookup is not remembered
 		b, _ := json.Marshal(out)
 		d.blobs.Set(ctx, key, b, ratingTTL)
 	}

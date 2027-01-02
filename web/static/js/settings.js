@@ -69,8 +69,8 @@
   function general(container) {
     var wrap = pageShell(container, 'General', 'The settings of the application itself.');
     wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
-    Promise.all([A.call('GET', '/settings/main'), lists(), A.call('GET', '/system/update')]).then(function (both) {
-      var r = both[0], L = both[1], up = both[2] && both[2].ok ? both[2].data : null;
+    Promise.all([A.call('GET', '/settings/main'), lists(), A.call('GET', '/system/update'), A.call('GET', '/system/imdb-ratings')]).then(function (both) {
+      var r = both[0], L = both[1], up = both[2] && both[2].ok ? both[2].data : null, imdb = both[3] && both[3].ok ? both[3].data : null;
       wrap.removeChild(wrap.lastChild);
       if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the settings.')); return; }
       var m = r.data, server = NAMES[m.mediaServerType] || 'Media Server';
@@ -118,6 +118,12 @@
       box.appendChild(K.row('Allow Partial Series Requests', h('div', {}, partial, h('div', { class: 'dc-sub', text: 'When off, a series can only be requested as a whole.' }))));
       box.appendChild(K.row('Allow Special Episodes Requests', h('div', {}, special, h('div', { class: 'dc-sub', text: 'Lets season 0 (specials) be requested.' }))));
       box.appendChild(ytRow);
+      var imdbCb = null;
+      if (imdb) {
+        imdbCb = h('input', { type: 'checkbox', checked: !!imdb.setting, disabled: !!imdb.forcedOff });
+        var when = imdb.importedAt ? 'Last updated ' + window.UIFormat.dateTime(imdb.importedAt) + ' (' + new Intl.NumberFormat('en').format(imdb.rows) + ' titles).' : 'Not downloaded yet.';
+        box.appendChild(K.row('IMDb Ratings', h('div', {}, imdbCb, h('div', { class: 'dc-sub', text: 'Download IMDb\u2019s public ratings file once a day (about 7 MB) and show the IMDb rating on movies from it. ' + (imdb.forcedOff ? 'Turned off with CASTRARIUM_IMDB_RATINGS=off, which wins over this switch. ' : '') + when + (imdb.error ? ' Last error: ' + imdb.error : '') }), h('div', { class: 'dc-sub', text: imdb.attribution }))));
+      }
       var verCb = null;
       if (up) {
         verCb = h('input', { type: 'checkbox', checked: !!up.setting, disabled: !!up.forcedOff });
@@ -134,6 +140,7 @@
           save.disabled = false;
           if (!r.ok) { err(code(r) === 'INVALID_URL' ? 'You must provide a valid URL' : (code(r) || 'Could not save.')); return; }
           var pub = window.App.pub; pub.hideAvailable = hideA.checked; pub.hideBlocklisted = hideB.checked; pub.hideRequested = hideR.checked; pub.partialRequestsEnabled = partial.checked; pub.enableSpecialEpisodes = special.checked; pub.youtubeUrl = r.data.youtubeUrl || '';
+          if (imdbCb && !imdb.forcedOff && imdbCb.checked !== !!imdb.setting) A.call('PUT', '/system/imdb-ratings', { enabled: imdbCb.checked }).then(function (x) { if (x.ok) imdb.setting = imdbCb.checked; });
           if (verCb && !up.forcedOff && verCb.checked !== !!up.setting) A.call('PUT', '/system/update', { enabled: verCb.checked }).then(function (x) { if (x.ok) up.setting = verCb.checked; });
           window.App.pub.applicationTitle = title.value.trim() || 'Castrarium'; K.setTitle(); // the tab follows the new name at once
           toast('success', 'General settings saved successfully!');
