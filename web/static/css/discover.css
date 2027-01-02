@@ -579,3 +579,19 @@ button.sr-chip { cursor: pointer; } button.sr-chip:hover:not(:disabled) { backgr
 .sr-stchip.continuing { background: rgba(35,140,70,.9); } .sr-stchip.upcoming { background: rgba(40,110,200,.9); } .sr-stchip.ended { background: rgba(120,120,130,.9); }
 .sr-chipsel { display: flex; flex-direction: column; gap: 4px; } .sr-chipsel label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .lb-imp-links { margin-top: 6px; display: flex; gap: 10px; align-items: center; } .lb-imp-links .k-btn { padding: 2px 10px; font-size: 12px; } .lb-imp-view { font-size: 12px; }
+/* Settings > Profiles */
+.qp-tabs { display: flex; gap: 8px; margin: 8px 0 12px; }
+.qp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.qp-card { border: 1px solid var(--hairline); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--paperWarm, transparent); text-align: left; }
+.qp-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 16px; }
+.qp-chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; align-content: flex-start; }
+.qp-add { align-items: center; justify-content: center; flex-direction: row; cursor: pointer; border-style: dashed; min-height: 80px; color: inherit; font: inherit; }
+.k-modal.qp-wide { width: min(640px, 94vw); max-height: 92vh; overflow-y: auto; }
+.qp-qhead { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.qp-check { display: flex; align-items: center; gap: 8px; }
+.qp-list { border: 1px solid var(--hairline); border-radius: 6px; margin-top: 8px; }
+.qp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--hairline); }
+.qp-row.in { padding-left: 32px; background: rgba(127,127,127,.06); }
+.qp-group { border-bottom: 1px solid var(--hairline); } .qp-group > .qp-row { border-bottom: 1px solid var(--hairline); font-weight: 600; }
+.qp-name { display: flex; align-items: center; gap: 8px; } .qp-acts { display: flex; align-items: center; gap: 4px; }
+.qp-groupbar { margin: 8px 0; }
