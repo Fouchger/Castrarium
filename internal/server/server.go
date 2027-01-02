@@ -49,6 +49,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	if deps.DB != nil {
 		go da.tagBlocklistDaily()
 		go da.watchlistLoop(api.users, api.openPlexToken, api.plexClientID, opts.PlexDiscoverURL)
+		go da.importListLoop(api.users, api.openPlexToken, api.plexClientID, opts.PlexDiscoverURL)
 	}
 	if opts.MusicBrainz != nil {
 		da.mb = opts.MusicBrainz
@@ -78,6 +79,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	s.music = newLibraryMusic(da)
 	s.music.routes(s.mux)
 	newNamingAPI(da).routes(s.mux)
+	da.importListRoutes(s.mux, api.users, api.openPlexToken, api.plexClientID, opts.PlexDiscoverURL)
 	ctl := opts.Docker
 	if ctl == nil {
 		ctl = dockerctl.New(dockerctl.FromEnv(), nil)

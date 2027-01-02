@@ -17,7 +17,7 @@ var ErrNotFound = errors.New("tmdb: not found")
 // request input, and this keeps the client from being pointed at anything else.
 var getPaths = regexp.MustCompile(`^/(discover/(movie|tv)|trending/(all|movie|tv)/(day|week)|genre/(movie|tv)/list|` +
 	`search/(keyword|company|movie|tv|multi)|find/((tt|nm)[0-9]{7,10}|[0-9]{1,12})|configuration/(languages|countries)|watch/providers/(regions|movie|tv)|` +
-	`(movie|tv|company|network|collection)/[0-9]{1,12}|keyword/[0-9]{1,12}|person/[0-9]{1,12}(/combined_credits)?|` +
+	`(movie|tv|company|network|collection)/[0-9]{1,12}|list/[0-9]{1,12}|movie/(popular|top_rated|upcoming|now_playing)|tv/(popular|top_rated|on_the_air|airing_today)|keyword/[0-9]{1,12}|person/[0-9]{1,12}(/combined_credits)?|` +
 	`(movie|tv)/[0-9]{1,12}/(recommendations|similar)|tv/[0-9]{1,12}/season/[0-9]{1,3}|tv/[0-9]{1,12}/episode_groups|tv/episode_group/[0-9a-f]{8,40})$`)
 
 // Get calls a whitelisted TMDB path and returns the raw JSON body. The API key is added here and never
