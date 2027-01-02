@@ -33,6 +33,7 @@ func newLibrarySeries(d *discoverAPI) *librarySeries { return &librarySeries{d: 
 func (ls *librarySeries) routes(mux *http.ServeMux) {
 	read := func(f http.HandlerFunc) http.Handler { return need(f) }
 	write := func(f http.HandlerFunc) http.Handler { return need(f, auth.ManageSettings) }
+	ls.wantedRoutes(mux)
 	mux.Handle("GET /api/v1/library/series", read(ls.list))
 	mux.Handle("GET /api/v1/library/series/lookup", read(ls.lookup))
 	mux.Handle("GET /api/v1/library/series/refresh/status", read(ls.refreshStatus))
