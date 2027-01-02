@@ -583,3 +583,50 @@ func (a *downloadersAPI) writeConf(d store.Downloaders) error {
 	}
 	return os.Rename(tmp, file)
 }
+
+// ensureTrackerCategories is called when an indexer is saved. If its Cardigann definition is a tracker that has its own
+// qBittorrent categories (torrentleech_movies and so on), they are added to the categories Castrarium manages, so the
+// Downloaders page lists them, and are created in qBittorrent when it can be reached. Nothing is removed when an indexer
+// is deleted: the folders may hold downloads. It never fails the indexer's save; a problem is logged and the categories
+// are applied the next time Apply is pressed on the Downloaders page.
+func ensureTrackerCategories(ctx context.Context, set *store.Settings, box *secrets.Box, httpc *http.Client, log *slog.Logger, definitionID string) {
+	want := qbittorrent.TrackerCategories(definitionID)
+	if len(want) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	d, err := set.Downloaders(ctx)
+	if err != nil {
+		log.Warn("tracker categories: reading the downloader settings failed", "err", err)
+		return
+	}
+	have := map[string]bool{}
+	for _, c := range d.Categories {
+		have[c.Name] = true
+	}
+	added := false
+	for _, c := range want {
+		if !have[c.Name] {
+			d.Categories = append(d.Categories, store.DownloaderCategory{Name: c.Name, SavePath: c.SavePath})
+			added = true
+		}
+	}
+	if added {
+		if err := set.SaveDownloaders(ctx, d); err != nil {
+			log.Warn("tracker categories: saving the downloader settings failed", "err", err)
+			return
+		}
+	}
+	// qBittorrent is only asked when it has been set up and its password is known.
+	if d.QBT.PassEnc == "" || d.QBT.URL == "" || box == nil {
+		return
+	}
+	pass, err := box.Open(d.QBT.PassEnc)
+	if err != nil {
+		return
+	}
+	if _, _, err := qbittorrent.New(d.QBT.URL, d.QBT.User, pass, httpc).EnsureCategories(ctx, want); err != nil {
+		log.Info("tracker categories: qBittorrent was not reached; they are created when the categories are applied", "definition", definitionID, "err", err)
+	}
+}

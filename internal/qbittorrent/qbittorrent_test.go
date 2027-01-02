@@ -123,3 +123,13 @@ func TestClient(t *testing.T) {
 		t.Fatalf("a closed server must be ErrUnreachable: %v", err)
 	}
 }
+
+func TestTrackerCategories(t *testing.T) {
+	got := TrackerCategories("torrentleech")
+	if len(got) != 3 || got[0] != (Category{"torrentleech_movies", "/data/downloads/torrentleech/movies"}) || got[1].Name != "torrentleech_tv" || got[2].Name != "torrentleech_music" {
+		t.Fatalf("torrentleech: %v", got)
+	}
+	if TrackerCategories("fixture") != nil || TrackerCategories("") != nil {
+		t.Fatal("a tracker without its own categories must get none")
+	}
+}
