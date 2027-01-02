@@ -1,7 +1,7 @@
 # Indexers
 
 **Indexers** are the search engines for torrents and usenet. Castrarium can now connect to them and search them, but it
-**does not download anything yet**. The Indexers page is for administrators only (it needs the **Manage Settings**
+**does not import or download by itself**. The Indexers page is for administrators only (it needs the **Manage Settings**
 permission); other people do not see it.
 
 ## What you can add
@@ -53,10 +53,16 @@ with the most seeders first. Each row shows the title, the indexer, the size, th
 **Freeleech** is marked when the indexer says so. Above the list you see how many indexers answered and which failed and why.
 If one indexer is down the others still answer.
 
+## Searching from a title page, and the query limit
+
+You can also search for one title: **Search** on a series page (and on each season), an album page, or the magnifying glass on the Movies list. The window asks your indexers by the title's ids and its name, has a **category** drop-down, and for a series **Season** and **Episode** boxes. Asking again within 10 minutes is answered from a cache (it says how old; **Search again** asks afresh). Each indexer has a **Query Limit** on its form: searches per hour, 0 means none; an indexer over it is left out with a line saying so. On the Indexers page a **category** drop-down sits next to the search box.
+
+With the **Manage Downloads** permission each torrent has a **Grab** button that sends it to qBittorrent: see [Downloaders](Downloaders.md).
+
 ## What is not there yet
 
-- **No downloading.** You cannot send a result to a download client yet, and there is no link to a downloader.
-- **No searching from a movie, series or album page**, and nothing searches by itself. Monitoring still does nothing.
+- **Downloading needs a set-up downloader.** Until you set up qBittorrent (see [Downloaders](Downloaders.md)) there is nowhere to send a result, and **a finished download is not imported into your library yet**.
+- **Nothing searches by itself.** Monitoring still does nothing.
 - **Only Torznab and Newznab addresses**, as above.
 - It has **not been tried against a real indexer** by the developers yet, only against a test stand-in.
 

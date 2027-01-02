@@ -7,6 +7,9 @@ profile.
 
 The list names each person the way Seerr does: their username if they set one, else their Jellyfin or Emby name, else
 their Plex name, else their email address. The email is shown underneath, unless it is the same as the name.
+The **Requests** column shows how many requests the person has made, and sorting by it sorts by that number. A person's profile has a **Total Requests** card and, once they have made requests, a **Recent Requests** row with their latest ten.
+
+A person who signed in with **Jellyfin or Emby** shows the picture their media server holds, as in Seerr. Someone without one keeps their initials.
 
 ## Add people
 
@@ -59,9 +62,12 @@ As in Seerr, you can limit how many requests a person makes in a number of days.
   types need Manage Issues or Create Issues. Discord takes one or more **user IDs** (17 to 20 digits each; **Add User ID**
   adds a row). Pushbullet needs an **Access Token**, and Pushover an application token and a user key (30 letters or
   digits each). A message under the field says what is wrong. Tokens are stored encrypted and shown masked. **Castrarium
-  does not send notifications yet** (a banner says so), and the "auto-request" watchlist switches do nothing yet.
+  does not send notifications yet** (a banner says so).
+- **Auto-Request Movies** and **Auto-Request Series** (on your profile, for people who signed in with **Plex** and have the Auto-Request permission) now work, as Seerr's Plex Watchlist Sync. Every **3 minutes** Castrarium reads the newest 20 titles on your Plex watchlist and requests them for you through the **ordinary request rules**: a title that is blocklisted, already in the library, already requested or over your request limit is skipped quietly, and auto-approve applies as usual. Each title is auto-requested **once per person**: if your auto-request was declined it is not asked for again (if someone deletes it, it can come back on the next run). These requests are marked as automatic.
 - Use **Delete** on the Linked Accounts tab to unlink a media-server account and turn it into a plain local account. You need a Castrarium password first, and
-  the owner cannot be unlinked. The **Link Account** button is there, but linking is not available yet.
+  the owner cannot be unlinked.
+- **Link Account** ties a Plex, Jellyfin or Emby account to your own local account, as Seerr does. **Only you** can do it for your own account, **only while no account is linked**, and only for the media server Castrarium is set up with. For Jellyfin or Emby enter your user name and password there (the media server checks them, and Castrarium does not keep the password); for Plex a Plex window opens. An account that another person already holds is refused ("already linked"). Afterwards you are a media-server user and keep your email. **Not tried against a real Jellyfin, Emby or Plex server by the developers.**
+- **Your watchlist page.** The profile has a **Watchlist** page ("Plex Watchlist" for a Plex user, "<name>'s Watchlist" for others), 20 titles to a page. You see your own; you see anyone else's only with **Manage Users** or **View Plex/Jellyfin/Emby Watchlists**.
 - **Manage Settings** has no checkbox in the permission list: an administrator has it.
 
 Plex import and Sync were checked with automated tests only, not against a live Plex server.

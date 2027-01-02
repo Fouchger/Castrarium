@@ -21,7 +21,8 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [Settings pages as Sonarr and Radarr have them](features/settings-pages.md) | Feature | Specified, not built yet (epic #444) |
 | [Naming settings (Preview Rename)](features/naming-settings.md) | Feature | Implemented |
 | [Locksmith (Cloudflare solver sidecar)](features/locksmith.md) | Feature | Implemented (part of the stack; human-solve session built) |
-| [Indexers (Torznab and Newznab)](features/indexers.md) | Feature | Implemented (Torznab, Newznab and site definitions; no downloading) |
+| [The download pipeline (qBittorrent behind gluetun)](features/downloads.md) | Feature | Partly built (setup, grab, queue API, Interactive Search; import is not built) |
+| [Indexers (Torznab and Newznab)](features/indexers.md) | Feature | Implemented (Torznab, Newznab and site definitions, Interactive Search; grabbing is in the download pipeline) |
 | [Reference: permissions](reference/permissions.md) | Reference | Implemented |
 | [Reference: configuration](reference/configuration.md) | Reference | Implemented |
 | [Reference: data model](reference/data-model.md) | Reference | Implemented |
@@ -36,6 +37,7 @@ How Castrarium is built, and why. Start with the [architecture overview](archite
 | [ADR 0002: one source for documentation, generated wiki](adr/0002-single-source-documentation.md) | Decision | Accepted |
 | [ADR 0003: the app reaches Docker through a socket proxy to map External Folders](adr/0003-docker-access-for-external-folders.md) | Decision | Accepted |
 | [ADR 0004: Castrarium never connects to Radarr, Sonarr or Seerr](adr/0004-never-connect-to-radarr-sonarr-seerr.md) | Decision | Accepted |
+| [ADR 0005: downloads go to qBittorrent behind gluetun, and a finished download is copied](adr/0005-downloads-qbittorrent-behind-gluetun.md) | Decision | Accepted |
 
 Still to do (tracked on the project board): only approved movie requests can fail (TMDB no longer has the title), there is no Issues list page, and there is no downloading in any library.
 

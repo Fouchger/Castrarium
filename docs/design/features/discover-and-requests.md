@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Discover, title pages, requests and the Requests page, issues, watchlist and blocklist; see section 3 for what is not built) |
 | Owner | Fouchger |
-| Verified against | `ef9d060` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
+| Verified against | `cfadd6b` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
 
@@ -37,7 +37,7 @@ Non-goals today: 4K requests, quotas, notifications. **Requests are never sent t
 | Slider editor, hide-available and hide-requested settings | Yes | Not built |
 | Header search | Search Results page | Built (#406): see section 6. The Movies and Music pages' own library search is not built; the Series page has one (#419) |
 | Issues list page, issue thread page, blocklist page | Yes | Not built. The API exists for all of them |
-| Profile and user watchlist pages | Yes | Placeholders (`#/profile/watchlist`, `#/users/{id}/watchlist`). The watchlist list page `#/discover/watchlist` works |
+| Profile and user watchlist pages | Yes | Built (#75, PR #503): `#/profile/watchlist` and `#/users/{id}/watchlist` show `GET /user/{id}/watchlist` (20 a page; own list, or anyone's with `MANAGE_USERS` or `WATCHLIST_VIEW`; 403 otherwise, 404 unknown user), titled "Plex Watchlist" for a Plex user and "<name>'s Watchlist" for others. `#/discover/watchlist` works |
 | "Deleted" request filter | Titles removed from the library | Always empty: nothing produces the status behind it |
 | Ratings | Rotten Tomatoes and IMDb | Same, from the same two sources, best effort |
 
@@ -172,6 +172,7 @@ available, and `processing` as approved requests whose title is not.
 
 **Issues.** Types: 1 video, 2 audio, 3 subtitles, 4 other. Status: 1 open, 2 resolved.
 
+- **Report Issue only for titles that are Available (#76, PR #497, as Seerr):** the button shows when the title is Available (a partly available series qualifies) and the person has `CREATE_ISSUES` or `MANAGE_ISSUES`. `POST /issue` answers 404 `Media does not exist.` when there is no record and 409 when the title is only requested or pending. The issue text said "Available" only; the series case follows Seerr.
 - Create needs `CREATE_ISSUES` or `MANAGE_ISSUES`; the first message becomes the first comment (1 to 4000
   characters). A series issue may name a season (0 to 999) and episode (0 to 9999); 0 means all.
 - The title is checked against TMDB, not against the library, so an issue can be raised for a title that is not

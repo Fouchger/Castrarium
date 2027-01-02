@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `7976e32` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
+| Verified against | `cfadd6b` (`dev`), `.github/workflows/release.yml`, `release/`, `docker-compose.test.yml` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Production deployment](../../wiki/Production-Deployment.md) (what the installer does), [architecture overview](overview.md) |
 
@@ -12,7 +12,7 @@
 
 Development happens on `dev`. A release is one run of a workflow by hand (`propose`), which opens a pull request; merging that pull request is the
 administrator's approval, and the release is then published by the same workflow on a schedule (#190).
-`main` holds only the published package: no source and no workflow files, so a merge into `main` cannot start anything by itself; that is why publishing is a schedule and not a reaction to the merge.
+`main` holds only the published package: no source and no workflow files, so a merge into `main` cannot start anything by itself; that is why publishing is a schedule (plus every push to `dev`) and not a reaction to the merge.
 
 ## 2. How a release is made
 
@@ -32,7 +32,7 @@ sequenceDiagram
     Rel->>Rel: branch release/vX.Y.Z from main, replace its files with the package
     Rel->>Main: open the pull request release/vX.Y.Z into main (with the commits since the last release)
     Admin->>Main: merge the pull request (the approval)
-    Rel->>Main: every 10 minutes: read RELEASE (version and source commit); no GitHub release for it yet?
+    Rel->>Main: on a schedule and after every push to dev: read RELEASE (version and source commit); no GitHub release for it yet?
     Rel->>GHCR: re-tag sha-SOURCE as X.Y.Z and latest, no rebuild
     Rel->>Main: create the GitHub release vX.Y.Z on main
 ```
@@ -49,7 +49,7 @@ sequenceDiagram
    request into `main`**, assigned to the repository owner, with the commits since the last release (from `main`'s `RELEASE` source) in its description.
    If the pull request cannot be opened the run still succeeds: it warns and prints the compare link to open it by hand. Opening it needs the repository setting "Allow GitHub Actions to create and approve pull requests"; it is **off** (checked through the API) and is meant to stay off, because switching it on would also let workflows approve pull requests. So in practice `propose` warns and prints the link, the administrator opens the pull request from it, and the merge is the one approval.
 3. **Open (from the printed link, while the setting is off) and merge that pull request** into `main`. This is the approval: nothing is published before it.
-4. **The release is published by itself.** The same workflow runs on a schedule (every 10 minutes, from `dev`, the default branch). It reads the version in `main`'s `RELEASE` file; if `vX.Y.Z` has no GitHub release yet, it publishes it, and if one exists it logs "already published; nothing to do". Publishing first checks that the latest commit on `main` comes from the merged `release/vX.Y.Z` pull request, reads `RELEASE` (the version must match and the source must be a full commit hash), re-tags the already-built `castrarium:sha-<source>` image as
+4. **The release is published by itself.** The same workflow runs **on a schedule (minutes 7, 27 and 47 of every hour) and after every push to `dev`** (#387, PR #498; it was every 10 minutes, but GitHub started that cron only rarely, 4 runs in 18 hours). A dev merge happens many times a day and the job does nothing when `RELEASE` already has a GitHub release. It reads the version in `main`'s `RELEASE` file; if `vX.Y.Z` has no GitHub release yet, it publishes it, and if one exists it logs "already published; nothing to do". Publishing first checks that the latest commit on `main` comes from the merged `release/vX.Y.Z` pull request, reads `RELEASE` (the version must match and the source must be a full commit hash), re-tags the already-built `castrarium:sha-<source>` image as
    `X.Y.Z` and `latest`, re-tags the solver image of the same commit (`castrarium-solver:sha-<source>`), and creates the GitHub release `vX.Y.Z` with generated notes on the
    current commit of `main`. A failed check (images missing, or `main`'s latest commit is not the merged release pull request) makes the run fail red and nothing is published. **Fallback:** run the workflow by hand with `step=publish` and the version; it is the same job with the same checks. A `concurrency` group stops two publish runs overlapping.
 
@@ -67,7 +67,7 @@ after a release. Releases `v0.0.1`, `v0.0.2`, `v0.0.3` and `v0.0.4` have been pu
 
 - The solver image is re-tagged from its **current** `dev` tag, not from the source commit, so a solver pushed to `dev`
   after the proposal goes out in the release.
-- **Not yet proven by a real release.** The schedule and the pull request step were tested by their developer with stubbed commands and `actionlint`; the re-tag, `gh release create` and `gh pr create` have not yet run on GitHub in this flow. The first release made this way is the proof.
+- **Not yet proven by a real release.** The schedule and the pull request step were tested by their developer with stubbed commands and `actionlint`; the re-tag, `gh release create` and `gh pr create` have not yet run on GitHub in this flow. The first release made this way is the proof. **The trigger after every push to `dev` (#498) was checked only with `actionlint`**: it can be shown only on the next release (v0.0.5), which should then appear without a manual run; if it does not, the design needs a different trigger.
 - **60 days idle.** GitHub disables scheduled workflows of a public repository after 60 days without repository activity (it emails first). Any commit or merge counts, so only an idle repository is affected; scheduled runs themselves do not count. If it happens, enable the workflow again in the Actions tab (release, Enable workflow); the manual `step=publish` publishes in the meantime.
 - The workflow's own header says it lives on `dev`, the default branch. The Actions tab only offers "Run workflow" for
   workflow files on the default branch.
@@ -104,7 +104,7 @@ The notice says a newer version exists; the upgrade is `./upgrade.sh` (section 4
 - **Who sees it.** Only people who may manage settings (`GET` and `PUT /system/update`, see the [API](../reference/api.md)). They get a banner under the header: "Castrarium X is available (you run Y)", the words `./upgrade.sh`, a link to the release notes, and a dismiss that is remembered **in that browser** (`localStorage`) for that version only, so the next release shows it again. System also has an **About** part, as Seerr's Settings > About (#363): the version with an **Out of Date**, **Up to Date** or **Version Check Disabled** badge (a link to the releases page), Total Media, Total Requests, Data Directory (the `/config` volume) and Time Zone (`GET /api/v1/settings/about`, `MANAGE_SETTINGS`), then the newest version, last checked, a checkbox to stop looking (settings group `updates`, on by default) and **Check now**, and two link lists, Getting Support (Documentation, which is the wiki, GitHub Discussions, Report a Problem, which is the issues page) and Support Castrarium (Make a Contribution). Seerr's Discord row is left out (Castrarium has none).
 - **The sidebar version badge (#363).** As Seerr's `VersionStatus`: an icon, bold "Castrarium Stable" or "Castrarium Develop", then the version or "Out of Date". It is grey when up to date, and yellow with white text and an arrow-up-circle icon when the check above finds a newer release; it links to System, is shown only to people who may manage settings, and refreshes every 60 seconds. Seerr also shows "N commits behind" for develop builds; Castrarium has release versions only, so it shows the version or "Out of Date". Checked in a browser with the API stubbed, not against a live stack.
 - **When nothing is shown and nothing breaks.** A dev build, the setting off, `CASTRARIUM_UPDATE_CHECK=false` (the setting cannot override it), GitHub unreachable or a bad answer (logged as a warning; About says the check failed). `CASTRARIUM_UPDATE_URL` (not in the manual; for tests and a faked newer version) points the check at another `RELEASE` file.
-- **Timing to know about.** `RELEASE` on `main` changes when the release pull request merges, and the images and the GitHub release appear a few minutes later (the 10-minute schedule), while `upgrade.sh` reads the GitHub latest release. In that window the banner can name a version that `upgrade.sh` does not offer yet. That follows from the two sources; the developer did not mention it.
+- **Timing to know about.** `RELEASE` on `main` changes when the release pull request merges, and the images and the GitHub release appear a few minutes later (the schedule and the push trigger, within about 30 minutes), while `upgrade.sh` reads the GitHub latest release. In that window the banner can name a version that `upgrade.sh` does not offer yet. That follows from the two sources; the developer did not mention it.
 - **Tested** with unit tests (version parsing and comparison, permission: a member gets 403 and GitHub is not asked, cache, setting on and off, dev build, environment off, GitHub down) and in a browser on a throwaway stack at version 0.0.1 with a faked `RELEASE` naming 0.0.9. **Not tested:** a real answer from GitHub.
 
 ## 4c. The in-app Upgrade button (#276, #293)

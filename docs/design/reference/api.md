@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `f3ae757` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
+| Verified against | `cfadd6b` (`dev`), `internal/server/*_api.go`, `library_movies_*.go`, `host_browse.go`, `requests_manage.go` and `server.go`. The sign-in and user routes are unchanged since `224795d` apart from the language and region settings |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [permissions](permissions.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -53,7 +53,8 @@ Error codes used by the media-server sign-in routes: `SETUP_CLOSED` (403), `SETU
 | Method and path | Needs | Purpose |
 |---|---|---|
 | `POST /api/v1/settings/initialize` | `ADMIN` | Mark first run finished. 400 `SETUP_INCOMPLETE` (setup stays open) unless a media server is saved and at least one of its libraries is enabled. `settings/plex` and `settings/jellyfin` answer 400 `INVALID_PORT` for a port below 0 or above 65535 (0 or none means the default) |
-| `GET`, `POST /api/v1/settings/main` | `MANAGE_SETTINGS` | Read and change the [application settings](configuration.md) |
+| `GET`, `POST /api/v1/settings/main` | `MANAGE_SETTINGS` | Read and change the [application settings](configuration.md). Besides the earlier keys: `defaultQuotas` (#485), `partialRequestsEnabled`, `enableSpecialEpisodes`, `youtubeUrl` (400 `INVALID_URL`) (#353 to #355), `hideAvailable`, `hideBlocklisted`, `hideRequested` (#352), `blocklistedTags` (TMDB keyword ids, comma separated) and `blocklistedTagsLimit` (#351; saving starts the blocklist job) and `cacheImages` (#350) |
+| `GET`, `POST /api/v1/settings/network` | `MANAGE_SETTINGS` | Settings > Network (#358): `{trustProxy, trustProxyFromEnv, csrfProtection, forceIpv4First, dnsCache: {enabled, forceMinTtl, forceMaxTtl}, apiRequestTimeout (ms), proxy: {enabled, hostname, port, ssl, user, passwordSet, bypassFilter, bypassLocalAddresses}}`. The proxy password is write-only. 400 `INVALID_HOST`, `INVALID_PROXY`, `INVALID_TIMEOUT`, `INVALID_TTL` or `TOO_LONG`. Applies at once; `CASTRARIUM_TRUST_PROXY` wins over `trustProxy` |
 | `GET /api/v1/settings/about` | `MANAGE_SETTINGS` | System > About: `{version, totalMediaItems, totalRequests, appDataPath, tz?}` (`tz` from the `TZ` variable). The version badge also reads `GET /api/v1/system/update` |
 | `GET`, `POST /api/v1/settings/notifications/email` | `MANAGE_SETTINGS` | The mail server: `{enabled, host, port, encryption (starttls, tls or none), allowSelfSigned, user, password (write-only; empty keeps the stored one), fromAddress, fromName}`. The password is encrypted at rest and never returned. Validation errors are 400 |
 | `POST /api/v1/settings/notifications/email/test` | `MANAGE_SETTINGS` | Saves the form and sends a test message to the caller's own address. The mail server's error is returned (502 when it cannot be reached) |
@@ -85,6 +86,8 @@ Error codes used by the media-server sign-in routes: `SETUP_CLOSED` (403), `SETU
 | `GET`, `POST /api/v1/user/{id}/settings/password` | own profile or manager | Password status, change password |
 | `GET`, `POST /api/v1/user/{id}/settings/notifications` | own profile or manager | Per-user notification details (Discord user IDs, Pushbullet, Pushover). Tokens are returned masked. Nothing is delivered yet |
 | `GET`, `POST /api/v1/user/{id}/settings/permissions` | `MANAGE_USERS` | Read, change a user's [permissions](permissions.md) |
+| `POST /api/v1/user/{id}/settings/linked-accounts/jellyfin` | the person themselves | Link a Jellyfin or Emby account: `{username, password}` (checked by the media server, not kept). 409 when an account is already linked; 422 `ALREADY_LINKED` when another user holds it (#504) |
+| `POST /api/v1/user/{id}/settings/linked-accounts/plex`, `.../plex/pin`, `.../plex/pin/{handle}/check` | the person themselves | Link a Plex account by token, or by the plex.tv window (PIN) flow; the token stays on the server. Same refusals |
 | `DELETE /api/v1/user/{id}/settings/linked-accounts/{provider}` | own profile or manager | Unlink `plex` or `jellyfin`; the user becomes a local user. Refused for the owner and for a user with no local password |
 
 The rules these routes enforce (owner protection, local-user creation, import, password and permission changes) are
@@ -115,6 +118,7 @@ non-numeric, zero or non-canonical `{id}` (for example `007`) on a title, genre,
 | `GET /api/v1/search` | sign-in | `?query=&page=` (page 1 to 500). TMDB multi search in the caller's language, adult titles off, in Seerr's result shape with `mediaInfo` (library, request and blocklist state) like the discover lists. An empty query, or a TMDB failure, answers an empty list, as Seerr. The providers are `tmdb:<id>` (a movie, a series and a person with that id), `imdb:tt...` or `imdb:nm...` and `tvdb:<id>` (through TMDB find, with the media type set) and `year:2021 words` (movies and series of that year) |
 | `GET /api/v1/regions` | sign-in | All countries `[{iso_3166_1, english_name}]` from TMDB, for the Discover Region lists |
 | `GET /api/v1/discover/recentlyadded` | `RECENT_VIEW` (403 `You do not have permission to view recently added titles.`). The 20 most recently scanned titles that have a TMDB id. No paging |
+| `GET /api/v1/user/{id}/watchlist` | own, or `MANAGE_USERS` or `WATCHLIST_VIEW` | A person's watchlist as result cards, 20 a page (#75). 403 for a stranger without either permission; 404 for an unknown user |
 | `GET /api/v1/discover/watchlist` | `WATCHLIST_VIEW` (403 `You do not have permission to view the watchlist.`). The caller's own watchlist, newest first, 20 a page |
 | `GET /api/v1/genres/{kind}` | `[{id, name}]` |
 | `GET /api/v1/languages` | `[{iso_639_1, english_name, name}]` |
@@ -160,9 +164,9 @@ All need a signed-in user, plus what the table says. `take` is 1 to 100 (default
 | `POST /api/v1/request/{id}/approve`, `/decline` | `MANAGE_REQUESTS` | Set status 2 or 3. 409 `Only pending requests can be approved or declined.` |
 | `POST /api/v1/request/{id}/retry` | `MANAGE_REQUESTS` | Set a **failed** request back to approved. 409 `Only failed requests can be retried.` Contacts nothing |
 | `DELETE /api/v1/request/{id}` | `MANAGE_REQUESTS`, or the requester while pending | 204. Refused with **401** `You do not have permission to delete this request.` (not 403, as in Seerr). 404 `Request not found.` is checked first |
-| `GET /api/v1/qualityprofile` | `MANAGE_SETTINGS`, `MANAGE_REQUESTS` or `REQUEST_ADVANCED` | `?mediaType=movie\|tv`. `[{id, mediaType, name, isDefault}]` |
-| `POST /api/v1/qualityprofile`, `PUT /api/v1/qualityprofile/{id}`, `DELETE /api/v1/qualityprofile/{id}`, `POST /api/v1/qualityprofile/{id}/default` | `MANAGE_SETTINGS` | Add `{mediaType, name}` (name 1 to 100 characters), rename `{name}`, delete, make the default of its kind. The first profile of a kind becomes its default; deleting the default hands it to another; requests that named a deleted profile lose it. Requests carry `profileId` and `profileName` |
-| `POST /api/v1/issue` | `CREATE_ISSUES` or `MANAGE_ISSUES` | Body `{issueType, message, mediaId, mediaType?, problemSeason?, problemEpisode?}`. 400 `Invalid issue.`; 404 `Media does not exist.` Answers 201 |
+| `GET /api/v1/qualityprofile` | `MANAGE_SETTINGS`, `MANAGE_REQUESTS` or `REQUEST_ADVANCED` | `?mediaType=movie\|tv`. `[{id, mediaType, name, isDefault, upgradeAllowed, cutoff, items}]`; `items` is the ordered list of qualities and groups as Radarr and Sonarr keep it (a profile made before #481 reads as the stock Any) |
+| `POST /api/v1/qualityprofile`, `PUT /api/v1/qualityprofile/{id}`, `DELETE /api/v1/qualityprofile/{id}`, `POST /api/v1/qualityprofile/{id}/default` | `MANAGE_SETTINGS` | Add `{mediaType, name, upgradeAllowed?, cutoff?, items?}` (name 1 to 100 characters; no items means the stock Any selection), change `{name, upgradeAllowed?, cutoff?, items?}` (400 with a message when the rules break: every quality exactly once; a group needs a unique name, its own id from 1000 and at least two qualities; at least one allowed quality; the cutoff an allowed item; #481), delete, make the default of its kind. The first profile of a kind becomes its default; deleting the default hands it to another; requests that named a deleted profile lose it. Requests carry `profileId` and `profileName` |
+| `POST /api/v1/issue` | `CREATE_ISSUES` or `MANAGE_ISSUES` | Body `{issueType, message, mediaId, mediaType?, problemSeason?, problemEpisode?}`. 400 `Invalid issue.`; 404 `Media does not exist.` when there is no record of the title; 409 when the title is only requested or pending (it must be Available; a partly available series counts) (#76). Answers 201 |
 | `GET /api/v1/issue`, `/issue/count` | `MANAGE_ISSUES`, `VIEW_ISSUES` or `CREATE_ISSUES` | List (`filter` `open` or `resolved`, `sort`, `createdBy` only for `MANAGE_ISSUES` / `VIEW_ISSUES`); counts `{total, video, audio, subtitles, others, open, closed}` |
 | `GET /api/v1/issue/{id}` | creator, `MANAGE_ISSUES` or `VIEW_ISSUES` | One issue with its comments |
 | `POST /api/v1/issue/{id}/comment` | creator or `MANAGE_ISSUES` | Body `{message}`. 400 `Invalid comment.` |
@@ -205,7 +209,7 @@ Errors are `{"error": "<message>"}`. Folder and mount routes need `MANAGE_SETTIN
 | `GET /api/v1/library/movies/{id}/rename` | sign-in | Preview Rename: `{items: [{fileId, from, to, status, extras: [{from, to, status}]}], folder}`; `extras` are the subtitle files that go with the video (#333); `folder` is `null` or `{from, to, status}`. 404 `Movie not found.`; 409 when the movie has no folder or its folder is missing, outside a root folder, or is the root folder. See [Folders and Movies](../features/folders-and-movies.md#4-the-movies-library) |
 | `POST /api/v1/library/movies/{id}/rename` | `MANAGE_SETTINGS` | Body `{fileIds, renameFolder}` (400 when nothing is chosen or over 500 files). Renames the ticked files and, if asked, the folder, after working the names out again; never overwrites. `{renamed, extrasRenamed, extrasNotRenamed, folder, results: [{fileId, status}]}` (`extrasNotRenamed` names subtitle files that kept their old name) |
 | `POST /api/v1/library/movies/{id}/refresh` | `MANAGE_SETTINGS` | Refresh one movie's metadata (not cached) and rescan it. 200 |
-| `PUT /api/v1/library/movies/{id}` | `MANAGE_SETTINGS` | Body `{monitored?, rootFolderId?, path?, moveFiles?, qualityProfileId?}` (`qualityProfileId` null clears it). 400 not a movie root, or path not inside it; 409 `Another movie already uses this path.`. An empty `path` clears it. Rescans after a change. `moveFiles` (boolean) moves the folder to the new root folder or path first ([Move Files](../features/folders-and-movies.md#4a-move-files-101)): 409 for a move that is refused, including one to another file system. |
+| `PUT /api/v1/library/movies/{id}` | `MANAGE_SETTINGS` | Body `{monitored?, rootFolderId?, path?, moveFiles?, qualityProfileId?, minimumAvailability?, tags?}` (`qualityProfileId` null clears it; `minimumAvailability` is `announced`, `inCinemas` or `released`, anything else is 400; `tags` are lower-cased, sorted and de-duplicated). 400 not a movie root, or path not inside it; 409 `Another movie already uses this path.`. An empty `path` clears it. Rescans after a change. `moveFiles` (boolean) moves the folder to the new root folder or path first ([Move Files](../features/folders-and-movies.md#4a-move-files-101)): 409 for a move that is refused, including one to another file system. |
 | `DELETE /api/v1/library/movies/{id}?deleteFiles=` | `MANAGE_SETTINGS` | 204. With `deleteFiles=true` the movie's folder is **deleted from disk** if it is strictly inside a movie root and no other movie is in it (409 `Another movie lives inside this folder.`) |
 | `GET /api/v1/libraryimport/folders` | sign-in | Movie root folders `{id, path, label, accessible, freeSpace, unmappedFolders}`; `freeSpace` is -1 when unknown |
 | `GET /api/v1/libraryimport/folders/{id}/movies` | `MANAGE_SETTINGS` | With `lookup=false` (what the page uses): every unmapped folder at once, `{total, results: [{folderName, path, parsed}]}`, no paging, no file scan, no TMDB call. Without it (older mode, unused by the page): `page`, `pageSize` (1 to 100, default 25), each folder scanned and matched, with `quality`, `size`, `candidates`, `selected` and `lookupFailed`. `language` (such as `fr`, `de-DE`; anything else means `en`) sets the TMDB language of searches and IMDb look-ups, not of a TMDB-id match. Changes nothing |
@@ -303,6 +307,24 @@ See the [feature design](../features/indexers.md). Every route needs `MANAGE_SET
 | `DELETE /api/v1/indexers/{id}` | `MANAGE_SETTINGS` | 204. 404 `No such indexer.` |
 | `POST /api/v1/indexers/{id}/test` | `MANAGE_SETTINGS` | Asks the indexer for its caps, always (even when paused), records the health and saves the caps. 200 `{ok: true, indexer}` or 200 `{ok: false, error}`; 404 `No such indexer.` A definition-based indexer is run end to end (address, login, a search; 60 second limit) |
 | `GET /api/v1/indexers/search` | `MANAGE_SETTINGS` | Query: `q`, `type` (`search`, `movie`, `tv`, `music`, `book`), `tmdbId`, `imdbId`, `tvdbId`, `season`, `ep`, `year`, `artist`, `album`, `cat` (comma-separated numbers), `limit` (at most 200), `indexer` (one indexer only, tried even when paused). Asks every enabled, not paused indexer at once. 200 `{results: [{title, guid, indexerId, indexer, protocol, size, publishDate, categories, seeders, peers, grabs, infoHash?, magnetUrl?, infoUrl?, freeleech}], indexers: [{id, name, count, millis, error?, skipped?}]}`, at most 500 results. 400 for a bad `type`, `cat`, `indexer` or a search text over 200 characters |
+
+## Downloads
+
+See the [feature design](../features/downloads.md). These routes need `MANAGE_DOWNLOADS` (536870912). Errors are `{"error": "<message>"}`.
+
+| Method and path | Needs | Purpose |
+|---|---|---|
+| `GET /api/v1/settings/downloaders` | `MANAGE_DOWNLOADS` | The VPN, qBittorrent and category settings **without secrets** (`openvpnPasswordSet`, `wgPrivateKeySet`, `wgPresharedKeySet`, `passwordSet`), and `available: {ok, reason?}` (whether this install can start containers) |
+| `PUT /api/v1/settings/downloaders` | `MANAGE_DOWNLOADS` | Save. An empty secret keeps the stored one. Secrets are sealed in the database |
+| `GET /api/v1/settings/downloaders/status` | `MANAGE_DOWNLOADS` | `{job, containers}`: the latest action (`action`, `state` running, done or failed, `output`, `error`, times) and the state of gluetun and qBittorrent |
+| `POST /api/v1/settings/downloaders/test` | `MANAGE_DOWNLOADS` | Reads the containers and asks qBittorrent; changes nothing. `{ok, vpnUp, reachable, message, version?, apiVersion?, savePath?}` |
+| `POST /api/v1/settings/downloaders/categories` | `MANAGE_DOWNLOADS` | Create the missing categories in qBittorrent and correct their save paths |
+| `POST /api/v1/settings/downloaders/{start\|stop\|restart\|pull}` | `MANAGE_DOWNLOADS` | Run the action on the `downloaders` compose profile in the background: 202; 404 unknown action; 409 when containers cannot be controlled, when the VPN setup is incomplete (start and restart) or when another action is running; 503 without secret storage |
+| `GET /api/v1/download?type=movie\|tv\|music` | `MANAGE_DOWNLOADS` | `{items, downloader: {reachable, error, since}}`: up to 500 downloads that are not `removed` or `imported`, newest first. 400 for another `type` |
+| `POST /api/v1/download/grab` | `MANAGE_DOWNLOADS` | Body `{indexerId, guid, mediaType (movie, tv or music), tmdbId?}`. 201 `{id, infoHash, category}`. 400 missing fields; 404 the release is not in a search from the last two hours; 409 downloader not set up, no category for the kind, not a torrent, no usable link, or already being downloaded; 502 the indexer's file or qBittorrent failed (the row is marked `failed`) |
+| `GET /api/v1/indexers/categories` | `MANAGE_SETTINGS` | The standard Newznab and Torznab category list `[{id, name}]`, for the category pickers |
+
+`GET /api/v1/indexers/search` (see Indexers) also takes `cat` and `refresh=1` and answers `cached` and `cachedAt`. An indexer over its `queryLimit` comes back in `indexers` as skipped, with the error "Query limit reached: N searches per hour". `queryLimit` is a field of an indexer (0 to 100000; 0 means none).
 
 ## Other
 
