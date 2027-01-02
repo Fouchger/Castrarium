@@ -4,12 +4,14 @@ import (
 	"sync/atomic"
 	"time"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"castrarium/internal/auth"
 	"castrarium/internal/cardigann"
 	"castrarium/internal/solver"
 )
@@ -375,5 +377,93 @@ func TestSolverDownIsNotAnIndexerFailure(t *testing.T) {
 	_, list := o.do("GET", "/api/v1/indexers", nil)
 	if s := fmt.Sprint(list); strings.Contains(s, "failing") || strings.Contains(s, "paused") || strings.Contains(s, "backoff") {
 		t.Fatalf("a solver that is down must not count as a failure of the indexer: %v", list)
+	}
+}
+
+// A TorrentLeech indexer gets its per-tracker qBittorrent categories; an indexer of any other tracker gets none.
+func TestTrackerCategoriesOnIndexer(t *testing.T) {
+	cat := cardigann.NewCatalog()
+	site := defTestServer(t)
+	tl := strings.NewReplacer("id: fixture", "id: torrentleech", "Fixture Tracker", "TorrentLeech").Replace(defTestDefinition(site.URL))
+	if err := cat.Add("torrentleech.yml", []byte(tl)); err != nil {
+		t.Fatal(err)
+	}
+	if err := cat.Add("fixture.yml", []byte(defTestDefinition(site.URL))); err != nil {
+		t.Fatal(err)
+	}
+	cats := map[string]string{}
+	var logins int
+	qbt := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/auth/login":
+			logins++
+			_, _ = w.Write([]byte("Ok."))
+		case "/api/v2/torrents/categories":
+			out := map[string]map[string]string{}
+			for n, p := range cats {
+				out[n] = map[string]string{"name": n, "savePath": p}
+			}
+			_ = json.NewEncoder(w).Encode(out)
+		case "/api/v2/torrents/createCategory", "/api/v2/torrents/editCategory":
+			r.ParseForm()
+			cats[r.Form.Get("category")] = r.Form.Get("savePath")
+		}
+	}))
+	defer qbt.Close()
+	e := setupWith(t, func(o *Options) { o.Definitions = cat })
+	o := e.admin(t)
+	dl, _ := e.member(t, o, "dl2@example.com", auth.Request|auth.ManageDownloads)
+	add := func(name, def string) int64 {
+		code, ix := o.do("POST", "/api/v1/indexers", map[string]any{"name": name, "protocol": "cardigann", "definitionId": def,
+			"settings": map[string]string{"username": "bob", "password": "SECRETPW"}})
+		want(t, "add "+name, code, 201)
+		return int64(ix["id"].(float64))
+	}
+	names := func() []string {
+		_, d := dl.do("GET", "/api/v1/settings/downloaders", nil)
+		var out []string
+		for _, c := range d["categories"].([]any) {
+			out = append(out, c.(map[string]any)["name"].(string))
+		}
+		return out
+	}
+
+	// Another tracker: the default six categories stay, qBittorrent hears nothing.
+	add("Other", "fixture")
+	if n := names(); len(n) != 6 || len(cats) != 0 {
+		t.Fatalf("a tracker with no categories of its own changed something: %v %v", n, cats)
+	}
+
+	// TorrentLeech before qBittorrent is set up: the categories are listed for the page, and nothing is contacted.
+	id := add("TorrentLeech", "torrentleech")
+	if n := names(); len(n) != 9 || len(cats) != 0 {
+		t.Fatalf("categories not listed: %v %v", n, cats)
+	}
+
+	// With qBittorrent set up, saving the indexer again creates them there, with the right save paths.
+	body := map[string]any{
+		"vpn": map[string]any{"provider": "custom", "type": "wireguard", "wgPrivateKey": "SECRETKEYSECRETKEYSECRETKEYSECRETKEYSECRET0=", "wgAddresses": "10.64.222.21/32",
+			"wgPublicKey": "PUBLICKEYPUBLICKEYPUBLICKEYPUBLICKEYPUBLI0=", "endpointIp": "203.0.113.5", "endpointPort": 51820, "countries": []string{"Sweden"},
+			"firewall": true, "timezone": "UTC", "logLevel": "info"},
+		"qbittorrent": map[string]any{"url": qbt.URL, "user": "castrarium", "password": "webui-pass-1", "savePath": "/data/downloads/torrents/others/",
+			"tempPath": "/data/downloads/torrents/incomplete/", "port": 6881},
+		"categories": []map[string]string{{"name": "radarr-download", "savePath": "/data/downloads/radarr/download"}},
+	}
+	code, _ := dl.do("PUT", "/api/v1/settings/downloaders", body)
+	want(t, "save downloaders", code, 200)
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/indexers/%d", id), map[string]any{"name": "TorrentLeech", "protocol": "cardigann", "definitionId": "torrentleech"})
+	want(t, "update indexer", code, 200)
+	if cats["torrentleech_movies"] != "/data/downloads/torrentleech/movies" || cats["torrentleech_tv"] != "/data/downloads/torrentleech/tv" || cats["torrentleech_music"] != "/data/downloads/torrentleech/music" || len(cats) != 3 {
+		t.Fatalf("qBittorrent categories: %v", cats)
+	}
+	if n := names(); len(n) != 4 {
+		t.Fatalf("the list must keep the saved categories and add the tracker's: %v", n)
+	}
+
+	// Deleting the indexer leaves the categories (and so the downloads) alone.
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/indexers/%d", id), nil)
+	want(t, "delete", code, 204)
+	if len(cats) != 3 || len(names()) != 4 {
+		t.Fatalf("deleting the indexer removed categories: %v %v", cats, names())
 	}
 }
