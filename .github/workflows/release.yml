@@ -4,16 +4,22 @@
 #     main, plus what release/ and scripts/ carry) and opens the pull request into main, assigned to the repository owner,
 #     with the commits since the last release in its description.
 #  2. The administrator merges that pull request. This is the approval: nothing is published before it.
-#  3. Publishing needs no run by hand. Every 10 minutes the schedule below reads main's RELEASE file; when the version
-#     named there has no GitHub release yet, the images already built on dev are re-tagged with the version and latest and
+#  3. Publishing needs no run by hand. The triggers below (the schedule, and every push to dev) read main's RELEASE file;
+#     when the version named there has no GitHub release yet, the images already built on dev are re-tagged with the version and latest and
 #     the GitHub release is created. It does nothing when the release exists, and fails loudly (a red run) when the
 #     images for the release's source commit are missing or main's latest commit is not the merged release pull request.
 #     step=publish stays as the manual fallback with the same checks.
 #
-# Why the publish is a schedule and not a reaction to the merge: main holds only the published package and no
+# Why the publish is a schedule and not a reaction to the merge (#387): main holds only the published package and no
 # workflow files, and a pull_request or push event runs the workflow files of the branch it happens on, so the merge into
 # main cannot start a workflow. Only events that use the default branch's workflows can (schedule, workflow_dispatch,
 # workflow_run, repository_dispatch).
+#
+# GitHub does not promise to start a scheduled run on time: in practice a "every 10 minutes" cron ran only a few times a
+# day, and never in the minutes after the v0.0.4 release pull request was merged, so that release was published by hand.
+# Two things make the publish dependable without any repository setting: the cron uses quiet minutes (not :00, :10 ...
+# which are the busiest), and every push to dev (a merge happens many times a day) runs the same check, which does nothing
+# when there is nothing to publish. The publish job is idempotent and serialised, so overlapping triggers are harmless.
 #
 # 60-day caveat: GitHub disables scheduled workflows of a public repository after 60 days without repository activity
 # (it emails a warning first). Any commit or merge counts, so it only happens to an idle repository, and then
@@ -24,11 +30,13 @@
 name: release
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "7,27,47 * * * *"
+  push:
+    branches: [dev]
   workflow_dispatch:
     inputs:
       step: {description: "propose, or publish (the manual fallback: publishing normally happens by itself after the release PR is merged)", type: choice, options: [propose, publish], default: propose}
-      version: {description: "Version, for example 0.1.0 (not needed on the schedule)", required: false}
+      version: {description: "Version, for example 0.1.0 (not needed on the schedule or a push)", required: false}
 permissions:
   contents: write
   packages: write
@@ -87,7 +95,7 @@ jobs:
           {
             echo "Release v$VERSION, cut from dev commit \`$sha\`. The images for that commit were built when it merged to dev; publishing re-tags them with \`$VERSION\` and \`latest\`."
             echo
-            echo "**Merging this pull request is the approval.** The release is published automatically a few minutes after the merge (the \`release\` workflow checks main's \`RELEASE\` file every 10 minutes)."
+            echo "**Merging this pull request is the approval.** The release is published automatically a few minutes after the merge (the \`release\` workflow checks main's \`RELEASE\` file on a schedule and after every push to dev)."
             echo
             if [[ "$prev" =~ ^[0-9a-f]{40}$ ]] && git -C src merge-base --is-ancestor "$prev" "$sha"; then
               echo "Changes since the last release (\`${prev:0:7}..${sha:0:7}\`):"
@@ -104,10 +112,10 @@ jobs:
             echo "::warning::The branch release/v$VERSION is pushed but the pull request could not be opened (the repository setting 'Allow GitHub Actions to create and approve pull requests' is probably off). Open it by hand: $link"
             echo "Open the pull request by hand: $link" >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo "After it is merged, the release is published automatically within about 10 minutes (fallback: run this workflow with step=publish and version=$VERSION)." >> "$GITHUB_STEP_SUMMARY"
+          echo "After it is merged, the release is published automatically within about 30 minutes (fallback: run this workflow with step=publish and version=$VERSION)." >> "$GITHUB_STEP_SUMMARY"
   publish:
-    # The schedule and the manual fallback share this job, so both run the same checks.
-    if: github.event_name == 'schedule' || inputs.step == 'publish'
+    # The schedule, the push to dev and the manual fallback share this job, so both run the same checks.
+    if: github.event_name != 'workflow_dispatch' || inputs.step == 'publish'
     runs-on: ubuntu-latest
     concurrency: {group: release-publish, cancel-in-progress: false}
     steps:
@@ -119,7 +127,7 @@ jobs:
           REQUESTED: "${{ inputs.version }}"
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]]; then
             # Read main's RELEASE file: a version there without a GitHub release is a merged release waiting to be published.
             release=$(gh api "repos/$REPO/contents/RELEASE?ref=main" --jq .content | base64 -d 2>/dev/null || true)
             version=$(sed -n 's/^version=//p' <<<"$release")
