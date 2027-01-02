@@ -38,6 +38,7 @@ type Main struct {
 	PartialRequests     bool   `json:"partialRequestsEnabled"` // a series may be requested by season (default on)
 	SpecialEpisodes     bool   `json:"enableSpecialEpisodes"`  // season 0 may be requested (default off)
 	YoutubeURL          string `json:"youtubeUrl"`             // base address of trailer links; "" means youtube.com
+	CacheImages         bool   `json:"cacheImages"`            // keep proxied TMDB images on disk (default off)
 }
 
 // Quota is a request limit: Limit requests (movies) or seasons (series) per Days days. 0 means unlimited.

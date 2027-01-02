@@ -34,6 +34,7 @@ type authAPI struct {
 	rdb       *redis.Client
 	box       *secrets.Box
 	mailer    Mailer
+	imgDisk   *imageDisk // the on-disk image cache, switched by Settings > General
 	trust     bool
 	log       *slog.Logger
 }
@@ -369,6 +370,7 @@ func mainView(m store.Main) map[string]any {
 		"mediaServerType": m.MediaServerType, "apiKeySet": m.APIKeyHash != "",
 		"locale": m.Locale, "discoverRegion": m.DiscoverRegion, "streamingRegion": m.StreamingRegion, "originalLanguage": m.OriginalLanguage,
 		"defaultQuotas": m.DefaultQuotas,
+		"cacheImages": m.CacheImages,
 		"partialRequestsEnabled": m.PartialRequests, "enableSpecialEpisodes": m.SpecialEpisodes, "youtubeUrl": m.YoutubeURL,
 	}
 }
@@ -398,6 +400,7 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 		PartialRequests     *bool   `json:"partialRequestsEnabled"`
 		SpecialEpisodes     *bool   `json:"enableSpecialEpisodes"`
 		YoutubeURL          *string `json:"youtubeUrl"`
+		CacheImages         *bool   `json:"cacheImages"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -453,6 +456,9 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 	if body.SpecialEpisodes != nil {
 		m.SpecialEpisodes = *body.SpecialEpisodes
 	}
+	if body.CacheImages != nil {
+		m.CacheImages = *body.CacheImages
+	}
 	if body.YoutubeURL != nil {
 		// a base address that the video key is appended to (Seerr: https://www.youtube.com/watch?v=), so a query is allowed
 		y, ok := cleanHTTPURL(*body.YoutubeURL, true)
@@ -501,6 +507,12 @@ func (a *authAPI) saveMain(w http.ResponseWriter, r *http.Request) {
 	if err := a.settings.SaveMain(ctx, m); err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to save")
 		return
+	}
+	if a.imgDisk != nil {
+		was := a.imgDisk.on.Swap(m.CacheImages)
+		if was && !m.CacheImages {
+			a.imgDisk.clear() // switched off: the stored images go
+		}
 	}
 	writeJSON(w, http.StatusOK, mainView(m))
 }
