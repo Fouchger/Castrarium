@@ -88,6 +88,10 @@
       box.appendChild(K.row('Discover Region', h('div', {}, region, h('div', { class: 'dc-sub', text: 'Filter content by regional availability' }))));
       box.appendChild(K.row('Streaming Region', h('div', {}, stream, h('div', { class: 'dc-sub', text: 'Where streaming services are shown' }))));
       box.appendChild(K.row('Discover Language', h('div', {}, lang, h('div', { class: 'dc-sub', text: 'Filter content by original language' }))));
+      var hideA = h('input', { type: 'checkbox', checked: !!m.hideAvailable }), hideB = h('input', { type: 'checkbox', checked: !!m.hideBlocklisted }), hideR = h('input', { type: 'checkbox', checked: !!m.hideRequested });
+      box.appendChild(K.row('Hide Available Media', h('div', {}, hideA, h('div', { class: 'dc-sub', text: 'Titles already in the library are left out of the Discover lists.' }))));
+      box.appendChild(K.row('Hide Blocklisted Items', h('div', {}, hideB, h('div', { class: 'dc-sub', text: 'Blocklisted titles are left out of the Discover lists (for users who manage the blocklist).' }))));
+      box.appendChild(K.row('Hide Requested Media', h('div', {}, hideR, h('div', { class: 'dc-sub', text: 'Titles with a pending or approved request are left out of the Discover lists.' }))));
       var partial = h('input', { type: 'checkbox', checked: m.partialRequestsEnabled !== false });
       var special = h('input', { type: 'checkbox', checked: !!m.enableSpecialEpisodes });
       var yt = field('text', m.youtubeUrl, { placeholder: 'https://www.youtube.com/watch?v=' });
@@ -106,11 +110,11 @@
         A.call('POST', '/settings/main', {
           applicationTitle: title.value, applicationUrl: url.value.trim(),
           locale: locale.select.value, discoverRegion: region.select.value, streamingRegion: stream.select.value,
-          originalLanguage: lang.select.value, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
+          originalLanguage: lang.select.value, hideAvailable: hideA.checked, hideBlocklisted: hideB.checked, hideRequested: hideR.checked, partialRequestsEnabled: partial.checked, enableSpecialEpisodes: special.checked, youtubeUrl: yt.value.trim()
         }).then(function (r) {
           save.disabled = false;
           if (!r.ok) { err(code(r) === 'INVALID_URL' ? 'You must provide a valid URL' : (code(r) || 'Could not save.')); return; }
-          var pub = window.App.pub; pub.partialRequestsEnabled = partial.checked; pub.enableSpecialEpisodes = special.checked; pub.youtubeUrl = r.data.youtubeUrl || '';
+          var pub = window.App.pub; pub.hideAvailable = hideA.checked; pub.hideBlocklisted = hideB.checked; pub.hideRequested = hideR.checked; pub.partialRequestsEnabled = partial.checked; pub.enableSpecialEpisodes = special.checked; pub.youtubeUrl = r.data.youtubeUrl || '';
           if (verCb && !up.forcedOff && verCb.checked !== !!up.setting) A.call('PUT', '/system/update', { enabled: verCb.checked }).then(function (x) { if (x.ok) up.setting = verCb.checked; });
           window.App.pub.applicationTitle = title.value.trim() || 'Castrarium'; K.setTitle(); // the tab follows the new name at once
           toast('success', 'General settings saved successfully!');

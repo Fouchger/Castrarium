@@ -6,6 +6,16 @@
 
   // ---- helpers ----
   function get(path) { return A.call('GET', path).then(function (r) { if (r.ok) return r.data; throw r; }); }
+  // Settings > General: Hide Available Media, Hide Blocklisted Items, Hide Requested Media (as Seerr's lists). Only movies and series are
+  // left out; search results are always shown in full. Blocklisted titles are hidden only for people who manage the blocklist.
+  function hidden(it) {
+    var p = (window.App && window.App.pub) || {}, mi = it.mediaInfo;
+    if ((it.mediaType !== 'movie' && it.mediaType !== 'tv') || !mi) return false;
+    if (p.hideAvailable && (mi.status === 5 || mi.status === 4)) return true;
+    if (p.hideBlocklisted && mi.status === 6 && window.Users && window.App.me && window.Users.hasAny(window.App.me, [268435456])) return true;
+    if (p.hideRequested && (mi.requests || []).some(function (r) { return r.status === 1 || r.status === 2; })) return true;
+    return false;
+  }
   function img(size, p) { return p ? '/imageproxy/tmdb/t/p/' + size + p : ''; }
   function plural(n, one, many) { return n === 1 ? one : many; }
   function today() { var d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().split('T')[0]; }
@@ -134,7 +144,7 @@
     var s = slider({ title: title, href: href });
     var base = url + '?' + (extra ? extra + '&' : '');
     Promise.all([get(base + 'page=1'), get(base + 'page=2').catch(function () { return { results: [] }; })]).then(function (rs) {
-      var items = rs[0].results.concat(rs[1].results);
+      var items = rs[0].results.concat(rs[1].results).filter(function (x) { return !hidden(x); });
       var seen = {}; items = items.filter(function (x) { var k = x.mediaType + x.id; if (seen[k]) return false; seen[k] = 1; return true; });
       var cards = items.slice(0, 20).map(function (it) { return cardFor(it); });
       if (items.length > 20 && href) cards.push(showMoreCard(href, items.slice(20, 24).map(function (x) { return x.posterPath || x.profilePath; }).filter(Boolean)));
@@ -273,6 +283,7 @@
     function add(items) {
       items.forEach(function (it) {
         var k = it.mediaType + ':' + it.id; if (seen[k]) return; seen[k] = 1;
+        if (!cfg.showAll && hidden(it)) return;
         var n = cfg.card ? cfg.card(it) : cardFor(it, { expand: true }); if (!n) return;
         titles.push(it); grid.appendChild(h('li', {}, n));
       });

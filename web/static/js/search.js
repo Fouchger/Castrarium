@@ -170,7 +170,7 @@
     container.appendChild(h('div', { class: 'dc-page' }, h('div', { class: 'dc-top' }, h('h2', { class: 'dc-title' }, h('span', { class: 'g', text: 'Search Results' }))), box));
     if (!input.value && q) input.value = q;
     sync();
-    Discover.kit.listView(box, { endpoint: '/search', query: function () { return 'query=' + encodeURIComponent(q); } });
+    Discover.kit.listView(box, { showAll: true, endpoint: '/search', query: function () { return 'query=' + encodeURIComponent(q); } });
   }
 
   window.Search = { page: page };
