@@ -630,5 +630,5 @@
     network: function (c, id) { titled(c, '/discover/tv/network/' + id, function (s) { return s.name + ' Series'; }, function (d) { return d.network; }, 'Network not found.'); },
     language: function (c, kind, l) { titled(c, '/discover/' + (kind === 'tv' ? 'tv' : 'movies') + '/language/' + enc(l), function (x) { return (x.english_name || l) + (kind === 'tv' ? ' Series' : ' Movies'); }, function (d) { return d.language; }, 'Language not found.'); },
     keyword: keywordPage, watchlist: watchlist, title: title,
-    kit: { tagSelect: tagSelect, resolveNames: resolveNames, enc: enc, get: get, img: img, slider: slider, mediaSlider: mediaSlider, cardFor: cardFor, personCard: personCard, listView: listView } };
+    kit: { liveRequestCard: liveRequestCard, requestPlaceholder: requestPlaceholder, tagSelect: tagSelect, resolveNames: resolveNames, enc: enc, get: get, img: img, slider: slider, mediaSlider: mediaSlider, cardFor: cardFor, personCard: personCard, listView: listView } };
 })();

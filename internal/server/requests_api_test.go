@@ -667,3 +667,37 @@ func TestHideSwitches(t *testing.T) {
 		t.Fatalf("saved: %v", pub)
 	}
 }
+
+// The user list, a single user and /auth/me carry how many requests the person has made, and the list sorts by it.
+func TestUserRequestCounts(t *testing.T) {
+	e := setupTitles(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	ann, annID := e.member(t, o, "ann@example.com", auth.Request)
+	_, bobID := e.member(t, o, "bob@example.com", auth.Request)
+	want(t, "request 1", firstOf(ann.do("POST", "/api/v1/request", map[string]any{"mediaType": "movie", "mediaId": 7})), 201)
+	want(t, "request 2", firstOf(ann.do("POST", "/api/v1/request", map[string]any{"mediaType": "tv", "mediaId": 20, "seasons": []int{1}})), 201)
+
+	_, me := ann.do("GET", "/api/v1/auth/me", nil)
+	if me["requestCount"] != float64(2) {
+		t.Fatalf("me: %v", me["requestCount"])
+	}
+	_, one := o.do("GET", fmt.Sprintf("/api/v1/user/%d", annID), nil)
+	if one["requestCount"] != float64(2) {
+		t.Fatalf("user: %v", one["requestCount"])
+	}
+	_, list := o.do("GET", "/api/v1/user?sort=requests&take=10", nil)
+	res := list["results"].([]any)
+	counts := map[float64]float64{}
+	for _, r := range res {
+		m := r.(map[string]any)
+		counts[m["id"].(float64)] = m["requestCount"].(float64)
+	}
+	if counts[float64(annID)] != 2 || counts[float64(bobID)] != 0 {
+		t.Fatalf("list counts: %v", counts)
+	}
+	if res[0].(map[string]any)["id"].(float64) != float64(annID) {
+		t.Fatalf("sort by requests: first is %v", res[0].(map[string]any)["id"])
+	}
+}
