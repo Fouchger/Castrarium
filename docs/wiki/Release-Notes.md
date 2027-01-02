@@ -1,8 +1,10 @@
 # Release notes
 
-## 0.0.4 (published 1 January 2027)
+## 0.0.5 (published 2 January 2027)
 
-*This lists what is in this release and, as plainly, what is not, or not proven. Changes made after 0.0.4 was cut are listed under [Since 0.0.4](#since-004-on-dev-not-released-yet).*
+The release is built from `dev` at the commit named in its `RELEASE` file (7fe65a8), so everything below is in it. It is the **first release made by the new release flow** (a proposal, a pull request that Fouchger merged, then the workflow publishing it); see [Production deployment](Production-Deployment.md). **The publish did not start by itself:** the scheduled trigger had run only four times in about 18 hours, so the release was published by hand (`step=publish`). Images `0.0.5` and `latest` and the solver `0.0.5` exist. The upgrade from 0.0.4 to 0.0.5 on a real 0.0.4 install has not been tested.
+
+*This lists what is in this release and, as plainly, what is not, or not proven. Changes made after 0.0.4 was cut are listed under [0.0.5](#005-published-2-january-2027).*
 
 ### Upgrading from 0.0.3
 
@@ -34,9 +36,9 @@ been tested between development builds.
 - Calendar, Activity, Wanted, Downloaders, Subtitles and Automation in the sidebar are placeholders.
 - Castrarium never connects to Radarr, Sonarr or Seerr.
 
-## Since 0.0.4 (on dev, not released yet)
+### What is in 0.0.5 (merged after 0.0.4 was cut)
 
-These were merged after 0.0.4 was cut, so they are not in it. Each is described on its own page.
+Each is described on its own page. Not in 0.0.5: automatic search, upgrades, 4K, Custom Formats and music retag (planned for 0.0.6 or later); the [Downloaders page](Downloaders.md) lists what is not built.
 
 - **Users:** the list names people as Seerr does, request limits (a global one on **Settings > Users** and one per person), the Password and Notifications tabs, Plex **Sync**, and Create Local User. See [Users and permissions](Users.md).
 - **Setup:** **Finish Setup** refuses until a media server and a library are saved, ports outside 1 to 65535 are refused, and the hostname is checked as you type. See [Create the first account](First-Account.md).
@@ -50,11 +52,11 @@ These were merged after 0.0.4 was cut, so they are not in it. Each is described 
 - **Settings:** **Network** (proxy, CSRF, DNS cache, timeout), **Profiles** with a quality profile editor for movies and series, the request limits on **General** too, partial series requests, special episodes, a YouTube URL, **Version Check**, Hide Available, Blocklisted and Requested media, **Blocklisted Tags** and **Enable Image Caching**. See [Settings](Settings.md).
 - **Users and requests:** request counts and Recent Requests on profiles, Jellyfin and Emby avatars, the media server's **Forgot Password** link, **Auto-Request** from the Plex watchlist every 3 minutes, **Link Account**, watchlist pages, and **Report Issue** only for titles that are Available. See [Users and permissions](Users.md) and [Requests](Requests.md).
 - **Movies:** Minimum Availability, tags, Set Tags, Manage Files, and cast and crew on the movie page. See [Movies](Movies.md).
-- **Releases:** the release workflow also publishes after every push to `dev`, so a release should appear within about half an hour of its pull request being merged. Not shown on a real release yet.
+- **Releases:** the release workflow runs on a schedule and after every push to `dev`. **On the first real release it did not publish by itself:** the schedule fired four times in about 18 hours, and a push to `dev` does not happen when the release pull request is merged into `main`. The release was published by hand. A fix is being planned.
 - **Movies page** built like the Series page (Posters, Table and Overview, 16 sorts, Wanted and Custom Filters shared with Series, Select Movies, A-Z bar, search). See [Movies](Movies.md). No IMDb, Rotten Tomatoes or Trakt ratings and no tags yet.
 - **Quality profiles on movies and series** in your library: headers, Edit dialogs and both Library Import pages.
 - **E-mail:** **Settings > Notifications > Email** sets up a mail server. Castrarium then sends the password reset link, shows **Forgot Password** on the sign-in page, and can e-mail a generated password to a new local user. Not tried with a real mail server yet. See [Settings](Settings.md#notifications--email).
 - **Series page:** the detail page and Manage Episodes follow Sonarr more closely, Library Import offers 53 metadata languages, and there is a **Status Chip** option. See [Series](Series.md).
 - **Movie folders** are now named `Title (Year) (ttXXXXXXX)` by default, with `{ImdbId}` and `{TmdbId}` naming tokens; a Naming page you saved earlier keeps its own format. See [Naming](Naming.md).
 - Movies added before the newer columns are refreshed once in the background after a start.
-- Quality profiles are names only for now: what a profile asks of a download comes with the downloader (0.0.5).
+- Quality profiles are names only for now: what a profile asks of a download comes with the downloader; see [Settings](Settings.md#profiles).
