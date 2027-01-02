@@ -432,3 +432,38 @@ func (c *Client) Seasons(ctx context.Context, seriesID string) ([]Season, error)
 	}
 	return out, nil
 }
+
+// maxAvatar is the largest profile picture that is passed on.
+const maxAvatar = 5 << 20
+
+// Avatar reads a user's profile picture (Seerr's avatarproxy: Jellyfin's /UserImage, Emby's /Users/{id}/Images/Primary).
+// userID must be the 32 hex characters of a media-server user id. Found is false when the user has no picture.
+func (c *Client) Avatar(ctx context.Context, userID string, emby bool) (body []byte, contentType string, found bool, err error) {
+	if !userIDRe.MatchString(userID) {
+		return nil, "", false, &Error{Code: CodeInvalidURL}
+	}
+	path := "/UserImage?UserId=" + userID
+	if emby {
+		path = "/Users/" + userID + "/Images/Primary?quality=90"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	if err != nil {
+		return nil, "", false, &Error{Code: CodeInvalidURL}
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, "", false, &Error{Code: CodeConnectionError}
+	}
+	defer resp.Body.Close()
+	ct := resp.Header.Get("Content-Type")
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(ct, "image/") || strings.Contains(ct, "svg") {
+		return nil, "", false, nil
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxAvatar+1))
+	if err != nil || len(b) > maxAvatar {
+		return nil, "", false, nil
+	}
+	return b, ct, true, nil
+}
+
+var userIDRe = regexp.MustCompile(`^[a-f0-9]{32}$`)
