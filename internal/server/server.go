@@ -82,6 +82,11 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	if ctl == nil {
 		ctl = dockerctl.New(dockerctl.FromEnv(), nil)
 	}
+	if deps.DB != nil {
+		da.imdb = newIMDbRatings(deps.DB, da.settings, opts.IMDbRatingsOff, log)
+		da.imdb.routes(s.mux)
+		go da.imdb.run(context.Background())
+	}
 	ua := newUpdateAPI(store.NewSettings(deps.DB), log, opts)
 	ua.routes(s.mux)
 	newAboutAPI(deps.DB, opts, ua.current).routes(s.mux)

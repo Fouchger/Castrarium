@@ -45,6 +45,7 @@ type Options struct {
 	Definitions    *cardigann.Catalog    // indexer definitions; nil means none are installed
 	Solver         cardigann.Solver      // passes browser checks for definition-based indexers; nil (an empty interface) means none
 	UpdateURL      string                // RELEASE file the update notice reads; empty means main's on GitHub (tests and a faked newer version point it elsewhere)
+	IMDbRatingsOff bool                  // CASTRARIUM_IMDB_RATINGS=off: never download IMDb's ratings dataset
 	UpdateCheckOff bool                  // CASTRARIUM_UPDATE_CHECK=false: never ask GitHub for a newer version
 	SeedProfiles   bool                  // a real start (not a test): give a fresh install the stock quality profiles
 	CurrentVersion string                // the version the notice compares with; empty means Version

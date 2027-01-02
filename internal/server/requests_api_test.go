@@ -110,21 +110,19 @@ func TestRatingMatching(t *testing.T) {
 	}
 }
 
-// stubRatings serves the two outside services.
+// stubRatings serves the Rotten Tomatoes index; the IMDb rating comes from the local table (see imdb_ratings_test.go).
 func stubRatings(t *testing.T, calls *[]string) *ratingClient {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*calls = append(*calls, r.Method+" "+r.URL.Path+" "+r.Header.Get("x-algolia-application-id"))
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/1/indexes/"):
 			w.Write([]byte(`{"results":[{"index":"content_rt","hits":[{"title":"Seven","releaseYear":2026,"vanity":"seven","rottenTomatoes":{"audienceScore":80,"criticsScore":90,"certifiedFresh":true}}]}]}`))
-		case r.URL.Path == "/v1/movie/imdb/tt0000007":
-			w.Write([]byte(`[{"ImdbId":"tt0000007","Title":"Seven","MovieRatings":{"Imdb":{"Count":1234,"Value":7.7}}}]`))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return &ratingClient{hc: srv.Client(), algoliaBase: srv.URL, radarrBase: srv.URL}
+	return &ratingClient{hc: srv.Client(), algoliaBase: srv.URL}
 }
 
 func TestRatingsEndpoints(t *testing.T) {
@@ -156,12 +154,12 @@ func TestRatingsEndpoints(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("combined: %d %v", code, out)
 	}
-	rt, im := out["rt"].(map[string]any), out["imdb"].(map[string]any)
+	rt := out["rt"].(map[string]any)
 	if rt["criticsRating"] != "Certified Fresh" || rt["criticsScore"].(float64) != 90 || rt["url"] != "https://www.rottentomatoes.com/m/seven" || rt["audienceRating"] != "Upright" {
 		t.Fatalf("rt: %v", rt)
 	}
-	if im["criticsScore"].(float64) != 7.7 || im["criticsScoreCount"].(float64) != 1234 || im["url"] != "https://www.imdb.com/title/tt0000007" {
-		t.Fatalf("imdb: %v", im)
+	if _, has := out["imdb"]; has {
+		t.Fatalf("no local table, so no IMDb rating: %v", out)
 	}
 	if !strings.Contains(strings.Join(calls, "|"), "POST /1/indexes/*/queries 79FRDP12PN") {
 		t.Fatalf("algolia call: %v", calls)

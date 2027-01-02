@@ -22,6 +22,7 @@ licence text alone is not enough, in a local clone of each project. The commit c
 | [Cardigann](cardigann/NOTICE.md) | MIT | **In use.** The definition format and parts of the engine in `internal/cardigann` follow it; the three shipped definitions are written from the sites' own pages (see its NOTICE) |
 | [Sonarr](sonarr/NOTICE.md) | GPL-3.0 | Ported in part: episode-number parsing, the monitoring options and the file naming, naming settings, rename and folder move of the series library, and the colour theme (see its NOTICE) |
 | [Radarr](radarr/NOTICE.md) | GPL-3.0 | Ported in part: movie library parsing and import, and the file and folder naming, naming settings and rename of the movie library (see its NOTICE) |
+| [IMDb datasets](imdb/NOTICE.md) | IMDb's non-commercial terms (personal use; not a software licence) | **In use.** Each installation downloads `title.ratings.tsv.gz` itself for the IMDb rating; nothing is redistributed |
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied |
 | [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Ported in part: file-name parsing, the monitoring options, what a refresh keeps, and the track naming, naming settings and rename of the music library (see its NOTICE) |
 | [Bazarr](bazarr/NOTICE.md) | GPL-3.0 | Planned. Nothing copied. Its vendored libraries need their own check |

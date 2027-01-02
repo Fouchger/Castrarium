@@ -116,6 +116,18 @@ func (s *Settings) Updates(ctx context.Context) (Updates, error) {
 	return u, s.get(ctx, "updates", &u)
 }
 
+// IMDbSettings is the "imdb" group: whether Castrarium downloads IMDb's ratings dataset and shows the IMDb rating (default on).
+type IMDbSettings struct {
+	Enabled bool `json:"enabled"`
+}
+
+func (s *Settings) IMDb(ctx context.Context) (IMDbSettings, error) {
+	c := IMDbSettings{Enabled: true}
+	return c, s.get(ctx, "imdb", &c)
+}
+
+func (s *Settings) SaveIMDb(ctx context.Context, c IMDbSettings) error { return s.set(ctx, "imdb", c) }
+
 func (s *Settings) SaveUpdates(ctx context.Context, u Updates) error { return s.set(ctx, "updates", u) }
 
 func (s *Settings) Initialized(ctx context.Context) (bool, error) {
