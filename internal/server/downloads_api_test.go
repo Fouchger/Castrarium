@@ -184,6 +184,20 @@ func TestGrabAndQueue(t *testing.T) {
 	if m["completed"] == nil {
 		t.Fatalf("completed time: %v", m)
 	}
+	// a finished download does not stop the same release being grabbed again (issue #541): a new row, a new history event
+	code, _ = grab(dl, "m1", "movie")
+	want(t, "grab again after it finished", code, 201)
+	var rows int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM downloads WHERE info_hash=$1`, magnetHash).Scan(&rows); err != nil || rows != 2 {
+		t.Fatalf("rows for the torrent: %d %v", rows, err)
+	}
+	for _, st := range []string{"imported", "failed", "removed"} {
+		if _, err := e.pool.Exec(ctx, `UPDATE downloads SET state=$1 WHERE info_hash=$2`, st, magnetHash); err != nil {
+			t.Fatal(err)
+		}
+		code, _ = grab(dl, "m1", "movie")
+		want(t, "grab again after "+st, code, 201)
+	}
 	var events int
 	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM download_history WHERE event IN ('grabbed','completed')`).Scan(&events); err != nil || events < 3 {
 		t.Fatalf("history events: %d %v", events, err)

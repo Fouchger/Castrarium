@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -37,7 +36,8 @@ func newDownloadImporter(dl *downloadsAPI, lib *discoverAPI) *downloadImporter {
 	return i
 }
 
-// qbitName asks qBittorrent for the torrent of a download, found by its own tag.
+// qbitName asks qBittorrent for the torrent of a download: among Castrarium's own torrents, the one with its hash. (A release
+// grabbed again while qBittorrent still has it carries the tag of its first grab, so the hash is what identifies it.)
 func (i *downloadImporter) qbitName(ctx context.Context, id int64, hash string) (string, error) {
 	d, err := i.dl.set.Downloaders(ctx)
 	if err != nil {
@@ -47,7 +47,7 @@ func (i *downloadImporter) qbitName(ctx context.Context, id int64, hash string) 
 	if err := c.Login(ctx); err != nil {
 		return "", err
 	}
-	ts, err := c.Torrents(ctx, downloadTag+":"+strconv.FormatInt(id, 10))
+	ts, err := c.Torrents(ctx, downloadTag)
 	if err != nil {
 		return "", err
 	}
