@@ -46,7 +46,9 @@
   // Plex sign-in. The popup must be opened in the click handler itself, or browsers block it, so
   // call this directly from the click. Returns {promise, cancel}; the promise resolves with the
   // sign-in response (the same shape as call()), and cancel() stops waiting.
-  function plexLogin() {
+  // base is where the PIN is made and checked: the sign-in routes by default, or the Link Account routes of a user.
+  function plexLogin(base) {
+    base = base || "/auth/plex/pin";
     var stopped = false, w = 600, h = 700;
     // Centred over this window, as Seerr does; the loading page keeps the browser from blocking it.
     var left = (window.innerWidth || document.documentElement.clientWidth || screen.width) / 2 - w / 2 + (window.screenLeft != null ? window.screenLeft : window.screenX);
@@ -57,7 +59,7 @@
     var promise = new Promise(function (resolve) {
       if (!popup) { resolve({ ok: false, status: 0, data: { error: "POPUP_BLOCKED" } }); return; }
       new Promise(function (go) { setTimeout(go, 1500); }).then(function () { // Seerr waits 1.5 s before asking for the PIN
-        return stopped ? { ok: false, status: 0, data: { error: "CANCELLED" } } : api("POST", "/auth/plex/pin");
+        return stopped ? { ok: false, status: 0, data: { error: "CANCELLED" } } : api("POST", base);
       }).then(function (p) {
         if (stopped) { close(); resolve({ ok: false, status: 0, data: { error: "CANCELLED" } }); return; }
         if (!p.ok) { close(); resolve(p); return; }
@@ -65,7 +67,7 @@
         var deadline = Date.now() + p.data.expiresIn * 1000;
         (function poll() {
           if (stopped) { resolve({ ok: false, status: 0, data: { error: "CANCELLED" } }); return; }
-          api("POST", "/auth/plex/pin/" + encodeURIComponent(p.data.handle) + "/check").then(function (r) {
+          api("POST", base + "/" + encodeURIComponent(p.data.handle) + "/check").then(function (r) {
             if (r.ok && r.data.authenticated === false) {
               if (Date.now() > deadline) { close(); resolve({ ok: false, status: 404, data: { error: "PIN_EXPIRED" } }); } else setTimeout(poll, 1000);
               return;

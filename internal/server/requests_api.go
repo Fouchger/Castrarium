@@ -42,6 +42,7 @@ func (d *discoverAPI) libraryRoutes(mux *http.ServeMux) {
 
 	mux.Handle("POST /api/v1/watchlist", h(d.addWatchlist))
 	mux.Handle("DELETE /api/v1/watchlist/{tmdbId}", h(d.removeWatchlist))
+	mux.Handle("GET /api/v1/user/{id}/watchlist", h(d.userWatchlist))
 	mux.Handle("GET /api/v1/blocklist", h(d.listBlocklist))
 	mux.Handle("POST /api/v1/blocklist", h(d.addBlocklist, auth.ManageBlocklist))
 	mux.Handle("DELETE /api/v1/blocklist/{tmdbId}", h(d.removeBlocklist, auth.ManageBlocklist))

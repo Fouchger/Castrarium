@@ -83,8 +83,31 @@ func (d *discoverAPI) removeWatchlist(w http.ResponseWriter, r *http.Request) {
 
 // watchlist is GET /discover/watchlist: the caller's own items as Seerr result cards, 20 to a page.
 func (d *discoverAPI) watchlist(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+	d.writeWatchlist(w, r, identityOf(r).User.ID)
+}
+
+// userWatchlist is GET /user/{id}/watchlist, the watchlist page of a person: their own, or anyone's for those who
+// manage users or may view watchlists (Seerr's rule).
+func (d *discoverAPI) userWatchlist(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathInt(w, r, "id")
+	if !ok {
+		return
+	}
 	who := identityOf(r).User
+	if id != who.ID && !auth.HasAny(who.Permissions, auth.ManageUsers, auth.WatchlistView) {
+		writeErr(w, http.StatusForbidden, "You do not have permission to view this user's watchlist.")
+		return
+	}
+	var one int
+	if err := d.db.QueryRow(r.Context(), `SELECT 1 FROM users WHERE id=$1`, id).Scan(&one); err != nil {
+		writeErr(w, http.StatusNotFound, "User not found.")
+		return
+	}
+	d.writeWatchlist(w, r, id)
+}
+
+func (d *discoverAPI) writeWatchlist(w http.ResponseWriter, r *http.Request, userID int64) {
+	ctx := r.Context()
 	pf := d.prefs(ctx)
 	const per = 20
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
@@ -92,11 +115,11 @@ func (d *discoverAPI) watchlist(w http.ResponseWriter, r *http.Request) {
 		page = 1
 	}
 	var total int
-	if err := d.db.QueryRow(ctx, `SELECT count(*) FROM user_watchlist_items WHERE user_id=$1`, who.ID).Scan(&total); err != nil {
+	if err := d.db.QueryRow(ctx, `SELECT count(*) FROM user_watchlist_items WHERE user_id=$1`, userID).Scan(&total); err != nil {
 		d.dbFail(w, err, "retrieve the watchlist")
 		return
 	}
-	rows, err := d.db.Query(ctx, `SELECT tmdb_id, media_type, title FROM user_watchlist_items WHERE user_id=$1 ORDER BY id DESC LIMIT $2 OFFSET $3`, who.ID, per, (page-1)*per)
+	rows, err := d.db.Query(ctx, `SELECT tmdb_id, media_type, title FROM user_watchlist_items WHERE user_id=$1 ORDER BY id DESC LIMIT $2 OFFSET $3`, userID, per, (page-1)*per)
 	if err != nil {
 		d.dbFail(w, err, "retrieve the watchlist")
 		return

@@ -496,6 +496,22 @@ func TestIssuesWatchlistBlocklist(t *testing.T) {
 	if _, wl = bob.do("GET", "/api/v1/discover/watchlist", nil); wl["totalResults"].(float64) != 0 {
 		t.Fatalf("bob's watchlist: %v", wl)
 	}
+	// A person's watchlist page: their own, or anyone's for those who manage users or may view watchlists (Seerr's rule).
+	annPath := fmt.Sprintf("/api/v1/user/%d/watchlist", annID)
+	code, wl = ann.do("GET", annPath, nil)
+	want(t, "own watchlist page", code, 200)
+	if wl["totalResults"].(float64) != 1 || wl["results"].([]any)[0].(map[string]any)["title"] != "Movie 7" {
+		t.Fatalf("user watchlist: %v", wl)
+	}
+	code, _ = nobody.do("GET", annPath, nil)
+	want(t, "a stranger cannot view it", code, 403)
+	code, wl = bob.do("GET", annPath, nil)
+	want(t, "WatchlistView may view it", code, 200)
+	if wl["totalResults"].(float64) != 1 {
+		t.Fatalf("bob on ann's watchlist: %v", wl)
+	}
+	code, _ = o.do("GET", "/api/v1/user/999999/watchlist", nil)
+	want(t, "unknown user", code, 404)
 	code, _ = ann.do("DELETE", "/api/v1/watchlist/7?mediaType=movie", nil)
 	want(t, "watchlist delete", code, 204)
 	code, _ = ann.do("DELETE", "/api/v1/watchlist/7?mediaType=movie", nil)
