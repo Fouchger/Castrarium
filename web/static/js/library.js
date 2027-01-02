@@ -210,6 +210,7 @@
         }));
         bar.appendChild(tbtn('folder', 'Preview Rename', function () { renameModal(m, reload); }, { title: 'Show the new names of the movie files and folder before renaming them' }));
         bar.appendChild(tbtn('pencil', 'Edit', function () { editModal(m, reload); }));
+        if (window.ISearch) bar.appendChild(tbtn('search', 'Interactive Search', function () { window.ISearch.open({ kind: 'movie', title: m.title, year: m.year, tmdbId: m.tmdbId, imdbId: m.imdbId }); }, { title: 'Look for releases of this movie and choose one' }));
         if (m.files && m.files.length) bar.appendChild(tbtn('folder', 'Manage Files', function () { manageFiles(m, reload); }, { title: 'Choose files of this movie to delete' }));
         bar.appendChild(sep());
         bar.appendChild(K.confirmButton({ icon: 'trash', text: 'Delete', onConfirm: function () { deleteModal(m); } }));
@@ -263,7 +264,27 @@
         sec.appendChild(h('p', { text: reqs.map(function (x) { return typeof x === 'string' ? x : (x.displayName || x.username || ''); }).filter(Boolean).join(', ') }));
       }
       container.appendChild(sec);
+      movieHistory(container, m);
       castAndCrew(container, m);
+    });
+  }
+
+  // Radarr's History tab: what was grabbed, completed, failed or imported for this movie (needs Manage Downloads).
+  function movieHistory(container, m) {
+    if (!can()) return;
+    A.call('GET', '/activity/history?type=movie&tmdbId=' + m.tmdbId + '&pageSize=50').then(function (r) {
+      if (!r.ok || !r.data.items || !r.data.items.length) return;
+      var NAMES = { grabbed: 'Grabbed', completed: 'Download Completed', failed: 'Download Failed', removed: 'Removed', imported: 'Imported', blocklisted: 'Blocklisted' };
+      var sec = h('div', { class: 'lb-sections' }, h('h2', { text: 'History' }));
+      var rows = r.data.items.map(function (x) {
+        return h('tr', {}, h('td', { text: NAMES[x.event] || x.event }), h('td', { class: 'lb-path', text: x.sourceTitle }), h('td', { text: x.quality || '' }), h('td', { text: x.indexer || '' }),
+          h('td', { text: x.date ? new Date(x.date).toLocaleString() : '' }), h('td', { class: 'dc-sub', text: x.details || '' }));
+      });
+      sec.appendChild(h('div', { class: 'lb-table-wrap' }, h('table', { class: 'lb-table' },
+        h('thead', {}, h('tr', {}, h('th', { text: 'Event' }), h('th', { text: 'Source Title' }), h('th', { text: 'Quality' }), h('th', { text: 'Indexer' }), h('th', { text: 'Date' }), h('th', { text: 'Details' }))),
+        h('tbody', {}, rows))));
+      var first = container.querySelector('.lb-sections');
+      container.insertBefore(sec, first && first.nextSibling);
     });
   }
 

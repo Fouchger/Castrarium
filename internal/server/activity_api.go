@@ -93,16 +93,18 @@ func (a *activityAPI) history(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	event := r.URL.Query().Get("event")
+	// tmdbId narrows the history to one title (the movie page's History)
+	tmdb, _ := strconv.ParseInt(r.URL.Query().Get("tmdbId"), 10, 64)
 	limit, offset := pageArgs(r)
 	var total int
-	if err := a.dl.db.QueryRow(r.Context(), `SELECT count(*) FROM download_history x WHERE ($1='' OR x.media_type=$1) AND ($2='' OR x.event=$2)`, kind, event).Scan(&total); err != nil {
+	if err := a.dl.db.QueryRow(r.Context(), `SELECT count(*) FROM download_history x WHERE ($1='' OR x.media_type=$1) AND ($2='' OR x.event=$2) AND ($3=0 OR x.tmdb_id=$3)`, kind, event, tmdb).Scan(&total); err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to read the history")
 		return
 	}
 	rows, err := a.dl.db.Query(r.Context(), `SELECT x.id, x.download_id, x.event, x.title, x.media_type, x.tmdb_id, x.indexer, x.details, x.created_at, `+libraryTitle+`,
 		COALESCE(d.category,''), COALESCE(d.size,0)
 		FROM download_history x LEFT JOIN downloads d ON d.id=x.download_id
-		WHERE ($1='' OR x.media_type=$1) AND ($2='' OR x.event=$2) ORDER BY x.created_at DESC, x.id DESC LIMIT $3 OFFSET $4`, kind, event, limit, offset)
+		WHERE ($1='' OR x.media_type=$1) AND ($2='' OR x.event=$2) AND ($5=0 OR x.tmdb_id=$5) ORDER BY x.created_at DESC, x.id DESC LIMIT $3 OFFSET $4`, kind, event, limit, offset, tmdb)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unable to read the history")
 		return
