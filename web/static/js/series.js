@@ -74,8 +74,9 @@
   // Dates follow the locale the signed-in person chose (the same one the title pages use), not a fixed one.
   function locale() { return (window.App && window.App.me && window.App.me.effectiveLocale) || 'en'; }
   function fmt(d, opts) { try { return d.toLocaleDateString(locale(), opts); } catch (e) { return d.toLocaleDateString('en', opts); } }
-  function dateText(d) { return d ? fmt(new Date(d + 'T00:00:00'), { day: '2-digit', month: 'short', year: 'numeric' }) : ''; }
-  function longDate(d) { return d ? fmt(new Date(d + 'T00:00:00'), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'TBA'; }
+  // Dates follow Settings > UI (short and long formats, Today / Tomorrow).
+  function dateText(d) { return d ? window.UIFormat.date(d, 'short') : ''; }
+  function longDate(d) { return d ? window.UIFormat.date(d, 'long') : 'TBA'; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function langName(code) { var f = L.LANGS.filter(function (l) { return l[0] === code; })[0]; return f ? f[1] : (code || '').toUpperCase(); }
   function missingCount(s) { return Math.max(0, s.episodeCount - s.episodeFileCount); }

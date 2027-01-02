@@ -24,11 +24,10 @@
     ['rating', 'TMDb Rating', false], ['popularity', 'Popularity', false], ['genres', 'Genres', false], ['collection', 'Collection', false],
     ['size', 'Size on Disk', false], ['path', 'Path', false], ['monitored', 'Monitored', false]];
 
-  // Dates follow the locale the signed-in person chose (the same one the title pages use), not a fixed one.
+  // Dates follow Settings > UI.
   function dateText(d) {
     if (!d) return '';
-    var dt = new Date(d + 'T00:00:00'), loc = (window.App && window.App.me && window.App.me.effectiveLocale) || 'en', o = { day: 'numeric', month: 'short', year: 'numeric' };
-    try { return dt.toLocaleDateString(loc, o); } catch (e) { return dt.toLocaleDateString('en', o); }
+    return window.UIFormat.date(d, 'short');
   }
   function langName(code) { var f = L.LANGS.filter(function (l) { return l[0] === code; })[0]; return f ? f[1] : (code || '').toUpperCase(); }
   function statusOf(m) {
