@@ -167,3 +167,13 @@ table.table { width: 100%; border-collapse: collapse; }
 .hs-row img, .hs-row .np { width: 28px; height: 42px; object-fit: cover; border-radius: 3px; background: #374151; flex: none; }
 .hs-row > svg { width: 20px; height: 20px; flex: none; }
 .hs-t { display: flex; flex-direction: column; min-width: 0; } .hs-t .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .hs-t .a { font-size: 12px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Interactive Search dialog */
+.k-modal.is-wide { width: min(1100px, 96vw); max-width: 96vw; }
+.is-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .75rem; }
+.is-controls input[type=text] { flex: 1 1 16rem; min-width: 10rem; }
+.is-lbl { display: inline-flex; align-items: center; gap: .4rem; }
+.is-num { width: 4.5rem; }
+.is-res { max-height: 60vh; overflow: auto; }
+.is-th { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.is-again { margin-left: .75rem; }

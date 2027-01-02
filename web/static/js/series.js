@@ -783,6 +783,7 @@
           }, { title: 'Refresh information and scan disk' }));
           bar.appendChild(tbtn('folder', 'Preview Rename', function () { renameModal(s, function () { A.call('GET', '/library/series/' + id).then(function (x) { if (x.ok) show(x.data); }); }); },
             { title: 'Show the new names of the episode files before renaming them' }));
+          if (window.ISearch) bar.appendChild(tbtn('search', 'Search', function () { window.ISearch.open({ kind: 'tv', title: s.title, tvdbId: s.tvdbId, tmdbId: s.tmdbId, imdbId: s.imdbId }); }, { title: 'Interactive Search: look for releases of this series at your indexers' }));
           bar.appendChild(tbtn('stack', 'Manage Episodes', function () { manageModal(s, undefined, refetch); }, { title: 'List the episode files and delete the ones you tick' }));
           bar.appendChild(sep());
           bar.appendChild(tbtn('bookmark', 'Episode Monitoring', function () {
@@ -877,6 +878,9 @@
           h('span', { class: 'sr-count ' + cls, title: se.episodeFileCount + ' of ' + se.episodeCount + ' episodes (Total: ' + se.totalEpisodeCount + ')', text: se.episodeFileCount + ' / ' + se.episodeCount }),
           se.sizeOnDisk ? h('span', { class: 'dc-sub', text: size(se.sizeOnDisk) }) : null,
           h('span', { class: 'lb-grow' }),
+          can() && window.ISearch ? h('button', { class: 'sr-bm', type: 'button', title: 'Search this season', 'aria-label': 'Search this season', onclick: function (e) {
+            e.stopPropagation(); window.ISearch.open({ kind: 'tv', title: s.title, tvdbId: s.tvdbId, tmdbId: s.tmdbId, imdbId: s.imdbId, season: n });
+          } }, K.icon('search')) : null,
           can() && se.episodeFileCount > 0 ? h('button', { class: 'sr-bm', type: 'button', title: 'Preview Rename for this season', 'aria-label': 'Preview Rename for this season', onclick: function (e) {
             e.stopPropagation(); renameModal(s, refetch, n);
           } }, K.icon('folder')) : null,

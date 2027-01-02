@@ -246,3 +246,44 @@ func TestIndexerSearch(t *testing.T) {
 		want(t, q, code, 400)
 	}
 }
+
+// A search asked twice is answered from the cache (refresh=1 asks again), and an indexer's hourly query limit leaves it out.
+func TestIndexerSearchCacheAndLimit(t *testing.T) {
+	e := setup(t)
+	o := e.admin(t)
+	stub, searches := stubIndexer(t)
+	id := addIndexer(t, o, "Good", stub.URL, "THEKEY")
+
+	code, out := o.do("GET", "/api/v1/indexers/search?q=film&type=movie", nil)
+	want(t, "first", code, 200)
+	if out["cached"] != false || searches.Load() != 1 {
+		t.Fatalf("first: cached=%v searches=%d", out["cached"], searches.Load())
+	}
+	code, out = o.do("GET", "/api/v1/indexers/search?q=film&type=movie", nil)
+	want(t, "second", code, 200)
+	if out["cached"] != true || out["cachedAt"] == nil || searches.Load() != 1 || len(out["results"].([]any)) != 1 {
+		t.Fatalf("second: cached=%v searches=%d", out["cached"], searches.Load())
+	}
+	code, out = o.do("GET", "/api/v1/indexers/search?q=film&type=movie&refresh=1", nil)
+	want(t, "refresh", code, 200)
+	if out["cached"] != false || searches.Load() != 2 {
+		t.Fatalf("refresh: cached=%v searches=%d", out["cached"], searches.Load())
+	}
+
+	// a limit of 2 searches an hour: two real searches (the refresh above was one), the next different search is refused
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/indexers/%d", int64(id)), map[string]any{"name": "Good", "protocol": "torznab", "baseUrl": stub.URL, "queryLimit": 2})
+	want(t, "set limit", code, 200)
+	code, out = o.do("GET", "/api/v1/indexers/search?q=one&type=movie", nil)
+	want(t, "limit 1", code, 200)
+	code, out = o.do("GET", "/api/v1/indexers/search?q=two&type=movie", nil)
+	want(t, "limit 2", code, 200)
+	before := searches.Load()
+	code, out = o.do("GET", "/api/v1/indexers/search?q=three&type=movie", nil)
+	want(t, "limit 3", code, 200)
+	outs := out["indexers"].([]any)
+	if searches.Load() != before || len(outs) != 1 || !strings.Contains(fmt.Sprint(outs[0].(map[string]any)["error"]), "Query limit") {
+		t.Fatalf("limit not applied: searches +%d, outcomes %v", searches.Load()-before, outs)
+	}
+	code, _ = o.do("PUT", fmt.Sprintf("/api/v1/indexers/%d", int64(id)), map[string]any{"name": "Good", "protocol": "torznab", "baseUrl": stub.URL, "queryLimit": -1})
+	want(t, "bad limit", code, 400)
+}

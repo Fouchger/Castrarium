@@ -647,6 +647,7 @@
         if (can()) bar.appendChild(tbtn(al.monitored ? 'bookmarkfill' : 'bookmark', al.monitored ? 'Unmonitor' : 'Monitor', function () {
           A.call('PUT', '/library/albums/' + al.id + '/monitor', { monitored: !al.monitored }).then(function (x) { if (x.ok) show(x.data); else toast('error', msg(x, 'Could not change monitoring.')); });
         }));
+        if (can() && window.ISearch) bar.appendChild(tbtn('search', 'Search', function () { window.ISearch.open({ kind: 'music', artist: ar.name, album: al.title }); }, { title: 'Interactive Search: look for releases of this album at your indexers' }));
         bar.appendChild(h('span', { class: 'lb-grow' }));
         bar.appendChild(h('a', { class: 'btn lb-btn', href: '#/music/artist/' + ar.id }, K.icon('left'), h('span', { text: ar.name || 'Artist' })));
         container.appendChild(bar);
