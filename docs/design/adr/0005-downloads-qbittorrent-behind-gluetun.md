@@ -37,7 +37,6 @@ that other people seed.
   of Castrarium works.
 - `gluetun` needs `NET_ADMIN` and `/dev/net/tun`. That is the price of a VPN container, and it stays inside the opt-in profile.
 - Copying uses disk twice for a seeded file. It was chosen so that seeding is never interrupted.
-- Until import is built ([#138](https://github.com/Fouchger/Castrarium/issues/138)) a finished download stays where qBittorrent
-  put it.
+- The import ([#138](https://github.com/Fouchger/Castrarium/issues/138), built in PR #522) copies movies and series; music is not imported yet.
 
 Details: [The download pipeline](../features/downloads.md).
