@@ -19,6 +19,16 @@ func importWrite(t *testing.T, p string, size int) {
 	}
 }
 
+// enableExtras turns Import Extra Files on (it is off by default, as in Sonarr and Radarr) for both apps.
+func enableExtras(t *testing.T, e *env, ctx context.Context) {
+	t.Helper()
+	for _, m := range []string{"series", "movie"} {
+		if _, err := e.pool.Exec(ctx, `INSERT INTO media_management(media_type, config) VALUES($1, '{"importExtraFiles":true,"extraFileExtensions":"srt"}')`, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func importExists(p string) bool { _, err := os.Lstat(p); return err == nil }
 
 // A finished movie download is copied into the movie's new folder ("Title (Year) (imdbid)") under the Naming settings,
@@ -36,6 +46,7 @@ func TestImportMovieDownload(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &discoverAPI{db: e.pool, log: quiet}
+	enableExtras(t, e, ctx)
 	rel := filepath.Join(dl, "Inception.2010.1080p.BluRay.x264-GRP")
 	importWrite(t, filepath.Join(rel, "Inception.2010.1080p.BluRay.x264-GRP.mkv"), 5000)
 	importWrite(t, filepath.Join(rel, "Inception.2010.1080p.BluRay.x264-GRP.en.srt"), 20)
@@ -117,6 +128,7 @@ func TestImportSeriesDownload(t *testing.T) {
 		}
 	}
 	d := &discoverAPI{db: e.pool, log: quiet}
+	enableExtras(t, e, ctx)
 	rel := filepath.Join(dl, "Game.Show.S01.720p.WEB-DL")
 	importWrite(t, filepath.Join(rel, "Game.Show.S01E01.720p.WEB-DL.mkv"), 400)
 	importWrite(t, filepath.Join(rel, "Game.Show.S01E02E03.720p.WEB-DL.mkv"), 800)

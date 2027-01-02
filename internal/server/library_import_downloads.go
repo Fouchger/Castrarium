@@ -15,8 +15,8 @@ import (
 )
 
 // Import of a finished download into the library (#138), as Sonarr and Radarr do after a download completes, with the
-// decisions of Fouchger: the file is COPIED into the library folder (no move, no hardlink) and the source stays where it
-// is, so the torrent keeps seeding; the copy gets the name the Naming settings give (Rename Movies / Rename Episodes
+// decisions of Fouchger: the file is never moved, the source stays where it is, so the torrent keeps seeding. Settings >
+// Media Management says how it gets into the library: a hardlink (the default; a copy when linking is not possible) or a copy; the copy gets the name the Naming settings give (Rename Movies / Rename Episodes
 // off keeps the downloaded name). Nothing is ever overwritten. The downloader calls importMovieDownload or
 // importSeriesDownload with the path of the finished download, and the library's own scan then registers the files.
 
@@ -103,15 +103,6 @@ func downloadSource(downloads, src string) (string, error) {
 		return "", errors.New("the download is not inside the downloads folder")
 	}
 	return real, nil
-}
-
-// copyExtras copies the subtitle files that go with a video (same rules as renaming) next to its copy.
-func copyExtras(srcBase, videoRel, toRel string, videos []string, libBase string) {
-	for _, x := range organize.FindExtras(srcBase, videoRel, toRel, videos) {
-		if x.Status == "rename" {
-			_ = copyNew(filepath.Join(srcBase, filepath.FromSlash(x.From)), filepath.Join(libBase, filepath.FromSlash(x.To)))
-		}
-	}
 }
 
 // mediaFolder makes sure the movie or series has its folder: the one it has, or a new one named by the Naming settings in
@@ -204,6 +195,7 @@ func (d *discoverAPI) importMovieDownload(ctx context.Context, movieID int64, do
 	}
 	m := organize.Movie{Title: title, Year: year, ImdbID: imdb, TmdbID: tmdb}
 	naming := d.naming(ctx, "movie")
+	mm := d.mediaMgmt(ctx, "movie")
 	folder := naming.MovieFolderName(m)
 	if folder == "" {
 		folder = folderName(title, year)
@@ -220,15 +212,17 @@ func (d *discoverAPI) importMovieDownload(ctx context.Context, movieID int64, do
 		}
 	}
 	from := filepath.Join(srcBase, filepath.FromSlash(best.Rel))
-	switch err := copyNew(from, filepath.Join(base, filepath.FromSlash(to))); {
+	switch err := mm.importFile(from, filepath.Join(base, filepath.FromSlash(to))); {
 	case errors.Is(err, organize.ErrExists):
 		res.Skipped = append(res.Skipped, importSkip{Source: from, Reason: "exists"})
+	case errors.Is(err, errRejected):
+		res.Skipped = append(res.Skipped, importSkip{Source: from, Reason: "rejected"})
 	case err != nil:
 		res.Skipped = append(res.Skipped, importSkip{Source: from, Reason: "failed"})
 		return res, err
 	default:
 		res.Imported = append(res.Imported, importedFile{Source: from, Dest: to, Size: best.Size})
-		copyExtras(srcBase, best.Rel, to, rels, base)
+		mm.copyExtras(srcBase, best.Rel, to, rels, base)
 	}
 	if err := d.scanMovie(ctx, movieID); err != nil {
 		return res, err
@@ -307,6 +301,7 @@ func (d *discoverAPI) importSeriesDownload(ctx context.Context, seriesID int64, 
 	}
 	series := organize.Series{Title: title, Year: year}
 	naming := d.naming(ctx, "series")
+	mm := d.mediaMgmt(ctx, "series")
 	folder := naming.Format(naming.SeriesFolder, series, organize.Episode{}, "")
 	if folder == "" {
 		folder = seriesFolderName(title, year)
@@ -343,14 +338,14 @@ func (d *discoverAPI) importSeriesDownload(ctx context.Context, seriesID int64, 
 				to = n
 			}
 		}
-		switch err := copyNew(from, filepath.Join(base, filepath.FromSlash(to))); {
+		switch err := mm.importFile(from, filepath.Join(base, filepath.FromSlash(to))); {
 		case errors.Is(err, organize.ErrExists):
 			res.Skipped = append(res.Skipped, importSkip{Source: from, Reason: "exists"})
 		case err != nil:
 			res.Skipped = append(res.Skipped, importSkip{Source: from, Reason: "failed"})
 		default:
 			res.Imported = append(res.Imported, importedFile{Source: from, Dest: to, Size: f.Size})
-			copyExtras(srcBase, f.Rel, to, rels, base)
+			mm.copyExtras(srcBase, f.Rel, to, rels, base)
 		}
 	}
 	if len(res.Imported) == 0 && len(res.Skipped) == 0 {
@@ -369,4 +364,3 @@ func seasonDirName(n organize.Naming, season int, useSeasonFolder bool) string {
 	}
 	return n.SeasonFolderName(season)
 }
-

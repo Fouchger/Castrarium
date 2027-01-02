@@ -60,6 +60,7 @@ func (lm *libraryMovies) filesDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	removed, failed := 0, 0
+	mm := lm.d.mediaMgmt(ctx, "movie")
 	for _, f := range files {
 		if real != "" {
 			full := filepath.Join(real, filepath.FromSlash(f.rel))
@@ -67,10 +68,13 @@ func (lm *libraryMovies) filesDelete(w http.ResponseWriter, r *http.Request) {
 				failed++
 				continue
 			}
-			if err := os.Remove(full); err != nil && !os.IsNotExist(err) {
+			if err := removeOrRecycle(mm, full); err != nil && !os.IsNotExist(err) {
 				lm.d.log.Warn("library: could not remove a movie file", "movie", id, "err", err)
 				failed++
 				continue
+			}
+			if mm.DeleteEmptyFolders {
+				removeEmptyDirs(filepath.Dir(full), real)
 			}
 		}
 		if _, err := lm.d.db.Exec(ctx, `DELETE FROM library_movie_files WHERE id=$1`, f.id); err != nil {

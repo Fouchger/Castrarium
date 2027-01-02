@@ -586,7 +586,7 @@ func (lm *libraryMovies) remove(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, http.StatusConflict, "Another movie lives inside this folder.")
 				return
 			}
-			if err := os.RemoveAll(real); err != nil {
+			if err := removeOrRecycleAll(lm.d.mediaMgmt(ctx, "movie"), real); err != nil {
 				lm.d.log.Warn("library: could not remove a movie folder", "movie", id, "err", err)
 				writeErr(w, http.StatusInternalServerError, "Unable to remove the movie's folder.")
 				return

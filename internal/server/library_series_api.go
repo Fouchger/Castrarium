@@ -888,7 +888,7 @@ func (ls *librarySeries) deleteSeries(ctx context.Context, id int64, deleteFiles
 			if nested {
 				return "Another series lives inside this folder.", http.StatusConflict, nil
 			}
-			if err := os.RemoveAll(real); err != nil {
+			if err := removeOrRecycleAll(ls.d.mediaMgmt(ctx, "series"), real); err != nil {
 				ls.d.log.Warn("library: could not remove a series folder", "series", id, "err", err)
 				return "Unable to remove the series' folder.", http.StatusInternalServerError, nil
 			}
