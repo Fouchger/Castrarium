@@ -25,13 +25,6 @@ type autoReqKey struct{}
 
 func isAutoRequest(ctx context.Context) bool { v, _ := ctx.Value(autoReqKey{}).(bool); return v }
 
-func (d *discoverAPI) watchlistLoop(users *store.Users, open func(string) (string, error), clientID func(context.Context) string, discoverURL string) {
-	t := time.NewTicker(watchlistEvery)
-	for range t.C {
-		d.syncWatchlists(context.Background(), users, open, clientID, discoverURL)
-	}
-}
-
 func (d *discoverAPI) syncWatchlists(ctx context.Context, users *store.Users, open func(string) (string, error), clientID func(context.Context) string, discoverURL string) {
 	rows, err := d.db.Query(ctx, `SELECT u.id FROM users u JOIN user_settings s ON s.user_id = u.id
 		WHERE COALESCE(u.plex_token,'') <> '' AND (s.watchlist_sync_movies OR s.watchlist_sync_tv)`)

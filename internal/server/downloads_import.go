@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"castrarium/internal/jobs"
+
 	"github.com/jackc/pgx/v5"
 )
 
@@ -59,21 +61,16 @@ func (i *downloadImporter) qbitName(ctx context.Context, id int64, hash string) 
 	return "", errTorrentGone
 }
 
-// run looks for completed downloads until ctx ends. An import that was interrupted (the server stopped in the middle of
+// register puts the importer on System > Jobs. An import that was interrupted (the server stopped in the middle of
 // it) goes back to completed at start; the copy never overwrites, so doing it again is safe.
-func (i *downloadImporter) run(ctx context.Context) {
-	_, _ = i.dl.db.Exec(ctx, `UPDATE downloads SET state='completed', updated_at=now() WHERE state='importing'`)
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(15 * time.Second):
-		}
+func (i *downloadImporter) register(m *jobs.Manager) {
+	_, _ = i.dl.db.Exec(context.Background(), `UPDATE downloads SET state='completed', updated_at=now() WHERE state='importing'`)
+	m.Register(jobs.Job{ID: "import-downloads", Name: "Import finished downloads into the library", Interval: 15 * time.Second, Run: func(ctx context.Context) {
 		c, cancel := context.WithTimeout(ctx, 30*time.Minute)
+		defer cancel()
 		for i.importOne(c) {
 		}
-		cancel()
-	}
+	}})
 }
 
 // importOne takes the oldest completed movie or series download and imports it. It returns false when there was nothing to
