@@ -89,6 +89,15 @@ func TestActivityPages(t *testing.T) {
 	if mv["total"].(float64) != 2 || len(mv["items"].([]any)) != 1 || mv["items"].([]any)[0].(map[string]any)["title"] != "The Matrix" {
 		t.Fatalf("history movies page 2: %v", mv)
 	}
+	// one title's history (the movie page's History)
+	_, one := dl.do("GET", "/api/v1/activity/history?type=movie&tmdbId=603", nil)
+	if one["total"].(float64) != 2 {
+		t.Fatalf("history of one title: %v", one)
+	}
+	_, other := dl.do("GET", "/api/v1/activity/history?tmdbId=1399", nil)
+	if other["total"].(float64) != 1 {
+		t.Fatalf("history of another title: %v", other)
+	}
 	_, none := dl.do("GET", "/api/v1/activity/history?event=imported", nil)
 	if none["total"].(float64) != 0 {
 		t.Fatalf("history event filter: %v", none)

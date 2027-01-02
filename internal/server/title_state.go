@@ -198,6 +198,8 @@ type titleState struct {
 
 	reqs   []reqRow
 	issues []issueRow
+
+	downloads []downloadItem // running downloads for the title (#431)
 }
 
 // status is Seerr's MediaStatus for the title, or 0 when nothing is known about it.
@@ -364,6 +366,9 @@ func (d *discoverAPI) loadStates(ctx context.Context, keys []titleKey, withIssue
 		}
 	}
 	rows.Close()
+	if err := d.loadDownloads(ctx, ids, get); err != nil {
+		return nil, err
+	}
 	reqs, err := d.queryReqs(ctx, `WHERE r.tmdb_id = ANY($1) ORDER BY r.id`, ids)
 	if err != nil {
 		return nil, err
@@ -457,7 +462,7 @@ func mediaInfoJSON(k titleKey, s *titleState, pl store.Plex, jf store.Jellyfin, 
 		iss = append(iss, i.json(nil, withEmail))
 	}
 	info := map[string]any{"id": k.id, "tmdbId": k.id, "mediaType": k.kind, "status": st, "status4k": 1,
-		"downloadStatus": []any{}, "watchlists": []any{}, "requests": reqs, "issues": iss}
+		"downloadStatus": s.downloadJSON(), "watchlists": []any{}, "requests": reqs, "issues": iss}
 	if link, srv, ok := mediaLink(s.lib, pl, jf); ok {
 		info["mediaUrl"], info["mediaServer"] = link, srv
 	}

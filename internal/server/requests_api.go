@@ -399,6 +399,7 @@ func (d *discoverAPI) renderRequests(ctx context.Context, rows []reqRow, order [
 		o := r.json(withEmail)
 		st := states[titleKey{r.Kind, r.TMDB}]
 		m := r.mediaJSON(max(st.status(), 1))
+		m["downloadStatus"] = st.downloadJSON()
 		if st != nil {
 			if link, _, ok := mediaLink(st.lib, pl, jf); ok {
 				m["mediaUrl"] = link
