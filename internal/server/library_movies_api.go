@@ -94,7 +94,7 @@ const requestedSQL = `(m.source = 'request' OR EXISTS (SELECT 1 FROM media_reque
 
 const movieSelect = `SELECT m.id, m.tmdb_id, m.imdb_id, m.title, m.year, m.overview, m.runtime, m.certification, m.genres, m.studio,
 	m.original_language, m.collection_tmdb_id, m.collection_name, m.poster_path, m.backdrop_path, m.monitored, m.root_folder_id, m.path,
-	m.source, m.added_at, m.release_date, m.digital_release, m.physical_release, m.rating::float8, m.popularity, m.original_title, COALESCE(fs.n,0), COALESCE(fs.sz,0), ` + requestedSQL + `, COALESCE(m.profile_id,0), COALESCE(qp.name,'')
+	m.source, m.added_at, m.release_date, m.digital_release, m.physical_release, m.rating::float8, m.popularity, m.original_title, COALESCE(fs.n,0), COALESCE(fs.sz,0), ` + requestedSQL + `, COALESCE(m.profile_id,0), COALESCE(qp.name,''), m.minimum_availability, m.tags
 	FROM library_movies m LEFT JOIN (SELECT movie_id, count(*) n, sum(size) sz FROM library_movie_files GROUP BY movie_id) fs ON fs.movie_id = m.id
 	LEFT JOIN quality_profiles qp ON qp.id = m.profile_id`
 
@@ -124,6 +124,8 @@ type movieRow struct {
 	Requested        bool
 	ProfileID        int64
 	ProfileName      string
+	MinAvail         string
+	Tags             []string
 	Quality          string
 	RequestCount     int
 	RequestBy        []string
@@ -139,7 +141,7 @@ func scanMovieRow(r pgRows) (movieRow, error) {
 	var m movieRow
 	err := r.Scan(&m.ID, &m.TMDB, &m.Imdb, &m.Title, &m.Year, &m.Overview, &m.Runtime, &m.Cert, &m.Genres, &m.Studio, &m.Lang,
 		&m.CollID, &m.CollName, &m.Poster, &m.Backdrop, &m.Monitored, &m.RootID, &m.Path, &m.Source, &m.Added, &m.Release, &m.Digital, &m.Physical, &m.Rating, &m.Popularity, &m.OrigTitle,
-		&m.Files, &m.Size, &m.Requested, &m.ProfileID, &m.ProfileName)
+		&m.Files, &m.Size, &m.Requested, &m.ProfileID, &m.ProfileName, &m.MinAvail, &m.Tags)
 	return m, err
 }
 
@@ -175,6 +177,7 @@ func (m movieRow) json() map[string]any {
 		"collection": coll, "posterPath": m.Poster, "backdropPath": m.Backdrop, "monitored": m.Monitored, "rootFolderId": m.RootID,
 		"path": m.Path, "source": m.Source, "status": m.status(), "sizeOnDisk": m.Size, "hasFile": m.Files > 0, "quality": quality,
 		"addedAt": m.Added, "releaseDate": rel, "digitalRelease": day(m.Digital), "physicalRelease": day(m.Physical), "rating": m.Rating, "popularity": m.Popularity, "originalTitle": m.OrigTitle, "qualityProfileId": nilIfZero(m.ProfileID), "qualityProfileName": nilIfEmpty(m.ProfileName), "requested": map[string]any{"count": m.RequestCount, "by": by}}
+	o["minimumAvailability"], o["tags"] = m.MinAvail, nzStrings(m.Tags)
 	if m.FileList != nil {
 		o["files"] = m.FileList
 	}
@@ -404,7 +407,14 @@ type movieEdit struct {
 	MoveFiles    bool    `json:"moveFiles"` // move the folder to the new root folder or path
 	// QualityProfileID sets the quality profile; 0 clears it.
 	QualityProfileID *int64 `json:"qualityProfileId"`
+	// MinimumAvailability is when the movie counts as available: announced, inCinemas or released.
+	MinimumAvailability *string `json:"minimumAvailability"`
+	// Tags replaces the movie's tags (lower-case, sorted, no duplicates).
+	Tags *[]string `json:"tags"`
 }
+
+// movieAvailability is Radarr's MovieStatusType choices a movie can be set to.
+var movieAvailability = map[string]bool{"announced": true, "inCinemas": true, "released": true}
 
 func (lm *libraryMovies) update(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(w, r, "id")
@@ -495,6 +505,22 @@ func (lm *libraryMovies) update(w http.ResponseWriter, r *http.Request) {
 			profile = *in.QualityProfileID
 		}
 		if _, err := lm.d.db.Exec(ctx, `UPDATE library_movies SET profile_id=$2 WHERE id=$1`, id, profile); err != nil {
+			lm.d.dbFail(w, err, "update the movie")
+			return
+		}
+	}
+	if in.MinimumAvailability != nil {
+		if !movieAvailability[*in.MinimumAvailability] {
+			writeErr(w, http.StatusBadRequest, "That is not a minimum availability.")
+			return
+		}
+		if _, err := lm.d.db.Exec(ctx, `UPDATE library_movies SET minimum_availability=$2 WHERE id=$1`, id, *in.MinimumAvailability); err != nil {
+			lm.d.dbFail(w, err, "update the movie")
+			return
+		}
+	}
+	if in.Tags != nil {
+		if _, err := lm.d.db.Exec(ctx, `UPDATE library_movies SET tags=$2 WHERE id=$1`, id, cleanTags(*in.Tags)); err != nil {
 			lm.d.dbFail(w, err, "update the movie")
 			return
 		}
