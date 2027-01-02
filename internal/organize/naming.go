@@ -33,8 +33,10 @@ type Series struct {
 
 // Movie is what the movie names need to know.
 type Movie struct {
-	Title string
-	Year  int
+	Title  string
+	Year   int
+	ImdbID string // "tt0133093"; empty when unknown
+	TmdbID int64
 }
 
 // Options are the two switches of CleanFileName: whether illegal characters are replaced (or just dropped) and what a

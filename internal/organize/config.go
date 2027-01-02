@@ -52,7 +52,7 @@ func Default(media string) Naming {
 		n.SpecialsFolder = "Specials"
 	case "movie":
 		n.StandardMovie = "{Movie Title} ({Release Year}) {Quality Full}"
-		n.MovieFolder = "{Movie Title} ({Release Year})"
+		n.MovieFolder = "{Movie Title} ({Release Year}) ({ImdbId})"
 	case "music":
 		n.StandardTrack = "{Album Title} ({Release Year})/{Artist Name} - {Album Title} - {track:00} - {Track Title}"
 		n.MultiDiscTrack = "{Album Title} ({Release Year})/{Medium Format} {medium:00}/{Artist Name} - {Album Title} - {track:00} - {Track Title}"
@@ -65,7 +65,7 @@ func (n Naming) opts() Options { return Options{ReplaceIllegal: n.ReplaceIllegal
 
 var allowedTokens = map[string][]string{
 	"series": {"series title", "series cleantitle", "series titleyear", "season", "episode", "episode title", "air-date", "quality full", "quality title"},
-	"movie":  {"movie title", "movie cleantitle", "release year", "quality full", "quality title"},
+	"movie":  {"movie title", "movie cleantitle", "release year", "imdbid", "tmdbid", "quality full", "quality title"},
 	"music":  {"artist name", "artist cleanname", "album title", "album cleantitle", "release year", "track title", "track cleantitle", "track", "medium", "medium format"},
 }
 
@@ -207,6 +207,13 @@ func (n Naming) MovieName(format string, m Movie, quality string) string {
 				return strconv.Itoa(m.Year)
 			}
 			return ""
+		case "imdbid":
+			return m.ImdbID
+		case "tmdbid":
+			if m.TmdbID > 0 {
+				return strconv.FormatInt(m.TmdbID, 10)
+			}
+			return ""
 		case "quality full", "quality title":
 			if quality == "" || quality == "Unknown" {
 				return ""
@@ -227,7 +234,7 @@ func (n Naming) MovieFile(m Movie, quality, ext string) string {
 	return name + ext
 }
 
-// MovieFolderName is the name of a movie's folder: "Title (2010)".
+// MovieFolderName is the name of a movie's folder: "Title (2010) (tt1375666)".
 func (n Naming) MovieFolderName(m Movie) string { return n.MovieName(n.MovieFolder, m, "") }
 
 // ---- music ----
