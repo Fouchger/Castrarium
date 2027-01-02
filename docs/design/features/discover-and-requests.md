@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Discover, title pages, requests and the Requests page, issues, watchlist and blocklist; see section 3 for what is not built) |
 | Owner | Fouchger |
-| Verified against | `cfadd6b` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
+| Verified against | `538db6f` (`dev`), `internal/server/{discover,title,requests,requests_manage,issues,media,watchlist,ratings,season_state,locale}*.go`, `title_state.go`, `flags.go`, `internal/scan`, `internal/tmdb/get.go`, `web/static/js/{discover,title,request,requestlist}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [permissions](../reference/permissions.md), [configuration](../reference/configuration.md), upstream analysis: [Discover](../upstream/seerr-discover-spec.md), [title pages](../upstream/seerr-title-spec.md), [requests page](../upstream/seerr-requests-spec.md) |
 
@@ -38,7 +38,7 @@ Non-goals today: 4K requests, quotas, notifications. **Requests are never sent t
 | Header search | Search Results page | Built (#406): see section 6. The Movies and Music pages' own library search is not built; the Series page has one (#419) |
 | Issues list page, issue thread page, blocklist page | Yes | Not built. The API exists for all of them |
 | Profile and user watchlist pages | Yes | Built (#75, PR #503): `#/profile/watchlist` and `#/users/{id}/watchlist` show `GET /user/{id}/watchlist` (20 a page; own list, or anyone's with `MANAGE_USERS` or `WATCHLIST_VIEW`; 403 otherwise, 404 unknown user), titled "Plex Watchlist" for a Plex user and "<name>'s Watchlist" for others. `#/discover/watchlist` works |
-| "Deleted" request filter | Titles removed from the library | Always empty: nothing produces the status behind it |
+| "Deleted" request filter | Titles removed from the library | Built (#94): a completed request whose title left the library |
 | Ratings | Rotten Tomatoes and IMDb | Same, from the same two sources, best effort |
 
 ## 4. Flow
@@ -76,12 +76,16 @@ flowchart TD
     b -->|yes| s6["6 Blocklisted"]
     b -->|no| c{"Any approved request?"}
     c -->|yes| s3["3 Processing"]
-    c -->|no| d{"Any pending request?"}
+    c -->|no| x{"A completed request,<br/>and no library row?"}
+    x -->|yes| s7["7 Deleted"]
+    x -->|no| d{"Any pending request?"}
     d -->|yes| s2["2 Pending"]
     d -->|no| s0["no mediaInfo"]
 ```
 
 *Caption: the order of the checks. Available beats blocklisted.*
+
+**Requests follow the library and the downloads (#94).** An approved request whose title is now in the library (a series: the requested seasons) becomes **Completed** (5) by itself, as in Seerr; the sweep runs when the Requests page reads and after every library scan. A title with a completed request that is no longer in the library is **Deleted** (7): the Requests page's `deleted` filter lists it and the title can be requested again (a completed request no longer blocks a new one). A library scan that read a whole library also drops the titles the server no longer lists, but not when the library came back empty. An approved movie or series request becomes **Failed** (4) when a download for it failed after the request was last changed and nothing is downloading or in the library for it; Retry puts it back to Approved. `media.downloadStatus` lists the running downloads of the title (section 9c of the [download pipeline](downloads.md#9c-processing-on-request-cards-431-pr-527)), and a request card shows **Processing** with the progress and episode chips `S1E3`; with nothing downloading it still says Requested.
 
 `mediaInfo` is attached to every movie and tv card and to the title page when the status is not 0. Each request
 inside it carries its own status on a different scale (section 5).
@@ -164,11 +168,11 @@ Blocklisted titles are in no filter.
 | `available` | completed | available |
 | `completed` | completed | not blocklisted |
 | `failed` | failed | not blocklisted |
-| `deleted` | completed | deleted (never true) |
+| `deleted` | completed | deleted (7): a completed request exists and the title is in no library |
 | `all`, or anything else | any | not blocklisted |
 
 Declined requests appear only under `all`. The count route counts `available` as approved requests whose title is
-available, and `processing` as approved requests whose title is not.
+available (`status=5` and the title is available, #94), and `processing` as approved requests whose title is not.
 
 **Issues.** Types: 1 video, 2 audio, 3 subtitles, 4 other. Status: 1 open, 2 resolved.
 
@@ -268,11 +272,11 @@ stubs, never against live TMDB, Rotten Tomatoes, IMDb, Plex or Jellyfin.
 
 ## 12. Known gaps in what is built
 
-- The `deleted` filter is always empty (requests are deleted outright), and only movie requests can fail.
+- A request is never sent to a downloader by approving it (automatic search is not built, #136); a grab is a person's choice in Interactive Search.
 - The Series and Music pages still show dates in en-GB, whatever the caller's locale.
 - TMDB's own lists repeat some series on later pages (60 rows, 54 distinct on discover/tv); like Seerr, Castrarium keeps each once (#405).
 - A TMDB outage during a genre or language lookup shows as a TMDB error (502 or 503). This is deliberate: a 404 would wrongly say the genre does not exist.
 
 ## 13. Open questions
 
-- Requests are never sent to Radarr or Sonarr (ADR 0004). When Castrarium's own downloader exists, will "Processing" (3) end when the file arrives, and who sets "Failed" (4)?
+- Requests are never sent to Radarr or Sonarr (ADR 0004).

@@ -25,7 +25,7 @@ media server.
 
 ## Not built yet
 
-The sidebar shows Calendar, Wanted, Downloaders, Subtitles, Automation but those pages are placeholders (Activity has working Queue, History and Blocklist pages: see [Downloaders](Downloaders.md#activity-queue-history-and-blocklist)) (the real setup is **Settings > Downloaders**: see [Downloaders](Downloaders.md)). (Settings has its own working pages, listed above.) The working pages are listed above.
+The sidebar shows Calendar, Wanted, Subtitles and Automation but those pages are placeholders (Activity has working Queue, History and Blocklist pages: see [Downloaders](Downloaders.md#activity-queue-history-and-blocklist). The downloader page is **Settings > Downloaders**, not a main-menu item.) Settings has its own working pages, listed above.
 
 ## Words used in this manual
 

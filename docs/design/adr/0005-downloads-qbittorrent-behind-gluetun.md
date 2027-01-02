@@ -29,7 +29,7 @@ that other people seed.
 7. The qBittorrent **categories** follow the Sonarr, Radarr and Lidarr convention (`radarr-download`, `radarr-complete`, and so
    on) and the user can change them. They are names inside qBittorrent; Castrarium never connects to those programs
    ([ADR 0004](0004-never-connect-to-radarr-sonarr-seerr.md)).
-8. A private tracker gets **its own categories** (`torrentleech_movies` and so on), created only when its indexer is configured.
+8. A private tracker gets **its own categories** (`torrentleech_radarr-download`, `torrentleech_radarr-complete` and so on, following Castrarium V1; a grab from that tracker uses them), created only when its indexer is configured.
 
 ## Consequences
 

@@ -18,8 +18,7 @@ Two rules hold for every row:
 - **Castrarium never connects to Radarr, Sonarr or Seerr** ([ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md)).
   It does their work itself. Anything in an upstream app whose job is to talk to another upstream app is not ported.
 - **Decided by Fouchger (2027-01-01): the three libraries follow Sonarr, Radarr and Lidarr, including downloading,
-  release search, quality profiles and the queue.** Those parts are **not built yet** (the downloader is planned for
-  v0.0.5), so the tables below give two things for a library: what exists **today**, and the **target** it is measured
+  release search, quality profiles and the queue.** Downloading, release search and the queue are **built** (v0.0.5; automatic search, upgrades and Custom Formats are not), so the tables below give two things for a library: what exists **today**, and the **target** it is measured
   against. Test what exists today against the target's pages, and file the missing parts as gaps only once they are
   scheduled.
 
