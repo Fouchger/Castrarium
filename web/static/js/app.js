@@ -33,6 +33,7 @@
     { path: '/settings/network', title: 'Network', sub: true, perm: 2, blurb: 'Proxy support, CSRF protection, DNS cache, timeout and the outgoing proxy.' },
     { path: '/settings/folders', title: 'Folders', sub: true, perm: 4, blurb: 'Root folders and External Folders.' },
     { path: '/settings/profiles', title: 'Profiles', sub: true, perm: 4, blurb: 'Quality profiles for movies and series.' },
+    { path: '/settings/custom-formats', title: 'Custom Formats', sub: true, perm: 4, blurb: 'Rules that score releases, shared by movies and series.' },
     { path: '/settings/downloaders', title: 'Downloaders', sub: true, perm: 536870912, blurb: 'The VPN and qBittorrent: set them up and start them.' },
     { path: '/settings/naming', title: 'Naming', sub: true, perm: 4, blurb: 'How Preview Rename names series, movie and music files.' },
     { path: '/system', title: 'System', blurb: 'Service health, modules, logs and tasks.', tools: ['Refresh'] },
@@ -331,6 +332,10 @@
     if (path === "/settings/folders" || path === "/settings/folders/external") {
       if (!can(4)) { location.hash = "#/discover"; return true; }
       open("Folders", "/settings/folders", function (p) { window.Folders.page(p); }); return true;
+    }
+    if (path === "/settings/custom-formats") {
+      if (!can(4)) { location.hash = "#/discover"; return true; }
+      open("Custom Formats", "/settings/custom-formats", function (p) { window.CustomFormats.page(p); }); return true;
     }
     if (path === "/settings/profiles") {
       if (!can(4)) { location.hash = "#/discover"; return true; }

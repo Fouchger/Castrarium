@@ -116,10 +116,29 @@
       h('div', { class: 'qp-qhead' }, h('strong', { text: 'Qualities' }), toggle),
       h('p', { class: 'dc-sub', text: 'Qualities higher in the list are preferred. Qualities within the same group are equal. Only checked qualities are wanted.' }),
       groupBar, list);
+    // custom formats: a score each, the minimum a release needs and the score after which upgrades stop (Settings > Custom Formats)
+    var fbox = h("div", { class: "qp-formats" }), scores = clone(d.formatScores || {}), fmtLoaded = false;
+    var minS = h("input", { type: "number", step: "1", value: String(d.minFormatScore || 0), class: "cf-num" });
+    var cutS = h("input", { type: "number", step: "1", value: String(d.cutoffFormatScore || 0), class: "cf-num" });
+    body.appendChild(fbox);
+    A.call("GET", "/customformat").then(function (r) {
+      if (!r.ok || !r.data.formats.length) return;
+      fmtLoaded = true;
+      fbox.appendChild(h("div", { class: "qp-qhead" }, h("strong", { text: "Custom Formats" })));
+      fbox.appendChild(h("p", { class: "dc-sub", text: "A release adds the score of every custom format it has. Scores apply to movies and series alike." }));
+      r.data.formats.forEach(function (f) {
+        var inp = h("input", { type: "number", step: "1", value: String(scores[f.id] || 0), class: "cf-num" });
+        inp.addEventListener("input", function () { scores[f.id] = parseInt(inp.value || "0", 10) || 0; });
+        fbox.appendChild(h("div", { class: "k-row" }, h("label", { text: f.name }), inp));
+      });
+      fbox.appendChild(h("div", { class: "k-row" }, h("label", { text: "Minimum Custom Format Score" }), minS, h("p", { class: "dc-sub", text: "A release scoring less than this is not wanted." })));
+      fbox.appendChild(h("div", { class: "k-row" }, h("label", { text: "Upgrade Until Custom Format Score" }), cutS, h("p", { class: "dc-sub", text: "Once a release reaches this score Castrarium will no longer download upgrades." })));
+    });
     paint();
     var m = K.modal({ title: isNew ? 'Add Quality Profile' : 'Edit Quality Profile', body: body, okText: 'Save', onOk: function (mm) {
       if (!name.value.trim()) { toast('error', 'Give the profile a name.'); return; }
       var payload = { mediaType: kind, name: name.value, upgradeAllowed: up.checked, cutoff: d.cutoff, items: d.items };
+      if (fmtLoaded) { payload.formatScores = scores; payload.minFormatScore = parseInt(minS.value || "0", 10) || 0; payload.cutoffFormatScore = parseInt(cutS.value || "0", 10) || 0; }
       mm.busy(true, { busy: 'Saving…', idle: 'Save' });
       A.call(isNew ? 'POST' : 'PUT', isNew ? '/qualityprofile' : '/qualityprofile/' + d.id, payload).then(function (r) {
         if (r.ok) { toast('success', 'Quality profile saved.'); mm.close(); onSaved(); }

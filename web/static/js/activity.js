@@ -18,8 +18,9 @@
     return (i > 1 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i];
   }
   function date(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
-  // Languages read from the release name; Unknown when it names none (Radarr and Sonarr show the same). Formats stay empty until Custom Formats exist (#447), as in Sonarr with none defined.
+  // Languages read from the release name; Unknown when it names none (Radarr and Sonarr show the same). Formats are the custom formats (Settings > Custom Formats) the release name has.
   function langs(r) { return (r.languages || []).join(', ') || 'Unknown'; }
+  function fmts(r) { return (r.formats || []).join(', '); }
   function timeLeft(r) {
     if (r.eta == null || r.eta < 0) return '—';
     var s = r.eta, hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
@@ -117,7 +118,7 @@
     { id: 'episodes', label: 'Episode(s)', cell: function (r) { return r.mediaType === 'tv' ? episodesOf(r.title) : '—'; }, only: 'tv' },
     { id: 'languages', label: 'Languages', cell: langs, only: 'movie' },
     { id: 'quality', label: 'Quality', cell: function (r) { return qualityOf(r.title); } },
-    { id: 'formats', label: 'Formats', cell: function () { return ''; } },
+    { id: 'formats', label: 'Formats', cell: fmts },
     { id: 'indexer', label: 'Indexer', off: true, cell: function (r) { return r.indexer || '—'; } },
     { id: 'size', label: 'Size', off: true, cell: function (r) { return bytes(r.size); } },
     { id: 'output', label: 'Output Path', off: true, cell: function (r) { return r.savePath || '—'; } },
@@ -181,7 +182,7 @@
     { id: 'episodes', label: 'Episode(s)', cell: function (r) { return r.mediaType === 'tv' ? r.episodes || '—' : '—'; }, only: 'tv' },
     { id: 'languages', label: 'Languages', cell: langs, only: 'movie' },
     { id: 'quality', label: 'Quality', cell: function (r) { return r.quality; } },
-    { id: 'formats', label: 'Formats', cell: function () { return ''; } },
+    { id: 'formats', label: 'Formats', cell: fmts },
     { id: 'event', label: 'Event Type', off: true, cell: function (r) { return EVENT_NAME[r.event] || r.event; } },
     { id: 'indexer', label: 'Indexer', off: true, cell: function (r) { return r.indexer || '—'; } },
     { id: 'source', label: 'Source Title', off: true, cell: function (r) { return r.sourceTitle; } },
@@ -222,7 +223,7 @@
     { id: 'source', label: 'Source Title', cell: function (r) { return r.sourceTitle; } },
     { id: 'languages', label: 'Languages', cell: langs },
     { id: 'quality', label: 'Quality', cell: function (r) { return r.quality; } },
-    { id: 'formats', label: 'Formats', cell: function () { return ''; } },
+    { id: 'formats', label: 'Formats', cell: fmts },
     { id: 'reason', label: 'Reason', off: true, cell: function (r) { return r.reason || '—'; } },
     { id: 'date', label: 'Date', cell: function (r) { return date(r.date); } },
     { id: 'indexer', label: 'Indexer', cell: function (r) { return r.indexer || '—'; } },

@@ -336,6 +336,7 @@ func (a *downloadsAPI) queue(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 	items := []map[string]any{}
+	formats := loadFormats(r.Context(), a.db)
 	for rows.Next() {
 		var id, size int64
 		var tmdb *int64
@@ -351,7 +352,8 @@ func (a *downloadsAPI) queue(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, map[string]any{"id": id, "mediaType": mt, "tmdbId": tmdb, "title": title, "indexer": indexer, "infoHash": hash, "category": cat,
 			"state": state, "progress": progress, "size": size, "savePath": save, "error": errText, "added": added, "completed": done,
-			"eta": eta, "speed": speed, "languages": parseQuality(title).Languages})
+			"eta": eta, "speed": speed, "languages": parseQuality(title).Languages,
+			"formats": formatNames(formats, releaseInfo{Title: title, Indexer: indexer, Size: size})})
 	}
 	a.health.Lock()
 	h := map[string]any{"reachable": a.health.ok, "error": a.health.err, "since": a.health.since}

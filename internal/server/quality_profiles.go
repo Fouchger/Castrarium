@@ -35,6 +35,9 @@ type profileIn struct {
 	UpgradeAllowed *bool   `json:"upgradeAllowed"`
 	Cutoff         *int    `json:"cutoff"`
 	Items          []qitem `json:"items"`
+	FormatScores      map[string]int `json:"formatScores"`      // custom format id -> score
+	MinFormatScore    *int           `json:"minFormatScore"`
+	CutoffFormatScore *int           `json:"cutoffFormatScore"`
 }
 
 func profileName(s string) (string, bool) {
@@ -49,7 +52,7 @@ func (d *discoverAPI) listProfiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := r.URL.Query().Get("mediaType")
-	rows, err := d.db.Query(r.Context(), `SELECT id, media_type, name, is_default, upgrade_allowed, cutoff, items FROM quality_profiles
+	rows, err := d.db.Query(r.Context(), `SELECT id, media_type, name, is_default, upgrade_allowed, cutoff, items, format_scores, min_format_score, cutoff_format_score FROM quality_profiles
 		WHERE $1 = '' OR media_type = $1 ORDER BY media_type, lower(name)`, kind)
 	if err != nil {
 		d.dbFail(w, err, "read the quality profiles")
@@ -63,7 +66,9 @@ func (d *discoverAPI) listProfiles(w http.ResponseWriter, r *http.Request) {
 		var def, up bool
 		var cutoff int
 		var raw []byte
-		if err := rows.Scan(&id, &mt, &name, &def, &up, &cutoff, &raw); err != nil {
+		var rawScores []byte
+		var minScore, cutScore int
+		if err := rows.Scan(&id, &mt, &name, &def, &up, &cutoff, &raw, &rawScores, &minScore, &cutScore); err != nil {
 			d.dbFail(w, err, "read the quality profiles")
 			return
 		}
@@ -74,7 +79,8 @@ func (d *discoverAPI) listProfiles(w http.ResponseWriter, r *http.Request) {
 		if len(items) == 0 { // made before profiles had rules
 			items, cutoff = anyItems(mt)
 		}
-		out = append(out, map[string]any{"id": id, "mediaType": mt, "name": name, "isDefault": def, "upgradeAllowed": up, "cutoff": cutoff, "items": items})
+		out = append(out, map[string]any{"id": id, "mediaType": mt, "name": name, "isDefault": def, "upgradeAllowed": up, "cutoff": cutoff, "items": items,
+			"formatScores": scoresOf(rawScores), "minFormatScore": minScore, "cutoffFormatScore": cutScore})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -117,6 +123,10 @@ func (d *discoverAPI) createProfile(w http.ResponseWriter, r *http.Request) {
 		VALUES($1,$2, NOT EXISTS(SELECT 1 FROM quality_profiles WHERE media_type=$1), $3, $4, $5) RETURNING id`, in.MediaType, name, up, cutoff, raw).Scan(&id)
 	if err != nil {
 		d.profileErr(w, err, "create the quality profile")
+		return
+	}
+	if msg := d.saveFormatScores(r.Context(), id, in); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
@@ -165,6 +175,10 @@ func (d *discoverAPI) updateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	if tag.RowsAffected() == 0 {
 		writeErr(w, http.StatusNotFound, "Quality profile not found.")
+		return
+	}
+	if msg := d.saveFormatScores(r.Context(), id, in); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id})
