@@ -12,7 +12,7 @@
   var POSTER_SIZES = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
   var SORTS = [['status', 'Monitored/Status'], ['title', 'Title'], ['studio', 'Studio'], ['added', 'Added'], ['year', 'Year'], ['cinema', 'In Cinemas'],
     ['digital', 'Digital Release'], ['physical', 'Physical Release'], ['release', 'Release Date'], ['rating', 'TMDb Rating'], ['popularity', 'Popularity'],
-    ['profile', 'Quality Profile'], ['path', 'Path'], ['size', 'Size on Disk'], ['cert', 'Certification'], ['original', 'Original Title'], ['language', 'Original Language']];
+    ['profile', 'Quality Profile'], ['path', 'Path'], ['size', 'Size on Disk'], ['tags', 'Tags'], ['cert', 'Certification'], ['original', 'Original Title'], ['language', 'Original Language']];
   // Radarr's filters. Wanted is a monitored movie without a file, Missing any movie without one. "Cutoff Unmet" needs the
   // quality profiles of the movies and comes with them.
   var FILTERS = [['all', 'All'], ['monitored', 'Monitored Only'], ['unmonitored', 'Unmonitored Only'], ['missing', 'Missing'], ['wanted', 'Wanted'],
@@ -22,7 +22,7 @@
     ['year', 'Year', false], ['runtime', 'Runtime', false], ['cert', 'Certification', false], ['language', 'Original Language', false], ['original', 'Original Title', false],
     ['added', 'Added', false], ['cinema', 'In Cinemas', false], ['digital', 'Digital Release', false], ['physical', 'Physical Release', false],
     ['rating', 'TMDb Rating', false], ['popularity', 'Popularity', false], ['genres', 'Genres', false], ['collection', 'Collection', false],
-    ['size', 'Size on Disk', false], ['path', 'Path', false], ['monitored', 'Monitored', false]];
+    ['size', 'Size on Disk', false], ['path', 'Path', false], ['tags', 'Tags', false], ['monitored', 'Monitored', false]];
 
   // Dates follow the locale the signed-in person chose (the same one the title pages use), not a fixed one.
   function dateText(d) {
@@ -56,6 +56,7 @@
     { k: 'cert', l: 'Certification', t: 'text', ops: CF.TEXT, get: function (m) { return m.certification; } },
     { k: 'path', l: 'Path', t: 'text', ops: CF.TEXT, get: function (m) { return m.path; } },
     { k: 'genres', l: 'Genres', t: 'list', ops: CF.LIST, get: function (m) { return m.genres || []; } },
+    { k: 'tags', l: 'Tags', t: 'list', ops: CF.LIST, get: function (m) { return m.tags || []; } },
     { k: 'collection', l: 'Collection', t: 'text', ops: CF.TEXT, get: function (m) { return m.collection ? m.collection.name : ''; } },
     { k: 'year', l: 'Year', t: 'num', ops: CF.NUM, get: function (m) { return m.year; } },
     { k: 'rating', l: 'TMDb Rating (out of 10)', t: 'num', ops: CF.NUM, get: function (m) { return m.rating; } },
@@ -78,7 +79,7 @@
       filter: FILTERS.some(function (v) { return v[0] === s.filter; }) || (/^c:/.test(s.filter || '') && custom.some(function (f) { return 'c:' + f.id === s.filter; })) ? s.filter : 'all',
       cols: cols, order: order, custom: custom,
       opts: { size: POSTER_SIZES.some(function (v) { return v[0] === o.size; }) ? o.size : 'large', progress: o.progress !== false, title: !!o.title, monitored: o.monitored !== false,
-        cinema: !!o.cinema, digital: !!o.digital, physical: !!o.physical, rating: !!o.rating, profile: o.profile !== false }
+        cinema: !!o.cinema, digital: !!o.digital, physical: !!o.physical, rating: !!o.rating, profile: o.profile !== false, tags: !!o.tags }
     };
   }
   function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } }
@@ -92,6 +93,7 @@
       case 'cinema': return m.releaseDate; case 'digital': return m.digitalRelease; case 'physical': return m.physicalRelease; case 'release': return earliest(m);
       case 'rating': return m.rating; case 'popularity': return m.popularity;
       case 'path': return (m.path || '').toLowerCase() || null; case 'size': return m.sizeOnDisk;
+      case 'tags': return (m.tags || []).join(',') || null;
       case 'cert': return (m.certification || '').toLowerCase() || null; case 'original': return (m.originalTitle || '').toLowerCase() || null;
       case 'language': return (m.originalLanguage || '').toLowerCase() || null;
       case 'runtime': return m.runtime; case 'genres': return (m.genres || []).join(',').toLowerCase() || null;
@@ -187,6 +189,7 @@
       pop.appendChild(check('Show Digital Release', 'Show the digital release date under poster', 'digital'));
       pop.appendChild(check('Show Physical Release', 'Show the physical release date under poster', 'physical'));
       pop.appendChild(check('Show TMDb Rating', 'Show the TMDb rating under poster', 'rating'));
+      pop.appendChild(check('Show Tags', 'Show tags under poster', 'tags'));
     }
     function tableOptions(pop) {
       // every column can be shown or hidden and moved up or down; the table keeps this order
@@ -259,6 +262,7 @@
       if (o.digital && m.digitalRelease) dates.push('Digital: ' + dateText(m.digitalRelease));
       if (o.physical && m.physicalRelease) dates.push('Physical: ' + dateText(m.physicalRelease));
       if (o.rating && m.rating != null) dates.push('TMDb: ' + Math.round(m.rating * 10) + '%');
+      if (o.tags && (m.tags || []).length) dates.push('Tags: ' + m.tags.join(', '));
       return h('div', { class: 'sr-card' + (picked[m.id] ? ' picked' : ''), 'data-title': sortKey(m.title) },
         h('a', { class: 'sr-poster', href: '#/movies/' + m.id, onclick: function (e) { onPick(m, e); } },
           h('img', { src: poster(m.posterPath), alt: m.title + ' poster', loading: 'lazy' }),
@@ -300,6 +304,7 @@
         case 'rating': return m.rating != null ? Math.round(m.rating * 10) + '%' : '';
         case 'popularity': return m.popularity != null ? String(Math.round(m.popularity * 10) / 10) : '';
         case 'genres': return (m.genres || []).join(', ');
+        case 'tags': return (m.tags || []).join(', ');
         case 'collection': return m.collection ? m.collection.name : '';
         case 'size': return m.sizeOnDisk ? size(m.sizeOnDisk) : '';
         case 'path': return h('span', { class: 'lb-path', text: m.path || '' });
