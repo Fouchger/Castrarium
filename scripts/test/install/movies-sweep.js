@@ -4,7 +4,8 @@
 // It never presses Save, Rename, Delete, Import, Refresh & Scan or Update All, and it fails if any POST/PUT/DELETE
 // is sent (Z-01). Reference: Fouchger's live Radarr (read only), 2027-01-02.
 // Checks named *-DIFF-* encode Radarr behaviour (or the Series-page look Fouchger asked for) that Castrarium 0.0.4 lacks
-// and fail until fixed (#432 Movies page, #430 Select Movies, #433 detail page, #434 folder format, #426 quality profile).
+// and fail until fixed (#432 Movies page, #430 Select Movies, #433 detail page, #434 folder format, #426 quality profile,
+// #231 Collections subpage).
 // About 40 s: store the result in window.__moviesResult and read it back after a `wait`.
 (async () => {
   if (!window.__rec) throw new Error('paste recorder.js first');
@@ -63,6 +64,17 @@
     check('V-DIFF-3 Status says "Downloaded" and Original Language "English", not the quality and "EN" (#433)', /STATUS Downloaded/i.test(dt) && !/ORIGINAL LANGUAGE EN\b/.test(dt), dt.slice(0, 200));
     check('V-DIFF-4 ratings, cast and Formats column on the detail page (#433)', /TMDb|IMDb|Rotten/i.test(dt) && /Cast/.test(dt) && /Formats/.test(dt), 'missing');
     check('V-DIFF-5 Manage Files and History buttons (#433, #137)', !!btn('Manage Files') && !!btn('History'), 'missing');
+    // ---- Collections (subpage of Movies, Fouchger 2027-01-02; Radarr /collections; #231)
+    const sideLinks = [...document.querySelectorAll('nav a')].map(a => ({ t: T(a), h: a.getAttribute('href') }));
+    const colLink = sideLinks.find(l => l.t === 'Collections');
+    check('K-DIFF-1 sidebar has Collections under Movies, next to Library Import (#231)', !!colLink && /#\/movies\//.test(colLink.h), 'no Collections link');
+    await nav(colLink ? colLink.h : '#/movies/collections');
+    const kt = T(main()); const kOwn = !/^Discover/.test(document.title) && !/not built yet/.test(kt);
+    check('K-DIFF-2 Collections page exists (not Discover, not a stub) (#231)', kOwn, document.title);
+    check('K-DIFF-3 toolbar: Refresh Collections, Select All, Options, Sort, Filter (#231)', kOwn && ['Refresh Collections', 'Select All', 'Options', 'Sort', 'Filter'].every(n => kt.includes(n)), kOwn ? 'missing' : 'no page');
+    check('K-DIFF-4 each collection shows "missing movie(s) from library", a Monitored toggle and Edit, and a row of movie posters (#231)', kOwn && /missing movie\(s\) from library/.test(kt), kOwn ? 'missing' : 'no page');
+    check('K-DIFF-5 bulk footer: Monitor Collection, Monitor Movies, Quality Profile, Minimum Availability, Root Folder, Search Movies on Add, Update Selected (#231, #426)', kOwn && ['Monitor Collection', 'Monitor Movies', 'Quality Profile', 'Minimum Availability', 'Root Folder', 'Search Movies on Add', 'Update Selected'].every(n => kt.includes(n)), kOwn ? 'missing' : 'no page');
+    check('K-DIFF-6 Sort has Title and Missing; Filter has All, Missing, Complete', kOwn && /Title/.test(kt) && /Missing/.test(kt) && /Complete/.test(kt), kOwn ? 'missing' : 'no page');
     // ---- Library Import
     await nav('#/movies/import'); const it = T(main());
     check('L-01 import page: tips, Folders list with free space and unmapped folder count', /Folders/.test(it) && /Free Space/.test(it) && /Unmapped Folders/.test(it), it.slice(-200));

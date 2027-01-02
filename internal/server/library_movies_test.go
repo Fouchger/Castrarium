@@ -845,3 +845,34 @@ func TestMovieListCarriesReleaseDatesAndRating(t *testing.T) {
 		t.Fatalf("movie = %v", m)
 	}
 }
+
+// A movie added before migration 0023 has no original title; the backfill after start refreshes it once.
+func TestMovieBackfillFillsNewerDetails(t *testing.T) {
+	old := movieBackfillDelay
+	movieBackfillDelay = 3 * time.Second
+	t.Cleanup(func() { movieBackfillDelay = old })
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	root := t.TempDir()
+	e.addRoot(t, root)
+	dir := filepath.Join(root, "The Matrix (1999)")
+	writeFile(t, filepath.Join(dir, "The.Matrix.1999.1080p.BluRay.mkv"), 1000)
+	code, _ := o.do("POST", "/api/v1/libraryimport/movies", []map[string]any{{"path": dir, "tmdbId": 603}})
+	want(t, "import", code, 200)
+	if _, err := e.pool.Exec(context.Background(), `UPDATE library_movies SET original_title='', rating=NULL, popularity=NULL`); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		_, body := o.do("GET", "/api/v1/library/movies", nil)
+		if res, _ := body["results"].([]any); len(res) == 1 {
+			if m := res[0].(map[string]any); m["originalTitle"] == "Orig The Matrix" && m["rating"] == 7.5 {
+				return
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	t.Fatal("the backfill did not fill in the movie's details")
+}
