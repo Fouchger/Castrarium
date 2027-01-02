@@ -71,6 +71,20 @@
       if (refresh) p.push('refresh=1');
       return p.join('&');
     }
+    var canGrab = !!(window.Users && window.App && window.App.me && window.Users.hasAny(window.App.me, [536870912]));
+    // Sends one release to the downloader. The server finds it again from the recent search, so only its ids go over.
+    function grabBtn(x) {
+      var b = h('button', { class: 'k-btn is-grab', type: 'button', title: 'Send this release to the downloader', text: 'Grab' });
+      b.addEventListener('click', function () {
+        b.disabled = true; b.textContent = 'Sending…';
+        A.call('POST', '/download/grab', { indexerId: x.indexerId, guid: x.guid, mediaType: kind === 'tv' ? 'tv' : kind === 'music' ? 'music' : 'movie', tmdbId: o.tmdbId || 0 }).then(function (r) {
+          if (r.ok) { b.textContent = 'Sent'; if (window.UI && UI.toast) UI.toast('Sent to the downloader: ' + x.title, 'success'); return; }
+          b.disabled = false; b.textContent = 'Grab';
+          if (window.UI && UI.toast) UI.toast((r.data && (r.data.message || r.data.error)) || 'Could not send the release to the downloader.', 'error');
+        });
+      });
+      return b;
+    }
     var sortKey = 'seeders', desc = true, last = null;
     function paint() {
       res.textContent = '';
@@ -96,13 +110,14 @@
             paint();
           } })));
       });
+      if (canGrab) head.appendChild(h('th', { 'aria-label': 'Grab' }));
       var tb = h('tbody');
       rows.forEach(function (x) {
         var title = x.infoUrl && /^https?:/i.test(x.infoUrl) ? h('a', { href: x.infoUrl, target: '_blank', rel: 'noreferrer noopener', text: x.title }) : h('span', { text: x.title });
         var tor = x.protocol !== 'newznab';
         tb.appendChild(h('tr', {}, h('td', { class: 'ix-title' }, title, x.freeleech ? h('span', { class: 'k-badge success ix-free', text: 'Freeleech' }) : null),
           h('td', { text: x.indexer }), h('td', { text: size(x.size) }), h('td', { text: age(x.publishDate), title: x.publishDate }),
-          h('td', { text: tor ? String(x.seeders) : '—' }), h('td', { text: tor ? String(x.peers) : '—' })));
+          h('td', { text: tor ? String(x.seeders) : '—' }), h('td', { text: tor ? String(x.peers) : '—' }), canGrab ? h('td', {}, tor ? grabBtn(x) : null) : null));
       });
       res.appendChild(h('div', { class: 'lb-table-wrap' }, h('table', { class: 'lb-table ix-table' }, h('thead', {}, head), tb)));
     }
