@@ -21,8 +21,7 @@
     { path: '/activity/queue', title: 'Queue', sub: true, perm: 536870912, blurb: 'Downloads in progress.' },
     { path: '/activity/history', title: 'History', sub: true, perm: 536870912, blurb: 'What was grabbed, downloaded, imported and failed.' },
     { path: '/activity/blocklist', title: 'Blocklist', sub: true, perm: 536870912, blurb: 'Releases that will not be grabbed again.' },
-    { path: '/wanted', title: 'Wanted', blurb: 'Missing items and items below their quality cutoff.',
-      tools: ['Search all missing'] },
+    { path: '/wanted', title: 'Wanted', blurb: 'Missing items and items below their quality cutoff.' },
     { path: '/indexers', title: 'Indexers', perm: 4, blurb: 'Torrent and usenet indexers (Torznab and Newznab).' },
     { path: '/subtitles', title: 'Subtitles', blurb: 'Subtitle providers, languages and missing subtitles.' },
     { path: '/automation', title: 'Automation', blurb: 'IRC/RSS release filters, cross-seeding and torrent housekeeping.' },
@@ -302,6 +301,7 @@
     if (path === "/series/import") { if (!can(4)) { location.hash = "#/series"; return true; } open("Library Import", "/series/import", function (p) { window.Library.importFolders(p, window.Library.IMPORT_TV); }); return true; }
     if ((m = path.match(/^\/series\/import\/(\d+|all)$/))) { if (!can(4)) { location.hash = "#/series"; return true; } open("Library Import", "/series/import", function (p) { window.Library.importScan(p, m[1] === "all" ? "all" : +m[1], window.Library.IMPORT_TV); }); return true; }
     if ((m = path.match(/^\/series\/(\d+)$/))) { open("Series", "/series", function (p) { window.Series.detail(p, +m[1]); }); return true; }
+    if (path === "/wanted") { open("Wanted", "/wanted", function (p) { window.Wanted.list(p); }); return true; }
     if (path === "/movies") { open("Movies", "/movies", function (p) { window.Movies.list(p); }); return true; }
     if (path === "/movies/import") { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importFolders(p); }); return true; }
     if ((m = path.match(/^\/movies\/import\/(\d+|all)$/))) { if (!can(4)) { location.hash = "#/movies"; return true; } open("Library Import", "/movies/import", function (p) { window.Library.importScan(p, m[1] === "all" ? "all" : +m[1]); }); return true; }
