@@ -11,6 +11,14 @@
   var SERIES_TYPES = [['standard', 'Standard'], ['daily', 'Daily'], ['anime', 'Anime']];
   // Radarr's choices for a movie (MonitorTypes): the movie, the movie and its collection, or nothing.
   var MOVIE_MODES = [['movieOnly', 'Movie Only'], ['movieAndCollection', 'Movie and Collection'], ['none', 'None']];
+  // Radarr's Minimum Availability: when a movie counts as available (the default is Announced).
+  var MIN_AVAIL = [['announced', 'Announced'], ['inCinemas', 'In Cinemas'], ['released', 'Released']];
+  function availName(v) { var r = MIN_AVAIL.filter(function (a) { return a[0] === v; })[0]; return r ? r[1] : ''; }
+  function tagsOf(text) { return text.split(',').map(function (t) { return t.trim(); }).filter(Boolean); }
+  // The language of a TMDB code ("en" is English); the code itself when the browser does not know it.
+  function langName(code) {
+    try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch (e) { return code; }
+  }
   var IMPORT_MOVIE = {
     tv: false, mediaType: 'movie', modes: MOVIE_MODES, one: 'Movie', many: 'Movies', lower: 'movie', lowerMany: 'movies', base: '#/movies', importBase: '#/movies/import', tmdb: 'movie', find: 'Find Movie', chunk: 100,
     folders: '/libraryimport/folders?mediaType=movie', search: '/libraryimport/lookup', post: '/libraryimport/movies',
@@ -222,11 +230,15 @@
               m.runtime ? h('span', { text: Math.floor(m.runtime / 60) + 'h ' + (m.runtime % 60) + 'm' }) : null),
             h('div', { class: 'lb-facts' },
               fact('Path', m.path || 'Not set'),
-              fact('Status', s.text, s.cls),
+              fact('Status', m.hasFile ? 'Downloaded' : s.text, s.cls),
+              m.hasFile && m.quality ? fact('Quality', m.quality) : null,
+              m.rating ? fact('TMDb', m.rating.toFixed(1) + ' / 10') : null,
               fact('Size', m.sizeOnDisk ? size(m.sizeOnDisk) : '—'),
               m.qualityProfileName ? fact('Quality Profile', m.qualityProfileName) : null,
               m.collection && m.collection.name ? fact('Collection', m.collection.name) : null,
-              m.originalLanguage ? fact('Original Language', m.originalLanguage.toUpperCase()) : null,
+              m.originalLanguage ? fact('Original Language', langName(m.originalLanguage)) : null,
+              m.minimumAvailability ? fact('Minimum Availability', availName(m.minimumAvailability)) : null,
+              (m.tags && m.tags.length) ? fact('Tags', m.tags.join(', ')) : null,
               m.studio ? fact('Studio', m.studio) : null,
               (m.genres && m.genres.length) ? fact('Genres', m.genres.join(', ')) : null),
             h('p', { class: 'lb-overview', text: m.overview || '' }))));
@@ -261,6 +273,8 @@
     var root = h('select', {}, h('option', { value: '', text: '—' }));
     var path = h('input', { type: 'text', value: m.path || '' });
     var move = h('input', { type: 'checkbox' });
+    var avail = selectOf(MIN_AVAIL, m.minimumAvailability || 'announced', function () {});
+    var tags = h('input', { type: 'text', value: (m.tags || []).join(', '), placeholder: 'Comma separated tags' });
     var profile = h('select', { class: 'lb-sel' }), profileRow = K.row('Quality Profile', profile, { tip: 'The quality profile of this movie (Settings > Quality Profiles)' });
     profileRow.hidden = true;
     profileList('movie').then(function (list) {
@@ -278,10 +292,10 @@
     var mo = K.modal({
       title: 'Edit ' + m.title, okText: 'Save',
       body: h('div', { class: 'lb-form' },
-        K.row('Monitored', monitored), profileRow, K.row('Root Folder', root), K.row('Path', path), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' })),
+        K.row('Monitored', monitored), K.row('Minimum Availability', avail, { tip: 'When the movie counts as available: when it is announced, when it is in cinemas or when it is released' }), profileRow, K.row('Tags', tags), K.row('Root Folder', root), K.row('Path', path), K.row('Move Files', move, { tip: 'Move the folder (and the files in it) to the new root folder or path. Without it only the saved location of the folder changes. Files are moved within one drive.' })),
       onOk: function () {
         mo.busy(true);
-        var body = { monitored: monitored.checked, rootFolderId: root.value ? +root.value : null, path: path.value.trim() || null };
+        var body = { monitored: monitored.checked, rootFolderId: root.value ? +root.value : null, path: path.value.trim() || null, minimumAvailability: avail.value, tags: tagsOf(tags.value) };
         if (!profileRow.hidden && +profile.value !== (m.qualityProfileId || 0)) body.qualityProfileId = +profile.value;
         // Move Files with only the root changed: the folder keeps its name in the new root, so the old path is not sent
         if (move.checked && root.value && +root.value !== m.rootFolderId) {
@@ -462,6 +476,9 @@
     var typeSel = selectOf(SERIES_TYPES, defType, function (v) { defType = v; });
     var folderSel = selectOf([['1', 'Yes'], ['0', 'No']], '1', function (v) { defFolder = v === '1'; });
     var langSel = langSelect(lang, setLang);
+    var defAvail = 'announced';
+    var availSel = selectOf(MIN_AVAIL, defAvail, function (v) { defAvail = v; });
+    var movieImport = !cfg.tv && !cfg.music;
     var profSel = h('select', { class: 'lb-sel' }), profLabel = fieldLabel('Quality Profile', profSel);
     profLabel.hidden = true;
     if (!cfg.music) profileList(profKind).then(function (list) {
@@ -471,14 +488,14 @@
       profSel = profLabel.querySelector('select'); profLabel.hidden = false; items.forEach(paintRow);
     });
     var applyBtn = h('button', { class: 'k-btn', type: 'button', text: 'Apply to Selected', onclick: function () {
-      items.forEach(function (it) { if (it.picked && it.selected) { it.monitored = defMonitor; if (profiles.length) it.profile = defProfile; if (cfg.tv) { it.seriesType = defType; it.seasonFolder = defFolder; it.language = lang; } paintRow(it); } }); } });
+      items.forEach(function (it) { if (it.picked && it.selected) { it.monitored = defMonitor; if (profiles.length) it.profile = defProfile; if (movieImport) it.avail = defAvail; if (cfg.tv) { it.seriesType = defType; it.seasonFolder = defFolder; it.language = lang; } paintRow(it); } }); } });
     var metaBtn = h('button', { class: 'k-btn', type: 'button', text: 'Metadata Settings', onclick: metadataSettings });
     var importBtn = h('button', { class: 'k-btn', type: 'button', onclick: doImport });
     var laterBtn = h('button', { class: 'k-btn', type: 'button', title: 'Queue the folders that are not matched yet. Castrarium finds their artists in the background, slowly, and retries when MusicBrainz is busy.', onclick: function () { queueLater(laterItems()); } });
     var searchBtn = h('button', { class: 'k-btn primary', type: 'button', onclick: function () { if (searching) stopFlag = true; else searchAll(); } });
     var barEl = h('div', { class: 'lb-imp-bar' },
       h('div', { class: 'lb-imp-defaults' }, h('span', { class: 'lb-b-h', text: 'Defaults' }),
-        h('label', {}, h('span', { text: 'Monitor' }), monSel), profLabel, cfg.music ? null : h('label', {}, h('span', { text: 'Metadata Language' }), langSel), applyBtn),
+        h('label', {}, h('span', { text: 'Monitor' }), monSel), movieImport ? fieldLabel('Minimum Availability', availSel) : null, profLabel, cfg.music ? null : h('label', {}, h('span', { text: 'Metadata Language' }), langSel), applyBtn),
       h('div', { class: 'lb-imp-bottom' },
         h('label', { class: 'lb-b-chk' }, selAll, selTxt), readyTxt, pendTxt,
         h('label', { class: 'lb-b-chk' }, compactCb, h('span', { text: 'Compact rows' })),
@@ -566,6 +583,7 @@
         main.appendChild(h('div', { class: 'p' }, h('span', { text: it.name }), facts.filter(Boolean).length ? h('span', { class: 'lb-imp-facts', text: ' · ' + facts.filter(Boolean).join(' · ') }) : null));
         var opts = h('div', { class: 'lb-imp-opts' }, fieldLabel('Monitor', monSelect(it.monitored, function (v) { it.monitored = v; })));
         if (profiles.length) opts.appendChild(fieldLabel('Quality Profile', profileSelect(profiles, it.profile || defProfile, function (v) { it.profile = v; })));
+        if (movieImport) opts.appendChild(fieldLabel('Minimum Availability', selectOf(MIN_AVAIL, it.avail || defAvail, function (v) { it.avail = v; })));
         if (cfg.tv) {
           opts.appendChild(fieldLabel('Series Type', selectOf(SERIES_TYPES, it.seriesType, function (v) { it.seriesType = v; })));
           opts.appendChild(fieldLabel('Episode Order', selectOf([['aired', 'Aired Order']], 'aired', function () {})));
@@ -740,7 +758,7 @@
         A.call('POST', cfg.post, part.map(function (it) {
           return cfg.music ? { path: it.path, mbid: it.selected.mbid, monitor: it.monitored }
             : cfg.tv ? { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, seriesType: it.seriesType, seasonFolder: it.seasonFolder, language: it.language || lang, qualityProfileId: profiles.length ? (it.profile || defProfile) : undefined }
-            : { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, qualityProfileId: profiles.length ? (it.profile || defProfile) : undefined };
+            : { path: it.path, tmdbId: it.selected.tmdbId, monitor: it.monitored, qualityProfileId: profiles.length ? (it.profile || defProfile) : undefined, minimumAvailability: it.avail || defAvail };
         })).then(function (r) {
           if (!r.ok) { part.forEach(function (it) { it.error = msg(r, 'Import failed.'); it.picked = false; failed++; }); chunk(); return; }
           var res = Array.isArray(r.data) ? r.data : (r.data.results || []);
@@ -786,6 +804,6 @@
   window.Library = {
     movie: movie, editModal: editModal, importFolders: importFolders, importScan: importScan, IMPORT_TV: IMPORT_TV, IMPORT_MUSIC: IMPORT_MUSIC,
     // pieces the Series pages use
-    kit: { updateAll: updateAll, tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, profileList: profileList, profileSelect: profileSelect, organizeSelected: organizeSelected, LANGS: LANGS, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
+    kit: { updateAll: updateAll, tbtn: tbtn, sep: sep, menuButton: menuButton, poster: poster, size: size, toast: toast, msg: msg, can: can, store: store, fieldLabel: fieldLabel, selectOf: selectOf, profileList: profileList, profileSelect: profileSelect, organizeSelected: organizeSelected, LANGS: LANGS, MIN_AVAIL: MIN_AVAIL, tagsOf: tagsOf, MONITOR_MODES: MONITOR_MODES, SERIES_TYPES: SERIES_TYPES }
   };
 })();
