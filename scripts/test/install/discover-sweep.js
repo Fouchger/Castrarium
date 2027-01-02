@@ -69,7 +69,7 @@
 
     // ---------------- Series page
     check('S-01 sort options (series)', sortOf() === 'Popularity Descending,Popularity Ascending,First Air Date Descending,First Air Date Ascending,TMDB Rating Descending,TMDB Rating Ascending,Title (A-Z) Ascending,Title (Z-A) Descending', sortOf());
-    check('X-DIFF-02 first load 60 cards, 80 after one scroll (#405)', cards().length === 60, cards().length + ' cards');
+    check('X-02 first load 54 cards, each series once (TMDB repeats 6 across pages; Seerr keeps each id once) (#405)', cards().length === 54, cards().length + ' cards');
     d = await openFilters();
     const st = d ? d.innerText.replace(/\s+/g, ' ') : '';
     const headsT = ['First Air Date', 'Genres', 'Status', 'Keywords', 'Exclude Keywords', 'Original Language', 'Content Rating', 'Runtime', 'TMDB User Score', 'TMDB User Vote Count', 'Streaming Services'];

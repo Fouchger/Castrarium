@@ -102,7 +102,7 @@
   return 'E-mail sweep done: ' + window.__emailResult.passed + '/' + results.length + ' passed';
 })().then(m => { window.__emailMsg = m; }, e => { window.__emailMsg = 'ERROR ' + e.message; });
 // E-14 needs a reload: the sign-in page state (emailConfigured) is read when the app loads, so the Automatically Generate Password
-// box stays disabled in a tab that was open before e-mail was switched on. After the sweep: `location.reload()` in its own exec,
+// box stays disabled in a tab that was open before e-mail was switched on (bug #472: it should enable without a reload; when fixed, E-14 needs no reload). After the sweep: `location.reload()` in its own exec,
 // wait 3 s, then paste the function below (it is self-contained) and run `await window.__emailGenBox()`.
 window.__emailGenBox = async () => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
