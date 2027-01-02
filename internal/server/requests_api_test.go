@@ -647,3 +647,21 @@ func TestRequestSeasonSwitches(t *testing.T) {
 		t.Fatalf("youtubeUrl = %v", v["youtubeUrl"])
 	}
 }
+
+// Settings > General: the three hide switches are saved and reach the page through the public settings.
+func TestHideSwitches(t *testing.T) {
+	e := setup(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	_, pub := e.client().do("GET", "/api/v1/settings/public", nil)
+	if pub["hideAvailable"] != false || pub["hideBlocklisted"] != false || pub["hideRequested"] != false {
+		t.Fatalf("defaults: %v", pub)
+	}
+	code, _ := o.do("POST", "/api/v1/settings/main", map[string]any{"hideAvailable": true, "hideRequested": true})
+	want(t, "save", code, 200)
+	_, pub = e.client().do("GET", "/api/v1/settings/public", nil)
+	if pub["hideAvailable"] != true || pub["hideBlocklisted"] != false || pub["hideRequested"] != true {
+		t.Fatalf("saved: %v", pub)
+	}
+}
