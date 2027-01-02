@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `f3ae757` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `7976e32` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -178,6 +178,22 @@ delete above.
 every monitoring mode, edit and tag validation, refresh, root in use, delete with and without files, bulk delete). `TestSeriesRenameFiles` (preview, a taken name, apply, refresh keeps the codec, Season Folder off) and the `internal/organize` tests (names, and mover safety: no overwrite, no `..`, no absolute paths, pruning). Not
 covered: request pick-up, adopting a requested series on import, the nested-series delete refusal, symlink escape and the
 refresh routes.
+
+## 11a. Specified, not built yet (from the test pack)
+
+`scripts/test/install/series-sweep.js` compares the Series pages with Fouchger's live Sonarr 5.0.0.3250 (read only). Its `DIFF` checks that are **built** now are S-DIFF-2, 5 and 9, D-DIFF-1 and 4, and I-DIFF-1 to 3 (the quality profile, Quality Profile wording, header search, Episode Monitoring, the 53 languages and the import wording). Still **not built** (each a `DIFF` check that fails on purpose):
+
+| Check | Expected | Status and issue |
+|---|---|---|
+| S-DIFF-1 | A toolbar **RSS Sync** button | Waits for Fouchger (#420) and the downloader |
+| S-DIFF-3 | The Filter menu has Custom Filters (built) and **no "Upcoming Only"** | Custom Filters are built; removing Upcoming Only waits for Fouchger (#420) |
+| S-DIFF-4 | Options has **Show Search** (Quality Profile and Status Chip are built) | Needs indexers and a downloader (v0.0.5) |
+| S-DIFF-6 | Table Options has Show Banners, Show Search and about 30 columns (23 are built) | Banners: TMDB has none, Fouchger to decide (#420); columns that need the downloader are skipped |
+| S-DIFF-7 | The select-mode footer also has **Rename Files** and **Delete Files** | Not built (#420, #430) |
+| S-DIFF-8 | The bulk Edit dialog has **Language** and **Quality Profile** | Not built (#426, #430) |
+| D-DIFF-3 | A **History** button on the series page (the previous and next links are built) | Needs the downloader (#137, #204, #281) |
+
+The checks of the built parts (S-01 to S-15, D-01 to D-06, I-01 to I-03) are described in sections 8 and 5 and pass on 0.0.4.
 
 ## 12. Known gaps
 

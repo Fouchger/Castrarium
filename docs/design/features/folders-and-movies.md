@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `f3ae757` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `7976e32` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -194,6 +194,24 @@ Environment variables for External Folders and the host-folder pickers are in th
 `folders_api_test.go`, `library_movies_test.go` (name parsing, quality parsing, request pickup, import, scan, delete, and Preview Rename: `TestMovieRenameFiles`), the `internal/organize` tests (`TestMovieNames`, `TestMoveDir`) and
 `dockerctl_test.go`. Tested with a fake Docker runner and stub TMDB; never against a real NAS, a real Docker host or live
 TMDB.
+
+## 11a. Specified, not built yet (from the test pack)
+
+`scripts/test/install/movies-sweep.js` compares the Movies pages with Fouchger's live Radarr (read only). Built since 0.0.4 (so their `DIFF` checks now pass): M-DIFF-1, 2 and 6 (Select Movies, Options, card buttons, Overview), most of M-DIFF-3 and M-DIFF-4 (the sort list, Wanted and Custom Filters), V-DIFF-1 (the folder keeps the IMDb id, #434), the Quality Profile part of V-DIFF-2, L-DIFF-1 (wording). Still **not built**:
+
+| Check | Expected | Status and issue |
+|---|---|---|
+| M-DIFF-3 | A sort list of about 21 options including **Tags** (16 are built) | Tags need #451; IMDb, Rotten Tomatoes and Trakt rating sorts need a data source (Fouchger decides; #441) |
+| M-DIFF-4 | The Filter has **Cutoff Unmet** | Needs the profile rules and the downloader (#446, #281) |
+| M-DIFF-5 | Table Options has **Show Search** and about 30 columns (19 are built) | Show Search needs the downloader |
+| V-DIFF-2 | Edit Movie has **Minimum Availability** and **Tags** (Quality Profile is built) | #433, #451 |
+| V-DIFF-3 | The detail page says Status **Downloaded** and Original Language **English**, not the quality and "EN" | Not built (#433) |
+| V-DIFF-4 | Ratings (TMDb, IMDb, Rotten Tomatoes), the cast and a **Formats** column on the detail page | Not built (#433); IMDb and Rotten Tomatoes need a source |
+| V-DIFF-5 | **Manage Files** and **History** buttons | Not built (#433, #137) |
+| L-DIFF-2 | The import defaults bar has **Minimum Availability** (Quality Profile is built) | Not built (#433) |
+| K-DIFF-1 to 6 | The Collections page | Specified in [Movie collections](movie-collections.md) |
+
+The checks of the built parts (M-01 to M-06, V-01 to V-05, L-01 to L-03) are described in sections 4 to 6 and pass on 0.0.4.
 
 ## 12. Known gaps
 
