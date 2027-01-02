@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"castrarium/internal/auth"
+	"castrarium/internal/cache"
 	"castrarium/internal/dockerctl"
 	"castrarium/internal/indexers"
 	"castrarium/internal/musicbrainz"
@@ -49,6 +50,7 @@ type Options struct {
 	SeedProfiles   bool                  // a real start (not a test): give a fresh install the stock quality profiles
 	CurrentVersion string                // the version the notice compares with; empty means Version
 	ConfigDir      string                // the data directory shown under System > About (the /config volume)
+	Caches         *cache.Counted        // the counted metadata and image caches System > Cache shows; nil means none
 }
 
 type identity struct {

@@ -34,6 +34,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	s.mux.HandleFunc("GET /healthz", s.ready) // alias, used by the UI's System page
 	api := newAuthAPI(deps.DB, deps.Redis, opts, log)
 	imgDisk := newImageDisk(opts.ImageCacheDir, 1<<30)
+	s.cacheRoutes(opts.Caches, imgDisk)
 	api.imgDisk = imgDisk
 	if deps.DB != nil {
 		if m, err := store.NewSettings(deps.DB).Main(context.Background()); err == nil {
