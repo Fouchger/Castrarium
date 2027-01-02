@@ -39,6 +39,7 @@ type Options struct {
 	Docker         *dockerctl.Controller // maps external folders; nil means the real docker CLI (tests inject a fake)
 	MusicBrainz    *musicbrainz.Client   // music metadata; nil means the real service (tests point it at a stub)
 	CoverDir       string                // where album covers are kept (a folder that survives restarts); empty means a temporary one
+	ImageCacheDir  string                // where Enable Image Caching keeps images; empty means the switch has no effect
 	Indexers       *indexers.Client      // talks to the indexers; nil means the real one (tests can shorten its time limits)
 	Definitions    *cardigann.Catalog    // indexer definitions; nil means none are installed
 	Solver         cardigann.Solver      // passes browser checks for definition-based indexers; nil (an empty interface) means none

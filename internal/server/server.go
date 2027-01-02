@@ -33,6 +33,13 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	s.mux.HandleFunc("GET /readyz", s.ready)
 	s.mux.HandleFunc("GET /healthz", s.ready) // alias, used by the UI's System page
 	api := newAuthAPI(deps.DB, deps.Redis, opts, log)
+	imgDisk := newImageDisk(opts.ImageCacheDir, 1<<30)
+	api.imgDisk = imgDisk
+	if deps.DB != nil {
+		if m, err := store.NewSettings(deps.DB).Main(context.Background()); err == nil {
+			imgDisk.on.Store(m.CacheImages)
+		}
+	}
 	api.routes(s.mux)
 	da := &discoverAPI{db: deps.DB, tm: deps.TMDB, blobs: deps.Blobs, log: log, settings: store.NewSettings(deps.DB), coverDir: opts.CoverDir}
 	if opts.MusicBrainz != nil {
@@ -89,7 +96,7 @@ func New(deps modules.Deps, mods []modules.Module, ui fs.FS, log *slog.Logger, o
 	newFoldersAPI(deps.DB, ctl, log).routes(s.mux)
 	newIndexersAPI(deps.DB, opts.Secrets, opts.Indexers, opts.Definitions, opts.Solver, log).routes(s.mux)
 	s.mux.HandleFunc("GET /api/v1/backdrops", backdropsHandler(deps.TMDB, deps.Blobs, log))
-	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandler(tmdbImageBase, deps.Blobs, nil, log))
+	s.mux.HandleFunc("GET /imageproxy/tmdb/t/p/{size}/{file}", imageProxyHandlerWith(tmdbImageBase, deps.Blobs, nil, log, imgDisk))
 	s.mux.HandleFunc("GET /imageproxy/flags/{size}/{file}", flagProxyHandler(deps.Blobs, nil, log))
 	s.mux.HandleFunc("GET /api/v1/modules", func(w http.ResponseWriter, _ *http.Request) {
 		names := make([]string, 0, len(mods))
