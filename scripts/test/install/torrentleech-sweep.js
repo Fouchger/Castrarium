@@ -46,6 +46,8 @@
     const addBtn = [...document.querySelectorAll('main button')].find(b => /Add Indexer/i.test(b.innerText));
     if (addBtn) {
       addBtn.click(); await sleep(800);
+      const ts = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => /Site definition/.test(o.text)));
+      if (ts) { const so = [...ts.options].find(o => /Site definition/.test(o.text)); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(ts, so.value); ts.dispatchEvent(new Event('change', { bubbles: true })); await sleep(800); }
       const sel = [...document.querySelectorAll('[role=dialog] select, .modal select')].find(s => [...s.options].some(o => /TorrentLeech/.test(o.text)));
       const opt = sel && [...sel.options].find(o => /^TorrentLeech/.test(o.text));
       check('TL-02 the Add Indexer list labels it the same way (' + label + ')', opt && opt.text === label, opt ? opt.text : 'option not found');

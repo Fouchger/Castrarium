@@ -51,7 +51,7 @@
 
     await nav('#/users/' + uid + '/settings');
     const gt = main();
-    check('AR-05 a local (non-Plex) user has no Auto-Request rows on their Settings page; Seerr shows them for Plex users only', !/Auto-Request Movies/.test(gt) && !/Auto-Request Series/.test(gt), gt.slice(0, 200));
+    check('AR-05 a local (non-Plex) user has no Auto-Request rows on their Settings page; Seerr shows them for Plex users only', /Display Language/.test(gt) && !/Auto-Request Movies/.test(gt) && !/Auto-Request Series/.test(gt), gt.slice(0, 200));
 
     const before = (await api('/request?take=50&skip=0&filter=all&sort=added')).j.results.length;
     if (before === 0) {
