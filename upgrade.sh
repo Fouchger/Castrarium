@@ -243,6 +243,13 @@ cp -p docker-compose.yml docker-compose.yml.previous
 chown --reference=docker-compose.yml docker-compose.yml.new 2>/dev/null || true
 chmod --reference=docker-compose.yml docker-compose.yml.new 2>/dev/null || true
 mv docker-compose.yml.new docker-compose.yml
+# From v0.0.5 the compose file has the downloaders (a profile that stays off until Settings > Downloaders starts it, so this
+# upgrade neither pulls nor starts them). Their folders must exist and belong to the app before the app is recreated, or
+# Docker would create them as root and the app could not write qBittorrent's config.
+APPDATA_DIR="$(env_get CASTRARIUM_APPDATA 2>/dev/null || true)"; APPDATA_DIR="${APPDATA_DIR:-$(pwd)/appdata}"
+HOST_DIR="$(env_get CASTRARIUM_HOST_DIR 2>/dev/null || true)"; HOST_DIR="${HOST_DIR:-$(pwd)}"
+mkdir -p "${APPDATA_DIR}/qbittorrent" "${APPDATA_DIR}/gluetun" "${HOST_DIR}/data/downloads" 2>/dev/null || true
+chown "${APP_UID}:${APP_UID}" "${APPDATA_DIR}/qbittorrent" "${HOST_DIR}/data/downloads" 2>/dev/null || true
 [[ "$PREV_ENV_SET" -eq 1 ]] && env_set CASTRARIUM_VERSION "$TARGET"
 
 rollback() {

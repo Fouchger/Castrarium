@@ -116,7 +116,7 @@ cd "$INSTALL_DIR"
 
 # Each service keeps its data under its own appdata/<service> folder: visible on the host, not hidden in a
 # Docker-managed volume. data/ is where the library is mounted (each folder you map becomes data/<name> in the app).
-mkdir -p appdata/castrarium appdata/postgres appdata/redis appdata/solver data/.hostfs-empty scripts
+mkdir -p appdata/castrarium appdata/postgres appdata/redis appdata/solver appdata/qbittorrent appdata/gluetun data/.hostfs-empty data/downloads scripts
 
 info "Downloading docker-compose.yml ..."
 curl -fsSL "${REPO_RAW}/docker-compose.yml" -o docker-compose.yml.new
@@ -187,6 +187,9 @@ ok "Settings in .env (image tag: ${VERSION}, port: ${PORT})"
 chown "${REAL_USER}:${APP_UID}" "$INSTALL_DIR" .env docker-compose.yml
 chmod 775 "$INSTALL_DIR"; chmod 640 .env
 chown "${APP_UID}:${APP_UID}" appdata/castrarium
+# The downloaders (Settings > Downloaders, off until started there): the app writes qBittorrent's config, qBittorrent (run as the
+# same uid) writes the downloads, and gluetun keeps its own state in appdata/gluetun.
+chown "${APP_UID}:${APP_UID}" appdata/qbittorrent data/downloads
 [[ -f docker-compose.override.yml ]] && chown "${REAL_USER}:${APP_UID}" docker-compose.override.yml || true
 
 # --- Start -----------------------------------------------------------------
