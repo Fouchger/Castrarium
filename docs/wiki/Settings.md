@@ -39,6 +39,18 @@ The page matches the server you chose in setup.
 - **Libraries** and scanning work as for Jellyfin.
 - **Tautulli** (optional): its **Hostname**, **Port**, **Use SSL**, **URL Base**, **External URL** and **API key**. Castrarium checks that the server answers and accepts the key before it saves it; the key is never shown again, and leaving it empty keeps the stored one. **Remove** clears the connection. **Castrarium does not use Tautulli for anything yet**: this only stores the connection.
 
+## Notifications > Email
+
+**Settings > Notifications > Email** (administrators) sets up the mail server Castrarium sends e-mail through. Today e-mail is used for only three things: the **password reset** link, the password of a new local user when you choose **Automatically Generate Password**, and the test message.
+
+- **Enable Notifications** switches e-mail on. While it is off, the **Forgot Password** page stays hidden.
+- **Sender Name** and **Sender Address**, **SMTP Host** and **SMTP Port** (587 is filled in), **Encryption**: **STARTTLS**, **TLS** from the start, or none, and **Allow Self-Signed Certificates**.
+- **SMTP Username** and **SMTP Password**. The password is stored encrypted and is never shown again; leave it empty to keep the one you saved. Castrarium refuses to sign in to the mail server over an unencrypted connection.
+- **Send Test Notification** saves the form and sends a message to your own address. If the mail server refuses, its answer is shown on the page.
+- The reset link in the e-mail also needs the **Application URL** on the General page.
+
+**Not tested against a real mail server.** The page and the code were tried with a fake mail server and only the plain, no-sign-in path ran; please try STARTTLS (port 587) and TLS (port 465) with a real provider and report what happens. There are no e-mails for requests or issues, and no other notification channels, yet.
+
 ## Quality Profiles
 
 **Settings > Quality Profiles** (people with **Manage Settings**) is where you add, rename and delete the profiles a request can name, separately for **Movies** and **Series**. The first profile of a kind becomes its default; **Make Default** changes it, and deleting the default hands it to another profile of that kind.

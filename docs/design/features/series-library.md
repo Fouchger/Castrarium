@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (library, monitoring flags, Library Import; no downloading) |
 | Owner | Fouchger |
-| Verified against | `0a846bf` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
+| Verified against | `f3ae757` (`dev`), `internal/server/library_series_{api,import,scan}.go`, migration `0012_series_library.sql`, `web/static/js/series.js`, `web/static/js/library.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [Folders, External Folders and the Movies library](folders-and-movies.md) (root folders, the shared import and scan code), [HTTP API](../reference/api.md#the-series-library), [data model](../reference/data-model.md), [Discover and requests](discover-and-requests.md) |
 
@@ -102,7 +102,7 @@ for TV root folders.
   (retried without the year). Exact title and year within one year is preselected. The language is the `language`
   parameter (`en` if absent or not a code like `fr` or `de-DE`).
 - *Import* takes up to 25 folders per call; the folder can be at any depth inside the root and need not contain video.
-  Each is added with its own Monitor option, series type, season-folder flag and language (the language is set per series on the row; the page's language and Apply to Selected only set the default), then its episodes are
+  **Metadata Language (#423)** offers 53 languages (it was 12), on the defaults bar, the row selector and the import dialog: the ISO 639-1 languages TMDB can answer in. **They were not compared with Sonarr's own list** (the developer could not), so the set is a best match for its 53 and is for the Tester to check. A matched row shows **Change match** and **View on TMDB** (MusicBrainz for artists). The import screen itself was not exercised against a live stack or a registered TV folder. Each is added with its own Monitor option, series type, season-folder flag and language (the language is set per series on the row; the page's language and Apply to Selected only set the default), then its episodes are
   stored, its folder scanned and monitoring applied. A series that was requested and has no folder is **given the folder**
   (it keeps source `request` and its episodes from pick-up). One that already has a folder is refused with its path.
 - Import never moves, renames or copies files. Renaming is a separate action (section 5a).
@@ -119,6 +119,10 @@ Castrarium writes to the disk here, and only here (besides the optional delete i
 - **After a rename**, a refresh keeps the quality, codecs, languages and release group the old name said when the new name lacks them (the scan upsert no longer erases a tag).
 
 **Quality profile (#426).** A library series has a quality profile of its own ([discover-and-requests](discover-and-requests.md) section 5): a new series takes the default of its kind, or the profile its request asked for, and series that existed when migration 0024 ran got the default. The series header shows it, Edit Series has a selector (None clears it), and Series Library Import has one in the defaults bar and on each row (**Apply to Selected**). On the Series page, *Show Quality*, the Quality sort and the table column are now **Quality Profile** and use the profile name; the best file quality chip stays in the series header. `qualityProfileId` is on the series editor API and both imports; the bulk *Edit Selected* dialog has no profile field yet (#430). A profile is a name only until the downloader (#281).
+
+**Detail page changes (#422).** Dates show a two-digit day ("06 Apr 2025") everywhere on the Series pages (still the en-GB style, not the user's locale, #95). **Manage Episodes** has Sonarr's columns: Relative Path, Season, Episodes, Release Group, Quality, Languages and Size. The episode dialog adds Network, Media Info (resolution, video and audio codec), Languages and Release Group. The previous and next series links and the Runtime in the header were already there. Left as the issue says: Edit and Delete stay toolbar buttons (no More menu) unless Fouchger says otherwise, and the episode dialog's History and Search tabs, Search Monitored and History need the downloader (#137, #204, #281). Checked in a browser with a stubbed series only, not a live stack.
+
+**Status Chip (#437).** The Options menu has **Status Chip**: tick Continuing, Upcoming and/or Ended and posters of series with that status get a small coloured chip in the top-left corner (default none, saved in the browser like the other options). Sonarr's **Deleted** is left out: a series has no such state here. Sort already has all 18 of Sonarr's entries (added in #436). RSS Sync, Upcoming Only (keep or remove) and Show Banners wait for Fouchger; Show Search needs the downloader. Browser-checked with three stubbed series only.
 
 ## 6. Deleting
 
@@ -150,7 +154,7 @@ be deleted or have its kind changed.
   With Manage Settings: Update All, Select Series (bulk Edit, Set Tags, Update Monitoring, Delete), and per-item Refresh
   and Edit.
 - `#/series/{id}`: header, seasons (newest first, the latest expanded, Specials last) with episode tables, a monitor
-  toggle per season and per episode, and with Manage Settings Refresh & Scan, Preview Rename, **Manage Episodes**, **Series Monitoring**, Edit and Delete. **Manage Episodes** (also on each season that has files) opens a dialog listing the series' episode files with a season filter, tick boxes, Quality and Size and a red **Delete** that is enabled only when something is ticked; each season header also has **Preview Rename**, which opens scoped to that season. The episode table has a **Table Options** gear (Path, Relative Path, Runtime, Quality, Size, Video Codec, Audio Codec, Languages, Release Group; kept in the browser) and a per-row **Episode details** button; an Unaired episode shows a clock icon and a Missing one a warning icon. The header shows chips for the **series type**, **tags**, the **next airing** and the **free space** of the root folder beside the path. A Links
+  toggle per season and per episode, and with Manage Settings Refresh & Scan, Preview Rename, **Manage Episodes**, **Episode Monitoring** (it was called Series Monitoring; #422, as Sonarr), Edit and Delete. **Manage Episodes** (also on each season that has files) opens a dialog listing the series' episode files with a season filter, tick boxes, Quality and Size and a red **Delete** that is enabled only when something is ticked; each season header also has **Preview Rename**, which opens scoped to that season. The episode table has a **Table Options** gear (Path, Relative Path, Runtime, Quality, Size, Video Codec, Audio Codec, Languages, Release Group; kept in the browser) and a per-row **Episode details** button; an Unaired episode shows a clock icon and a Missing one a warning icon. The header shows chips for the **series type**, **tags**, the **next airing** and the **free space** of the root folder beside the path. A Links
   menu opens TheTVDB, IMDb, TMDB, Trakt and MDBList in a new tab.
 - `#/series/import`, `#/series/import/{rootId}` or `all`: Library Import (Manage Settings), the same layout as the movie import. The intro tip on each import page names its own item type (movies, series or artists) (#366).
 - `#/music` is the [Music library](music-library.md).
