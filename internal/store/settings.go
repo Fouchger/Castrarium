@@ -253,3 +253,31 @@ func (s *Settings) SMTP(ctx context.Context) (SMTP, error) {
 }
 
 func (s *Settings) SaveSMTP(ctx context.Context, c SMTP) error { return s.set(ctx, "smtp", c) }
+
+// Network is Settings > Network (Seerr's network settings): proxy support, CSRF protection, IPv4/DNS, timeout and the proxy for
+// outgoing requests. The proxy password is sealed; it is never sent back to the browser.
+type Network struct {
+	TrustProxy      bool   `json:"trustProxy"`
+	CSRFProtection  bool   `json:"csrfProtection"`
+	ForceIPv4First  bool   `json:"forceIpv4First"`
+	DNSCache        bool   `json:"dnsCacheEnabled"`
+	DNSMinTTL       int    `json:"dnsCacheForceMinTtl"` // milliseconds
+	DNSMaxTTL       int    `json:"dnsCacheForceMaxTtl"` // milliseconds; -1 means no cap
+	APIRequestMs    int    `json:"apiRequestTimeout"`   // milliseconds; 0 means none
+	ProxyEnabled    bool   `json:"proxyEnabled"`
+	ProxyHost       string `json:"proxyHostname"`
+	ProxyPort       int    `json:"proxyPort"`
+	ProxySSL        bool   `json:"proxySsl"`
+	ProxyUser       string `json:"proxyUser"`
+	ProxyPassEnc    string `json:"proxyPassEnc"`
+	ProxyBypass     string `json:"proxyBypassFilter"`
+	ProxyBypassHome bool   `json:"proxyBypassLocalAddresses"`
+}
+
+func (s *Settings) Network(ctx context.Context) (Network, error) {
+	n := Network{DNSMaxTTL: -1, APIRequestMs: 10000, ProxyPort: 8080, ProxyBypassHome: true}
+	err := s.get(ctx, "network", &n)
+	return n, err
+}
+
+func (s *Settings) SaveNetwork(ctx context.Context, n Network) error { return s.set(ctx, "network", n) }

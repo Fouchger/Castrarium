@@ -546,5 +546,73 @@
       acts.appendChild(test); acts.appendChild(saveBtn);
     });
   }
-  window.Settings = { general: general, users: users, mediaServer: mediaServer, email: email };
+  // ---------------------------------------------------------------- Network
+  // Seerr's Settings > Network: proxy support, CSRF protection, IPv4 first, DNS cache, API request timeout and the outgoing proxy.
+  function network(container) {
+    var wrap = pageShell(container, 'Network', 'Configure network settings for your Castrarium instance.');
+    wrap.appendChild(h('div', { class: 'dc-sub', text: 'Network parameters from your container/system should be used instead of these settings. Changes apply as soon as they are saved.' }));
+    wrap.appendChild(h('div', { class: 'dc-sub' }, K.spinner()));
+    A.call('GET', '/settings/network').then(function (r) {
+      wrap.removeChild(wrap.lastChild);
+      if (!r.ok) { wrap.appendChild(K.alert('error', 'Could not read the network settings.')); return; }
+      var c = r.data, px = c.proxy || {}, dns = c.dnsCache || {}, box = section(wrap, 'Network Settings');
+      function cb(v, dis) { return h('input', { type: 'checkbox', checked: !!v, disabled: !!dis }); }
+      var trust = cb(c.trustProxy, c.trustProxyFromEnv), csrf = cb(c.csrfProtection), ip4 = cb(c.forceIpv4First), dnsOn = cb(dns.enabled);
+      box.appendChild(K.row('Enable Proxy Support', h('div', {}, trust, h('div', { class: 'dc-sub', text: c.trustProxyFromEnv ? 'Allow Castrarium to correctly register client IP addresses behind a proxy. Turned on by CASTRARIUM_TRUST_PROXY, which wins over this switch.' : 'Allow Castrarium to correctly register client IP addresses behind a proxy. CASTRARIUM_TRUST_PROXY=true also turns it on, and then wins over this switch.' }))));
+      box.appendChild(K.row('Enable CSRF Protection', h('div', {}, csrf, h('div', { class: 'dc-sub', text: 'Set external API access to read-only (requires HTTPS). Do NOT enable this setting unless you understand what you are doing!' }))));
+      box.appendChild(K.row('Force IPv4 Resolution First', h('div', {}, ip4, h('div', { class: 'dc-sub', text: 'Force Castrarium to resolve IPv4 addresses first instead of IPv6' }))));
+      box.appendChild(K.row('DNS Cache', h('div', {}, dnsOn, h('div', { class: 'dc-sub', text: 'Enable caching of DNS lookups to optimize performance and avoid making unnecessary API calls. Do NOT enable this if you are experiencing issues with DNS lookups.' }))));
+      var minT = field('text', dns.forceMinTtl == null ? 0 : dns.forceMinTtl, { class: 'k-input st-port', inputmode: 'numeric' });
+      var maxT = field('text', dns.forceMaxTtl == null ? -1 : dns.forceMaxTtl, { class: 'k-input st-port', inputmode: 'numeric' });
+      var rMin = K.row('DNS Cache Minimum TTL', h('div', {}, minT, h('div', { class: 'dc-sub', text: 'In milliseconds. Addresses are kept this long (60 seconds when 0).' })));
+      var rMax = K.row('DNS Cache Maximum TTL', h('div', {}, maxT, h('div', { class: 'dc-sub', text: 'In milliseconds. Addresses are never kept longer than this; -1 means no limit.' })));
+      box.appendChild(rMin); box.appendChild(rMax);
+      var tmo = field('text', Math.round((c.apiRequestTimeout == null ? 10000 : c.apiRequestTimeout) / 1000), { class: 'k-input st-port', inputmode: 'numeric' });
+      var rTmo = K.row('API Request Timeout', h('div', {}, tmo, h('div', { class: 'dc-sub', text: 'Maximum time (in seconds) to wait for responses from external services such as TMDB and your media server. Set to 0 for no timeout.' })));
+      box.appendChild(rTmo);
+      var pxOn = cb(px.enabled), pxSsl = cb(px.useSsl), pxLocal = cb(px.bypassLocalAddresses !== false);
+      var host = field('text', px.hostname, { placeholder: 'proxy.example.com' }), port = field('text', px.port || 8080, { class: 'k-input st-port', inputmode: 'numeric' });
+      var user = field('text', px.user, { autocomplete: 'off' }), pass = K.secret({ name: 'proxy-password' });
+      pass.input.placeholder = px.passwordSet ? 'Leave empty to keep the current password' : '';
+      var bypass = field('text', px.bypassFilter, {});
+      box.appendChild(K.row('HTTP(S) Proxy', h('div', {}, pxOn, h('div', { class: 'dc-sub', text: 'Send ALL outgoing HTTP/HTTPS requests through a proxy server (host/port). Does NOT enable HTTPS, SSL, or certificate configuration.' }))));
+      var pxRows = [], rHost = K.row('Proxy Hostname', host), rPort = K.row('Proxy Port', port);
+      pxRows.push(rHost, rPort, K.row('Use SSL For Proxy', pxSsl), K.row('Proxy Username', user), K.row('Proxy Password', pass.el),
+        K.row('Proxy Ignored Addresses', h('div', {}, bypass, h('div', { class: 'dc-sub', text: "Use ',' as a separator, and '*.' as a wildcard for subdomains" }))), K.row('Bypass Proxy for Local Addresses', pxLocal));
+      pxRows.forEach(function (x) { box.appendChild(x); });
+      function paint() {
+        [rMin, rMax].forEach(function (x) { x.hidden = !dnsOn.checked; });
+        pxRows.forEach(function (x) { x.hidden = !pxOn.checked; });
+      }
+      dnsOn.addEventListener('change', paint); pxOn.addEventListener('change', paint); paint();
+      var err = errBox(box), acts = actions(box);
+      var saveBtn = btn('Save Changes', 'primary', function () {
+        var bad = false;
+        function chk(row, m) { row.setError(m); if (m) bad = true; }
+        var mn = Number(minT.value), mx = Number(maxT.value), pt = Number(port.value), to = Number(tmo.value);
+        chk(rMin, dnsOn.checked && (!/^\d+$/.test(minT.value.trim())) ? 'You must provide a valid minimum TTL' : '');
+        chk(rMax, dnsOn.checked && (!/^-?\d+$/.test(maxT.value.trim()) || mx < -1) ? 'You must provide a valid maximum TTL' : '');
+        chk(rPort, pxOn.checked && (!/^\d+$/.test(port.value.trim()) || pt < 1 || pt > 65535) ? 'You must provide a valid port' : '');
+        chk(rHost, pxOn.checked && !host.value.trim() ? 'You must provide a valid hostname or IP address' : '');
+        chk(rTmo, !/^\d+$/.test(tmo.value.trim()) ? 'You must provide a valid timeout value' : '');
+        if (bad) return;
+        err(''); saveBtn.disabled = true;
+        A.call('POST', '/settings/network', {
+          trustProxy: trust.checked, csrfProtection: csrf.checked, forceIpv4First: ip4.checked,
+          dnsCache: { enabled: dnsOn.checked, forceMinTtl: mn || 0, forceMaxTtl: isNaN(mx) ? -1 : mx },
+          apiRequestTimeout: to * 1000,
+          proxy: { enabled: pxOn.checked, hostname: host.value.trim(), port: pt || 8080, useSsl: pxSsl.checked, user: user.value.trim(), password: pass.input.value,
+            bypassFilter: bypass.value.trim(), bypassLocalAddresses: pxLocal.checked }
+        }).then(function (r2) {
+          saveBtn.disabled = false;
+          if (!r2.ok) { err('Something went wrong while saving settings.'); return; }
+          px.passwordSet = !!(r2.data.proxy && r2.data.proxy.passwordSet); pass.input.value = '';
+          pass.input.placeholder = px.passwordSet ? 'Leave empty to keep the current password' : '';
+          toast('success', 'Settings saved successfully!');
+        });
+      });
+      acts.appendChild(saveBtn);
+    });
+  }
+  window.Settings = { general: general, users: users, mediaServer: mediaServer, email: email, network: network };
 })();

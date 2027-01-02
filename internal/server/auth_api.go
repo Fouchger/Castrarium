@@ -1,6 +1,7 @@
 package server
 
 import (
+	"sync/atomic"
 	"context"
 	"log/slog"
 	"net/http"
@@ -35,6 +36,8 @@ type authAPI struct {
 	box       *secrets.Box
 	mailer    Mailer
 	imgDisk   *imageDisk // the on-disk image cache, switched by Settings > General
+	trustSet  atomic.Bool // Settings > Network: believe X-Forwarded-For (a.trust is the environment variable)
+	csrfOn    atomic.Bool // Settings > Network: CSRF protection, API-key requests are read-only
 	onTags    func() // starts the blocklisted-tags job; set by server.New
 	trust     bool
 	log       *slog.Logger
@@ -71,6 +74,7 @@ func (a *authAPI) routes(mux *http.ServeMux) {
 
 	a.mediaSettingsRoutes(mux)
 	a.smtpRoutes(mux)
+	a.networkRoutes(mux)
 	a.jellyfinRoutes(mux)
 	a.plexRoutes(mux)
 	a.scanAPIRoutes(mux)
@@ -163,14 +167,14 @@ func (a *authAPI) localLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "local sign-in is disabled")
 		return
 	}
-	ip, ident := "ip:"+clientIP(r, a.trust), idKey(body.Email)
+	ip, ident := "ip:"+clientIP(r, a.trustProxy()), idKey(body.Email)
 	if wait, blocked := a.login.Blocked(ctx, ip, ident); blocked {
 		a.tooMany(w, wait)
 		return
 	}
 	fail := func() {
 		a.login.Fail(ctx, ip, ident)
-		a.log.Warn("sign-in failed", "ip", clientIP(r, a.trust), "id", ident)
+		a.log.Warn("sign-in failed", "ip", clientIP(r, a.trustProxy()), "id", ident)
 		writeErr(w, http.StatusForbidden, "incorrect email or password")
 	}
 	if len(body.Password) > auth.MaxPasswordLen {
@@ -241,7 +245,7 @@ func (a *authAPI) requestReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	ip, ident := "ip:"+clientIP(r, a.trust), idKey(body.Email)
+	ip, ident := "ip:"+clientIP(r, a.trustProxy()), idKey(body.Email)
 	if wait, blocked := a.reset.Blocked(ctx, ip, ident); blocked {
 		a.tooMany(w, wait)
 		return
@@ -282,7 +286,7 @@ func (a *authAPI) completeReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	ip := "ip:" + clientIP(r, a.trust)
+	ip := "ip:" + clientIP(r, a.trustProxy())
 	if wait, blocked := a.reset.Blocked(ctx, ip); blocked {
 		a.tooMany(w, wait)
 		return

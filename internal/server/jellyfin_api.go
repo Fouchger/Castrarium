@@ -104,7 +104,7 @@ func (a *authAPI) jellyfinServerInfo(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "SETUP_CLOSED")
 		return
 	}
-	ip := "ip:" + clientIP(r, a.trust)
+	ip := "ip:" + clientIP(r, a.trustProxy())
 	if wait, blocked := a.probe.Blocked(ctx, ip); blocked {
 		a.tooMany(w, wait)
 		return
@@ -202,7 +202,7 @@ func (a *authAPI) jellyfinLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ip, ident := "ip:"+clientIP(r, a.trust), idKey("jf:"+body.Username)
+	ip, ident := "ip:"+clientIP(r, a.trustProxy()), idKey("jf:"+body.Username)
 	if wait, blocked := a.login.Blocked(ctx, ip, ident); blocked {
 		a.tooMany(w, wait)
 		return
@@ -225,11 +225,11 @@ func (a *authAPI) jellyfinLogin(w http.ResponseWriter, r *http.Request) {
 		jfErr(w, err)
 		return
 	}
-	acct, err := c.Login(ctx, body.Username, body.Password, clientIP(r, a.trust))
+	acct, err := c.Login(ctx, body.Username, body.Password, clientIP(r, a.trustProxy()))
 	if err != nil {
 		if jellyfin.ErrorCode(err) == jellyfin.CodeInvalidCredentials {
 			a.login.Fail(ctx, ip, ident)
-			a.log.Warn("media-server sign-in failed", "ip", clientIP(r, a.trust), "id", ident)
+			a.log.Warn("media-server sign-in failed", "ip", clientIP(r, a.trustProxy()), "id", ident)
 		} else {
 			a.log.Error("media-server sign-in error", "code", jellyfin.ErrorCode(err))
 		}
@@ -262,7 +262,7 @@ func (a *authAPI) firstRun(w http.ResponseWriter, r *http.Request, b addrBody, a
 		writeErr(w, http.StatusInternalServerError, "unable to protect the token")
 		return
 	}
-	log := a.log.With("ip", clientIP(r, a.trust), "jellyfinUser", acct.User.Name)
+	log := a.log.With("ip", clientIP(r, a.trustProxy()), "jellyfinUser", acct.User.Name)
 	owner, err := a.users.BecomeOwner(ctx, store.User{
 		Email: email, UserType: userTypeFor(b.ServerType), Permissions: int64(auth.Admin),
 		JellyfinUserID: acct.User.ID, JellyfinUsername: acct.User.Name, JellyfinDeviceID: device, JellyfinToken: token,
@@ -400,7 +400,7 @@ func (a *authAPI) qcInitiate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	ip := "ip:" + clientIP(r, a.trust) + "|qc"
+	ip := "ip:" + clientIP(r, a.trustProxy()) + "|qc"
 	if wait, blocked := a.probe.Blocked(ctx, ip); blocked {
 		a.tooMany(w, wait)
 		return
@@ -455,7 +455,7 @@ func (a *authAPI) qcAuthenticate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	ip := "ip:" + clientIP(r, a.trust)
+	ip := "ip:" + clientIP(r, a.trustProxy())
 	if wait, blocked := a.login.Blocked(ctx, ip); blocked {
 		a.tooMany(w, wait)
 		return
@@ -468,7 +468,7 @@ func (a *authAPI) qcAuthenticate(w http.ResponseWriter, r *http.Request) {
 	acct, err := c.QuickConnectAuthenticate(ctx, body.Secret)
 	if err != nil {
 		a.login.Fail(ctx, ip)
-		a.log.Warn("quick connect sign-in failed", "ip", clientIP(r, a.trust))
+		a.log.Warn("quick connect sign-in failed", "ip", clientIP(r, a.trustProxy()))
 		writeErr(w, http.StatusForbidden, jellyfin.CodeInvalidCredentials)
 		return
 	}

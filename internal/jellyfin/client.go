@@ -103,7 +103,7 @@ func (a Addr) BaseURL() (string, error) {
 	return s, nil
 }
 
-func newHTTP() *http.Client { return httpx.New(10 * time.Second) }
+func newHTTP() *http.Client { return httpx.NewAPI() }
 
 // Client talks to one server.
 type Client struct {

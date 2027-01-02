@@ -52,7 +52,7 @@ func (a *authAPI) tv(ctx context.Context) (*plex.TV, error) {
 // this browser holds, so nobody else can collect the token that results from the user's approval.
 func (a *authAPI) plexPinCreate(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	ip := "ip:" + clientIP(r, a.trust) + "|pin"
+	ip := "ip:" + clientIP(r, a.trustProxy()) + "|pin"
 	if wait, blocked := a.probe.Blocked(ctx, ip); blocked {
 		a.tooMany(w, wait)
 		return
@@ -91,7 +91,7 @@ func (a *authAPI) plexPinCheck(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "PIN_EXPIRED")
 		return
 	}
-	ip := "ip:" + clientIP(r, a.trust) + "|poll"
+	ip := "ip:" + clientIP(r, a.trustProxy()) + "|poll"
 	pollLimit := a.poll
 	if wait, blocked := pollLimit.Blocked(ctx, ip); blocked {
 		a.tooMany(w, wait)
@@ -164,7 +164,7 @@ func (a *authAPI) plexSignIn(w http.ResponseWriter, r *http.Request, token strin
 		writeErr(w, http.StatusForbidden, "MEDIA_SERVER_LOGIN_DISABLED")
 		return
 	}
-	ip := "ip:" + clientIP(r, a.trust)
+	ip := "ip:" + clientIP(r, a.trustProxy())
 	if wait, blocked := a.login.Blocked(ctx, ip); blocked {
 		a.tooMany(w, wait)
 		return
@@ -178,7 +178,7 @@ func (a *authAPI) plexSignIn(w http.ResponseWriter, r *http.Request, token strin
 	if err != nil {
 		if errors.Is(err, plex.ErrInvalidToken) {
 			a.login.Fail(ctx, ip)
-			a.log.Warn("Plex sign-in refused: token not accepted", "ip", clientIP(r, a.trust))
+			a.log.Warn("Plex sign-in refused: token not accepted", "ip", clientIP(r, a.trustProxy()))
 			writeErr(w, http.StatusForbidden, "INVALID_TOKEN")
 			return
 		}
@@ -191,7 +191,7 @@ func (a *authAPI) plexSignIn(w http.ResponseWriter, r *http.Request, token strin
 		writeErr(w, http.StatusInternalServerError, "unable to protect the token")
 		return
 	}
-	log := a.log.With("ip", clientIP(r, a.trust), "plexId", acct.ID, "plexUser", acct.Username)
+	log := a.log.With("ip", clientIP(r, a.trustProxy()), "plexId", acct.ID, "plexUser", acct.Username)
 
 	if setup {
 		if ok, _ := a.rdb.SetNX(ctx, setupLock, "1", time.Minute).Result(); !ok {
