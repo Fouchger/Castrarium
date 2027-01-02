@@ -119,7 +119,7 @@
         h('div', { class: 'mp-status' }, statusBadge(t.mediaInfo)),
         h('h1', {}, name, year ? h('span', { class: 'yr', text: ' (' + year.slice(0, 4) + ')' }) : null),
         attrs(items),
-        h('div', { class: 'mp-actions' }, window.Requests ? window.Requests.actions(t, mt, function () { details(container, mt, id); }) : null, trailer ? h('a', { class: 'dc-btn', href: trailer.url, target: '_blank', rel: 'noreferrer noopener' }, K.icon('right'), 'Watch Trailer') : null));
+        h('div', { class: 'mp-actions' }, window.Requests ? window.Requests.actions(t, mt, function () { details(container, mt, id); }) : null, trailer ? h('a', { class: 'dc-btn', href: ((window.App.pub || {}).youtubeUrl && trailer.key) ? window.App.pub.youtubeUrl + trailer.key : trailer.url, target: '_blank', rel: 'noreferrer noopener' }, K.icon('right'), 'Watch Trailer') : null));
       root.appendChild(h('div', { class: 'mp-head' }, poster, title));
 
       // overview, crew, keywords
