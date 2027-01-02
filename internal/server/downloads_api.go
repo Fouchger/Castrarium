@@ -370,6 +370,10 @@ var stateOf = map[string]string{
 
 // pollOnce reads Castrarium's own torrents from qBittorrent and updates the rows. It returns whether something is still active.
 func (a *downloadsAPI) pollOnce(ctx context.Context) (active bool) {
+	// A grab holds a.mu from saving its row until qBittorrent has the torrent. Reading the torrents and the rows while it does
+	// would show a row whose torrent is not there yet, and it would be marked removed (issue #569).
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	var n int
 	if err := a.db.QueryRow(ctx, `SELECT count(*) FROM downloads WHERE state IN ('queued','downloading','stalled','paused')`).Scan(&n); err != nil || n == 0 {
 		return false

@@ -26,6 +26,7 @@ type fakeQBT struct {
 	state    string
 	progress float64
 	down     bool
+	addDelay time.Duration // how long an add takes (the torrent is not listed until it is done)
 }
 
 func (f *fakeQBT) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +50,11 @@ func (f *fakeQBT) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		f.cats[r.Form.Get("category")] = r.Form.Get("savePath")
 	case "/api/v2/torrents/add":
+		if f.addDelay > 0 {
+			f.mu.Unlock()
+			time.Sleep(f.addDelay)
+			f.mu.Lock()
+		}
 		r.ParseMultipartForm(1 << 20)
 		if u := r.FormValue("urls"); u != "" {
 			f.added = append(f.added, indexers.MagnetHash(u))
@@ -139,8 +145,15 @@ func TestGrabAndQueue(t *testing.T) {
 	}
 	code, _ = grab(dl, "m1", "movie")
 	want(t, "the same torrent twice", code, 409)
+	// qBittorrent is slow to take the torrent: the poller must not mark the new row removed in the meantime (issue #569)
+	q.mu.Lock()
+	q.addDelay = 300 * time.Millisecond
+	q.mu.Unlock()
 	code, res = grab(dl, "t1", "tv")
 	want(t, "grab a torrent file", code, 201)
+	q.mu.Lock()
+	q.addDelay = 0
+	q.mu.Unlock()
 	if res["infoHash"] != torrentHash || res["category"] != "sonarr-download" {
 		t.Fatalf("grab file: %v", res)
 	}
