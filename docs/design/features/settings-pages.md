@@ -50,8 +50,9 @@ One page with **Series** and **Movies** sections (**MM-DIFF-1**).
   All, unmonitor deleted off, propers and repacks Prefer and Upgrade, analyse video on, rescan after refresh Always, change
   file date None, recycle bin off (cleanup 7 days), set permissions off (chmod 755, umask 0022). Movies: rename on, illegal
   characters on, colon Space Dash Space, standard `{Movie Title} ({Release Year}) {Quality Full}`, unmonitor deleted off,
-  folder `{Movie Title} ({Release Year}) ({ImdbId})` (built, #434), and the rest as Series until Radarr's advanced values
-  are read.
+  folder `{Movie Title} ({Release Year}) ({ImdbId})` (built, #434), and the rest the same as Series (Radarr's advanced values were read, #445), except that Radarr has no Episode Title
+  Required, no Additional Rejected File Extensions and no Allow Season Pack Upgrades, and has a single Skip Free Space
+  Check switch.
 
 ## 3. Profiles (#446)
 
@@ -81,7 +82,7 @@ id and TVDB id, shared for movies and series). Each list targets **Movies or Ser
 - **Sources (IL-DIFF-3):** TMDb (Account, Discover presets, List, Person, Company, Keyword, Popular, User), Trakt (List,
   Popular List, Smart List, User), Plex Watchlist and Watchlist RSS, Simkl User Watchlist, IMDb Lists (custom and presets),
   Custom Lists, RSS List, AniList, MDBList, MyAnimeList, StevenLu. **Radarr and Sonarr are never a source.** CouchPotato is
-  left out (legacy; Fouchger to confirm).
+  left out (legacy; Fouchger agreed).
 - Defaults: none, except that production has one Plex Watchlist list (automatic add, refresh every 6 hours).
 - Related: #75 and #133 (watchlist).
 
@@ -106,7 +107,7 @@ Settings > Media Server today exists and shows the Plex settings (**MS2-01**, bu
 
 **TG-DIFF-1:** one **shared** tag list, with **Auto Tagging** rules (genre, network and year conditions; a rule has a
 type). **TG-DIFF-2:** usage is counted per type (movies, series, indexers). A tag has no type of its own. No tags by
-default. Proposed by the Tester; Fouchger has not confirmed this one explicitly. Blocklisted tags (#351) are separate.
+default. Confirmed by Fouchger on 2027-01-02 (one shared list). Blocklisted tags (#351) are separate.
 
 ## 9. UI (#452)
 

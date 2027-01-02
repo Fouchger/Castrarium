@@ -181,7 +181,7 @@ refresh routes.
 
 ## 11a. Specified, not built yet (from the test pack)
 
-`scripts/test/install/series-sweep.js` compares the Series pages with Fouchger's live Sonarr 4 (read only). Its `DIFF` checks that are **built** now are S-DIFF-2, 5 and 9, D-DIFF-1 and 4, and I-DIFF-1 to 3 (the quality profile, Quality Profile wording, header search, Episode Monitoring, the 53 languages and the import wording). Still **not built** (each a `DIFF` check that fails on purpose):
+`scripts/test/install/series-sweep.js` compares the Series pages with Fouchger's live Sonarr 5.0.0.3250 (read only). Its `DIFF` checks that are **built** now are S-DIFF-2, 5 and 9, D-DIFF-1 and 4, and I-DIFF-1 to 3 (the quality profile, Quality Profile wording, header search, Episode Monitoring, the 53 languages and the import wording). Still **not built** (each a `DIFF` check that fails on purpose):
 
 | Check | Expected | Status and issue |
 |---|---|---|

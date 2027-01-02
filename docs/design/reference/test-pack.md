@@ -33,12 +33,12 @@ says what the pack is for and how to read it, so the two cannot disagree.
 | Movies page, detail, Library Import, compared with Radarr; also the Collections checks (`K-DIFF-1` to `K-DIFF-6`, #231, a subpage of Movies) | `movies-sweep.js` | In the browser, on an install that already has movies. Read-only |
 | The Sonarr and Radarr Settings pages that are not built yet (Media Management #445, Profiles #446, Custom Formats #447, Import Lists #448, Media Server additions #449, Metadata #450 and #359, Tags #451, UI #452, Notifications #123; epic #444) | `settings-parity-sweep.js` | In the browser, as the owner. 26 read-only checks; the three for pages that exist pass, the `DIFF` checks fail until each page is built (tested on 0.0.4) |
 | Pages Castrarium has not built (Calendar, Wanted, Statistics, Queue, History, Blocklist), one page each with a Movies / Series / All type filter | `sonarr-pages-sweep.js` | In the browser. Only navigates and reads text. **Spec: [Calendar, Wanted, Statistics, Queue, History and Blocklist](../features/activity-pages.md)** |
-| Settings > Notifications > Email, Send Test, Forgot Password, Automatically Generate Password (E-01 to E-20, M-01 to M-08) | `email-sweep.js` (browser), `email-checks.sh` (host) | On a **disposable** install (0.0.5 or later) that reaches a test mail server (Mailpit, SMTP 1025). **Changes settings**: it saves the Email settings and the Application URL, creates two local users and requests a reset; `await window.__emailCleanup()` undoes it. Order: the sweep, then `email-checks.sh`, then the cleanup. Spec: [auth and first run](../features/auth-and-first-run.md) |
+| Settings > Notifications > Email, Send Test, Forgot Password, Automatically Generate Password (E-01 to E-20, M-01 to M-16) | `email-sweep.js` (browser), `email-checks.sh` (host) | On a **disposable** install (0.0.5 or later) that reaches a test mail server (Mailpit, SMTP 1025). **Changes settings**: it saves the Email settings and the Application URL, creates two local users and requests a reset; `await window.__emailCleanup()` undoes it. Order: the sweep, then `email-checks.sh`, then the cleanup. Spec: [auth and first run](../features/auth-and-first-run.md) |
 | The update and upgrade API, System > About, the version badge | `upgrade-sweep.js`, `upgrade-checks.sh` | Browser and host. Read-only by default; an opt-in mode runs a real upgrade and rollback on a **disposable** install |
 | The anonymous API before and after setup | `scripts/test/setup/api-anon.sh` | Any machine. Read-only |
 
 Every browser script is pasted into the browser pane after `recorder.js`, which records clicks, screens and each request's
-method, path, status and time. Each script answers JSON `{passed, failed, failures}`.
+method, path, status and time. Each script leaves a result object in `window.__<name>Result` (its shape differs per script; see the README).
 
 ### Where each script's expected behaviour is written down
 
@@ -57,11 +57,13 @@ method, path, status and time. Each script answers JSON `{passed, failed, failur
 
 **The scripts are the master.** A check named `*-DIFF-*`, and every check of a page that does not exist yet, describes behaviour that is **not built**: the design page says "Specified, not built yet" and gives the issue. Everything else is built and verified. If a check and a page disagree and it is unclear which is right, Fouchger decides; the Tester fixes the script if it is wrong.
 
-**Known disagreements (the scripts and the built pages differ; for the Tester and Fouchger):**
+**Known gap in a built page (script right, page wrong):**
 
-- **U-DIFF-8** looks for the global request limits on Settings > General. They are on **Settings > Users** (#357), which is where Seerr has them, so the check's place should change.
-- **X-DIFF-02** expects 60 cards on the first load and 80 after a scroll. TMDB repeats some series on later pages, and Castrarium, like the current Seerr source, keeps each once, so it shows 54 (#405).
-- Check **R-DIFF-2** expects an approved request to read **Processing**, as the count does, while the Requests page shows **Requested** for it, which is what Seerr shows while nothing downloads (#414, PR #416). The design page follows the built behaviour until Fouchger decides; Processing needs the downloader (#281).
+- **X-DIFF-02** expects 60 cards on the first load and 80 after a scroll. Live Seerr 3.3.0 shows 60 cards on the first load, 80 after one scroll and 100 after two; Castrarium shows 54, so this is a **real gap** (#405).
+
+Two checks were wrong and are fixed in PR #477: the global request limits belong on Settings > Users (now **U-33**), and an approved request with nothing downloading reads **Requested**, as in Seerr 3.3.0 (now **R-08**). The Requests page and the Users page were right.
+
+**Merge order:** this page names `email-sweep.js` and `email-checks.sh` (they arrive with PR #471, merged) and **U-33** and **R-08** (they arrive with PR #477). Merge #477 before relying on those two ids.
 
 ## 3. How to read a result
 

@@ -14,7 +14,7 @@
 Six pages that Sonarr and Radarr have and Castrarium does not. **This page is the specification**: the Tester's script
 `sonarr-pages-sweep.js` is the master, and each check below is one line of it. Every check of these pages is a `DIFF`
 check: it fails on purpose until the page is built, and turns PASS when it is. The screens were read from Fouchger's own
-live Sonarr 4 and Radarr (read only).
+live Sonarr 5.0.0.3250 and Radarr (read only).
 
 **Decision (Fouchger, 2027-01-02): one page for each area, with a Movies / Series / All type filter, default All.** There
 is no separate Sonarr-style and Radarr-style page. Statistics covers both. Castrarium never connects to Radarr, Sonarr or
