@@ -6,6 +6,7 @@
 | Owner | Fouchger |
 | Verified against | `7976e32` (`dev`), `scripts/test/install/settings-parity-sweep.js`. Nothing marked "not built" here exists |
 | Issues | Epic [#444](https://github.com/Fouchger/Castrarium/issues/444): [#445](https://github.com/Fouchger/Castrarium/issues/445) Media Management, [#446](https://github.com/Fouchger/Castrarium/issues/446) Profiles, [#447](https://github.com/Fouchger/Castrarium/issues/447) Custom Formats, [#448](https://github.com/Fouchger/Castrarium/issues/448) Import Lists, [#449](https://github.com/Fouchger/Castrarium/issues/449) Media Server, [#450](https://github.com/Fouchger/Castrarium/issues/450) Metadata, [#359](https://github.com/Fouchger/Castrarium/issues/359) Metadata Source, [#451](https://github.com/Fouchger/Castrarium/issues/451) Tags, [#452](https://github.com/Fouchger/Castrarium/issues/452) UI, [#123](https://github.com/Fouchger/Castrarium/issues/123) Notifications |
+| Based on | `scripts/test/install/settings-parity-sweep.js`: P-01, P-DIFF-1, MM-DIFF-1 to 4, PR-DIFF-1 to 3, CF-DIFF-1, IL-DIFF-1 to 3, MD-DIFF-1 and 2, MS-DIFF-1, TG-DIFF-1 and 2, UI-DIFF-1 to 3, MS2-01, MS2-DIFF-1 and 2, NT-DIFF-1, Z-01; and `settings-sweep.js` Y-DIFF-3. Defaults: the bodies of #445 to #452 |
 | Related | [Upstream map](../reference/upstream-map.md), [Test pack](../reference/test-pack.md), [Naming settings](naming-settings.md), [Folders](folders-and-movies.md), [Quality profiles](discover-and-requests.md) |
 
 ## 1. Summary

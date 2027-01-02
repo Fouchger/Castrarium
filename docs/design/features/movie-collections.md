@@ -6,6 +6,7 @@
 | Owner | Fouchger |
 | Verified against | `7976e32` (`dev`), `scripts/test/install/movies-sweep.js` (K-DIFF-1 to K-DIFF-6) and the body of [#231](https://github.com/Fouchger/Castrarium/issues/231) |
 | Issues | [#231](https://github.com/Fouchger/Castrarium/issues/231) (consider two pull requests: the page, then the monitoring logic), quality profile and minimum availability need [#446](https://github.com/Fouchger/Castrarium/issues/446) |
+| Based on | `scripts/test/install/movies-sweep.js`: K-DIFF-1 to 6; the Radarr spec in #231 |
 | Related | [Movies library](folders-and-movies.md), [Upstream map](../reference/upstream-map.md), [Test pack](../reference/test-pack.md) |
 
 ## 1. Summary

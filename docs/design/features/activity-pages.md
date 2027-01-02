@@ -6,6 +6,7 @@
 | Owner | Fouchger |
 | Verified against | `7976e32` (`dev`), `scripts/test/install/sonarr-pages-sweep.js` (the checks named below). Nothing on this page is implemented |
 | Issues | [#427](https://github.com/Fouchger/Castrarium/issues/427) Calendar, [#428](https://github.com/Fouchger/Castrarium/issues/428) Wanted, [#429](https://github.com/Fouchger/Castrarium/issues/429) Statistics, [#137](https://github.com/Fouchger/Castrarium/issues/137) Queue, History and Blocklist |
+| Based on | `scripts/test/install/sonarr-pages-sweep.js`: N-01, N-DIFF-1, A-01, C-01, C-DIFF-1 to 3, W-01, W-DIFF-1 to 3, T-DIFF-1 to 3, Q-DIFF-1 to 3, H-DIFF-1 to 3, B-DIFF-1 to 3, X-DIFF-1 to 6, Z-01 |
 | Related | [Upstream map](../reference/upstream-map.md), [Test pack](../reference/test-pack.md), [Series library](series-library.md), [Movies library](folders-and-movies.md), [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md) |
 
 ## 1. Summary
