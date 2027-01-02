@@ -210,6 +210,7 @@
         }));
         bar.appendChild(tbtn('folder', 'Preview Rename', function () { renameModal(m, reload); }, { title: 'Show the new names of the movie files and folder before renaming them' }));
         bar.appendChild(tbtn('pencil', 'Edit', function () { editModal(m, reload); }));
+        if (m.files && m.files.length) bar.appendChild(tbtn('folder', 'Manage Files', function () { manageFiles(m, reload); }, { title: 'Choose files of this movie to delete' }));
         bar.appendChild(sep());
         bar.appendChild(K.confirmButton({ icon: 'trash', text: 'Delete', onConfirm: function () { deleteModal(m); } }));
       }
@@ -262,7 +263,66 @@
         sec.appendChild(h('p', { text: reqs.map(function (x) { return typeof x === 'string' ? x : (x.displayName || x.username || ''); }).filter(Boolean).join(', ') }));
       }
       container.appendChild(sec);
+      castAndCrew(container, m);
     });
+  }
+
+  // Radarr's Metadata section: the cast and the main crew of the movie, from TMDB (the same people as the Discover page).
+  function castAndCrew(container, m) {
+    var D = window.Discover && window.Discover.kit;
+    if (!D || !D.slider || !D.personCard) return;
+    A.call('GET', '/movie/' + m.tmdbId).then(function (r) {
+      var cr = r.ok && r.data && r.data.credits;
+      if (!cr) return;
+      var sec = h('div', { class: 'lb-sections' });
+      function slider(title, people, sub) {
+        if (!people.length) return;
+        var s = D.slider({ title: title, placeholder: function () { return h('div', { class: 'pc' }, h('div', { class: 'pc-in' })); } });
+        s.fill(people.map(function (p) { return D.personCard({ id: p.id, name: p.name, profilePath: p.profilePath, sub: sub(p) }); }));
+        sec.appendChild(s);
+      }
+      slider('Cast', (cr.cast || []).slice(0, 20), function (p) { return p.character || ''; });
+      var jobs = { Director: 1, Writer: 2, Screenplay: 2, Producer: 3, 'Executive Producer': 3, 'Original Music Composer': 4, 'Director of Photography': 4 };
+      var crew = (cr.crew || []).filter(function (p) { return jobs[p.job]; }).sort(function (a, b) { return jobs[a.job] - jobs[b.job]; }).slice(0, 20);
+      slider('Crew', crew, function (p) { return p.job || ''; });
+      if (sec.childNodes.length) { sec.insertBefore(h('h2', { text: 'Metadata' }), sec.firstChild); container.appendChild(sec); }
+    });
+  }
+
+  // Radarr's Manage Files: the files of the movie with their quality, languages and release group; the chosen ones are deleted.
+  function manageFiles(m, done) {
+    var picked = {}, files = m.files || [];
+    var all = h('input', { type: 'checkbox', 'aria-label': 'Select all' });
+    var boxes = files.map(function (f) {
+      return h('input', { type: 'checkbox', 'aria-label': 'Select ' + f.relativePath, onchange: function () { picked[f.id] = this.checked; paint(); } });
+    });
+    var count = h('span', { class: 'dc-sub' });
+    function paint() {
+      var n = files.filter(function (f) { return picked[f.id]; }).length;
+      count.textContent = n + (n === 1 ? ' file selected' : ' files selected');
+      all.checked = n === files.length;
+      if (mo) mo.disable(n === 0);
+    }
+    all.addEventListener('change', function () { files.forEach(function (f, i) { picked[f.id] = all.checked; boxes[i].checked = all.checked; }); paint(); });
+    var t = h('table', { class: 'lb-table' }, h('thead', {}, h('tr', {}, h('th', {}, all), h('th', { text: 'Relative Path' }), h('th', { text: 'Release Group' }), h('th', { text: 'Quality' }), h('th', { text: 'Languages' }), h('th', { text: 'Size' }))),
+      h('tbody', {}, files.map(function (f, i) {
+        return h('tr', {}, h('td', {}, boxes[i]), h('td', { class: 'lb-path', text: f.relativePath }), h('td', { text: f.releaseGroup || '' }),
+          h('td', {}, f.quality ? h('span', { class: 'lb-pill ok', text: f.quality }) : null), h('td', { text: (f.languages || []).join(', ') }), h('td', { text: size(f.size) }));
+      })));
+    var mo = K.modal({ title: 'Manage Files', okText: 'Delete', okClass: 'danger',
+      body: h('div', { class: 'lb-form' }, h('div', { class: 'lb-table-wrap' }, t), count, h('p', { class: 'dc-sub', text: 'The chosen files are removed from the movie folder and from the library.' })),
+      onOk: function () {
+        var ids = files.filter(function (f) { return picked[f.id]; }).map(function (f) { return f.id; });
+        if (!ids.length) return;
+        mo.busy(true);
+        A.call('POST', '/library/movies/' + m.id + '/files/delete', { fileIds: ids }).then(function (r) {
+          mo.busy(false);
+          if (!r.ok) { toast('error', msg(r, 'Could not delete the files.')); return; }
+          toast(r.data.failed ? 'error' : 'success', r.data.failed ? r.data.removed + ' deleted, ' + r.data.failed + ' could not be deleted.' : (r.data.removed === 1 ? 'File deleted.' : r.data.removed + ' files deleted.'));
+          mo.close(); done();
+        });
+      } });
+    paint();
   }
   function fact(label, value, cls) {
     return h('div', { class: 'lb-fact' }, h('div', { class: 'k', text: label }), h('div', { class: 'v' }, cls ? h('span', { class: 'lb-pill ' + cls, text: value }) : value));

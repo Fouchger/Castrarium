@@ -77,6 +77,7 @@ func (lm *libraryMovies) routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/library/movies/{id}", write(lm.update))
 	mux.Handle("DELETE /api/v1/library/movies/{id}", write(lm.remove))
 	mux.Handle("POST /api/v1/library/movies/{id}/refresh", write(lm.refreshOne))
+	mux.Handle("POST /api/v1/library/movies/{id}/files/delete", write(lm.filesDelete))
 	mux.Handle("GET /api/v1/library/movies/{id}/rename", read(lm.renamePreview))
 	mux.Handle("POST /api/v1/library/movies/{id}/rename", write(lm.renameApply))
 

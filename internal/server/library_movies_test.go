@@ -923,3 +923,64 @@ func TestMovieMinimumAvailabilityAndTags(t *testing.T) {
 		t.Fatalf("kept: %v %v", mb["minimumAvailability"], mb["tags"])
 	}
 }
+
+// Manage Files' Delete removes the chosen files of the movie from its folder and from the library, refuses files of
+// another movie, and leaves the rest alone. #433
+func TestMovieFilesDelete(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	viewer, _ := e.member(t, o, "viewer@example.com", auth.Vote)
+	root := t.TempDir()
+	e.addRoot(t, root)
+	a, b := filepath.Join(root, "Movie 603 (2026)"), filepath.Join(root, "Movie 949 (2026)")
+	writeFile(t, filepath.Join(a, "Movie.2026.1080p.WEB-DL.mkv"), 100)
+	writeFile(t, filepath.Join(a, "Movie.2026.2160p.WEB-DL.mkv"), 200)
+	writeFile(t, filepath.Join(b, "Other.2026.1080p.WEB-DL.mkv"), 100)
+	code, _ := o.do("POST", "/api/v1/libraryimport/movies", []map[string]any{{"path": a, "tmdbId": 603}, {"path": b, "tmdbId": 949}})
+	want(t, "import", code, 200)
+	ids := func(tmdb int) (int64, []int64) {
+		var mid int64
+		e.pool.QueryRow(context.Background(), `SELECT id FROM library_movies WHERE tmdb_id=$1`, tmdb).Scan(&mid)
+		rows, _ := e.pool.Query(context.Background(), `SELECT id FROM library_movie_files WHERE movie_id=$1 ORDER BY relative_path`, mid)
+		defer rows.Close()
+		var out []int64
+		for rows.Next() {
+			var f int64
+			rows.Scan(&f)
+			out = append(out, f)
+		}
+		return mid, out
+	}
+	idA, filesA := ids(603)
+	_, filesB := ids(949)
+	if len(filesA) != 2 || len(filesB) != 1 {
+		t.Fatalf("files: %v %v", filesA, filesB)
+	}
+	path := fmt.Sprintf("/api/v1/library/movies/%d/files/delete", idA)
+	code, _ = viewer.do("POST", path, map[string]any{"fileIds": filesA[:1]})
+	want(t, "viewer", code, 403)
+	code, _ = o.do("POST", path, map[string]any{"fileIds": []int64{}})
+	want(t, "nothing chosen", code, 400)
+	code, _ = o.do("POST", path, map[string]any{"fileIds": filesB})
+	want(t, "another movie's file", code, 404)
+	if _, err := os.Stat(filepath.Join(b, "Other.2026.1080p.WEB-DL.mkv")); err != nil {
+		t.Fatal("another movie's file must stay")
+	}
+	code, out := o.do("POST", path, map[string]any{"fileIds": filesA[:1]})
+	want(t, "delete one", code, 200)
+	if out["removed"].(float64) != 1 {
+		t.Fatalf("out = %v", out)
+	}
+	if _, err := os.Stat(filepath.Join(a, "Movie.2026.1080p.WEB-DL.mkv")); !os.IsNotExist(err) {
+		t.Fatal("the chosen file must be gone")
+	}
+	if _, err := os.Stat(filepath.Join(a, "Movie.2026.2160p.WEB-DL.mkv")); err != nil {
+		t.Fatal("the other file must stay")
+	}
+	_, left := ids(603)
+	if len(left) != 1 || left[0] != filesA[1] {
+		t.Fatalf("rows left: %v", left)
+	}
+}
