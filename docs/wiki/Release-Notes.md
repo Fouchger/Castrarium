@@ -1,5 +1,9 @@
 # Release notes
 
+## Since 0.0.5 (on dev, not released yet)
+
+- **Downloaders:** the Queue no longer says the downloader is not reachable just because nothing is downloading ([#535](https://github.com/Fouchger/Castrarium/issues/535)).
+
 ## 0.0.5 (published 2 January 2027)
 
 The release is built from `dev` at the commit named in its `RELEASE` file (7fe65a8), so everything below is in it. It is the **first release made by the new release flow** (a proposal, a pull request that Fouchger merged, then the workflow publishing it); see [Production deployment](Production-Deployment.md). **The publish did not start by itself:** the scheduled trigger had run only four times in about 18 hours, so the release was published by hand (`step=publish`). Images `0.0.5` and `latest` and the solver `0.0.5` exist. The upgrade from 0.0.4 to 0.0.5 on a real 0.0.4 install has not been tested.
