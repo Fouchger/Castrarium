@@ -2,7 +2,7 @@
 // install, AFTER recorder.js. The library needs at least one series (import some first: Library Import).
 // READ ONLY: opens pages, menus and dialogs and CANCELS every dialog; turns Select mode on and off; switches the View
 // and puts it back to Posters. It never presses Save, Apply, Delete, Rename, Import, Refresh & Scan or Update All, and
-// it fails if any POST/PUT/DELETE is sent (Z-01). Reference: Fouchger's live Sonarr 4 (read only), 2027-01-02.
+// it fails if any POST/PUT/DELETE is sent (Z-01). Reference: Fouchger's live Sonarr 5.0.0.3250 (read only), 2027-01-02.
 // Checks named *-DIFF-* encode Sonarr behaviour Castrarium 0.0.4 lacks and fail until fixed (#419 #420 #422 #423 #426 #430 #366).
 // About 60 s: store the result in window.__seriesResult and read it back after a `wait`.
 (async () => {

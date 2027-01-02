@@ -52,7 +52,7 @@
     check('R-05b series card shows its season; movie card does not', /Season 1/.test(t), t.slice(0, 300));
     check('R-05c each card has a Delete Request button', btns('Delete Request').length === 2, btns('Delete Request').length);
     check('R-DIFF-1 cards show the Quality Profile (Seerr: "Profile ...")', /Profile /.test(t), 'no profile line');
-    check('R-DIFF-2 card status matches the counts (approved request reads Processing, not Requested)', !/Status Requested/.test(t), 'card says Requested');
+    check('R-08 an approved request with nothing downloading reads Requested, as Seerr 3.3.0 shows it (its Processing filter lists such requests as Requested)', /Status Requested/.test(t), 'card does not say Requested');
     // ---- delete (two-step) and clean up
     for (let i = 0; i < 2; i++) {
       const d = btns('Delete Request')[0]; if (!d) break;
