@@ -37,9 +37,10 @@ type renameFolder struct {
 func (lm *libraryMovies) renamePlan(ctx context.Context, id int64) (p movieRenamePlan, pathp string, code int, msg string) {
 	d := lm.d
 	var dbPath *string
-	var title string
+	var title, imdb string
 	var year int
-	if err := d.db.QueryRow(ctx, `SELECT path, title, year FROM library_movies WHERE id=$1`, id).Scan(&dbPath, &title, &year); err != nil {
+	var tmdb int64
+	if err := d.db.QueryRow(ctx, `SELECT path, title, year, imdb_id, tmdb_id FROM library_movies WHERE id=$1`, id).Scan(&dbPath, &title, &year, &imdb, &tmdb); err != nil {
 		return p, "", http.StatusNotFound, "Movie not found."
 	}
 	if dbPath == nil {
@@ -66,7 +67,7 @@ func (lm *libraryMovies) renamePlan(ctx context.Context, id int64) (p movieRenam
 	}
 	p.RootReal, p.Base, p.FolderRel = realRoot, base, filepath.ToSlash(rel)
 
-	m := organize.Movie{Title: title, Year: year}
+	m := organize.Movie{Title: title, Year: year, ImdbID: imdb, TmdbID: tmdb}
 	naming := d.naming(ctx, "movie")
 	fr, err := d.db.Query(ctx, `SELECT id, relative_path, quality FROM library_movie_files WHERE movie_id=$1 ORDER BY relative_path`, id)
 	if err != nil {

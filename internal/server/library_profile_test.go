@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -104,5 +105,38 @@ func TestMovieQualityProfile(t *testing.T) {
 	want(t, "clear", code, 200)
 	if m["qualityProfileId"] != nil {
 		t.Fatalf("cleared: %v", m)
+	}
+}
+
+// The default movie folder keeps the IMDb id, and Preview Rename proposes nothing for a folder that already has that name.
+func TestMovieFolderKeepsImdbID(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	root := t.TempDir()
+	e.addRoot(t, root)
+	dir := filepath.Join(root, "Movie 8 (2026) (tt0147800)")
+	writeFile(t, filepath.Join(dir, "Movie 8 (2026) WEBDL-1080p.mkv"), 100)
+	code, out := o.do("POST", "/api/v1/libraryimport/movies", []map[string]any{{"path": dir, "tmdbId": 8}})
+	want(t, "import", code, 200)
+	id := int64(out["results"].([]any)[0].(map[string]any)["id"].(float64))
+	if _, err := e.pool.Exec(context.Background(), `UPDATE library_movies SET imdb_id='tt0147800' WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	base := fmt.Sprintf("/api/v1/library/movies/%d/rename", id)
+	code, d := o.do("GET", base, nil)
+	want(t, "preview", code, 200)
+	if d["folder"] != nil {
+		t.Fatalf("a folder that already matches the format must not be proposed: %v", d["folder"])
+	}
+	// without the id in the folder name the rename adds it
+	if _, err := e.pool.Exec(context.Background(), `UPDATE library_movies SET imdb_id='tt0147801' WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	code, d = o.do("GET", base, nil)
+	want(t, "preview with another id", code, 200)
+	if f, _ := d["folder"].(map[string]any); f == nil || f["to"] != "Movie 8 (2026) (tt0147801)" {
+		t.Fatalf("folder: %v", d["folder"])
 	}
 }

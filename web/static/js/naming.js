@@ -22,7 +22,7 @@
     ],
     movie: [
       ['standardMovieFormat', 'Standard Movie Format', 'Needs {Movie Title}'],
-      ['movieFolderFormat', 'Movie Folder Format', 'Used when Preview Rename renames the folder']
+      ['movieFolderFormat', 'Movie Folder Format', 'Used when Preview Rename renames the folder; {ImdbId} is left out for a movie without one']
     ],
     music: [
       ['standardTrackFormat', 'Standard Track Format', 'Needs {track:00}. A "/" starts a folder.'],
@@ -32,7 +32,7 @@
   };
   var TOKENS = {
     series: '{Series Title} {Series CleanTitle} {Series TitleYear} {season} {season:00} {episode} {episode:00} {Episode Title} {Air-Date} {Quality Full} {Quality Title}',
-    movie: '{Movie Title} {Movie CleanTitle} {Release Year} {Quality Full} {Quality Title}',
+    movie: '{Movie Title} {Movie CleanTitle} {Release Year} {ImdbId} {TmdbId} {Quality Full} {Quality Title}',
     music: '{Artist Name} {Artist CleanName} {Album Title} {Album CleanTitle} {Release Year} {Track Title} {Track CleanTitle} {track} {track:00} {medium} {medium:00} {Medium Format}'
   };
   var RENAME_LABEL = { series: 'Rename Episodes', movie: 'Rename Movies', music: 'Rename Tracks' };
