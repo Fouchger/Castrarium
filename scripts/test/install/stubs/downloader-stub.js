@@ -15,17 +15,34 @@ const torrent='d8:announce10:http://t/a4:info'+info+'e';
 const sha=crypto.createHash('sha1').update(info).digest('hex');
 const torrents=[], cats={};
 const body=req=>new Promise(r=>{const c=[];req.on('data',d=>c.push(d));req.on('end',()=>r(Buffer.concat(c)))});
+// --- Stub private tracker (for a DEFINITION-based indexer, stubs/stubtracker.yml). Needs the cookie "sess=ok". Its result link is a DETAIL page;
+// the torrent is behind a link on that page. GET /__hits lists what was requested, with whether the cookie came along. ---
+const infoR='d6:lengthi5e4:name46:The.Matrix.Reloaded.2003.1080p.BluRay.x264-GRP12:piece lengthi16384e6:pieces20:bbbbbbbbbbbbbbbbbbbbe';
+const torrentR='d8:announce10:http://t/a4:info'+infoR+'e';
+const shaR=crypto.createHash('sha1').update(infoR).digest('hex');
+const hits=[]; const authed=req=>/(^|;\s*)sess=ok(;|$)/.test(req.headers.cookie||'');
+const login='<html><body><form action="login.php"><input name="u"></form>Please log in</body></html>';
 http.createServer(async(req,res)=>{
  const u=url.parse(req.url,true),p=u.pathname;
  if(p==='/api'){ if(u.query.apikey!=='SECRETKEY'){res.end('<error code="100" description="bad key"/>');return} res.end(u.query.t==='caps'?caps:feed());return}
  if(p==='/dl/bb.torrent'){ if(u.query.apikey!=='SECRETKEY'){res.statusCode=403;res.end();return} res.end(torrent);return}
+ if(['/index.php','/browse.php','/details.php','/download.php'].includes(p)){ const ok=authed(req); hits.push({path:p+(u.search||''),cookie:ok}); res.setHeader('Content-Type',p==='/download.php'&&ok?'application/x-bittorrent':'text/html');
+   if(!ok){res.end(login);return}
+   if(p==='/index.php'){res.end('<html><body><a href="logout.php">Log out</a></body></html>');return}
+   if(p==='/browse.php'){res.end('<html><body><table><tr class="row"><td class="cat">1</td><td><a class="t" href="details.php?id=7">The.Matrix.Reloaded.2003.1080p.BluRay.x264-GRP</a></td><td class="s">15</td><td class="z">1 GB</td></tr></table></body></html>');return}
+   if(p==='/details.php'){res.end('<html><body><h1>Details</h1><a class="dl" href="download.php?id=7">Download</a></body></html>');return}
+   res.end(torrentR);return}
+ if(p==='/__hits'){res.end(JSON.stringify(hits));return}
  if(p==='/api/v2/auth/login'){res.setHeader('Set-Cookie','SID=x; Path=/');res.statusCode=204;res.end();return}
  if(p==='/api/v2/torrents/categories'){const o={};for(const k in cats)o[k]={name:k,savePath:cats[k]};res.end(JSON.stringify(o));return}
  if(p==='/api/v2/torrents/createCategory'||p==='/api/v2/torrents/editCategory'){const b=new URLSearchParams((await body(req)).toString());cats[b.get('category')]=b.get('savePath');res.end();return}
  if(p==='/api/v2/torrents/add'){const b=(await body(req)).toString('latin1');
    const f=n=>{const m=b.match(new RegExp('name="'+n+'"\\r\\n\\r\\n([^\\r]*)'));return m&&m[1]};
    const cat=f('category'),tags=f('tags'),urls=f('urls');let hash,name;
+   if(urls&&!/^magnet:/i.test(urls)){res.end('Ok.');return}
+   if(b.includes('<html')||b.includes('<!DOCTYPE')){res.statusCode=415;res.end('Fails.');return}
    if(urls){hash=(urls.match(/btih:([0-9a-f]{40})/i)||[])[1];name=decodeURIComponent((urls.match(/dn=([^&]*)/)||[,''])[1])}
+   else if(b.includes(infoR)){hash=shaR;name='The.Matrix.Reloaded.2003.1080p.BluRay.x264-GRP'}
    else{hash=sha;name='Breaking.Bad.S01E01.720p.HDTV.x264-GRP'}
    torrents.push({hash,name,cat,tags,t:Date.now()});res.end('Ok.');return}
  if(p==='/api/v2/torrents/info'){ // progress 0->1 over 6 s; at 100% the stub writes the video into /data/downloads/<app>/download/<name>/

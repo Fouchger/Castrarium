@@ -103,7 +103,7 @@ rollback)
   chk "P-R-08 the data is still there (users table not empty)" "[ \"\$(PG 'select count(*) from users')\" -ge 1 ]"
   # variant B: the new app starts but never becomes healthy
   cp docker-compose.yml "$W/docker-compose.yml"
-  sed -i '/^  castrarium:/,/^  [a-z-]*:/ s#^    container_name: castrarium$#    container_name: castrarium\n    healthcheck: {test: ["CMD", "false"], interval: 3s, timeout: 2s, retries: 1}#' "$W/docker-compose.yml"
+  sed -i 's#test: \["CMD", "/castrarium", "healthcheck"\]#test: ["CMD", "false"]#; s#start_period: 15s#start_period: 1s#' "$W/docker-compose.yml"
   CASTRARIUM_REPO_RAW="file://$W" CASTRARIUM_WAIT=30 ./upgrade.sh --version "$PREV" --yes >/tmp/pk-rb-b.log 2>&1; rc=$?
   chk "P-R-09 an upgrade that never becomes healthy exits non-zero (got $rc)" "[ $rc -ne 0 ]"
   chk "P-R-10 it rolled back and printed the backup path" "grep -q 'Going back to' /tmp/pk-rb-b.log && grep -Eq 'backup is kept: backups/' /tmp/pk-rb-b.log"
