@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented |
 | Owner | Fouchger |
-| Verified against | `cfadd6b` (`dev`), `internal/organize/config.go`, `internal/organize/defaults.go`, `internal/organize/naming.go`, `internal/server/library_naming_api.go`, migration `0016_naming_config.sql`, `web/static/js/naming.js` |
+| Verified against | `d2374e1` (`dev`), `internal/organize/config.go`, `internal/organize/defaults.go`, `internal/organize/naming.go`, `internal/server/library_naming_api.go`, migration `0016_naming_config.sql`, `web/static/js/naming.js` |
 | Issues | [#168](https://github.com/Fouchger/Castrarium/issues/168), [#85](https://github.com/Fouchger/Castrarium/issues/85) (file management, closed by this slice) |
 | Related | Preview Rename in [Series](series-library.md#5a-renaming-files-preview-rename), [Movies](folders-and-movies.md#4-the-movies-library) and [Music](music-library.md#6a-renaming-files-preview-rename), [HTTP API](../reference/api.md#naming-settings), user wording in [Naming](../../wiki/Naming.md) |
 
@@ -25,7 +25,7 @@ item and ticks them (see the three pages above). With nothing saved, Sonarr's, R
 | File formats | Standard, Daily, Anime episode | Standard movie | Standard track, Multi-disc track |
 | Folder formats | Season, Specials, Series | Movie | Artist |
 
-- **Rename** is stored, and governs files Castrarium imports itself (#138, not built). **Preview Rename always works, and only on the files you tick**, whatever this toggle says.
+- **Rename** is stored, and governs files Castrarium imports itself: the importer of finished downloads (#138, PR #522) uses the names and, with Rename Movies or Rename Episodes off, keeps the downloaded name. **Preview Rename always works, and only on the files you tick**, whatever this toggle says.
 - **Replace Illegal Characters** on: `\ / < > ? * | "` are replaced as Sonarr does (`+`, `+`, nothing, nothing, `!`, `-`, nothing, nothing). Off: those characters and colons are simply dropped.
 - **Colon Replacement:** `delete`, `dash`, `spaceDash`, `spaceDashSpace` or `smart` (`: ` becomes ` - `, a bare `:` becomes `-`). With illegal characters off, colons are deleted.
 - **Multi-Episode Style** (for a file with several episodes, the `S{season}E{episode}` part only): `extend` (`S01E01-02-03`), `duplicate` (`S01E01.S01E02`), `repeat` (`S01E01E02`), `scene` (`S01E01-E02`, and `S01E01-E02-E03` for three), `range` (`S01E01-02`, first and last) and `prefixedRange` (`S01E01-E02`, and `S01E01-E03` for three; the default). **Deviation from Sonarr:** `duplicate` joins the episodes with a `.` instead of reading the separator from the format.
@@ -52,6 +52,6 @@ Three tabs (TV Series, Movies, Music), each with the toggle, the two replacement
 
 ## 7. Known gaps
 
-- The Rename toggle has no effect until Castrarium imports files itself (#138).
+- The Rename toggle governs the import of finished downloads (#138); it has no other effect, and Rename Tracks has none yet (music is not imported).
 - The series folder and artist folder formats are stored but not applied.
 - Sonarr's remaining tokens (for example release group, audio and video codec, and the `{Original Title}` family) are not offered.

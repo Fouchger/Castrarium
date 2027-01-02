@@ -13,7 +13,7 @@ same defaults as Sonarr, Radarr and Lidarr, for example:
 
 ## What you can change
 
-- **Rename Episodes, Rename Movies, Rename Tracks.** This is for files Castrarium imports itself, which it does not do yet. **Preview Rename always works, and only on the files you tick.**
+- **Rename Episodes, Rename Movies, Rename Tracks.** This is for files Castrarium imports itself from a finished download (movies and series; music is not imported yet). With the switch off the downloaded name is kept. **Preview Rename always works, and only on the files you tick.**
 - **Replace Illegal Characters.** On: characters a file name cannot hold are swapped for something safe. Off: they are simply dropped, and so are colons.
 - **Colon Replacement.** What a colon becomes: nothing, a dash, a space and a dash, a dash with spaces, or **Smart Replace** (the default: `: ` becomes ` - `).
 - **Multi-Episode Style** (series). How a file that holds two or more episodes is named: Extend, Duplicate, Repeat, Scene, Range or **Prefixed Range** (the default, `S01E01-E02`).

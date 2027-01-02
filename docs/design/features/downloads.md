@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | **Partly built.** Built: the setup page and containers, the downloads table and queue API, grabbing a release, the poller, Interactive Search, per-tracker categories. **Not built:** importing a finished download into the library ([#138](https://github.com/Fouchger/Castrarium/issues/138)), the Activity Queue, History and Blocklist pages ([#506](https://github.com/Fouchger/Castrarium/issues/506)), Processing follows the downloader ([#431](https://github.com/Fouchger/Castrarium/issues/431)), usenet, the other gaps of [#514](https://github.com/Fouchger/Castrarium/issues/514) |
+| Status | **Partly built.** Built: the setup page and containers, the downloads table and queue API, grabbing a release, the poller, Interactive Search, per-tracker categories, the Activity Queue, History and Blocklist pages ([#506](https://github.com/Fouchger/Castrarium/issues/506), PR #520). the import of a finished movie or series download ([#138](https://github.com/Fouchger/Castrarium/issues/138), PR #522). **Not built:** music import, Processing follows the downloader ([#431](https://github.com/Fouchger/Castrarium/issues/431)), usenet, the other gaps of [#514](https://github.com/Fouchger/Castrarium/issues/514) |
 | Owner | Fouchger |
-| Verified against | `cfadd6b` (`dev`), `internal/server/downloaders_api.go`, `downloads_api.go`, `indexers_cache.go`, `indexers_api.go`, `internal/qbittorrent/`, `internal/dockerctl/downloaders.go`, `docker-compose.yml`, migrations `0030` and `0031`, `web/static/js/downloaders.js`, `isearch.js` |
+| Verified against | `d2374e1` (`dev`), `internal/server/activity_api.go`, `web/static/js/activity.js`, migration `0032`, `internal/server/downloaders_api.go`, `downloads_api.go`, `indexers_cache.go`, `indexers_api.go`, `internal/qbittorrent/`, `internal/dockerctl/downloaders.go`, `docker-compose.yml`, migrations `0030` and `0031`, `web/static/js/downloaders.js`, `isearch.js` |
 | Issues | [#141](https://github.com/Fouchger/Castrarium/issues/141) (this design), [#135](https://github.com/Fouchger/Castrarium/issues/135) / PR #499, [#505](https://github.com/Fouchger/Castrarium/issues/505) / PR #513, [#204](https://github.com/Fouchger/Castrarium/issues/204) / PR #509, [#516](https://github.com/Fouchger/Castrarium/issues/516) / PR #517, [#500](https://github.com/Fouchger/Castrarium/issues/500) / PR #515 |
 | Related | [ADR 0005](../adr/0005-downloads-qbittorrent-behind-gluetun.md), [Indexers](indexers.md), [Activity pages](activity-pages.md), [HTTP API](../reference/api.md#downloads), [data model](../reference/data-model.md), [user manual](../../wiki/Downloaders.md) |
 
@@ -19,7 +19,7 @@ record of what it sent. An administrator sets the VPN and qBittorrent up on **Se
 
 1. qBittorrent behind gluetun; both images may be pulled for testing.
 2. **Import mode: copy, not hardlink, not move.** The source stays in the downloads folder so it keeps seeding; the copy goes
-   to the library, renamed with the Naming settings. (Import itself is not built: #138.)
+   to the library, renamed with the Naming settings. (Built: section 7a.)
 3. A new permission, **Manage Downloads** (`536870912`), built once: the setup page and grabbing need it. Manage Settings does
    not give it.
 4. The user enters their **own VPN details** on a setup page **before** the containers are started.
@@ -121,8 +121,18 @@ sequenceDiagram
 qBittorrent's states (`downloading`, `metaDL`, `forcedDL` and others to `downloading`; `stalledDL` to `stalled`; `pausedDL` and
 `stoppedDL` to `paused`; `queuedDL` to `queued`; `uploading`, `stalledUP`, `pausedUP`, `stoppedUP`, `queuedUP`, `forcedUP` and
 `checkingUP` to `completed`, but only at 100%; `error` and `missingFiles` to `failed`). A torrent that has gone from qBittorrent
-is marked `removed` ("It was removed in qBittorrent.") with a history line. A `completed` download stays `completed`: **nothing
-imports it yet** (#138).
+is marked `removed` ("It was removed in qBittorrent.") with a history line. A `completed` download is then picked up by the importer (section 7a).
+
+## 7a. Import (#138, PR #522)
+
+A download in state `completed` is **copied** into the library and registered by the normal scan. **Copy, not move and not hardlink**: the source stays in `/data/downloads` and keeps seeding; an import never reads outside that folder. The importer (`downloads_import.go`, `library_import_downloads.go`) looks every **15 seconds**, takes the oldest completed **movie or series** download (`FOR UPDATE SKIP LOCKED`), sets it `importing`, and at start resets an interrupted `importing` row to `completed` (the copy never overwrites, so repeating is safe).
+
+- **It needs the download to be linked to a title** (the grab's `tmdbId`) that is **in the library**; otherwise the download is marked `failed` ("The download is not linked to a title." or "The title is not in the library.").
+- **Movies:** the **biggest video file** is copied into the movie's folder (extras, samples and trailers are left out as a scan does). A new folder follows the movie folder format and goes in the movie's root folder, else the first movie root. **Series:** each episode file goes into its season folder, named by the Naming settings (season folder, multi-episode style, daily and anime formats). Episodes the series does not have, and targets that already exist, are **skipped and never overwritten**. Subtitles travel with the video. **Rename Movies and Rename Episodes off keep the downloaded name.**
+- **Failures** mark the download `failed` with a history line: the torrent is gone from qBittorrent, the title is not in the library, no video file belongs to the title, no file matches an episode, or the copy failed. **qBittorrent unreachable leaves it `completed` to try again.** Success sets `imported` and writes a history line ("N file(s) copied into the library, M left alone").
+- **Music is not imported**: the importer takes movies and series only.
+- **Import Selected** on the Queue page sends a finished download back to `completed` so the importer takes it again.
+- **Not tested against a real qBittorrent or a real download**; the PR ran the Go tests.
 
 ## 8. Per-tracker categories (#500)
 
@@ -150,6 +160,15 @@ Peers, sortable, with a **category picker** (the standard Newznab and Torznab li
 - **Grab button** (PR #517): a **Grab** column appears for people with **Manage Downloads**, on torrent results only. It
   shows Sending, then Sent with a toast; a failure shows the server's message.
 
+## 9a. Activity: Queue, History and Blocklist (#506)
+
+Three pages, each with a **Movies / Series / All** type filter, for people with **Manage Downloads** (others are sent to Discover). Routes `#/activity/queue`, `#/activity/history`, `#/activity/blocklist`; they are also sub-items of Activity in the sidebar. Details of what was specified: [Activity pages](activity-pages.md).
+
+- **Queue:** toolbar Refresh, Grab Selected, **Remove Selected** (asks first; the torrent is removed from qBittorrent by its own tag, a finished one keeps its files for the importer, the row is kept as `removed` with a history line; an option blocklists the release), **Import Selected**, Options and the type filter. Columns: Status, Title, Languages (movies), Quality (read from the release title), Formats, Time Left, Progress; Type, Indexer, Output Path and Added are off by default. **Languages, Formats and Time Left show a dash**, and **Grab Selected does nothing** (its tooltip says a release is sent as soon as it is chosen): these gaps are [#514](https://github.com/Fouchger/Castrarium/issues/514), release v0.0.6. **Import Selected** sets a finished download back to `completed` so an importer can pick it up; **no importer exists yet** (#138).
+- **History:** `GET /api/v1/activity/history?type=&event=&page=&pageSize=` (default 20, at most 200) reads `download_history`; events are Grabbed, Downloaded, Imported, Failed, Deleted and Blocklisted; a row opens a History Details dialog. Columns include Title (the library title when the item is in the library, else the release), Quality, Date, and optional Event Type, Indexer, Source Title and Details.
+- **Blocklist:** the list of **releases** that must not be grabbed again (migration `0032_release_blocklist`: unique `info_hash`, title, type, TMDB id, indexer, reason). A release is blocked when it is removed from the queue with the blocklist option, or by `POST /activity/blocklist {downloadId, reason}` (409 when it is already there). **A grab of a blocked release is refused** (409 "This release was blocked. Remove it from the Blocklist to grab it."). Remove deletes an entry, **Clear** removes every entry of the type filter, and an empty list says "No blocklist items". **This is not the Discover blocklist of titles** (`media_blocklist`).
+- Routes (all need `MANAGE_DOWNLOADS`): `GET /activity/history`, `GET`, `POST /activity/blocklist`, `POST /activity/blocklist/clear`, `DELETE /activity/blocklist/{id}`, `POST /activity/queue/remove {ids, blocklist}` (1 to 500 ids) and `POST /activity/queue/import {ids}` (409 unless the downloads have finished). `type` is `movie`, `tv` or empty for all.
+
 ## 10. Tested and not tested
 
 Tests use stubs (a stub qBittorrent, a stubbed search API). **Not run against a real gluetun, a real VPN, a real qBittorrent or
@@ -159,8 +178,8 @@ a real indexer.** The Grab button's entry points and the dialog were not all cli
 
 | What | Where |
 |---|---|
-| **Import:** copy a finished download into the library with the Naming settings, keep the source seeding, state `importing` then `imported` | [#138](https://github.com/Fouchger/Castrarium/issues/138) |
-| The Activity **Queue, History and Blocklist** pages (the queue API exists) | [#506](https://github.com/Fouchger/Castrarium/issues/506), [Activity pages](activity-pages.md) |
+| **Music import** (the importer takes movies and series only) | not filed |
+| The Queue's **Time Left, Formats and Languages** columns and a working **Grab Selected**; choosing the tracker's own category | [#514](https://github.com/Fouchger/Castrarium/issues/514), follow-up #519 |
 | **Processing** follows the downloader | [#431](https://github.com/Fouchger/Castrarium/issues/431) |
 | Usenet clients | logged for later |
 | Choosing the tracker's own category on a grab; other gaps | [#514](https://github.com/Fouchger/Castrarium/issues/514) |

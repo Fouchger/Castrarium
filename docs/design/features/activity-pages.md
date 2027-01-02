@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | **Specified, not built yet.** Only the sidebar entries exist; Calendar, Wanted and Activity are stubs that say "not built yet", and the other routes fall back to Discover |
+| Status | **Queue, History and Blocklist are built** (#506, PR #520, verified against `4c935a8`: see [the download pipeline](downloads.md#9a-activity-queue-history-and-blocklist-506)); **Calendar, Wanted and Statistics are specified, not built yet** (the sidebar entries are stubs, and Statistics falls back to Discover) |
 | Owner | Fouchger |
-| Verified against | `cfadd6b` (`dev`), `scripts/test/install/sonarr-pages-sweep.js` (the checks named below). Nothing on this page is implemented |
+| Verified against | `d2374e1` (`dev`), `scripts/test/install/sonarr-pages-sweep.js` (the checks named below). Nothing on this page is implemented |
 | Issues | [#427](https://github.com/Fouchger/Castrarium/issues/427) Calendar, [#428](https://github.com/Fouchger/Castrarium/issues/428) Wanted, [#429](https://github.com/Fouchger/Castrarium/issues/429) Statistics, [#137](https://github.com/Fouchger/Castrarium/issues/137) Queue, History and Blocklist |
 | Based on | `scripts/test/install/sonarr-pages-sweep.js`: N-01, N-DIFF-1, A-01, C-01, C-DIFF-1 to 3, W-01, W-DIFF-1 to 3, T-DIFF-1 to 3, Q-DIFF-1 to 3, H-DIFF-1 to 3, B-DIFF-1 to 3, X-DIFF-1 to 6, Z-01 |
 | Related | [Upstream map](../reference/upstream-map.md), [Test pack](../reference/test-pack.md), [Series library](series-library.md), [Movies library](folders-and-movies.md), [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md) |
@@ -62,7 +62,10 @@ The sidebar also has **Statistics**, **Queue**, **History** and **Blocklist** (#
 - **X-DIFF-3:** it covers movies as well as series, or says it is series only. **Decided: it covers both** (Radarr has no
   Statistics page of its own).
 
-### 3.5 Queue, `#/activity/queue` (#137)
+### 3.5 Queue, `#/activity/queue` (#137) **(built, with gaps)**
+
+Built in #506; the list below is the specification the Tester's `DIFF` checks encode. **Gaps:** Time Left, Formats and Languages show a dash and Grab Selected does nothing (#514). The items below that are built are the page, the toolbar and the type filter.
+
 
 - **Q-DIFF-1:** its own page.
 - **Q-DIFF-2 toolbar:** Refresh, Grab Selected, Remove Selected, Import Selected, Options, Filter.
@@ -71,13 +74,15 @@ The sidebar also has **Statistics**, **Queue**, **History** and **Blocklist** (#
   and Progress, and it has no Import Selected.
 - Everything in the queue comes from the downloader. **The data exists since 0.0.4**: `GET /api/v1/download` lists Castrarium's downloads with their state and progress, and `download_history` records grabbed, completed, failed and removed ([the download pipeline](downloads.md)). **The page is not built** ([#506](https://github.com/Fouchger/Castrarium/issues/506)), and neither are Grab Selected, Import Selected or the type filter.
 
-### 3.6 History, `#/activity/history` (#137)
+### 3.6 History, `#/activity/history` (#137) **(built)**
+
 
 - **H-DIFF-1:** its own page. **H-DIFF-2 toolbar:** Refresh, Options, Filter.
 - **H-DIFF-3 columns (Series):** Series, Episode, Episode Title, Quality, Formats, Date.
 - **X-DIFF-5:** a type filter and a Movie column (Radarr: Movie, Languages, Quality, Formats, Date).
 
-### 3.7 Blocklist, `#/activity/blocklist` (#137)
+### 3.7 Blocklist, `#/activity/blocklist` (#137) **(built)**
+
 
 - **B-DIFF-1:** its own page. **B-DIFF-2 toolbar:** Remove Selected, Clear, Options, Filter.
 - **B-DIFF-3:** an empty list says "No blocklist items". **X-DIFF-6:** a type filter.

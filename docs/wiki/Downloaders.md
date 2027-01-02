@@ -5,9 +5,7 @@ is down, qBittorrent has no route to the internet at all, so nothing leaks. You 
 the **Manage Downloads** permission, which only an administrator can give; **Manage Settings** does not include it.
 
 **What works today, and what does not.** You can set up and start the VPN and qBittorrent, search from a title page, and send
-a result (**Grab**) to qBittorrent. **Nothing imports a finished download into your library yet**, so a finished download
-stays in the downloads folder until that is built. The **Queue**, **History** and **Blocklist** pages of Activity are not built
-either (only the list behind them is). Torrents only: there is no usenet download client. **This has been tested with stand-ins, not with
+a result (**Grab**) to qBittorrent. A finished **movie or series** download is **copied** into your library (see below); **music is not imported yet**. **Activity** has **Queue**, **History** and **Blocklist** pages, with some columns still empty (see below). Torrents only: there is no usenet download client. **This has been tested with stand-ins, not with
 a real VPN, a real qBittorrent or a real tracker**, so please report anything odd.
 
 ## Before you start
@@ -65,11 +63,29 @@ peers, which you can sort, with a **category** drop-down. If you have **Manage D
 Castrarium only ever touches the torrents it added itself (they carry the tag `castrarium`). Your own torrents in the same qBittorrent
 are left alone.
 
+## Import: from the download into your library
+
+Once qBittorrent has finished a torrent, Castrarium copies it into your library within about 15 seconds, and the normal scan then finds it. **It is copied, not moved, and not hardlinked: the original stays in the downloads folder and keeps seeding.**
+
+- The title has to be **in your library** (add or import it first); a download of a title that is not in the library fails with that message.
+- A movie: the largest video file goes into the movie's folder, named by your [Naming](Naming.md) settings (a new folder follows the movie folder format). A series: each episode goes into its season folder. Episodes the series does not have, and files that already exist, are left alone; **nothing is ever overwritten**. Subtitles go with the video.
+- If something goes wrong the download shows **Failed** with the reason in History (torrent gone, no video file, no matching episode, copy error). If qBittorrent cannot be reached the import waits and tries again.
+- **Not tested with a real download.**
+
+## Activity: Queue, History and Blocklist
+
+For people with **Manage Downloads**, **Activity** in the sidebar has three pages, each with a **Movies / Series / All** filter.
+
+- **Queue** lists what you grabbed and how it is getting on (Downloading, Stalled, Downloaded, Failed and so on, with a progress bar). **Remove Selected** asks first, removes the torrent from qBittorrent (only ones Castrarium added; a finished one keeps its files) and can also put the release on the Blocklist.
+- **History** lists what happened: Grabbed, Downloaded, Imported, Failed, Deleted, Blocklisted. Click a row for details.
+- **Blocklist** lists **releases** that will not be grabbed again (a grab of one is refused until you **Remove** it; **Clear** empties the list). This is not the list of titles hidden from Discover.
+
+**Options** on each page sets the page size and which columns show.
+
 ## What is not built yet
 
-- **Import:** copying a finished download into your library, renamed by your Naming settings. The decision is to **copy**, not
-  hardlink or move, so the original keeps seeding. Not built ([#138](https://github.com/Fouchger/Castrarium/issues/138)).
-- **Activity > Queue, History and Blocklist** pages ([#506](https://github.com/Fouchger/Castrarium/issues/506)).
+- **Music:** a finished album download is not imported.
+- **Queue columns and buttons:** **Time Left**, **Formats** and **Languages** show a dash, and **Grab Selected** does nothing ([#514](https://github.com/Fouchger/Castrarium/issues/514)). **Import Selected** asks for a finished download to be imported again.
 - **Processing** on a request will follow the downloader ([#431](https://github.com/Fouchger/Castrarium/issues/431)).
 - **Usenet** download clients.
 - Other gaps are listed on [#514](https://github.com/Fouchger/Castrarium/issues/514).
