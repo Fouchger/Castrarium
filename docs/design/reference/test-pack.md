@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the scripts exist; only some have been run on a real release) |
 | Owner | Fouchger |
-| Verified against | `7976e32` (`dev`), `scripts/test/install/`, `scripts/test/setup/` |
+| Verified against | `cfadd6b` (`dev`), `scripts/test/install/`, `scripts/test/setup/` |
 | Issues | [#396](https://github.com/Fouchger/Castrarium/issues/396), PR [#397](https://github.com/Fouchger/Castrarium/pull/397) |
 | Related | [Upstream map](upstream-map.md), [Release process](../architecture/release-process.md), [Production deployment](../../wiki/Production-Deployment.md) |
 
@@ -61,9 +61,8 @@ method, path, status and time. Each script leaves a result object in `window.__<
 
 - **X-DIFF-02** expects 60 cards on the first load and 80 after a scroll. Live Seerr 3.3.0 shows 60 cards on the first load, 80 after one scroll and 100 after two; Castrarium shows 54, so this is a **real gap** (#405).
 
-Two checks were wrong and are fixed in PR #477: the global request limits belong on Settings > Users (now **U-33**), and an approved request with nothing downloading reads **Requested**, as in Seerr 3.3.0 (now **R-08**). The Requests page and the Users page were right.
+Two checks were wrong and were fixed in PR #477 (merged): the global request limits belong on Settings > Users (now **U-33**), and an approved request with nothing downloading reads **Requested**, as in Seerr 3.3.0 (now **R-08**). The Requests page and the Users page were right.
 
-**Merge order:** this page names `email-sweep.js` and `email-checks.sh` (they arrive with PR #471, merged) and **U-33** and **R-08** (they arrive with PR #477). Merge #477 before relying on those two ids.
 
 ## 3. How to read a result
 

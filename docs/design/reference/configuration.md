@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (the Planned section is design only) |
 | Owner | Fouchger |
-| Verified against | `f3ae757` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
+| Verified against | `cfadd6b` (`dev`), `internal/config/config.go`, `internal/dockerctl`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `internal/server/{discover,ratings}_api.go`, `flags.go` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [user-facing configuration page](../../wiki/Configuration.md), [auth and first-run design](../features/auth-and-first-run.md) |
 
@@ -28,6 +28,8 @@ This page owns what each setting is and its default. `.env.example` lists the co
 | `CASTRARIUM_UPDATE_CHECK` | on | `false`, `0`, `no` or `off` (any case) stops the server from ever asking GitHub for a newer version, and the checkbox on System cannot turn it back on. The check is one request a day to the `RELEASE` file on `main` (see [Release process](../architecture/release-process.md#4b-the-upgrade-available-notice-271)) |
 | `CASTRARIUM_SECRET_KEY` | empty | Key that encrypts stored media-server tokens and API keys: base64 of exactly 32 random bytes. When empty a key file is generated (see below) |
 | `CASTRARIUM_CONFIG_DIR` | `/config` | Folder that holds the generated key file and the album cover cache (`covers/`, safe to delete: an artist's covers are fetched again at its next refresh). In Compose this is the `${CASTRARIUM_APPDATA}/castrarium` volume |
+
+Downloader variables (compose profile `downloaders`, read by `docker-compose.yml`): `CASTRARIUM_QBT_PORT` (host port of the qBittorrent Web UI on `127.0.0.1`, default `8085`), `CASTRARIUM_PUID` and `CASTRARIUM_PGID` (default `65532`) and `CASTRARIUM_VPN_*` (provider, type, OpenVPN and WireGuard values, endpoint, countries, firewall, time zone, log level). **The `CASTRARIUM_VPN_*` values are not kept in `.env`: the app hands them to compose in its environment when Settings > Downloaders starts the containers.** The app itself reads `CASTRARIUM_DOWNLOADERS_DIR` (default `/downloaders/qbittorrent`), the folder where Settings > Downloaders writes `qBittorrent.conf`. Settings stored in the database since 0.0.4: `network` (Settings > Network) and `downloaders` (sealed secrets).
 
 Compose-level variables (read by `docker-compose.yml`, not by the application): `CASTRARIUM_APPDATA` (host folder for
 every container's data), `POSTGRES_PASSWORD`, `CASTRARIUM_PORT` (host port for the app, default `6969`) and

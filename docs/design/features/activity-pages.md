@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Specified, not built yet.** Only the sidebar entries exist; Calendar, Wanted and Activity are stubs that say "not built yet", and the other routes fall back to Discover |
 | Owner | Fouchger |
-| Verified against | `7976e32` (`dev`), `scripts/test/install/sonarr-pages-sweep.js` (the checks named below). Nothing on this page is implemented |
+| Verified against | `cfadd6b` (`dev`), `scripts/test/install/sonarr-pages-sweep.js` (the checks named below). Nothing on this page is implemented |
 | Issues | [#427](https://github.com/Fouchger/Castrarium/issues/427) Calendar, [#428](https://github.com/Fouchger/Castrarium/issues/428) Wanted, [#429](https://github.com/Fouchger/Castrarium/issues/429) Statistics, [#137](https://github.com/Fouchger/Castrarium/issues/137) Queue, History and Blocklist |
 | Based on | `scripts/test/install/sonarr-pages-sweep.js`: N-01, N-DIFF-1, A-01, C-01, C-DIFF-1 to 3, W-01, W-DIFF-1 to 3, T-DIFF-1 to 3, Q-DIFF-1 to 3, H-DIFF-1 to 3, B-DIFF-1 to 3, X-DIFF-1 to 6, Z-01 |
 | Related | [Upstream map](../reference/upstream-map.md), [Test pack](../reference/test-pack.md), [Series library](series-library.md), [Movies library](folders-and-movies.md), [ADR 0004](../adr/0004-never-connect-to-radarr-sonarr-seerr.md) |
@@ -69,7 +69,7 @@ The sidebar also has **Statistics**, **Queue**, **History** and **Blocklist** (#
 - **Q-DIFF-3 columns (Series):** Series, Episode(s), Episode Title(s), Quality, Formats, Time Left, Progress.
 - **X-DIFF-4:** a type filter and a Movie column. Radarr's columns are Movie, Year, Languages, Quality, Formats, Time Left
   and Progress, and it has no Import Selected.
-- Everything in the queue comes from the downloader (v0.0.5, #281).
+- Everything in the queue comes from the downloader. **The data exists since 0.0.4**: `GET /api/v1/download` lists Castrarium's downloads with their state and progress, and `download_history` records grabbed, completed, failed and removed ([the download pipeline](downloads.md)). **The page is not built** ([#506](https://github.com/Fouchger/Castrarium/issues/506)), and neither are Grab Selected, Import Selected or the type filter.
 
 ### 3.6 History, `#/activity/history` (#137)
 

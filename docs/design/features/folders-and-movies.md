@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented (Movies; the Series library is in [its own page](series-library.md), the Music library is in [its own page](music-library.md)) |
 | Owner | Fouchger |
-| Verified against | `7976e32` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
+| Verified against | `cfadd6b` (`dev`), `internal/server/{folders_api,host_browse,library_movies_*}.go`, `internal/dockerctl`, `internal/store/folders.go`, `docker-compose.yml`, `Dockerfile`, `web/static/js/{folders,library}.js` |
 | Issues | [#2](https://github.com/Fouchger/Castrarium/issues/2) |
 | Related | [ADR 0003: Docker access](../adr/0003-docker-access-for-external-folders.md), [HTTP API](../reference/api.md), [data model](../reference/data-model.md), [configuration](../reference/configuration.md), [Discover and requests](discover-and-requests.md) |
 
@@ -122,6 +122,8 @@ The edit dialogs of a **series**, a **movie** and an **artist**, and the bulk ed
 - **Tests:** `TestSeriesMoveFiles` (a new root refused without Move Files, permission, a path outside a root, move by root keeps the name, move by path makes the folders on the way, a taken place is refused and the folder stays, the bulk editor), `TestMovieMoveFiles`, `TestArtistMoveFiles`. The dialogs were only syntax-checked, not clicked in a browser, and no test moves between two file systems.
 - **Licence.** The header names Sonarr's `Tv/MoveSeriesService.cs`; the ledger has a row for it.
 
+**Minimum Availability and tags (#433, PR #502).** `library_movies` has a minimum availability (`announced` the default, `inCinemas`, `released`; a value Radarr lacks is 400) and tags (lower-case, sorted, no duplicates), both in the Edit dialog, in Library Import and in Select Movies > Edit ("No Change" until chosen) with **Set Tags** (Add, Remove, Replace, result shown first). **Manage Files (#512):** a dialog of the movie's files (Relative Path, Release Group, Quality, Languages, Size) with **Delete**: `POST /library/movies/{id}/files/delete` removes the chosen files of that movie from its folder (never outside it) and from the library; another movie's file is 404 and a viewer 403. Editing quality, languages or release group is not built because a scan derives them from the file name. The page shows cast (20) and main crew from TMDB. Nothing uses minimum availability yet (no search or download decision).
+
 **Quality profile (#426).** A library movie has a quality profile of its own, one of Castrarium's profiles from Settings > Quality Profiles ([discover-and-requests](discover-and-requests.md) section 5). A new movie takes its kind's default profile, or the one its request asked for; existing movies got the default when migration 0024 ran. The movie header shows it, Edit Movie has a selector (None clears it), and the Movies Library Import page has one in the defaults bar and on each row (**Apply to Selected** copies the default onto the selected rows). The API has `qualityProfileId` and `qualityProfileName` on each movie and `qualityProfileId` on edit and import. The movie bulk edit has no profile field yet (#430). A profile is a name only until the downloader (#281).
 
 ## 5. Library Import
@@ -204,11 +206,11 @@ TMDB.
 | M-DIFF-3 | A sort list of about 21 options including **Tags** (16 are built) | Tags need #451; IMDb, Rotten Tomatoes and Trakt rating sorts need a data source (Fouchger decides; #441) |
 | M-DIFF-4 | The Filter has **Cutoff Unmet** | Needs the profile rules and the downloader (#446, #281) |
 | M-DIFF-5 | Table Options has **Show Search** and about 30 columns (19 are built) | Show Search needs the downloader |
-| V-DIFF-2 | Edit Movie has **Minimum Availability** and **Tags** (Quality Profile is built) | #433, #451 |
-| V-DIFF-3 | The detail page says Status **Downloaded** and Original Language **English**, not the quality and "EN" | Not built (#433) |
-| V-DIFF-4 | Ratings (TMDb, IMDb, Rotten Tomatoes), the cast and a **Formats** column on the detail page | Not built (#433); IMDb and Rotten Tomatoes need a source |
-| V-DIFF-5 | **Manage Files** and **History** buttons | Not built (#433, #137) |
-| L-DIFF-2 | The import defaults bar has **Minimum Availability** (Quality Profile is built) | Not built (#433) |
+| V-DIFF-2 | Edit Movie has **Minimum Availability** and **Tags** | **Built** (#502, migration 0028); the Tags *page* is #451 |
+| V-DIFF-3 | The detail page says Status **Downloaded** and Original Language **English**, not the quality and "EN" | **Built** (#502) |
+| V-DIFF-4 | Ratings (TMDb, IMDb, Rotten Tomatoes), the cast and a **Formats** column on the detail page | **Cast and crew built** (#512: 20 cast and the main crew from TMDB) and the TMDb rating (#502). **Not built:** IMDb and Rotten Tomatoes (no source) and Formats ([#510](https://github.com/Fouchger/Castrarium/issues/510)) |
+| V-DIFF-5 | **Manage Files** and **History** buttons | **Manage Files built** (#512); **History** not built (#433, #137) |
+| L-DIFF-2 | The import defaults bar has **Minimum Availability** | **Built** (#502: a default and a choice per row) |
 | K-DIFF-1 to 6 | The Collections page | Specified in [Movie collections](movie-collections.md) |
 
 The checks of the built parts (M-01 to M-06, V-01 to V-05, L-01 to L-03) are described in sections 4 to 6 and pass on 0.0.4.
