@@ -155,7 +155,7 @@ func (s *Users) List(ctx context.Context, o ListOpts) ([]User, int64, error) {
 	case "role":
 		key = "CASE WHEN id=1 THEN 0 WHEN permissions & 2 <> 0 THEN 1 ELSE 2 END"
 	case "requests":
-		key = "id" // no requests exist yet, so every user counts 0; keep a stable order
+		key = "(SELECT count(*) FROM media_requests r WHERE r.requested_by = users.id)"
 	default:
 		key = "created_at"
 	}
@@ -454,4 +454,23 @@ func (s *Users) BecomeOwner(ctx context.Context, u User, match func(existing Use
 		return User{}, err
 	}
 	return owner, tx.Commit(ctx)
+}
+
+// RequestCounts says how many requests each of the users has made.
+func (s *Users) RequestCounts(ctx context.Context, ids []int64) (map[int64]int, error) {
+	rows, err := s.db.Query(ctx, `SELECT requested_by, count(*) FROM media_requests WHERE requested_by = ANY($1) GROUP BY requested_by`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
 }
