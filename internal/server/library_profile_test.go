@@ -140,3 +140,48 @@ func TestMovieFolderKeepsImdbID(t *testing.T) {
 		t.Fatalf("folder: %v", d["folder"])
 	}
 }
+
+// Deleting the last request for a movie removes the "Requested" entry the request made; a movie with files, or one the
+// person added, stays.
+func TestDeleteRequestDropsRequestedMovie(t *testing.T) {
+	e := setupLibrary(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+	ctx := context.Background()
+	libCount := func(id int64) int {
+		var n int
+		if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM library_movies WHERE tmdb_id=$1`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	reqOf := func(id int64) int64 {
+		var rid int64
+		if err := e.pool.QueryRow(ctx, `SELECT id FROM media_requests WHERE media_type='movie' AND tmdb_id=$1 ORDER BY id LIMIT 1`, id).Scan(&rid); err != nil {
+			t.Fatal(err)
+		}
+		return rid
+	}
+	code, _ := o.do("POST", "/api/v1/request", map[string]any{"mediaType": "movie", "mediaId": 7})
+	want(t, "request", code, 201)
+	if libCount(7) != 1 {
+		t.Fatalf("the request should make a library entry: %d", libCount(7))
+	}
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/request/%d", reqOf(7)), nil)
+	want(t, "delete", code, 204)
+	if libCount(7) != 0 {
+		t.Fatal("deleting the only request must remove its Requested entry")
+	}
+	// an entry that has a file stays
+	code, _ = o.do("POST", "/api/v1/request", map[string]any{"mediaType": "movie", "mediaId": 8})
+	want(t, "request 8", code, 201)
+	if _, err := e.pool.Exec(ctx, `INSERT INTO library_movie_files(movie_id, relative_path, size) SELECT id, 'a.mkv', 10 FROM library_movies WHERE tmdb_id=8`); err != nil {
+		t.Fatal(err)
+	}
+	code, _ = o.do("DELETE", fmt.Sprintf("/api/v1/request/%d", reqOf(8)), nil)
+	want(t, "delete 8", code, 204)
+	if libCount(8) != 1 {
+		t.Fatal("a movie with files must stay")
+	}
+}
