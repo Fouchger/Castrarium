@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"testing"
 
 	"castrarium/internal/auth"
@@ -82,4 +83,49 @@ func TestQualityProfiles(t *testing.T) {
 	}
 	code, _ = o.do("PUT", "/api/v1/qualityprofile/"+itoa(hdID), map[string]any{"name": "High"})
 	want(t, "rename", code, 200)
+}
+
+// A profile's rules: a new one starts as "Any", its own rules are saved and read back, and bad rules are refused.
+func TestQualityProfileRules(t *testing.T) {
+	e := setupTitles(t)
+	e.owner("owner@example.com", "owner-password")
+	o := e.client()
+	want(t, "owner login", o.login("owner@example.com", "owner-password"), 200)
+
+	code, created := o.do("POST", "/api/v1/qualityprofile", map[string]any{"mediaType": "tv", "name": "Just a name"})
+	want(t, "create", code, 201)
+	id := int(created["id"].(float64))
+	code, list := o.doList("GET", "/api/v1/qualityprofile?mediaType=tv")
+	want(t, "list", code, 200)
+	p := list[0]
+	items := p["items"].([]any)
+	if p["upgradeAllowed"] != false || len(items) != 22-4 { // 22 qualities, four WEB pairs as groups
+		t.Fatalf("name-only profile: %v", p)
+	}
+
+	// save rules: HD-1080p only, upgrades on, cutoff Bluray-1080p (id 7)
+	its, cutoff := stockItems("tv", qids("tv", "HDTV-1080p", "WEBRip-1080p", "WEBDL-1080p", "Bluray-1080p"), 7)
+	code, _ = o.do("PUT", "/api/v1/qualityprofile/"+fmt.Sprint(id), map[string]any{"name": "Just a name", "upgradeAllowed": true, "cutoff": cutoff, "items": its})
+	want(t, "save rules", code, 200)
+	_, list = o.doList("GET", "/api/v1/qualityprofile?mediaType=tv")
+	if list[0]["upgradeAllowed"] != true || int(list[0]["cutoff"].(float64)) != 7 {
+		t.Fatalf("saved rules: %v", list[0])
+	}
+
+	// refused: nothing allowed, cutoff not allowed, and a rename alone keeps the rules
+	bad := make([]qitem, len(its))
+	copy(bad, its)
+	for i := range bad {
+		bad[i].Allowed = false
+	}
+	code, _ = o.do("PUT", "/api/v1/qualityprofile/"+fmt.Sprint(id), map[string]any{"name": "x", "cutoff": 7, "items": bad})
+	want(t, "none allowed", code, 400)
+	code, _ = o.do("PUT", "/api/v1/qualityprofile/"+fmt.Sprint(id), map[string]any{"name": "x", "cutoff": 1, "items": its})
+	want(t, "cutoff not allowed", code, 400)
+	code, _ = o.do("PUT", "/api/v1/qualityprofile/"+fmt.Sprint(id), map[string]any{"name": "Renamed"})
+	want(t, "rename", code, 200)
+	_, list = o.doList("GET", "/api/v1/qualityprofile?mediaType=tv")
+	if list[0]["name"] != "Renamed" || list[0]["upgradeAllowed"] != true {
+		t.Fatalf("rename must keep the rules: %v", list[0])
+	}
 }

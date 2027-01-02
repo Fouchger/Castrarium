@@ -7,6 +7,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -26,9 +27,14 @@ func (d *discoverAPI) qualityRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/qualityprofile/{id}/default", h(d.defaultProfile, auth.ManageSettings))
 }
 
+// profileIn is the body of a create or an update. Rules are optional: a body with only a name leaves them alone
+// (a new profile then starts as the stock "Any").
 type profileIn struct {
-	MediaType string `json:"mediaType"`
-	Name      string `json:"name"`
+	MediaType      string  `json:"mediaType"`
+	Name           string  `json:"name"`
+	UpgradeAllowed *bool   `json:"upgradeAllowed"`
+	Cutoff         *int    `json:"cutoff"`
+	Items          []qitem `json:"items"`
 }
 
 func profileName(s string) (string, bool) {
@@ -43,7 +49,7 @@ func (d *discoverAPI) listProfiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := r.URL.Query().Get("mediaType")
-	rows, err := d.db.Query(r.Context(), `SELECT id, media_type, name, is_default FROM quality_profiles
+	rows, err := d.db.Query(r.Context(), `SELECT id, media_type, name, is_default, upgrade_allowed, cutoff, items FROM quality_profiles
 		WHERE $1 = '' OR media_type = $1 ORDER BY media_type, lower(name)`, kind)
 	if err != nil {
 		d.dbFail(w, err, "read the quality profiles")
@@ -54,12 +60,21 @@ func (d *discoverAPI) listProfiles(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id int64
 		var mt, name string
-		var def bool
-		if err := rows.Scan(&id, &mt, &name, &def); err != nil {
+		var def, up bool
+		var cutoff int
+		var raw []byte
+		if err := rows.Scan(&id, &mt, &name, &def, &up, &cutoff, &raw); err != nil {
 			d.dbFail(w, err, "read the quality profiles")
 			return
 		}
-		out = append(out, map[string]any{"id": id, "mediaType": mt, "name": name, "isDefault": def})
+		var items []qitem
+		if len(raw) > 0 {
+			_ = json.Unmarshal(raw, &items)
+		}
+		if len(items) == 0 { // made before profiles had rules
+			items, cutoff = anyItems(mt)
+		}
+		out = append(out, map[string]any{"id": id, "mediaType": mt, "name": name, "isDefault": def, "upgradeAllowed": up, "cutoff": cutoff, "items": items})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -84,9 +99,22 @@ func (d *discoverAPI) createProfile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "A quality profile needs a name (up to 100 characters) and a media type.")
 		return
 	}
+	items, cutoff := in.Items, 0
+	if in.Cutoff != nil {
+		cutoff = *in.Cutoff
+	}
+	if len(items) == 0 {
+		items, cutoff = anyItems(in.MediaType)
+	}
+	if msg := validateItems(in.MediaType, items, cutoff); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	raw, _ := json.Marshal(items)
+	up := in.UpgradeAllowed != nil && *in.UpgradeAllowed
 	var id int64
-	err := d.db.QueryRow(r.Context(), `INSERT INTO quality_profiles(media_type, name, is_default)
-		VALUES($1,$2, NOT EXISTS(SELECT 1 FROM quality_profiles WHERE media_type=$1)) RETURNING id`, in.MediaType, name).Scan(&id)
+	err := d.db.QueryRow(r.Context(), `INSERT INTO quality_profiles(media_type, name, is_default, upgrade_allowed, cutoff, items)
+		VALUES($1,$2, NOT EXISTS(SELECT 1 FROM quality_profiles WHERE media_type=$1), $3, $4, $5) RETURNING id`, in.MediaType, name, up, cutoff, raw).Scan(&id)
 	if err != nil {
 		d.profileErr(w, err, "create the quality profile")
 		return
@@ -94,7 +122,7 @@ func (d *discoverAPI) createProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 
-// updateProfile is PUT /qualityprofile/{id}: rename.
+// updateProfile is PUT /qualityprofile/{id}: rename, and change the rules when the body carries them.
 func (d *discoverAPI) updateProfile(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(w, r, "id")
 	if !ok {
@@ -109,7 +137,28 @@ func (d *discoverAPI) updateProfile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "A quality profile needs a name (up to 100 characters).")
 		return
 	}
-	tag, err := d.db.Exec(r.Context(), `UPDATE quality_profiles SET name=$2, updated_at=now() WHERE id=$1`, id, name)
+	var kind string
+	if err := d.db.QueryRow(r.Context(), `SELECT media_type FROM quality_profiles WHERE id=$1`, id).Scan(&kind); err != nil {
+		writeErr(w, http.StatusNotFound, "Quality profile not found.")
+		return
+	}
+	var tag pgconn.CommandTag
+	var err error
+	if len(in.Items) > 0 {
+		cutoff := 0
+		if in.Cutoff != nil {
+			cutoff = *in.Cutoff
+		}
+		if msg := validateItems(kind, in.Items, cutoff); msg != "" {
+			writeErr(w, http.StatusBadRequest, msg)
+			return
+		}
+		raw, _ := json.Marshal(in.Items)
+		up := in.UpgradeAllowed != nil && *in.UpgradeAllowed
+		tag, err = d.db.Exec(r.Context(), `UPDATE quality_profiles SET name=$2, upgrade_allowed=$3, cutoff=$4, items=$5, updated_at=now() WHERE id=$1`, id, name, up, cutoff, raw)
+	} else {
+		tag, err = d.db.Exec(r.Context(), `UPDATE quality_profiles SET name=$2, updated_at=now() WHERE id=$1`, id, name)
+	}
 	if err != nil {
 		d.profileErr(w, err, "update the quality profile")
 		return
@@ -243,4 +292,21 @@ func nilIfEmpty(s string) any {
 		return nil
 	}
 	return s
+}
+
+// seedStockProfiles gives a fresh install Radarr's and Sonarr's stock profiles (stockProfiles). It does nothing once
+// any profile exists, so profiles someone deleted on purpose do not come back. "Any" is each kind's default.
+func (d *discoverAPI) seedStockProfiles(ctx context.Context) {
+	var n int
+	if err := d.db.QueryRow(ctx, `SELECT count(*) FROM quality_profiles`).Scan(&n); err != nil || n > 0 {
+		return
+	}
+	for _, kind := range []string{"movie", "tv"} {
+		for i, p := range stockProfiles(kind) {
+			items, cutoff := stockItems(kind, p.Allowed, p.Cutoff)
+			raw, _ := json.Marshal(items)
+			_, _ = d.db.Exec(ctx, `INSERT INTO quality_profiles(media_type, name, is_default, upgrade_allowed, cutoff, items) VALUES($1,$2,$3,$4,$5,$6)
+				ON CONFLICT DO NOTHING`, kind, p.Name, i == 0, p.Upgrade, cutoff, raw)
+		}
+	}
 }
