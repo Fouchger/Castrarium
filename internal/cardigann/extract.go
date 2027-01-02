@@ -129,7 +129,11 @@ func (s Selector) value(from node, vars map[string]any) (string, error) {
 	}
 	target := from
 	if s.Selector != "" {
-		found := from.find(s.Selector)
+		sel, err := apply(s.Selector, vars) // a selector may hold a template ({{ if .Keywords }}td:nth-child(2){{ end }})
+		if err != nil {
+			return "", err
+		}
+		found := from.find(sel)
 		if len(found) == 0 {
 			return s.missing(fmt.Errorf("selector %q matched nothing", s.Selector), vars)
 		}

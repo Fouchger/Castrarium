@@ -55,6 +55,8 @@ Second check, 2027-01-01 (#287), after the engine fixes in #284: 11 more passed 
 
 Third check, 2027-01-02 (#206 batch 1), after the search text was URL-encoded in paths: pctorrent passed (search "one piece") and lost `unverified`. mikan and sosulki answer but find nothing; they stay unverified.
 
+Fourth check, 2027-01-02 (#206 batch 2), after the engine fixes for XML feeds, page character sets, templated selectors and date formats: anibt, bigfangroup, megapeer, nekobt, newstudio, nipponsei, noname-club and showrss passed and lost `unverified`. Each had one extra page fetch, kept and read offline, with Fouchger's OK. torrentgalaxyclone answers a cookie page that needs JavaScript (a bot check), so it stays unverified; rutracker-ru no longer answers.
+
 ## What Castrarium takes from it
 
 Nothing copied yet. This entry exists so the licence is checked before any code is ported. Its Cardigann-format indexer definitions are the likely source for an indexer catalogue, which is why the question above matters.
